@@ -1,10 +1,10 @@
-// West of the middle stairs. Local -Z faces Lake Mendota.
+// Lawn east of Lakeside Steps, facing northwest toward the lakeside path.
 export function terraceBadger(b,w){
-  const x=37.6,z=27.23;
-  b.at(x,w.altitude(x,z),z);
+  const x=92,z=12.5;
+  b.at(x,w.altitude(x,z),z,-.65);
   w.circle(x,z,.62,'monument');
   const bronze=0x504039,ink=0x252329,cream=0xf1e2bf,red=0xb52f32;
-  b.box(0,.055,0,1.32,.13,1.04,0xcbb799);
+  b.box(0,-.02,0,1.32,.28,1.04,0xcbb799);
   for(let i=0;i<3;i++){
     const u=i%2?.06:-.04,y=.21+i*.18;
     b.box(u,y,.11,1.02,.15,.65,0xa48660);

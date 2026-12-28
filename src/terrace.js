@@ -1,3 +1,4 @@
+import {terraceBadger} from './terrace-badger.js';
 import {finish} from './scenery-build.js';
 import {gardenSteps} from './terrace-garden.js';
 import {terraceWells} from './terrace-wells.js';
@@ -74,6 +75,7 @@ export class Terrace{
     pavilion(b,w);
     terraceMenus(this.root,light);
     const settings=makeSeats(w);
+    terraceBadger(b,w);
     w.terraceSeats=settings;
     yield;
     this.gardenUpdate=yield* gardenSteps(this.root,w,light,b);

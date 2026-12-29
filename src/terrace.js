@@ -1,4 +1,5 @@
 import {terraceBadger} from './terrace-badger.js';
+import {sculptureMaterial} from './terrace-bronze.js';
 import {finish} from './scenery-build.js';
 import {gardenSteps} from './terrace-garden.js';
 import {terraceWells} from './terrace-wells.js';
@@ -70,9 +71,19 @@ function makeSeats(w){
 // in the scene graph for rays from windows behind the visitor.
 function parkSculpture(w,light){
   const b=new Batch();
-  terraceBadger(b,w);
-  const mesh=b.mesh(light.solid);
+  const center=terraceBadger(b,w);
+  const mesh=b.mesh(sculptureMaterial(light));
   mesh.name='Alumni Park sculpture';
+  // Centre the bound at the widest part of the seated pose. The default
+  // box centre overestimates the radius because of the broad plinth.
+  const {boundingSphere:sphere,attributes:{position}}=mesh.geometry;
+  sphere.center.set(...center);
+  const p=new T.Vector3();
+  let max=0;
+  for(let i=0;i<position.count;i++){
+    max=Math.max(max,p.fromBufferAttribute(position,i).distanceToSquared(sphere.center))
+  }
+  sphere.radius=Math.sqrt(max);
   return mesh
 }
 export class Terrace{

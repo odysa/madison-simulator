@@ -22,17 +22,31 @@ const w=new Campus(JSON.parse(load('campus')),new Int16Array(h.buffer,h.byteOffs
 const scene=new T.Scene(),light={solid:new T.ShaderMaterial(),u:{},compact:true};
 const terrace=new Terrace(scene,w,light),root=terrace.root;
 const art=root.getObjectByName('Alumni Park sculpture'),g=art.geometry;
-assert.equal(art.material,light.solid);
+assert(art.material.isShaderMaterial&&!art.material.transparent);
+assert.equal(art.material.uniforms,light.u);
 assert(art.frustumCulled&&g.boundingSphere.radius<1.5);
 assert.equal(w.collide(92,12.5),'monument');
 assert.equal(w.solid.get(92,12.5).filter(o=>o.type==='monument'&&o.x===92&&o.z===12.5).length,1);
 const triangles=g.index.count/3;
-assert.equal(triangles,8236);
+// Allow the sculpted face, folded sleeves and book bindings, but keep
+// the statue indexed, within its culling volume, in a single draw call.
+assert(triangles>0&&triangles<=16384);
+assert.equal(g.groups.length,0);
+const v=new T.Vector3();
+for(const attr of Object.values(g.attributes)){
+  assert.equal(attr.count,g.attributes.position.count);
+  assert(attr.array.every(Number.isFinite))
+}
+for(let i=0;i<g.attributes.position.count;i++){
+  assert(g.boundingSphere.distanceToPoint(v.fromBufferAttribute(g.attributes.position,i))<1e-5);
+  assert(Math.abs(v.fromBufferAttribute(g.attributes.normal,i).length()-1)<1e-4)
+}
+assert(g.index.array.every(i=>i<g.attributes.position.count));
 function submitted(camera){
   if(!root.visible)return [];
   camera.updateMatrixWorld();
   const f=new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
-  return root.children.filter(o=>o.visible&&o.material===light.solid&&camera.layers.test(o.layers)&&f.intersectsObject(o))
+  return root.children.filter(o=>o.visible&&(o.material===light.solid||o.material===art.material)&&camera.layers.test(o.layers)&&f.intersectsObject(o))
 }
 const phone=new T.PerspectiveCamera(77,390/812,.065,11200);
 const {x,z,pitch,yaw}=PLACES.find(p=>p.id==='terrace');
@@ -70,6 +84,7 @@ for(const sun of [[.654203,.601815,.458079],[-.863976,.275637,.421389]]){
   assert(submitted(shadow).includes(art))
 }
 const {added,bytes}=collect();
+assert(bytes<448*1024,'Budget for a single local ray copy');
 assert.equal(added.length,1);assert.equal(added[0].id,g.id);
 assert.equal(added[0].kind,'solid');
 assert(buildField(added,phone.position.toArray(),24000,32).histogram.solid>0);

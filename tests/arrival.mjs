@@ -47,6 +47,16 @@ for(const q of [0,1,2]){
   }:null;
   const stream=new WorldStream(new T.Scene(),world,light,q,queue);
   stream.walk.update=()=>{};
+  // At takeoff the camera turns around without moving to a new district.
+  // Performance must not add distant terrain, buildings or trees.
+  stream.schedule(terrace.x,terrace.z);
+  const walking=stream.jobs.map(job=>job.id);
+  stream.setReach(1.9);
+  stream.schedule(terrace.x,terrace.z);
+  if(q===0)assert.deepEqual(stream.jobs.map(job=>job.id),walking);
+  else assert(stream.jobs.length>walking.length);
+  stream.setReach(1);
+  stream.clear();
   const emitted=new Set();
   stream.build=job=>{
     assert(!emitted.has(job.id),'repeated '+job.id);

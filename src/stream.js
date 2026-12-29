@@ -67,7 +67,9 @@ export class WorldStream{
     const waiting=new Map(this.jobs.map(job=>[job.id,job]));
     this.jobs=[];const needed=new Set();
     const scan=(kind,size,walkingMax,ranges,grid)=>{
-      const normalMax=walkingMax*this.reach;
+      // On Performance, keep the walking radius during drone flight. Loading
+      // the full aerial rings at takeoff can cause a WebGL context loss.
+      const normalMax=q===0?walkingMax:walkingMax*this.reach;
       const max=!level?normalMax:Math.max(normalMax,kind==='b'?730+level*269:kind==='t'?507+level*133:581+level*128);
       const extra=kind==='b'?[156+level*26,425+level*134]:kind==='t'?
         [q===0?26:33+level*7,104+level*(q===0?60:87)]:[97,313+level*42,571+level*68];

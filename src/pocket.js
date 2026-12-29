@@ -16,7 +16,7 @@ export function nearbyCounter(state,inside=null){
   const available=inside?inside.counters||[]:VENUES;
   for(const p of available){
     const d=Math.hypot(p.x-state.x,p.z-state.z);
-    if(d>3.55||d>=best)continue;
+    if(d>(p.reach||3.55)||d>=best)continue;
     const site=inside?VENUES.find(shop=>shop.id===p.id):p;
     if(site){nearest=site;best=d}
   }

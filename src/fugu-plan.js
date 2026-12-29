@@ -42,9 +42,11 @@ export const exits = [
 // Arrival spawn: standing in the entry vestibule looking down the lantern-lit aisle
 export const spawn = pose(doorLocalX, 2.25, 180, -3);
 
-// Interactive ordering counter inside Fugu (facing the east bar/register)
+// Interactive ordering counter inside Fugu (facing the east bar/register).
+// The aisle is narrow, so keep its reach short of the booths across from it.
+// A counter in range takes the place of the Sit down button.
 export const counters = [
-  { id: 'fugu', ...pose(0.85, 7.6, 90, -2) }
+  { id: 'fugu', ...pose(0.85, 7.6, 90, -2), reach: 2 }
 ];
 
 // Staff attendant standing behind the ordering counter facing west toward guests

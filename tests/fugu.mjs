@@ -13,7 +13,7 @@ import {VENUE_BY_ID, PRODUCTS} from '../src/dining.js';
 import {snackFor} from '../src/snack-menu.js';
 import {nearbyCounter} from '../src/pocket.js';
 import {findSite, entrance, validateInterior, clearWalk} from '../src/indoor-sites.js';
-import {freeChairs, besideChair} from '../src/indoor-chair.js';
+import {freeChairs, besideChair, selectChair} from '../src/indoor-chair.js';
 import {FUGU_ID, floor, spawn, exits, counters, staff, pose, fuguArea} from '../src/fugu-plan.js';
 import {buildFuguRoom} from '../src/fugu-room.js';
 
@@ -115,6 +115,19 @@ for (const chair of free) {
     if (reachable) break;
   }
   assert(reachable, `Seat at (${chair.x.toFixed(2)}, ${chair.z.toFixed(2)}) is not approachable`);
+
+  // The Sit down button hides while the counter is in range. Each seat needs
+  // a spot facing it where the button can show.
+  let offered = false;
+  for (let yaw = 0; yaw < 360 && !offered; yaw += 5) {
+    for (const dist of [0.7, 0.9, 1.1, 1.3]) {
+      const p = { x: chair.x - Math.sin(yaw * RAD) * dist, z: chair.z + Math.cos(yaw * RAD) * dist, yaw, foot: floor, mode: 'walk' };
+      if (visit.blocked(p.x, p.z, 0.25) || selectChair(visit, p) !== chair || nearbyCounter(p, visit)) continue;
+      offered = true;
+      break;
+    }
+  }
+  assert(offered, `The counter hides Sit down all around seat ${visit.seats.indexOf(chair)}`);
 }
 
 built.dispose();

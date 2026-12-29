@@ -2,7 +2,7 @@
 
 Press **O** to find a counter, check your bag or order at your current stop. You can also search the map for a venue or an item. The links below open the game at the corresponding entrance or service window.
 
-The game includes 22 stops and 84 items. Of those, 40 prices follow published menus or catalogs, including the posted soda adjustment at State Street Brats. The other 44 are game estimates and show **Game price**. **Archive** means an earlier or seasonal item. Some summer counters remain open in the game. Hours, availability and prices can change.
+The game includes 23 stops and 92 items. Of those, 40 prices follow published menus or catalogs, including the posted soda adjustment at State Street Brats. The other 52 are game estimates and show **Game price**. **Archive** means an earlier or seasonal item. Some summer counters remain open in the game. Hours, availability and prices can change.
 
 All purchases use play money. Nothing is sent to a store. The bag and balance are saved in this browser. Ordering or using an item marked **21+** requires a character aged 21 or older. The confirmation lasts only for the current session.
 
@@ -38,6 +38,7 @@ Campus stops use [UW dining locations](https://map.wisc.edu/api/v1/dining_locati
 | [Dotty Dumpling’s Dowry](https://odysa.github.io/madverse/?start=dottys&mode=walk) | [Menu](https://dottydumplingsdowry.com/menu) | Six wings, a single order of fries and the Melting Pot burger. |
 | [Nitty Gritty](https://odysa.github.io/madverse/?start=gritty&mode=walk) | [Menu and beer list](https://www.thegritty.com/menus/) | Sandwiches, Wisconsin curds and two named local beers. |
 | [The Globe](https://odysa.github.io/madverse/?start=globe&mode=walk) | [Location](https://madisoncommons.org/restaurant-brings-global-community-to-madison/) · [Menu photos](https://www.restaurantji.com/wi/madison/the-globe-/menu/) · [Counter board](https://s7.localdatacdn.com/wi/madison/4942813/original/AuDQR7Qymh.jpg) · [Specials](https://s3.localdatacdn.com/wi/madison/4942813/original/H1OPqLM0Rg.jpg) | Photographed prices for four of either dumpling, chicken noodles, pita with fries and a single samosa. Rose lassi appeared on a separate specials board. |
+| [Fugu Asian Fusion](https://odysa.github.io/madverse/?start=fugu&mode=walk) | [2009 opening](https://isthmus.com/food-drink/fugu-asian-fusion-now-open-in-downtown-madison/) · [Online menu](https://www.beyondmenu.com/23310/madison/fugu-asian-madison-53703.aspx) | The online menu lists dan dan noodles, wontons in hot chili oil, Mao’s braised pork, Chongqing style chicken and dry braised beef. It does not list the twice-cooked fish or either drink. All prices are estimates. |
 
 ## North Frances façades
 
@@ -286,5 +287,20 @@ North Henry Street · 309 N. Henry St.
 | Spicy chicken pita with fries | $12.00 | Published |
 | Samosa | $4.00 | Published |
 | Rose lassi | $4.00 | Published · Archive |
+
+### [Fugu Asian Fusion](https://odysa.github.io/madverse/?start=fugu&mode=walk)
+
+West Gilman Street · 411 W. Gilman St.
+
+| Item | Price | Basis |
+| --- | ---: | --- |
+| Dry Hot Pot Beef | $16.95 | Game price |
+| Twice-Cooked Spicy Fish | $17.95 | Game price |
+| Mao’s Braised Pork | $15.95 | Game price |
+| Chongqing Spicy Chicken | $15.50 | Game price |
+| Wontons in Red Chili Oil | $8.95 | Game price |
+| Sichuan Dan Dan Noodles | $10.95 | Game price |
+| Tsingtao Beer (21+) | $5.50 | Game price |
+| Jasmine Iced Tea | $3.75 | Game price |
 
 Run `node scripts/menu-guide.mjs --write` to update this guide after editing the menu.

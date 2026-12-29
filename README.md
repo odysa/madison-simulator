@@ -102,7 +102,7 @@ The [fishing guide](docs/fishing.md) covers the six lures, seven species and loc
 
 ## Stop for a bite
 
-Press **O** or choose **Food, shops & bag** in the pause menu. Browse 22 stops, search the map for a dish and set a route to a counter. Try [fried chicken at Raising Cane’s](https://odysa.github.io/madverse/?start=canes&mode=walk), [Tibetan dumplings at The Globe](https://odysa.github.io/madverse/?start=globe&mode=walk) or a [draft at Der Stiftskeller](https://odysa.github.io/madverse/?start=stiftskeller&mode=walk). You can also take home a souvenir from [University Book Store](https://odysa.github.io/madverse/?start=book-store&mode=walk).
+Press **O** or choose **Food, shops & bag** in the pause menu. Browse 23 stops, search the map for a dish and set a route to a counter. Try [fried chicken at Raising Cane’s](https://odysa.github.io/madverse/?start=canes&mode=walk), [Tibetan dumplings at The Globe](https://odysa.github.io/madverse/?start=globe&mode=walk) or a [draft at Der Stiftskeller](https://odysa.github.io/madverse/?start=stiftskeller&mode=walk). You can also take home a souvenir from [University Book Store](https://odysa.github.io/madverse/?start=book-store&mode=walk).
 
 | [Nitty Gritty at Johnson and Frances](https://odysa.github.io/madverse/?start=gritty&mode=walk&light=afternoon) | [Place an order at State Street Brats](https://odysa.github.io/madverse/?start=brats&mode=walk) |
 | --- | --- |
@@ -116,7 +116,7 @@ On foot or in a chair, press **Space** or tap **Eat** or **Drink** for one bite 
 | --- | --- |
 | ![A chicken finger and a paper basket overlooking the Terrace stage](docs/screenshots/chicken.jpg) | ![Latte in a red ceramic cup on the lawn below Bascom Hall](docs/screenshots/latte.jpg) |
 
-The [menu guide](docs/dining.md) includes sources for the 84 items. **Game price** marks an estimate. **Archive** marks an older or seasonal item. See how the [food illustrations](docs/counter-art.md), [handheld meals](docs/snack.md) and [kitchens behind the glass](docs/shop-windows.md) were made.
+The [menu guide](docs/dining.md) includes sources for the 92 items. **Game price** marks an estimate. **Archive** marks an older or seasonal item. See how the [food illustrations](docs/counter-art.md), [handheld meals](docs/snack.md) and [kitchens behind the glass](docs/shop-windows.md) were made.
 
 ## Kick field goals at Camp Randall
 

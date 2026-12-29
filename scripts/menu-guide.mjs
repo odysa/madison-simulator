@@ -92,6 +92,10 @@ const sources={
   "globe": [
     "[Location](https://madisoncommons.org/restaurant-brings-global-community-to-madison/) · [Menu photos](https://www.restaurantji.com/wi/madison/the-globe-/menu/) · [Counter board](https://s7.localdatacdn.com/wi/madison/4942813/original/AuDQR7Qymh.jpg) · [Specials](https://s3.localdatacdn.com/wi/madison/4942813/original/H1OPqLM0Rg.jpg)",
     "Photographed prices for four of either dumpling, chicken noodles, pita with fries and a single samosa. Rose lassi appeared on a separate specials board."
+  ],
+  "fugu": [
+    "[2009 opening](https://isthmus.com/food-drink/fugu-asian-fusion-now-open-in-downtown-madison/) · [Online menu](https://www.beyondmenu.com/23310/madison/fugu-asian-madison-53703.aspx)",
+    "The online menu lists dan dan noodles, wontons in hot chili oil, Mao’s braised pork, Chongqing style chicken and dry braised beef. It does not list the twice-cooked fish or either drink. All prices are estimates."
   ]
 };
 deepStrictEqual(Object.keys(sources).sort(),VENUES.map(p=>p.id).sort());

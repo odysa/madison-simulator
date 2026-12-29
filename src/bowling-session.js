@@ -265,7 +265,7 @@ export class BowlingSession{
       resultBox.querySelector('span').textContent=status;
       tip.textContent=status
     }else if(phase==='rolling')tip.textContent='Rolling · '+mph(this.shot.power);
-    else if(card.left!==10)tip.textContent=card.left+' standing';
+    else if(card.left!==10||shot>1&&!card.bonus)tip.textContent=card.left+' standing';
     else if(shot>1)tip.textContent='Bonus roll';
     else if(turn!==result?.turn&&card.players>1&&result)tip.textContent='Player '+(turn+1)+' to bowl';
     else tip.textContent='Drag to aim';

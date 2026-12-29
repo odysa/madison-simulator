@@ -16,6 +16,14 @@ assert.equal(complete(all(12,10),10).total(0),300);
 assert.equal(complete(all(21,5),10).total(0),150);
 assert.equal(complete(all(20,0),10).total(0),0);
 assert.equal(complete([10,7,3,9,0,10,0,8,8,2,0,6,10,10,10,8,1],10).total(0),167);
+// Ball 2 after an empty first ball is an ordinary roll in every frame. Only a
+// strike or spare in the last frame earns more.
+const bonus=(...rolls)=>{const c=new Scorecard();for(const n of rolls)c.add(n);return [c.next,c.left,c.bonus]};
+assert.deepEqual(bonus(0),[2,10,false]);
+assert.deepEqual(bonus(10,10,0),[2,10,false]);
+assert.deepEqual(bonus(10,10,10),[2,10,true]);
+assert.deepEqual(bonus(10,10,0,10),[3,10,true]);
+assert.deepEqual(bonus(10,10,10,0),[3,10,true]);
 const card=new Scorecard();
 for(const n of [-1,11,1.1,'8',NaN])assert.throws(()=>card.add(n),RangeError);
 assert.equal(card.add(10).mark,'X');

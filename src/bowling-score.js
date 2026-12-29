@@ -11,6 +11,10 @@ export class Scorecard{
     this.finished=false
   }
   get next(){return this.rows[this.turn][this.frame].length+1}
+  // Only a strike or spare in the last frame earns extra rolls.
+  get bonus(){
+    return this.frame===this.frames-1&&this.rows[this.turn][this.frame].reduce((sum,n)=>sum+n,0)>=10
+  }
   add(count){
     if(this.finished||!Number.isInteger(count)||count<0||count>this.left)throw RangeError('Invalid pinfall');
     const {turn,frame,left}=this,row=this.rows[turn][frame];

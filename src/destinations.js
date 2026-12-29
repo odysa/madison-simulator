@@ -186,7 +186,10 @@ export class DirectoryIndex {
     const active=/\bin service\b/.test(words);
     const requested=offline||active||/\b(room|rooms|rm|classrooms?)\b/.test(words);
     const text=remove(words,/\b(offline|in service|room|rooms|rm|classrooms?|department of|dept of|department|dept)\b/g);
-    const numbers=roomQueries(text);
+    // A complete street address is never a room. "1220 Linden Dr" is Van Hise
+    // Hall, not room 1220 of another building on the same street.
+    const address=!requested&&this.entries.some(({place})=>place.address&&normalize(place.address)===text);
+    const numbers=address?[]:roomQueries(text);
     if (!text&&!requested) return [];
     if (requested&&!numbers.length) numbers.push({name:text,number:'',penalty:0});
     // A named building takes precedence over a loose department prefix.

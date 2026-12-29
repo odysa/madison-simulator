@@ -53,6 +53,9 @@ for (const p of TEACHING) {
   assert.equal(p.category,'academic');
   assert.equal(!!p.code,!!p.rooms.length);
   assert(directory.search(p.address).some(r=>r.place===p),p.address);
+  // Enter picks the first result. An address must not open a numbered room.
+  const [first]=directory.search(p.address);
+  assert(first.place.address===p.address&&!first.place.room,p.address+' opens '+first.place.name);
   assert(directory.search(p.facility).some(r=>r.place===p),p.facility);
   for (const {number,capacity} of p.rooms) {
     const room=roomDestination(p,number);
@@ -78,7 +81,7 @@ for (const [q,id] of [
   ['VanHise 104','uw-481-r104'],['CDIS','uw-729'],['Ebling Library','uw-397'],
   ['Law Library','uw-417'],['nursing','uw-689'],['SOHE','uw-404'],
   ['Discovery Building','uw-648'],['420 Henry Mall','uw-352'],
-  ['433 Babcock Drive','uw-351'],['Helen C. White Hall','uw-490'],
+  ['433 Babcock Drive','uw-351'],['1220 Linden Drive','uw-481'],['MSB 1220','uw-551-r1220'],['Helen C. White Hall','uw-490'],
 ]) assert.equal(directory.search(q)[0]?.place.id,id,q);
 for (const q of ['chem room 9999','Chazen 180','Smith Greenhouse B344','Chem 344','Chem 2344 offline','Chem B344 in service']) {
   assert.deepEqual(directory.search(q),[],q);

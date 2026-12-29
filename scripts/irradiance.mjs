@@ -71,7 +71,7 @@ function projectBuilding(b,type){
     })
   }
 }
-const additional=new Set([295708135,-18849422,1391651477,1531310168]);
+const additional=new Set([295708135,-18849422,1391651477,1531310168,338130757,360719077]);
 for(const b of world.buildings){
   const type=brick.has(b[0])||/brick|red/.test(b[7])?2:/glass|concrete/.test(b[7])?3:1;
   const finish=districtStyles.get(b[0]);

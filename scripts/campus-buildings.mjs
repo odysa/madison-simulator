@@ -27,7 +27,7 @@ const recent=new Set([
 ]);
 const special=new Set([107463313,-19566386,102234779,37257115,-2071317,38855412,107463303,-17899257,153060482,175346220,38856035,37516017,56997838,412588608,37965574,-18858953,153060483,153060489,-2075103,
   39201164,153640713,153063316,1531310168,1391651477,916831421,173709889,
-  37749302,37749299,37751511,153640720,173710620,173710621,37965212,39201161,38953076,39015616,49982700,38856039,37748615,39201160,295708135,-18849422,1543013592,153630414,36969789,38064535,484383229,56997836]);
+  37749302,37749299,37751511,153640720,173710620,173710621,37965212,39201161,38953076,39015616,49982700,38856039,37748615,39201160,295708135,-18849422,1543013592,153630414,36969789,38064535,484383229,56997836,338130757,360719077]);
 const flags=new Set([101606146,193492268,1000383053,101606150]);
 const format=h=>Number.isFinite(h)?h.toFixed(1):'';
 const average=a=>a.length?a.reduce((v,p)=>v+p,0)/a.length:null;
@@ -224,6 +224,7 @@ export function report({rows}){
     '| [Art Lofts](https://art.wisc.edu/about/locations-hours-tours/) | The [UW Art plan](https://art.wisc.edu/wp-content/uploads/sites/3/2017/02/ArtLoftsFloorplan.pdf) and [campus photo](https://map.wisc.edu/api/v1/map_objects/521.geojson) locate the entrance at the end of Frances Street. Ramp levels and the open red frame use 3DEP. The hardware, furniture and warehouse cladding are estimates. [Sources and checks](../tests/art-lofts.md). |',
     '| [Kellner Family Athletic Center](https://badgersbuildingchampions.com/) | The Wisconsin Athletics site plan and [UW photo of Veterans Memorial Plaza](https://news.wisc.edu/content/uploads/2026/12/Camp-Randall-Athletic-Center-2026-12-04TW-8402-1200x799.jpg) inform the barrel roof, public steps and fitness center frontage. Stair count and plaza height are estimated. |',
     '| [Kohl Center](https://map.wisc.edu/api/v1/map_objects/411.geojson) and [greenhouses](https://livingcollection.biology.wisc.edu/wp-content/uploads/sites/780/2026/08/Aerial_Campus18_0238-1600x1067.jpg) | The curved atrium, [autumn banners](https://news.wisc.edu/content/uploads/2025/11/campus-autumn-2025-10-24JM_1850.jpg), [D.C. Smith](https://map.wisc.edu/api/v1/map_objects/464.geojson) barrel vault and [Walnut Street](https://map.wisc.edu/api/v1/map_objects/395.geojson) gables follow UW imagery. |',
+    '| [Pres House Apartments](https://phapts.com/) and [Pres House](https://preshouse.org/) | [BWZ Architects](http://www.bwzarchitects.com/pres-house.html), 2026 Panoramax street panoramas and [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:University_Presbyterian_Church_and_Student_Center) informed the 7-story limestone arcade, curved balconies, canted bays, West gable, Fitch Court carport and chapel lantern tower. Dimensions and relief details are estimates. |',
     '',
     '## Reproduce the inventory',
     '',

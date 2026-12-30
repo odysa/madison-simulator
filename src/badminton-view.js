@@ -38,7 +38,11 @@ export class BadmintonView{
       fragmentShader:'uniform sampler2D image;varying vec2 p;void main(){gl_FragColor=texture2D(image,p);}'
     }));
     this.copy.frustumCulled=false;
-    this.build(lite);
+    try{this.build(lite)}
+    catch(error){
+      this.dispose();
+      throw error
+    }
     this.scale=1;this.slow=this.steady=this.ticks=0;
     this.film=[];this.mode='behind';this.flash=1;this.time=0
   }
@@ -353,7 +357,7 @@ export class BadmintonView{
     const r=this.renderer,old=this.original;
     // Visitor models and their images belong to the campus. Let go of them
     // first, then free everything that was built here.
-    this.roster.dispose();
+    this.roster?.dispose();
     const materials=new Set();
     this.scene.traverse(o=>{
       if(!o.geometry)return;
@@ -362,8 +366,8 @@ export class BadmintonView{
       for(const m of [o.material].flat())materials.add(m)
     });
     for(const m of materials){m.map?.dispose();m.dispose()}
-    this.key.dispose();this.probe.dispose();
-    this.floor.light.value.dispose();this.floor.mirror.dispose();
+    this.key?.dispose();this.probe?.dispose();
+    this.floor?.light.value.dispose();this.floor?.mirror.dispose();
     this.copy.geometry.dispose();this.copy.material.dispose();this.target.dispose();
     r.setSize(old.size.x,old.size.y,false);
     r.setViewport(old.viewport);r.setScissor(old.clip);r.setScissorTest(old.scissor);

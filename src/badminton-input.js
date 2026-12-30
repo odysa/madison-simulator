@@ -129,6 +129,7 @@ export class BadmintonInput{
     Object.assign(this.stick,{x:0,y:0,id:null});
     this.knob?.style.removeProperty('translate')
   }
+  unbind(){this.release();this.knob=null}
   bind({stick,buttons,field}){
     this.knob=stick.firstElementChild;
     const tilt=e=>{
@@ -183,8 +184,9 @@ export class BadmintonInput{
       if(load)load.kind=held.kind
     };
     field.onpointerdown=e=>{
-      if(!this.play.live||this.play.skip()||e.pointerType==='mouse'||this.play.pair)return;
+      if(!this.play.live||this.play.skip()||e.pointerType==='mouse')return;
       this.play.touch(true);
+      if(this.play.pair)return;
       if(!this.press(0,'soft',e.pointerId))return;
       this.held[0].fixed=true;
       field.setPointerCapture(e.pointerId);

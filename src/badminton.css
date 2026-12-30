@@ -147,7 +147,7 @@ body:has(#badminton[open]) :is(#hud,#tools,#toast){visibility:hidden}
   border:1px solid #33242332;color:#33251c
 }
 #badminton small{display:block;color:#a12335;font-size:11px;letter-spacing:.1em;text-transform:uppercase;font-weight:750}
-#badminton h2{margin:4px 0 16px;font:620 32px/1.12 var(--serif);letter-spacing:-.03em}
+#badminton h2{outline:0;margin:4px 0 16px;font:620 32px/1.12 var(--serif);letter-spacing:-.03em}
 #badminton .bd-copy{display:grid;grid-template-columns:minmax(0,1fr);gap:9px}
 #badminton .bd-copy p{font-size:15px;line-height:1.5;color:#5f4b40}
 #badminton .bd-row{display:grid;grid-template-columns:76px 1fr;align-items:center;gap:8px}

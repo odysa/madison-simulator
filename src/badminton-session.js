@@ -55,8 +55,11 @@ export class BadmintonSession{
   }
   skip(){return !!this.view?.skip()}
   touch(on){
-    if(on===this.touching||!on&&(coarse()||this.input.swipe||this.input.stick.id!==null))return;
-    this.touching=on;this.controls()
+    // Two people may share a keyboard and a touch screen. Keep both in play.
+    if(on===this.touching||!on&&(coarse()||this.pair||this.input.swipe||this.input.stick.id!==null))return;
+    this.touching=on;
+    if(this.pair)for(const p of this.match.players)p.auto=true;
+    this.controls()
   }
   swing(i){
     const p=this.match.players[i];
@@ -66,6 +69,8 @@ export class BadmintonSession{
 
   open(){
     if(this.root)return;
+    // Another tab may have played since. A match in progress keeps its settings.
+    if(!this.playing)this.set=load().set;
     const root=this.root=document.createElement('dialog');
     root.id='badminton';root.setAttribute('aria-labelledby','bd-title');
     root.innerHTML=layout;
@@ -111,48 +116,57 @@ export class BadmintonSession{
   close(resume=true){
     if(!this.root)return;
     const root=this.root;
-    this.input.release();this.save();
-    this.root=this.menu=this.changing=this.cue=null;
-    if(this.match)this.match.pause=false;
+    this.input.release();this.settle();this.save();
+    this.root=this.menu=this.draft=null;
     cancelAnimationFrame(this.queued);this.queued=0;
     this.events?.abort();this.observer?.disconnect();
-    this.fx.close();this.view?.dispose();
+    this.input.unbind();this.fx.close();this.view?.dispose();
     root.close();root.remove();
-    this.view=this.field=this.shade=this.boxes=this.events=this.observer=this.$=this.caps=null;
+    this.view=this.field=this.shade=this.boxes=this.events=this.observer=this.$=this.caps=this.guards=null;
     if(!this.playing)this.match=null;
     if(resume)this.leave()
   }
-  save(){
-    const {set,wins,learned}=this;
+  // Every tab writes this save. Add to what is there, and leave its settings
+  // alone unless someone changed them here.
+  save({settings=false,won}={}){
+    const last=load(),{wins,learned}=this;
+    for(const k in wins)wins[k]=Math.max(wins[k],last.wins[k])+(k===won?1:0);
+    for(const k in learned)learned[k]=Math.max(learned[k],last.learned[k]);
+    const set=settings?this.set:last.set;
     try{localStorage.setItem(saveKey,JSON.stringify({...set,wins,learned}))}catch{/* play without a save */}
   }
 
   // The menu runs over a match between two hard computers.
   lobby(){
-    this.playing=false;this.changing=this.cue=null;this.waiting=this.over=0;
+    this.playing=false;this.waiting=this.over=0;
     this.input.release();
     this.match=new Match({mode:'watch',level:'hard',target:21,seed:Math.random()*2**32});
     this.match.onEvent=(type,d)=>this.event(type,d);
     this.stage('behind',1);this.view.score(0,0);
-    this.show('menu')
+    this.choose()
   }
   stage(mode,side){
-    this.side=side;
+    this.side=side;this.turning=this.changing=this.cue=null;
     this.view.setMode(mode);this.view.setEnds(side);this.view.reset();
     this.root.classList.toggle('bd-pair',mode==='side');
-    this.root.classList.remove('bd-replaying');
+    this.root.classList.remove('bd-replaying','bd-changing');
     for(const q of ['.bd-call','.bd-speed','.bd-tip','.bd-rally','.bd-skip'])this.$(q).hidden=true;
     for(const e of this.root.querySelectorAll('.bd-timing'))e.hidden=true
   }
+  // The menu edits a draft, so backing out of it changes nothing.
+  choose(){
+    this.draft={...this.set};this.show('menu')
+  }
   start(rematch=false){
+    if(!rematch){Object.assign(this.set,this.draft);this.save({settings:true})}
     const {set}=this,old=this.match,{mode}=set;
     // The first server is random. In a rematch the winner serves.
     const server=mode==='practice'?1:rematch&&old?.score.winner!=null?old.score.winner:+(Math.random()<.5);
-    this.input.release();this.save();
+    this.input.release();
     const m=this.match=new Match({...set,seed:Math.random()*2**32,server,
       auto:set.auto||mode==='pair'&&this.touching});
     m.onEvent=(type,d)=>this.event(type,d);m.aimOf=i=>this.input.aim(i);
-    this.playing=true;this.changing=this.cue=null;this.waiting=this.over=this.freeze=0;this.shown=null;
+    this.playing=true;this.draft=this.shown=null;this.waiting=this.over=this.freeze=0;
     this.stats={rally:0,players:Array.from({length:mode==='pair'?2:1},()=>({fastest:0,clean:0,hits:0}))};
     this.stage(mode==='pair'?'side':'behind',1);
     this.controls();this.tally();this.dismiss()
@@ -171,8 +185,10 @@ export class BadmintonSession{
     this.menu=which;this.input.release();
     this.fx.rest(which!=='menu'||this.playing);
     const {set,touching:touch,small}=this,title=this.$('#bd-title'),copy=this.$('.bd-copy');
-    if(small&&set.mode==='pair')set.mode='cpu';
-    if(which==='menu'){title.textContent='Badminton';copy.innerHTML=setup(set,{touch,small})}
+    if(which==='menu'){
+      if(small&&this.draft.mode==='pair')this.draft.mode='cpu';
+      title.textContent='Badminton';copy.innerHTML=setup(this.draft,{touch,small})
+    }
     else if(which==='help'){title.textContent='How to play';copy.innerHTML=help(touch)}
     else if(which==='pause'){title.textContent='Paused';copy.innerHTML=paused({...set,rings:this.rings})}
     else{
@@ -183,7 +199,10 @@ export class BadmintonSession{
     }
     this.root.dataset.menu=which;
     this.shade.hidden=false;this.shade.scrollTop=0;
-    focus(this.shade.querySelector('.bd-main'));
+    // On a short screen the main button can start below the edge. Focus the
+    // title then, so the keyboard never points at something out of sight.
+    const main=this.shade.querySelector('.bd-main');
+    focus(main.getBoundingClientRect().bottom>innerHeight?title:main);
     this.request()
   }
   dismiss(){
@@ -215,12 +234,12 @@ export class BadmintonSession{
     if(!button||button.disabled)return;
     const {bd,pick,value,set}=button.dataset;
     if(pick){
-      this.set[pick]=choices[pick].find(v=>String(v)===value);
+      this.draft[pick]=choices[pick].find(v=>String(v)===value);
       this.show('menu');
       focus(this.$(`[data-pick="${pick}"][data-value="${value}"]`))
     }else if(set){
       const on=button.getAttribute('aria-checked')!=='true';
-      this.set[set]=on;button.setAttribute('aria-checked',String(on));this.save();
+      this.set[set]=on;button.setAttribute('aria-checked',String(on));this.save({settings:true});
       if(set==='rings')this.request()
     }else switch(bd){
       case 'leave':this.close();break;
@@ -231,7 +250,8 @@ export class BadmintonSession{
       case 'skip':this.skip();break;
       case 'start':this.start();break;
       case 'again':this.start(true);break;
-      case 'menu':case 'help':this.show(bd)
+      case 'menu':this.choose();break;
+      case 'help':this.show('help')
     }
   }
   key(e){
@@ -402,7 +422,7 @@ export class BadmintonSession{
     const why=good?SHOTS[d.shot.type]:calls[d.why];
     if(winner!==null){
       this.over=performance.now()+1900;
-      if(m.mode==='cpu'&&winner===0)this.wins[m.level]++;
+      if(m.mode==='cpu'&&winner===0)this.save({won:m.level});
       this.call(name==='You'?'You win!':name+' wins',m.score.points.join(' – '),true)
     }else if(practice)this.call(good?d.winner===0?'Good shot':'Missed it':why,d.strokes>2?d.strokes+' shots':'');
     else this.call(name==='You'?'Your point':'Point · '+name,why);
@@ -433,8 +453,14 @@ export class BadmintonSession{
     c.t+=real;
     if(c.t>.35&&!c.done){c.done=true;this.side*=-1;this.view.setEnds(this.side)}
     if(c.t<.6)return;
-    classList.remove('bd-changing');
-    this.turning=this.changing=null;this.match.pause=false
+    this.settle()
+  }
+  // Finish a change of ends at once, for example when someone leaves halfway.
+  settle(){
+    if(this.turning&&!this.changing?.done)this.side*=-1;
+    this.turning=this.changing=this.cue=null;
+    this.root.classList.remove('bd-changing');
+    if(this.match)this.match.pause=false
   }
   announce(){
     const m=this.match,{phase,score,mode}=m;

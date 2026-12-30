@@ -39,7 +39,7 @@ export const layout=`
     <section role="region" aria-labelledby="bd-title">
       ${button('back','X','Close')}
       <small>The Nick · Court 7</small>
-      <h2 id="bd-title"></h2><div class="bd-copy"></div>
+      <h2 id="bd-title" tabindex="-1"></h2><div class="bd-copy"></div>
     </section>
   </div>
   <span class="bd-live" role="status" aria-live="polite"></span>`;

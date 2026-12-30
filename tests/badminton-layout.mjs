@@ -21,8 +21,12 @@ const fixture=`
  import '/src/panels.css';
  import {BadmintonSession} from '/src/badminton-session.js';
  import {SWING} from '/src/badminton-reach.js';
+ // The same matches every run.
+ let seed=20270104;
+ Math.random=()=>(seed=seed*16807%2147483647)/2147483647;
  const audio={enabled:false};
- window.court=new BadmintonSession({game:{},audio,mute(){audio.enabled=!audio.enabled},leave(){window.left=true}});
+ window.visit=()=>new BadmintonSession({game:{},audio,mute(){audio.enabled=!audio.enabled},leave(){window.left=true}});
+ window.court=visit();
  // Play by dispatching the same events a person would, on a faster clock. The
  // right-hand player gives up on long rallies, so points end.
  window.finish=(touch,limit=40000)=>{
@@ -110,7 +114,7 @@ const layout=page=>page.evaluate(()=>{
       if(e.scrollWidth>e.clientWidth+1)problems.push(state+' clips '+e.textContent)
   };
   for(const mode of ['cpu','practice',...(court.small?[]:['pair'])]){
-    court.set.mode=mode;court.start();court.labels();check(mode);
+    court.draft={...court.set,mode};court.start();court.labels();check(mode);
     // The longest names a button ever shows.
     for(const c of court.caps)c.label.textContent=c.kind==='hard'?'Flick serve':'High serve';
     court.call('Next point wins','Computer to serve',true);check(mode+' busy');
@@ -120,9 +124,11 @@ const layout=page=>page.evaluate(()=>{
       problems.push(mode+' call covers the score or menu');
     Object.assign(court.match.score,{points:[21,19],winner:0});
     for(const menu of ['menu','pause','help','result']){
-      court.show(menu);
+      if(menu==='menu')court.choose();else court.show(menu);
       const {shade}=court;
       if(shade.scrollWidth>shade.clientWidth+1)problems.push(menu+' too wide');
+      const at=rect(document.activeElement);
+      if(at.top<0||at.bottom>innerHeight)problems.push(menu+' puts the focus out of sight');
       for(const b of shade.querySelectorAll('button')){
         b.scrollIntoView({block:'center'});
         const r=rect(b),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
@@ -134,20 +140,20 @@ const layout=page=>page.evaluate(()=>{
   }
   return [...new Set(problems)]
 });
-try{
-  for(const touch of [true,false]){
-    const page=await open(touch);
-    for(const [width,height] of sizes){
-      if(!touch&&width<560)continue;
-      await page.setViewportSize({width,height});
-      const problems=await layout(page);
-      if(problems.length)errors.push({touch,width,height,problems})
-    }
-    await page.close()
+async function layouts(touch){
+  const page=await open(touch);
+  for(const [width,height] of sizes){
+    if(!touch&&width<560)continue;
+    await page.setViewportSize({width,height});
+    const problems=await layout(page);
+    if(problems.length)errors.push({touch,width,height,problems})
   }
+  await page.close()
+}
 
+async function keyboard(){
   // A whole game with keys. The players change ends once, at six.
-  const page=await open(false),state=code=>page.evaluate(code);
+  const page=await open(false),state=(code,value)=>page.evaluate(code,value);
   assert.equal(await state(()=>court.menu),'menu');
   await page.click('[data-value="11"]');await page.keyboard.press('Tab');
   await page.click('[data-bd=start]');
@@ -171,7 +177,7 @@ try{
   // Looking at the menu does not touch the match. Losing focus pauses it and
   // drops every key.
   await page.click('[data-bd=menu]');await page.click('[data-value=practice]');await page.keyboard.press('Escape');
-  assert.deepEqual(await state(()=>[court.menu,court.match.mode]),['pause','pair']);
+  assert.deepEqual(await state(()=>[court.menu,court.match.mode,court.set.mode]),['pause','pair','pair']);
   await page.click('[data-bd=resume]');await page.keyboard.down('KeyD');
   assert(await state(()=>court.input.keys.has('KeyD')));
   await state(()=>window.dispatchEvent(new Event('blur')));
@@ -179,11 +185,67 @@ try{
   await page.keyboard.up('KeyD');
   await page.click('[data-set=ends]');
   assert.equal(await page.getAttribute('[data-set=ends]','aria-checked'),'false');
+  await page.click('[data-set=ends]');
+  // Leave, or start over, at any moment of a change of ends. The players still
+  // change once, the lights come back and somebody can serve.
+  for(const frames of [1,12,26])for(const exit of ['leave','menu']){
+    const after=await state(({frames,exit})=>{
+      const s=court;
+      s.draft={...s.set,mode:'pair',target:11,replays:false};s.start();
+      cancelAnimationFrame(s.queued);s.request=()=>{};
+      const m=s.match;
+      m.score.points=[5,1];m.serveUp();
+      Object.assign(m,{phase:'rally',last:0,service:false,shot:{type:'smash'},struck:m.time});
+      m.b.z=-3;m.ground();
+      let t=s.last=performance.now()+9000;
+      const run=n=>{for(let i=0;i<n;i++)s.frame(t+=1000/60)};
+      for(let i=0;i<400&&!s.changing;i++)run(1);
+      if(!s.changing)return 'never changed ends';
+      run(frames);s.hold();
+      if(exit==='leave'){s.close();s.open();s.play()}
+      else{s.choose();s.start()}
+      cancelAnimationFrame(s.queued);
+      t=s.last=performance.now()+30000;s.waiting=0;run(240);
+      const out=[s.live,s.root.classList.contains('bd-changing'),!!s.match.pause,s.side,s.match.phase];
+      delete s.request;
+      return out
+    },{frames,exit});
+    assert.deepEqual(after,[true,false,false,exit==='leave'?-1:1,'serve'],exit+' after '+frames);
+  }
+  // Two tabs share the save. Neither one takes back what the other has won.
+  assert.deepEqual(await state(()=>{
+    const wins=()=>JSON.parse(localStorage.getItem('madverse.badminton.v1')).wins.easy,before=wins();
+    const other=visit(),out=[];
+    court.save({won:'easy'});out.push(wins()-before);
+    other.save();out.push(wins()-before);
+    other.save({won:'easy'});out.push(wins()-before);
+    return out
+  }),[1,1,2]);
   await state(()=>{localStorage.setItem('madverse.badminton.v1','{"target":12,"level":7,"wins":{"easy":-1}}')});
   await page.reload();await page.waitForFunction(()=>window.ok);
   assert.deepEqual(await state(()=>[court.set.target,court.set.level,court.wins.easy]),[15,'easy',0]);
   await page.close();
+  return game.points
+}
 
+async function laptop(){
+  // A laptop with a touch screen: a finger brings up the buttons for both
+  // players, and a key does not take them away again.
+  const hybrid=await open(false);
+  await hybrid.click('[data-value=pair]');await hybrid.click('[data-value=false]');await hybrid.click('[data-bd=start]');
+  const touched=await hybrid.evaluate(()=>{
+    const pads=()=>court.root.querySelectorAll('.bd-pad')[1].offsetWidth>0,out=[pads()];
+    court.field.dispatchEvent(new PointerEvent('pointerdown',{pointerId:5,pointerType:'touch',clientX:300,clientY:300}));
+    out.push(pads(),court.match.players.every(p=>p.auto));
+    court.root.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyF',bubbles:true}));
+    out.push(pads());
+    return out
+  });
+  assert.deepEqual(touched,[false,true,true,true]);
+  await hybrid.close()
+}
+
+async function fingers(){
   // Touch: a game with the round buttons, a swipe, and two on a tablet.
   const phone=await open(true),on=code=>phone.evaluate(code);
   assert.equal(await phone.locator('[data-value=pair]').count(),0);
@@ -203,7 +265,7 @@ try{
     return out
   }),['soft','high','high',true]);
   await phone.setViewportSize({width:1024,height:768});
-  await on(()=>court.show('menu'));
+  await on(()=>court.choose());
   await phone.tap('[data-value=pair]');await phone.tap('[data-bd=start]');
   assert.deepEqual(await on(()=>[court.pair,court.match.players.every(p=>p.auto)]),[true,true]);
   // Slide off a button to aim. The right player's far sideline is up the screen.
@@ -219,6 +281,13 @@ try{
   }));
   const shared=await on(()=>finish(true));
   assert.equal(shared.menu,'result',JSON.stringify(shared));
-  console.log(JSON.stringify({layouts:sizes.length,keys:game.points,touch:tapped.points,shared:shared.points,errors}));
+  await phone.close();
+  return [tapped.points,shared.points]
+}
+
+// Each part has its own page and its own save, so they run side by side.
+try{
+  const [keys,[touch,shared]]=await Promise.all([keyboard(),fingers(),laptop(),layouts(true),layouts(false)]);
+  console.log(JSON.stringify({layouts:sizes.length,keys,touch,shared,errors}));
   assert.deepEqual(errors,[])
 }finally{await browser.close()}

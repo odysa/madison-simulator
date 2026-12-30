@@ -21,17 +21,18 @@ const fixture=`
  import '/src/panels.css';
  import {BadmintonSession} from '/src/badminton-session.js';
  import {SWING} from '/src/badminton-reach.js';
- // The same matches every run.
- let seed=20270104;
+ let seed=1;
  Math.random=()=>(seed=seed*16807%2147483647)/2147483647;
  const audio={enabled:false};
  window.visit=()=>new BadmintonSession({game:{},audio,mute(){audio.enabled=!audio.enabled},leave(){window.left=true}});
  window.court=visit();
  // Play by dispatching the same events a person would, on a faster clock. The
- // right-hand player gives up on long rallies, so points end.
+ // right-hand player gives up on long rallies, so points end. Every run deals
+ // the same match again, whatever the menu did with the random numbers before.
  window.finish=(touch,limit=40000)=>{
    const s=court,moves=[{high:'KeyJ',soft:'KeyK',hard:'KeyL'},{high:'KeyF',soft:'KeyG',hard:'KeyH'},
      {high:'Comma',soft:'Period',hard:'Slash'}],held=[null,null];
+   seed=20270104;s.start(true);s.view.ends=[];
    cancelAnimationFrame(s.queued);
    s.request=()=>{};
    const send=(i,kind,down)=>{
@@ -159,7 +160,7 @@ async function keyboard(){
   await page.click('[data-bd=start]');
   const game=await state(()=>finish(false));
   assert.equal(game.menu,'result',JSON.stringify(game));assert.equal(Math.max(...game.points),11);
-  assert.deepEqual(game.ends,[1,1,-1]);
+  assert.deepEqual(game.ends,[-1]);
   assert.equal(await state(()=>JSON.parse(localStorage.getItem('madverse.badminton.v1')).target),11);
   assert.match(await page.textContent('.bd-final'),new RegExp(game.points.join('.+')));
   // Two players on one keyboard, then leave and come back to the same score.
@@ -216,11 +217,18 @@ async function keyboard(){
   assert.deepEqual(await state(()=>{
     const wins=()=>JSON.parse(localStorage.getItem('madverse.badminton.v1')).wins.easy,before=wins();
     const other=visit(),out=[];
-    court.save({won:'easy'});out.push(wins()-before);
+    court.save({},'easy');out.push(wins()-before);
     other.save();out.push(wins()-before);
-    other.save({won:'easy'});out.push(wins()-before);
+    other.save({},'easy');out.push(wins()-before);
     return out
   }),[1,1,2]);
+  // A switch on the pause screen saves itself, not the rest of this match.
+  await state(()=>{court.hold();visit().save({level:'hard',target:21})});
+  await page.click('[data-set=ends]');
+  assert.deepEqual(await state(()=>{
+    const {level,target,ends}=JSON.parse(localStorage.getItem('madverse.badminton.v1'));
+    return [level,target,ends,court.set.target]
+  }),['hard',21,false,11]);
   await state(()=>{localStorage.setItem('madverse.badminton.v1','{"target":12,"level":7,"wins":{"easy":-1}}')});
   await page.reload();await page.waitForFunction(()=>window.ok);
   assert.deepEqual(await state(()=>[court.set.target,court.set.level,court.wins.easy]),[15,'easy',0]);
@@ -243,6 +251,19 @@ async function laptop(){
   });
   assert.deepEqual(touched,[false,true,true,true]);
   await hybrid.close()
+}
+
+async function shrinking(){
+  // Shrinking the window keeps the focus in sight.
+  const resized=await open(false),focused=()=>resized.evaluate(()=>{
+    const {top,bottom}=document.activeElement.getBoundingClientRect();
+    return [document.activeElement.className||document.activeElement.id,top>=0&&bottom<=innerHeight]
+  });
+  assert.deepEqual(await focused(),['bd-main',true]);
+  await resized.setViewportSize({width:640,height:320});
+  await resized.waitForFunction(()=>document.activeElement.id==='bd-title',null,{timeout:5000});
+  assert.deepEqual(await focused(),['bd-title',true]);
+  await resized.close();
 }
 
 async function fingers(){
@@ -281,13 +302,18 @@ async function fingers(){
   }));
   const shared=await on(()=>finish(true));
   assert.equal(shared.menu,'result',JSON.stringify(shared));
+  // Turned back into a phone, the menu drops the choice of two players.
+  await on(()=>court.choose());
+  assert.equal(await on(()=>court.draft.mode),'pair');
+  await phone.setViewportSize({width:390,height:844});
+  await phone.waitForFunction(()=>court.draft.mode==='cpu'&&!court.root.querySelector('[data-value=pair]'),null,{timeout:5000});
   await phone.close();
   return [tapped.points,shared.points]
 }
 
 // Each part has its own page and its own save, so they run side by side.
 try{
-  const [keys,[touch,shared]]=await Promise.all([keyboard(),fingers(),laptop(),layouts(true),layouts(false)]);
+  const [keys,[touch,shared]]=await Promise.all([keyboard(),fingers(),laptop(),shrinking(),layouts(true),layouts(false)]);
   console.log(JSON.stringify({layouts:sizes.length,keys,touch,shared,errors}));
   assert.deepEqual(errors,[])
 }finally{await browser.close()}

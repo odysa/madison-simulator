@@ -104,7 +104,10 @@ export class BadmintonSession{
     view.onReplay=()=>this.replayed();
     this.observer=new ResizeObserver(()=>{
       if(this.root!==root)return;
-      this.measure=true;view.resize();this.request()
+      this.measure=true;view.resize();this.request();
+      // A smaller window can hide the focused button, or leave no room for two.
+      if(this.menu==='menu'&&this.small&&this.draft.mode==='pair')this.show('menu');
+      else if(this.menu&&document.activeElement.matches('.bd-main,#bd-title'))this.attend()
     });
     this.observer.observe(this.field);
     view.resize();this.sound();
@@ -126,14 +129,13 @@ export class BadmintonSession{
     if(!this.playing)this.match=null;
     if(resume)this.leave()
   }
-  // Every tab writes this save. Add to what is there, and leave its settings
-  // alone unless someone changed them here.
-  save({settings=false,won}={}){
+  // Every tab writes this save. Add to what is there, and write only the
+  // settings that someone just chose here.
+  save(chosen={},won){
     const last=load(),{wins,learned}=this;
     for(const k in wins)wins[k]=Math.max(wins[k],last.wins[k])+(k===won?1:0);
     for(const k in learned)learned[k]=Math.max(learned[k],last.learned[k]);
-    const set=settings?this.set:last.set;
-    try{localStorage.setItem(saveKey,JSON.stringify({...set,wins,learned}))}catch{/* play without a save */}
+    try{localStorage.setItem(saveKey,JSON.stringify({...last.set,...chosen,wins,learned}))}catch{/* play without a save */}
   }
 
   // The menu runs over a match between two hard computers.
@@ -158,7 +160,7 @@ export class BadmintonSession{
     this.draft={...this.set};this.show('menu')
   }
   start(rematch=false){
-    if(!rematch){Object.assign(this.set,this.draft);this.save({settings:true})}
+    if(!rematch){Object.assign(this.set,this.draft);this.save(this.set)}
     const {set}=this,old=this.match,{mode}=set;
     // The first server is random. In a rematch the winner serves.
     const server=mode==='practice'?1:rematch&&old?.score.winner!=null?old.score.winner:+(Math.random()<.5);
@@ -199,11 +201,13 @@ export class BadmintonSession{
     }
     this.root.dataset.menu=which;
     this.shade.hidden=false;this.shade.scrollTop=0;
-    // On a short screen the main button can start below the edge. Focus the
-    // title then, so the keyboard never points at something out of sight.
+    this.attend();this.request()
+  }
+  // On a short screen the main button can start below the edge. Focus the
+  // title then, so the keyboard never points at something out of sight.
+  attend(){
     const main=this.shade.querySelector('.bd-main');
-    focus(main.getBoundingClientRect().bottom>innerHeight?title:main);
-    this.request()
+    focus(main.getBoundingClientRect().bottom>innerHeight?this.$('#bd-title'):main)
   }
   dismiss(){
     this.menu=null;delete this.root.dataset.menu;
@@ -239,7 +243,7 @@ export class BadmintonSession{
       focus(this.$(`[data-pick="${pick}"][data-value="${value}"]`))
     }else if(set){
       const on=button.getAttribute('aria-checked')!=='true';
-      this.set[set]=on;button.setAttribute('aria-checked',String(on));this.save({settings:true});
+      this.set[set]=on;button.setAttribute('aria-checked',String(on));this.save({[set]:on});
       if(set==='rings')this.request()
     }else switch(bd){
       case 'leave':this.close();break;
@@ -422,7 +426,7 @@ export class BadmintonSession{
     const why=good?SHOTS[d.shot.type]:calls[d.why];
     if(winner!==null){
       this.over=performance.now()+1900;
-      if(m.mode==='cpu'&&winner===0)this.save({won:m.level});
+      if(m.mode==='cpu'&&winner===0)this.save({},m.level);
       this.call(name==='You'?'You win!':name+' wins',m.score.points.join(' – '),true)
     }else if(practice)this.call(good?d.winner===0?'Good shot':'Missed it':why,d.strokes>2?d.strokes+' shots':'');
     else this.call(name==='You'?'Your point':'Point · '+name,why);

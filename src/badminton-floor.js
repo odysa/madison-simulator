@@ -35,25 +35,38 @@ export class Floor{
   }
   material(opts){
     const m=new T.MeshStandardMaterial({roughness:.5,metalness:0,envMapIntensity:.25,...opts});
+    const corner=`vec2(${N.toFixed(2)},${E.toFixed(2)})`,size=`vec2(${(S-N).toFixed(2)},${(W-E).toFixed(2)})`;
     m.onBeforeCompile=s=>{
-      s.uniforms.mirrorMap=this.map;s.uniforms.mirrorMatrix=this.matrix;
-      s.uniforms.gloss=this.gloss;s.uniforms.floorLight=this.light;
-      s.uniforms.turn=this.turn;
-      s.vertexShader=s.vertexShader.replace('#include <common>',
-        '#include <common>\nuniform mat4 mirrorMatrix;varying vec4 vMirror;varying vec3 vFloor;')
-        .replace('#include <project_vertex>',
-          '#include <project_vertex>\nvec4 wp=modelMatrix*vec4(transformed,1.);vFloor=wp.xyz;vMirror=mirrorMatrix*vec4(wp.x,0.,wp.z,1.);');
-      s.fragmentShader=s.fragmentShader.replace('#include <common>',
-        '#include <common>\nuniform sampler2D mirrorMap,floorLight;uniform float gloss,turn;varying vec4 vMirror;varying vec3 vFloor;')
+      Object.assign(s.uniforms,{mirrorMap:this.map,mirrorMatrix:this.matrix,gloss:this.gloss,
+        floorLight:this.light,turn:this.turn});
+      s.vertexShader=s.vertexShader.replace('#include <common>',`
+        #include <common>
+        uniform mat4 mirrorMatrix;
+        varying vec4 vMirror;
+        varying vec3 vFloor;`)
+        .replace('#include <project_vertex>',`
+        #include <project_vertex>
+        vFloor=(modelMatrix*vec4(transformed,1.)).xyz;
+        vMirror=mirrorMatrix*vec4(vFloor.x,0.,vFloor.z,1.);`);
+      s.fragmentShader=s.fragmentShader.replace('#include <common>',`
+        #include <common>
+        uniform sampler2D mirrorMap,floorLight;
+        uniform float gloss,turn;
+        varying vec4 vMirror;
+        varying vec3 vFloor;`)
         .replace('#include <opaque_fragment>',`
-          vec3 eye=normalize(cameraPosition-vFloor);float nv=max(.02,eye.y);
-          // The lacquer on each strip tilts slightly and breaks up the reflection.
-          vec2 room=vFloor.xz*turn;float strip=floor(room.y*(72./4.12));vec2 w=vec2(sin(strip*12.9898)*43.7,sin(strip*78.233)*21.3);w=(fract(w)-.5)*vec2(.003,.009)*(1.-smoothstep(.018,.09,fwidth(vFloor.z)));
-          vec2 uv=vMirror.xy/vMirror.w+w;
-          vec3 r=textureLod(mirrorMap,uv,1.15).rgb*.6+textureLod(mirrorMap,uv+vec2(0.,.008),3.4).rgb*.4;r=min(r,vec3(18.));
-          float f=(.047+.50*pow(1.-nv,4.2))*gloss;
-          outgoingLight=mix(outgoingLight,r,f)*texture2D(floorLight,(room-vec2(${N.toFixed(2)},${E.toFixed(2)}))/vec2(${(S-N).toFixed(2)},${(W-E).toFixed(2)})).r;
-          #include <opaque_fragment>`)
+        // The lacquer on each strip tilts slightly and breaks up the reflection.
+        vec2 room=vFloor.xz*turn;
+        float strip=floor(room.y*(72./4.12));
+        vec2 tilt=fract(vec2(sin(strip*12.9898)*43.7,sin(strip*78.233)*21.3))-.5;
+        tilt*=vec2(.003,.009)*(1.-smoothstep(.018,.09,fwidth(vFloor.z)));
+        vec2 p=vMirror.xy/vMirror.w+tilt;
+        vec3 r=textureLod(mirrorMap,p,1.15).rgb*.6+textureLod(mirrorMap,p+vec2(0.,.008),3.4).rgb*.4;
+        float facing=max(.02,normalize(cameraPosition-vFloor).y);
+        float shine=(.047+.5*pow(1.-facing,4.2))*gloss;
+        outgoingLight=mix(outgoingLight,min(r,vec3(18.)),shine);
+        outgoingLight*=texture2D(floorLight,(room-${corner})/${size}).r;
+        #include <opaque_fragment>`)
     };
     return m
   }

@@ -165,7 +165,17 @@ export class Shuttle{
     this.heat={value:0};
     this.ribbon=new T.Mesh(this.trail,new T.ShaderMaterial({transparent:true,depthWrite:false,
       side:T.DoubleSide,uniforms:{heat:this.heat},
-      vertexShader:'attribute float fade;varying float f;void main(){f=fade;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}',fragmentShader:'varying float f;uniform float heat;void main(){vec3 c=mix(vec3(1.),vec3(1.,.46,.16),heat*smoothstep(.2,1.,f));gl_FragColor=vec4(c,f*f*mix(.34,.72,heat));}'}));
+      vertexShader:`
+        attribute float fade;
+        varying float f;
+        void main(){f=fade;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`,
+      fragmentShader:`
+        varying float f;
+        uniform float heat;
+        void main(){
+          vec3 c=mix(vec3(1.),vec3(1.,.46,.16),heat*smoothstep(.2,1.,f));
+          gl_FragColor=vec4(c,f*f*mix(.34,.72,heat));
+        }`}));
     this.ribbon.frustumCulled=false;this.points=[]
   }
   reset(){this.points.length=0}

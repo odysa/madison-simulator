@@ -90,17 +90,19 @@ export const help=touch=>`
     Let go when the rings meet for a <b>clean</b> hit.</p>
   <p><b>High</b> sends the shuttle to the back. <b>Soft</b> drops it over the net. <b>Hard</b> smashes a
     high shuttle and drives a lower one. A longer hold adds power, but the computer may read it.</p>
-  <p>${touch?'Push the stick or slide off a button to aim. You can also swipe the court: up for high, down for hard, tap for soft.':
-    'Hold a direction when you hit to aim. Left and right pick a side. Toward the net plays shorter.'}</p>
+  <p>${touch?`Push the stick or slide off a button to aim. You can also swipe the court: up for high, down
+    for hard, tap for soft.`:'Hold a direction when you hit to aim. Left and right pick a side. Toward the net plays shorter.'}</p>
   <p>Win a rally to score and serve. Lines are in. Standard games go to 15, by two points, with 21 as the
     limit. Players change ends when someone reaches 8.</p>
   <p>Smash from near the net. A smash from the back line is easier to return.</p>
   ${main('back','Back')}`;
 export function summary({points,winner},names,stats,note){
   const cell=v=>v||'–',players=stats.players;
-  const row=(title,value)=>`<tr><th scope="row">${title}</th>${players.map(p=>`<td>${cell(value(p))}</td>`).join('')}</tr>`;
+  const row=(title,value)=>`<tr><th scope="row">${title}</th>${
+    players.map(p=>`<td>${cell(value(p))}</td>`).join('')}</tr>`;
   return `<p class="bd-final">${points[0]} – ${points[1]}</p>
-    <table>${players.length>1?`<thead><tr><td></td>${names.map(n=>`<th scope="col">${n}</th>`).join('')}</tr></thead>`:''}
+    <table>${players.length>1?`<thead><tr><td></td>${
+      names.map(n=>`<th scope="col">${n}</th>`).join('')}</tr></thead>`:''}
       <tbody>
         ${row('Fastest smash',p=>p.fastest&&p.fastest+' mph')}
         ${row('Clean hits',p=>p.hits&&Math.round(p.clean/p.hits*100)+'%')}

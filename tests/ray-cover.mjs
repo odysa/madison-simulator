@@ -69,6 +69,31 @@ try{
   const next=await sample('#0f0');
   assert(next.bytes<original.bytes,'Subsequent tiles should use synchronous thumbnails');
   assert.notDeepEqual(next.field,original.field,'Repainted canvas inherited a stale cover');
+
+  // Let two worker results arrive between draws, reusing the first GPU slot.
+  const history=await page.evaluate(async()=>{
+    const T=await import('three'),{RayLight}=await import('/src/ray-light.js');
+    const {refitPeople,rigidModel}=await import('/src/ray-people.js');
+    const {u,game}=window.rays,atlas=u.rayAtlas.value;
+    u.afternoon={value:0};
+    const light=new RayLight({u,light:game.light,image:{width:64,height:64},layer:{},
+      rayBudget:{diffuse:()=>100},renderer:{render(){},setRenderTarget(){}}},()=>({}),'');
+    const camera=new T.PerspectiveCamera();
+    const draw=()=>{light.render(camera,0,-1);return u.rayHistoryWeight.value};
+    draw();
+    const model=rigidModel([0,0,0,1,0,0,0,1,0],new Float32Array(9),[0,1,2]);
+    refitPeople(atlas,u.rayMoving.value,window.rays.start,[],0,[{model,matrix:new T.Matrix4()}]);
+    atlas.needsUpdate=true; // A motion upload can bump Three's texture version.
+    const motion=draw();
+    await window.tile('#ff0');
+    await window.tile('#f00');
+    const reused=u.rayAtlas.value===atlas,rebuild=draw(),steady=draw();
+    u.rayAtlas.value=atlas.clone(); // Another world can start at the same generation.
+    const replacement=draw();
+    light.release();
+    return {reused,motion,rebuild,steady,replacement}
+  });
+  assert.deepEqual(history,{reused:true,motion:.5,rebuild:0,steady:.5,replacement:0});
   await page.evaluate(()=>window.rays.stop());
-  console.log('Worker cover, cancellation, synchronous retry, transfer counts and canvas reuse passed.')
+  console.log('Worker cover, cancellation, synchronous retry, transfer counts, canvas reuse and ray history passed.')
 }finally{await browser.close()}

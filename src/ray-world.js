@@ -279,10 +279,8 @@ export class RayWorld{
     this.known=new Set(job.keepKeys);
     if(!this.next||job.point.distanceToSquared(this.next.point)<184){
       const {data,width,rows,...counts}=result;
-      // Double-buffer the ray atlas so uploads never overwrite a texture
-      // still in flight on the GPU (which stalls Metal/ANGLE for ~50 ms)
-      // while reusing GPU storage across rebuilds and still toggling
-      // u.rayAtlas.value so RayLight resets its temporal history cleanly.
+      // Alternate the atlas slots to avoid overwriting the last frame's
+      // texture while the GPU is still reading it.
       const slot=this.atlasSlot^1;
       let atlas=this.atlases[slot];
       if(atlas&&atlas.image&&atlas.image.width===width&&atlas.image.height===rows){
@@ -301,6 +299,7 @@ export class RayWorld{
         this.atlases[slot]=atlas
       }
       this.atlasSlot=slot;
+      atlas.userData.generation=++this.generation;
       this.u.rayAtlas.value=atlas;
       this.center=job.point;
       // In open water the rigid meshes can be the only geometry. An
@@ -312,7 +311,7 @@ export class RayWorld{
       this.start=(rows-motionRows(job.people+job.vehicles+2))*width;
       this.motion();
       this.stats={...counts,submitMs:job.submitMs,bytes:job.bytes,textureBytes:data.byteLength,
-        totalMs:performance.now()-job.started,generation:++this.generation}
+        totalMs:performance.now()-job.started,generation:this.generation}
     }
     if(this.next)this.run();
     else this.done()

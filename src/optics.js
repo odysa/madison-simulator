@@ -26,9 +26,8 @@ uniform vec2 plane;
 uniform float quality;
 uniform vec3 sunUV;
 varying vec2 st;
-float depth(vec2 uv){
-  return clip.x/(1.-texture2D(zBuffer,uv).r*(1.-clip.x/clip.y));
-}
+float eyeDepth(float z){return clip.x/(1.-z*(1.-clip.x/clip.y));}
+float depth(vec2 uv){return eyeDepth(texture2D(zBuffer,uv).r);}
 // Each depth belongs to a whole pixel, so put the point at its center.
 // Between two pixels, always take the upper one.
 vec3 P(vec2 uv){uv=(floor(uv/pixel+.01)+.5)*pixel;return vec3((uv*2.-1.)*plane,-1.)*depth(uv);}
@@ -159,12 +158,8 @@ vec3 tone(vec3 c){
   s+=vec3(.011,.009,.006)*smoothstep(.024,.188,y)*(1.-smoothstep(.194,.407,y));
   return s;
 }
-vec3 lowpass(vec2 v){
-  vec3 color=texture2D(colorBuffer,v).rgb;
-  vec3 a=texture2D(colorBuffer,v+vec2(-pixel.x,0.)).rgb;
-  vec3 b=texture2D(colorBuffer,v+vec2(pixel.x,0.)).rgb;
-  vec3 c=texture2D(colorBuffer,v+vec2(0.,pixel.y)).rgb;
-  vec3 d=texture2D(colorBuffer,v-vec2(0.,pixel.y)).rgb;
+vec3 lowpass(vec3 color,Neighbors taps){
+  vec3 a=taps.west,b=taps.east,c=taps.north,d=taps.south;
   vec3 av=(a+b+c+d)*.25;
   // The two sky samples next to a wire can agree even though its
   // center is dark. Include a color difference for red and green leaves
@@ -196,8 +191,12 @@ vec3 lowpass(vec2 v){
 }
 void main(){
   vec2 v=st;
-  vec3 color=lowpass(st);
-  float z=depth(st);
+  // Share the original samples with temporal clipping and receiver masks.
+  vec4 center=texture2D(colorBuffer,v);
+  Neighbors taps=neighbors(v);
+  vec3 color=lowpass(center.rgb,taps);
+  float rawDepth=texture2D(zBuffer,v).r;
+  float z=eyeDepth(rawDepth);
   vec4 field=texture2D(lightField,v);
   float total=1.;
   #ifdef LOCAL_LIGHT
@@ -218,11 +217,11 @@ void main(){
   }
   // Opaque materials can attenuate screen-space contact shadowing.
   // Fine grasses need only a small fraction of that coarse estimate.
-  ao=clamp(ao/total,0.,.54)*texture2D(colorBuffer,v).a;
+  ao=clamp(ao/total,0.,.54)*center.a;
   glow*=.111111;
   color*=1.-ao*vec3(1.03,.981,.92);
   ${applyLocal}
-  color=applyRays(color,v,z,texture2D(colorBuffer,v).a);
+  color=applyRays(color,v,z,center.a);
   color+=glow*vec3(.18,.158,.132)*(1.-color*.61);
   // Soft forward scattering towards low sun. Objects in front of the
   // sun interrupt it through the sampled depth along the projected ray.
@@ -243,7 +242,7 @@ void main(){
   vec2 lens=(v-.5)*1.5;
   color*=1.024-.121*dot(lens,lens);
   color+=(randomN(gl_FragCoord.xy+floor(frameTime*17.))-.5)*.0105;
-  color=resolve(color,z);
+  color=resolve(color,rawDepth,center.rgb,taps);
   gl_FragColor=vec4(clamp(color,0.,1.),packDepth(z));
 }`;
 export class Optics{
@@ -272,19 +271,23 @@ export class Optics{
     this.rays=new RayLight(this,shader,tools);
     this.filter=shader(gather);this.final=shader(finish);this.present=shader(present);
     this.focused=shader(aperture);
-    this.roomFinish=shader(tools+frameHistory+`
+    this.roomFinish=shader('#define INDOOR 1\n'+tools+frameHistory+`
       void main(){
-        float z=depth(st);
-        gl_FragColor=vec4(resolve(texture2D(colorBuffer,st).rgb,z),packDepth(z));
+        float rawDepth=texture2D(zBuffer,st).r;
+        vec3 color=texture2D(colorBuffer,st).rgb;
+        gl_FragColor=vec4(resolve(color,rawDepth),packDepth(eyeDepth(rawDepth)));
       }`);
     this.localFilter=shader('#define LOCAL_LIGHT 1\n'+gather);
     this.localFinish=shader('#define LOCAL_LIGHT 1\n'+finish);
     this.layer=new T.Mesh(g,this.filter);this.layer.frustumCulled=false;this.pass.add(this.layer)
   }
-  targets(w,h,q){
-    const samples=this.software||this.compact||q<2?0:4;
+  targets(w,h,q,still=-1){
+    const baseSamples=this.software||this.compact||q<2?0:4;
     const temporal=q>0||!!this.autoAA||!!this.lens;
-    const wide=keepHighlights(this.highlightSupport,w,h,samples,q);
+    const wide=keepHighlights(this.highlightSupport,w,h,baseSamples,q);
+    // Halve interactive HDR sample storage alongside TAA. Keep 4x for
+    // captures (including direct photograph calls) and 8-bit targets.
+    const samples=baseSamples&&wide&&this.highlightSupport.two&&!this.capturing&&still<0?2:baseSamples;
     if(this.image?.width===w&&this.image.height===h&&this.samples===samples&&q===this.q&&this.history===temporal&&this.wide===wide)return;
     this.history=temporal;
     this.q=q;
@@ -356,7 +359,7 @@ export class Optics{
   }
   render(scene,cam,time,q,still=-1){
     const {renderer:r,u}=this;
-    this.targets(r.domElement.width,r.domElement.height,q);
+    this.targets(r.domElement.width,r.domElement.height,q,still);
     this.temporal.start(cam,this.image.width,this.image.height,still);
     u.frameTime.value=time;u.quality.value=q;
     // Frames with no history, sample coverage or photo exposures need

@@ -408,7 +408,7 @@ export class Runtime{
     if(this.friends?.room)this.friends.frame(camera,dt,this.time,q,photo);
     perf?.endCpu('sim');
     perf?.beginCpu('raybvh');
-    this.rays.update();
+    this.rays.update(photo);
     this.optics.rayBudget.update(camera,dt,this.rays.active,this.settings.quality==='auto',this.software);
     perf?.endCpu('raybvh');
     // Center the sun map on the ground below, where its shadows land.
@@ -431,6 +431,7 @@ export class Runtime{
     if(fishing)this.fishing.draw(renderer);
     this.snack?.render(renderer,camera,dt,{photo,save,indoor:false,seated:!!player.chair,
       visible:!flying&&!this.pilot.dancing&&this.state.mode==='walk'&&!this.fishing?.busy});
-    perf?.endPass('overlay')
+    perf?.endPass('overlay');
+    this.warmVisitors?.()
   }
 }

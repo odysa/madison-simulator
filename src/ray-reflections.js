@@ -16,10 +16,12 @@ vec4 surfaceFrom(vec3 viewPoint,vec3 p,vec3 n,float start,float reach){
   vec3 ray=reflect(incident,n);
   n=faceforward(n,incident,n);
   vec3 eye=p+n*.021;
-  RayHit h=rayTrace(eye,ray,start,reach);
+  RayHit h=rayTrace(eye,ray,start,reach,false);
   if(h.range>=reach) return vec4(0.);
   vec3 meet=eye+ray*h.range;
-  float shade=visibility(meet,h.normal);
+  // litAt multiplies the shadow by clamped N·L. On the unlit side it
+  // contributes exactly zero, including on backlit leaves.
+  float shade=dot(h.normal,sun)>0.?visibility(meet,h.normal):1.;
   vec3 color=litAt(h.diffuse,h.normal,shade,meet);
   if(h.layer>.5){
     float through=pow(max(0.,dot(ray,sun)),3.);

@@ -12,6 +12,7 @@ import {districtPacket} from '../src/district-packets.js';
 import {registerTree,updateCanopy} from '../src/near-canopy.js';
 import {twigRadius} from '../src/leaf-range.js';
 import {trimTree} from '../src/tree-view.js';
+import {GroundView,patchView} from '../src/ground-view.js';
 import {Weather} from '../src/weather.js';
 import {Light} from '../src/light.js';
 import {followSun} from '../src/light-grid.js';
@@ -27,6 +28,37 @@ stream.walk.update=()=>{};
 const m4=new T.Matrix4(),vertex=new T.Vector3(),eye=new T.Vector3(),origin=new T.Vector3();
 const count={instances:0,rejected:0,triangles:0};
 const fr=new T.Frustum();
+
+// A stationary camera can expose more ground on resize or roll. Retain
+// compacted buffers across small steps, but include both ends of a turn.
+{
+  const view=new GroundView(),cam=new T.PerspectiveCamera(64,.5,.1,80);
+  cam.position.y=1.7;
+  const mesh=new T.InstancedMesh(new T.PlaneGeometry(),light.solid,1);
+  mesh.setMatrixAt(0,new T.Matrix4().makeTranslation(8.3,0,-6));
+  mesh.setColorAt(0,new T.Color());
+  const patch=patchView(mesh,2,2),cells=new Map([[0,mesh]]);
+  let passes=0;
+  mesh.userData.patch={apply:v=>{passes++;patch.apply(v)}};
+  const draw=()=>{
+    cam.updateProjectionMatrix();cam.updateMatrixWorld();
+    view.render(cells,cam,false);
+    return mesh.count
+  };
+  assert.equal(draw(),0);
+  cam.position.x=.4;cam.rotation.y=.04;
+  assert.equal(draw(),0);
+  assert.equal(passes,1);
+  cam.aspect=2;assert.equal(draw(),1);
+  cam.zoom=6;assert.equal(draw(),0);
+  cam.zoom=1;assert.equal(draw(),1);
+  cam.rotation.z=Math.PI/2;
+  assert.equal(draw(),0);
+  assert.equal(passes,5);
+  cam.position.x=1.25;draw();assert.equal(passes,5);
+  cam.position.x=1.7;draw();assert.equal(passes,6);
+  mesh.dispose();mesh.geometry.dispose()
+}
 
 // The callback must leave externally selected ranges and transformed
 // geometry alone. Reuse the camera while changing only its projection.

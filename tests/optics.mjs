@@ -32,12 +32,62 @@ assert.equal(frame(0),full);assert.equal(frame(0),full);
 optics.capturing=true;
 assert.equal(frame(0),resolved);
 
+// Both renderbuffers need the same sample count. Only interactive HDR
+// frames can opt into 2x, independent of how the photo was requested.
+function makeOptics(color,depth,ext=true){
+  const gl={
+    RENDERBUFFER:0x8D41,RGBA16F:0x881A,DEPTH_COMPONENT24:0x81A6,SAMPLES:0x80A9,
+    getExtension:()=>ext,
+    getInternalformatParameter:(_,format)=>Int32Array.from(format===gl.RGBA16F?color:depth)
+  };
+  return new Optics({...renderer,getContext:()=>gl},new Vector3(0,1,0),false,false,{u:{sunVP:{value:new Matrix4()}}})
+}
+const opt2x=makeOptics([4,2],[4,2]);
+opt2x.reflections.render=opt2x.rays.render=()=>{};
+opt2x.render(null,camera,0,2);
+assert.equal(opt2x.samples,2,'High interactive mode selects 2x MSAA when supported');
+assert.deepEqual([opt2x.low.width,opt2x.low.height],[240,135],'High retains the 3/4 lighting gather');
+assert.equal(opt2x.u.spatialWeight.value,0,'2x MSAA retains sample coverage alongside TAA');
+opt2x.photograph(null,camera,0);
+assert.equal(opt2x.samples,4,'Direct photo capture keeps 4x MSAA');
+assert.deepEqual([opt2x.low.width,opt2x.low.height],[240,135],'Photos retain the 3/4 lighting gather');
+opt2x.render(null,camera,0,2);
+assert.equal(opt2x.samples,2,'Interactive mode resumes after capture');
+opt2x.capturing=true;
+opt2x.renderInterior(null,camera,2);
+assert.equal(opt2x.samples,4,'Indoor photo capture keeps 4x MSAA');
+opt2x.capturing=false;
+opt2x.targets(2650,2000,2);
+assert(!opt2x.wide);
+assert.equal(opt2x.samples,4,'Large 8-bit targets keep 4x');
+for(const o of [makeOptics([4,2],[4]),makeOptics([4],[4,2]),makeOptics([2],[4,2]),makeOptics([4,2],[4,2],false)]){
+  o.targets(320,180,2);
+  assert.equal(o.samples,4,'Require 2x on both attachments of an HDR target')
+}
+for(const q of [0,1]){
+  opt2x.targets(320,180,q);
+  assert.equal(opt2x.samples,0)
+}
+opt2x.software=true;
+opt2x.targets(320,180,2);
+assert.equal(opt2x.samples,0);
+
+// A 4x-only device keeps its lighting target when entering and leaving
+// photo mode. Live High and the four exposures use the same 3/4 gather.
+const opt4Only=makeOptics([4],[4]);
+for(const still of [-1,0,1,2,3,-1]){
+  opt4Only.targets(1708,960,2,still);
+  assert.equal(opt4Only.samples,4);
+  assert.deepEqual([opt4Only.low.width,opt4Only.low.height],[1281,720])
+}
 
 const src=optics.final.fragmentShader;
 const luma=src.match(/float luma\([^}]*\}/)[0];
+const neighbors=src.match(/struct Neighbors[\s\S]*?\n\}/)[0];
 const filter=src.slice(src.indexOf('vec3 lowpass('),src.lastIndexOf('void main(){'));
 assert(optics.localFinish.fragmentShader.includes(filter));
-assert.equal(filter.match(/texture2D\(colorBuffer,/g).length,5);
+for(const pass of [optics.final,optics.localFinish,optics.roomFinish])
+  assert.equal(pass.fragmentShader.match(/texture2D\(colorBuffer,/g).length,5,'Reuse the five color samples');
 
 // Each sample is center, west, east, north, south. The last pair of colors
 // have almost identical luminance despite the hue change.
@@ -54,7 +104,7 @@ const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bi
   args:['--no-sandbox','--enable-unsafe-swiftshader','--disable-dev-shm-usage','--ignore-gpu-blocklist']});
 try{
   const page=await browser.newPage();
-  const rows=await page.evaluate(({samples,filter,luma,weights})=>{
+  const rows=await page.evaluate(({samples,neighbors,filter,luma,weights})=>{
     const cells=Object.values(samples),n=cells.length,canvas=document.createElement('canvas');
     canvas.width=n;canvas.height=1;
     const gl=canvas.getContext('webgl2',{antialias:false,alpha:false});
@@ -74,11 +124,13 @@ try{
       uniform float spatialWeight;
       out vec4 answer;
       ${luma}
+      ${neighbors}
       ${filter}
       void main(){
         vec2 p=vec2(gl_FragCoord.x*3.*pixel.x,.5);
-        float scale=texture2D(colorBuffer,p).r>1.?.25:1.;
-        answer=vec4(scale*lowpass(p),1.);
+        vec3 center=texture2D(colorBuffer,p).rgb;
+        float scale=center.r>1.?.25:1.;
+        answer=vec4(scale*lowpass(center,neighbors(p)),1.);
       }`);
     gl.linkProgram(program);
     if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
@@ -104,7 +156,7 @@ try{
         name==='tint'?Array.from(out.slice(i*4,i*4+3)):out[i*4]]))
     }
     return weights.map(run)
-  },{samples,filter,luma,weights:[full,seed,resolved]});
+  },{samples,neighbors,filter,luma,weights:[full,seed,resolved]});
   const [single,arrival,accumulated]=rows;
   const near=(v,expected)=>assert(Math.abs(v-expected)<=1.5,v+' vs '+expected);
   for(const r of rows){
@@ -135,7 +187,7 @@ try{
       {path:fileURLToPath(new URL('.'+pathname,root))})
   });
   await field.goto('http://localhost/');
-  const views=await field.evaluate(async()=>{
+  const {views,room}=await field.evaluate(async()=>{
     const T=await import('three'),{Optics}=await import('/src/optics.js');
     const renderer=new T.WebGLRenderer(),gl=renderer.getContext();
     const scene=new T.Scene(),camera=new T.PerspectiveCamera(64,1,.065,11200);
@@ -174,8 +226,27 @@ try{
       }
     }
     if(gl.getError())throw Error('Failed to draw level ground');
-    return views
+    // The room pass fetches neighbors only for valid reprojection. A
+    // four-exposure photo must use the previous energy without clipping.
+    renderer.setSize(16,16,false);
+    const interior=new T.Scene(),optics=new Optics(renderer,new T.Vector3(),false,false,light);
+    interior.background=new T.Color();
+    const drawRoom=(...levels)=>{
+      interior.onBeforeRender=()=>interior.background.setScalar(levels.shift());
+      optics.capturing=levels.length>1;
+      optics.renderInterior(interior,camera,1);
+      const p=new Uint8Array(4);
+      gl.readPixels(8,8,1,1,gl.RGBA,gl.UNSIGNED_BYTE,p);
+      if(gl.getError()||levels.length)throw Error('Failed to draw room exposures');
+      return p[0]
+    };
+    const room=[drawRoom(.8),drawRoom(.2),drawRoom(.8,.2,.2,.2)];
+    return {views,room}
   });
+  near(room[0],.8*255);
+  // All neighbors are .2. Clip the bright history to .2 + .014.
+  near(room[1],Math.sqrt((.2**2+.214**2)/2)*255);
+  near(room[2],Math.sqrt((.8**2+3*.2**2)/4)*255);
   for(const {name,step,shade} of views){
     assert(step<.25,name+' has stripes on level ground, '+step.toFixed(2)+' of 255 from row to row');
     assert(shade>8,name+' lost the shade beside a box')

@@ -8,6 +8,33 @@ const bins=10;
 function area(x,y,z){return x*y+x*z+y*z}
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 
+// These two scans dominate large worker rebuilds. Keep them outside
+// the recursive split so the inner loops operate on local typed arrays.
+function measureBounds(order,box,lo,hi,min,max){
+  for(let i=lo;i<hi;i++){
+    const k=order[i]*9;
+    for(let d=0;d<3;d++){
+      if(box[k+d]<min[d])min[d]=box[k+d];
+      if(box[k+d+3]>max[d])max[d]=box[k+d+3];
+      const c=box[k+d+6];
+      if(c<min[d+3])min[d+3]=c;
+      if(c>max[d+3])max[d+3]=c
+    }
+  }
+}
+function binBounds(order,box,lo,hi,dim,start,scale,hits,low,high){
+  for(let i=lo;i<hi;i++){
+    const k=order[i]*9;
+    const b=Math.min(bins-1,((box[k+6+dim]-start)*scale)|0);
+    hits[b]++;
+    for(let c=0;c<3;c++){
+      const o=3*b+c;
+      if(box[k+c]<low[o])low[o]=box[k+c];
+      if(box[k+c+3]>high[o])high[o]=box[k+c+3]
+    }
+  }
+}
+
 export function hierarchy(records,count,extraRows=0){
   const order=new Uint32Array(count);
   const box=new Float32Array(count*9);
@@ -35,16 +62,7 @@ export function hierarchy(records,count,extraRows=0){
       if(run<1.e-6)continue;
       const scale=bins/run,start=min[dim+3];
       low.fill(Infinity);high.fill(-Infinity);hits.fill(0);
-      for(let i=lo;i<hi;i++){
-        const k=order[i]*9;
-        const b=Math.min(bins-1,((box[k+6+dim]-start)*scale)|0);
-        hits[b]++;
-        for(let c=0;c<3;c++){
-          const o=3*b+c;
-          if(box[k+c]<low[o])low[o]=box[k+c];
-          if(box[k+c+3]>high[o])high[o]=box[k+c+3]
-        }
-      }
+      binBounds(order,box,lo,hi,dim,start,scale,hits,low,high);
       for(let sign=1;sign>=-1;sign-=2){
         let x=Infinity,y=Infinity,z=Infinity,X=-Infinity,Y=-Infinity,Z=-Infinity,total=0;
         for(let b=sign===1?0:bins-1;b>=0&&b<bins;b+=sign){
@@ -76,16 +94,7 @@ export function hierarchy(records,count,extraRows=0){
     const offset=used++*8;
     deepest=Math.max(deepest,depth);
     min.fill(Infinity);max.fill(-Infinity);
-    for(let i=lo;i<hi;i++){
-      const k=order[i]*9;
-      for(let d=0;d<3;d++){
-        if(box[k+d]<min[d])min[d]=box[k+d];
-        if(box[k+d+3]>max[d])max[d]=box[k+d+3];
-        const c=box[k+d+6];
-        if(c<min[d+3])min[d+3]=c;
-        if(c>max[d+3])max[d+3]=c
-      }
-    }
+    measureBounds(order,box,lo,hi,min,max);
     for(let d=0;d<3;d++){
       nodes[offset+d]=min[d]-.00073;
       nodes[offset+4+d]=max[d]+.00073

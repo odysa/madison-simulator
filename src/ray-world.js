@@ -6,6 +6,8 @@ import fieldUrl from './ray-worker.js?worker&url';
 
 import {openModule} from './module-worker.js';
 
+// Each 1024-texel row of the RGBA32F atlas occupies 16 KiB.
+const bandRows=144,cutoff2=275;
 const batches=/^([btg])-?[0-9]+_-?[0-9]+$/;
 
 function geometryKind(game,mesh,root,group){
@@ -134,6 +136,8 @@ export class RayWorld{
     this.waiting=new Set();
     this.atlases=[null,null];
     this.atlasSlot=0;
+    this.band=new T.DataTexture(null,1,1,T.RGBAFormat,T.FloatType);
+    this.offset=new T.Vector2();
     this.generation=0;
     this.invalidate()
   }
@@ -148,6 +152,9 @@ export class RayWorld{
   }
   get active(){return this.u.rayHeader.value.x>0}
   ready(){
+    // A settled photo preview does not draw another frame until this
+    // resolves. Complete any outstanding bands before waiting on the worker.
+    if(this.pendingUpload)this.stepUpload(true);
     if(!this.busy&&!this.next)return Promise.resolve(this.active);
     return new Promise(resolve=>this.waiting.add(resolve))
   }
@@ -159,7 +166,7 @@ export class RayWorld{
     this.worker?.terminate();this.worker=null;
     if(this.workerUrl)URL.revokeObjectURL(this.workerUrl);
     this.workerUrl=null;
-    this.known.clear();this.busy=false;this.next=null;
+    this.known.clear();this.busy=false;this.next=null;this.pendingUpload=null;
     this.invalidate();
     this.u.rayHeader.value.x=0;
     this.u.rayMoving.value.set(0,0);this.start=0;
@@ -177,7 +184,9 @@ export class RayWorld{
     this.failed=true;
     this.game.toast?.('Ray tracing unavailable on this device')
   }
-  update(){
+  update(photo=false){
+    // A settled photo may stop drawing before the worker finishes.
+    this.photo=photo;
     const {game,requested}=this;
     if(!this.enabled){
       if(this.worker)this.stop();
@@ -185,11 +194,14 @@ export class RayWorld{
     }
     const eye=game.camera.position;
     const q=game.compact?0:game.q;
-    if(this.active&&eye.distanceToSquared(this.center)>275){
+    // Finish before fast movement leaves the active field. A completed
+    // upload already refitted the moving meshes for this frame.
+    const committed=this.pendingUpload&&this.stepUpload(photo||!!this.next||!this.active||eye.distanceToSquared(this.center)>210);
+    if(this.active&&eye.distanceToSquared(this.center)>cutoff2){
       this.u.rayHeader.value.x=0;
       this.u.rayMoving.value.set(0,0)
     }
-    if(this.active)this.motion();
+    if(this.active&&!committed)this.motion();
     // Keep the original headroom under the 16.6 m cutoff for fast
     // travel, a slow worker, or a field that is still being built.
     const relaxed=!this.busy&&this.stats?.totalMs<300&&!game.drone?.flying&&
@@ -197,7 +209,7 @@ export class RayWorld{
     const rebuildDist2=relaxed?(q===2?110:q===1?90:58):(q>0?58:47);
     if(requested&&requested.q===q&&eye.distanceToSquared(requested.point)<rebuildDist2)return;
     this.requested=this.next={point:eye.clone(),q};
-    if(!this.busy)this.run()
+    if(!this.busy&&!this.pendingUpload)this.run()
   }
   motion(){
     const extra=this.vehicles.update(this.game,this.maxVehicles);
@@ -214,6 +226,9 @@ export class RayWorld{
   async run(){
     const job=this.next;
     if(!job)return;
+    // A queued position can be several metres behind a cyclist by the
+    // time the worker is free. Keep the submitted point fixed on retries.
+    if(job.started==null)job.point.copy(this.game.camera.position);
     let start=performance.now(),bitmaps;
     try{
       if(!this.worker){
@@ -271,49 +286,83 @@ export class RayWorld{
       this.retryCover()
     }
   }
+  stepUpload(flush=false){
+    const pending=this.pendingUpload;
+    const {slot,atlas,data,width,staticRows,job,counts}=pending;
+    const renderer=this.game.renderer;
+    // Copy into the inactive slot through Three so the texture bindings
+    // and pixel-store cache stay in sync. Only static rows are needed.
+    // The moving tail is refitted at publication, using the latest pose.
+    let copied=false;
+    if(this.active&&atlas.userData.ready&&renderer?.copyTextureToTexture&&
+      renderer.properties.has(atlas)&&!renderer.getContext().isContextLost()){
+      const row=pending.row;
+      const end=flush?staticRows:Math.min(row+bandRows,staticRows);
+      const image=this.band.image;
+      image.width=width;image.height=end-row;
+      image.data=data.subarray(4*row*width,4*end*width);
+      this.offset.set(0,row);
+      try{
+        renderer.copyTextureToTexture(this.band,atlas,null,this.offset);
+        copied=true
+      }catch{
+        // The full upload below replaces all bands if a copy fails.
+      }finally{image.data=null}
+      if(copied&&end<staticRows){pending.row=end;return false}
+    }
+    this.pendingUpload=null;
+    atlas.image.data=data;
+    atlas.clearUpdateRanges();
+    if(!copied){
+      atlas.userData.ready=false;
+      atlas.needsUpdate=true
+    }
+    this.atlasSlot=slot;
+    atlas.userData.generation=++this.generation;
+    this.u.rayAtlas.value=atlas;
+    this.center=job.point;
+    this.u.rayHeader.value.set(counts.end||2,this.center.x,this.center.y,this.center.z);
+    this.maxPeople=job.people;
+    this.maxVehicles=job.vehicles;
+    this.start=staticRows*width;
+    this.motion();
+    this.stats={...counts,submitMs:job.submitMs,bytes:job.bytes,textureBytes:data.byteLength,
+      totalMs:performance.now()-job.started,generation:this.generation};
+    if(this.next)this.run();
+    else this.done();
+    return true
+  }
   finish(result){
     const job=this.busy;
     if(!job)return;
     if(result.retryCover)return this.retryCover();
     this.busy=false;
     this.known=new Set(job.keepKeys);
-    if(!this.next||job.point.distanceToSquared(this.next.point)<184){
-      const {data,width,rows,...counts}=result;
-      // Alternate the atlas slots to avoid overwriting the last frame's
-      // texture while the GPU is still reading it.
-      const slot=this.atlasSlot^1;
-      let atlas=this.atlases[slot];
-      if(atlas&&atlas.image&&atlas.image.width===width&&atlas.image.height===rows){
-        atlas.image.data=data;
-        atlas.userData.ready=false;
-        atlas.clearUpdateRanges?.();
-        atlas.needsUpdate=true
-      }else{
-        atlas?.dispose();
-        atlas=new T.DataTexture(data,width,rows,T.RGBAFormat,T.FloatType);
-        atlas.name='Campus ray acceleration structure';
-        atlas.generateMipmaps=false;
-        atlas.minFilter=atlas.magFilter=T.NearestFilter;
-        atlas.onUpdate=()=>{atlas.userData.ready=true};
-        atlas.needsUpdate=true;
-        this.atlases[slot]=atlas
-      }
-      this.atlasSlot=slot;
-      atlas.userData.generation=++this.generation;
-      this.u.rayAtlas.value=atlas;
-      this.center=job.point;
-      // In open water the rigid meshes can be the only geometry. An
-      // empty root keeps their two moving subtrees enabled in that case.
-      if(!counts.end)data[3]=2;
-      this.u.rayHeader.value.set(counts.end||2,this.center.x,this.center.y,this.center.z);
-      this.maxPeople=job.people;
-      this.maxVehicles=job.vehicles;
-      this.start=(rows-motionRows(job.people+job.vehicles+2))*width;
-      this.motion();
-      this.stats={...counts,submitMs:job.submitMs,bytes:job.bytes,textureBytes:data.byteLength,
-        totalMs:performance.now()-job.started,generation:this.generation}
+    if(this.next){
+      // A result can still bridge the gap to the next field on a slow
+      // device. Never replace a closer field with a stale one after a turn.
+      const eye=this.game.camera.position,d2=eye.distanceToSquared(job.point);
+      if(d2>cutoff2||(this.active&&eye.distanceToSquared(this.center)<d2))return this.run()
     }
-    if(this.next)this.run();
-    else this.done()
+    const {data,width,rows,...counts}=result;
+    // In open water the rigid meshes can be the only geometry. Write the
+    // empty root's skip link before the first row is submitted.
+    if(!counts.end)data[3]=2;
+    // Alternate the atlas slots to avoid overwriting the last frame's
+    // texture while the GPU is still reading it.
+    const slot=this.atlasSlot^1;
+    let atlas=this.atlases[slot];
+    if(atlas?.image.width!==width||atlas.image.height!==rows){
+      atlas?.dispose();
+      atlas=new T.DataTexture(data,width,rows,T.RGBAFormat,T.FloatType);
+      atlas.name='Campus ray acceleration structure';
+      atlas.generateMipmaps=false;
+      atlas.minFilter=atlas.magFilter=T.NearestFilter;
+      atlas.onUpdate=()=>{atlas.userData.ready=true};
+      this.atlases[slot]=atlas
+    }
+    const staticRows=rows-motionRows(job.people+job.vehicles+2);
+    this.pendingUpload={slot,atlas,data,width,staticRows,row:0,job,counts};
+    this.stepUpload(this.photo||this.waiting.size>0)
   }
 }

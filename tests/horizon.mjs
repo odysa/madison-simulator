@@ -12,7 +12,7 @@ import {Weather} from '../src/weather.js';
 const load=name=>gunzipSync(readFileSync(new URL('../public/world/'+name+'.gz',import.meta.url)));
 const height=load('height'),data=load('backdrop');
 const world=new Campus(JSON.parse(load('campus')),new Int16Array(height.buffer,height.byteOffset,height.length/2),data);
-const scene=new T.Scene(),light={u:{},plants:{uniforms:{trees:{value:null}}}};
+const scene=new T.Scene(),light={u:{highQuality:{value:2}},plants:{uniforms:{trees:{value:null}}}};
 const weather=new Weather(scene,world,light);
 const {horizon,water,waterUniforms:u}=weather;
 const close=(a,b,err=1e-6)=>assert(Math.abs(a-b)<err,a+' != '+b);
@@ -173,6 +173,7 @@ const renderer={
     this.calls++;
     assert.equal(this.target,weather.rt);
     assert.equal(water.visible,false);
+    assert.equal(light.u.highQuality.value,2,'Keep High skyline detail and shadows in the mirror');
     assert.equal(s,scene);
     assert.equal(m,weather.mirrorCam);
     assert(m.projectionMatrix.elements.every(Number.isFinite));
@@ -225,5 +226,6 @@ cam.lookAt(-49.3,8.62,124.2);
 renderer.render=()=>{throw Error('intentional prepass failure')};
 assert.throws(()=>weather.reflect(renderer,scene,cam,8.5,2,true),/intentional/);
 assert.equal(renderer.target,renderer.prior);assert(water.visible);
+assert.equal(light.u.highQuality.value,2);
 console.log('Mendota horizon and water passed',{shoreCount,ridges,wetCells:wets,localCrowns:trees/4,
   skylineTriangles:index.count/3,lakeTriangles:indices.length/3,mirrorViews:frameCount});

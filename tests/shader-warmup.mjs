@@ -64,6 +64,46 @@ for(const enabled of [false,true])for(const compact of [false,true]){
   await warmupShaders(runtime);
   assert.equal(probes.length,count)
 }
+// Shader compilation can finish on the title screen. Only the next
+// outdoor draw knows which unused maps are near the camera.
+{
+  const frames=[],idle=[],uploads=[];
+  globalThis.requestAnimationFrame=fn=>frames.push(fn);
+  globalThis.requestIdleCallback=fn=>idle.push(fn);
+  renderer.properties=new WeakMap();
+  renderer.initTexture=tex=>uploads.push(tex);
+  const step=remaining=>{
+    assert.equal(frames.length,1);
+    assert.equal(idle.length,0);
+    frames.shift()();
+    idle.shift()({timeRemaining:()=>remaining})
+  };
+  const asset={map:new T.Texture({}),detail:new T.Texture({})};
+  const actor={visitor:{asset}},active=new Map([[0,actor],[1,actor]]);
+  const runtime={...game,frame:0,life:{people:{active}}};
+  await warmupShaders(runtime);
+  assert.equal(frames.length,0);
+  runtime.frame++;
+  runtime.warmVisitors();
+  assert(!runtime.warmVisitors);
+  step(10);
+  assert.deepEqual(uploads,[asset.map]);
+  renderer.properties.set(asset.detail,{}); // A regular draw got there first.
+  step(10);
+  assert.equal(uploads.length,1);
+  assert.equal(frames.length,0);
+  for(const cancelled of [false,true]){
+    const other={...game,life:runtime.life};
+    await warmupShaders(other);
+    other.warmVisitors();
+    other.cancelled=cancelled;
+    step(cancelled?10:1);
+    assert.equal(frames.length,0);
+    assert.equal(uploads.length,1)
+  }
+  delete globalThis.requestAnimationFrame;
+  delete globalThis.requestIdleCallback
+}
 for(const mode of ['cancel','loss','throw','reject']){
   lost=false;
   const runtime={...game,rays:{enabled:true}};

@@ -1,12 +1,18 @@
 // Check the actual renderbuffer formats. A GPU can filter a floating
 // texture without being able to render the required number of samples to it.
 export function highlightSupport(renderer,compact){
-  if(compact||typeof renderer?.getContext!=='function')return {single:false,multi:false};
+  const fallback={single:false,multi:false,two:false};
+  if(compact||typeof renderer?.getContext!=='function')return fallback;
   const gl=renderer.getContext();
   if(!gl.getExtension('EXT_color_buffer_float')&&!gl.getExtension('EXT_color_buffer_half_float'))
-    return {single:false,multi:false};
+    return fallback;
   const available=gl.getInternalformatParameter?.(gl.RENDERBUFFER,gl.RGBA16F,gl.SAMPLES);
-  return {single:true,multi:available?.includes(4)||false}
+  const multi=available?.includes(4)||false;
+  // Three uses D24 for our UnsignedInt depth texture. Both attachments
+  // must support 2x or the driver can round them to different counts.
+  const two=multi&&available.includes(2)&&
+    !!gl.getInternalformatParameter(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,gl.SAMPLES)?.includes(2);
+  return {single:true,multi,two}
 }
 export function keepHighlights(support,width,height,samples,quality){
   if(quality<1||width*height>4.45e6)return false;

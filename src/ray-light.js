@@ -130,7 +130,7 @@ void main(){
     vec2 uv=fract(random+vec2(.5,.618034)*float(i)+vec2(.254878,.0)*floor(float(i)*.5));
     vec3 dir=direct?solarDisc(uv):hemisphere(uv,n,tangent,other);
     float reach=direct?3.67:10.;
-    RayHit hit=rayTrace(source,dir,.018,reach);
+    RayHit hit=rayTrace(source,dir,.018,reach,direct);
     if(direct){
       if(hit.range<reach){
         float proximity=1.-smoothstep(.56,reach,hit.range);

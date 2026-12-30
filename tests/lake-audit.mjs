@@ -16,7 +16,7 @@ function walk(x,z,y){
   assert.equal(w.collide(x,z,.36),null,'blocked walk at '+x+', '+z)
 }
 function checkFittings(lake,summer){
-  const decks=lake.pierModels.filter(o=>o.name==='Cedar landing');
+  const decks=lake.pierModels.filter(o=>o.name==='Cedar landing'||o.name==='Tong Family Marina dock');
   const hardware=lake.pierModels.filter(o=>o.name==='Pier hardware');
   const parts=[...decks,...hardware,lake.group.getObjectByName('Goodspeed rails and safety equipment')];
   const vertices=parts.reduce((n,o)=>n+o.geometry.attributes.position.count,0);
@@ -27,6 +27,17 @@ function checkFittings(lake,summer){
   assert(triangles(parts)<=(summer?88964:81448),'pier detail exceeded the original triangle count');
   // The short west dock has a crowned guide next to an open two-leg cleat.
   const ray=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0));
+  // A former guide on the end face poked through the granite landing.
+  ray.ray.origin.set(-23.74218,1.3,-11.24121);
+  assert.equal(ray.intersectObjects(decks,false).length,0,'guide in the granite landing');
+  // The boards on the long walk and the attached finger have the same
+  // finish. The short dock on the east end is still cedar.
+  for(const [x,z,tile] of [[-45,-18,-6],[-72.4,-50,-6],[-24,-13,-9]]){
+    ray.ray.origin.set(x,1.3,z);
+    const hit=ray.intersectObjects(decks,false)[0];
+    assert(hit,'missing landing at '+[x,z]);
+    assert.equal(hit.object.geometry.attributes.tile.getX(hit.face.a),tile,'dock finish at '+[x,z])
+  }
   const above=(parts,x,z)=>{
     ray.ray.origin.set(x,1.3,z);
     return ray.intersectObjects(parts,false)[0].point.y

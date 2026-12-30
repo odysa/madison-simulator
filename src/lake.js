@@ -2,7 +2,7 @@ import {finish as buildNow} from './scenery-build.js';
 import * as T from 'three';
 import {Batch,shade,unit,rgb,vec,cross,plus} from './mesh.js';
 import {dist,bbox,inPolygon,random,TAU,PI} from './geo.js';
-import {swim} from './waterfront.js';
+import {swim,west} from './waterfront.js';
 import {marinaEdge} from './marina-grade.js';
 import {material,common,objVert,relief} from './light.js';
 const white=[1.084,1.067,1.026],steel=0xaeb4b3,rope=0x5e6061,teak=0xc28c60;
@@ -11,6 +11,7 @@ const line=(m,a,b,r,color=steel,mat=-1,n=5)=>m.tube(a,b,r,r,color,n,mat);
 const frame=0xd2d3cf,porcelain=0xe4e2dc,gray=0x818687,charcoal=0x343938;
 const metal=-1,glass=-2,gelcoat=-3,sailcloth=-4,aluminum=-5,panel=-6,
   plastic=-7,canvas=-8,weathered=-9,label=-10,brushed=-11;
+const panelPitch=.147;
 function notices(){
   if(typeof document==='undefined')return null;
   const c=document.createElement('canvas');
@@ -70,14 +71,17 @@ function marineFinish(light){
       // Light deck extrusions with recessed screws and drainage grooves.
       float h=fwidth(uv.y);
       float span=abs(fract(uv.y+.5)-.5);
-      float grout=(1.-smoothstep(.008,.024+h*.737,span))*(1.-smoothstep(.134,.68,h));
-      float dark=hash12(vec2(floor(uv.y),18.));
+      // A pixel spanning a whole board should see the average tone.
+      // Keep seams and per-board variation on the same distance fade.
+      float detail=1.-smoothstep(.134,.68,h);
+      float grout=(1.-smoothstep(.008,.024+h*.737,span))*detail;
+      float dark=mix(.5,hash12(vec2(floor(uv.y),18.)),detail);
       float scratch=tex(31.,uv*vec2(.645,.126)).g;
       float weather=tex(44.,uv*vec2(.38,.038)).r;
-      vec2 r=vec2((.5-abs(uv.x-.5))-.037,abs(fract(uv.y)-.5)-.218);
+      vec2 r=vec2((.5-abs(fract(uv.x)-.5))-.037,abs(fract(uv.y)-.5)-.218);
       r.x*=13.;
-      float screw=1.-smoothstep(.014,.043+min(.144,h),length(r));
-      base*=.841+.115*dark+.125*scratch+.074*weather-.49*grout-.55*screw*(1.-smoothstep(.08,.31,h));
+      float screw=(1.-smoothstep(.014,.043+min(.144,h),length(r)))*(1.-smoothstep(.08,.31,h));
+      base*=.841+.115*dark+.125*scratch+.074*weather-.49*grout-.55*screw;
       if(highQuality>.5)n=surfaceNormal(vP,n,.15*scratch+.3*weather-grout-.47*screw,.00132);
       base*=.976+.043*scratch;
       spec=.176+grout*.12;rough=31.;
@@ -394,13 +398,16 @@ function pier(group,poly,finish,w,index){
   // Some floating sections overlap at a joint. Offset their surfaces slightly
   // and lay boards across the gangway, keeping the survey footprint intact.
   const top=.864+index%5*.0012;
-  b.flat(poly,top,0xfffaf0,weathered);
+  // Two metres out from the east marina steps. The long walkway and
+  // its attached fingers share one footprint in both pier layouts.
+  const tong=inPolygon(poly,-55.3,marinaEdge(-55.3)-2);
+  b.flat(poly,top,tong?0xabb0b5:0xfffaf0,tong?panel:weathered);
   const long=segments.reduce((a,b)=>a.L>b.L?a:b);
   const {u,v}=segments.find(s=>s.L>long.L*.877&&Math.abs(s.u)>.873)||long;
   for(let i=0;i<b.tile.length;i++){
     const x=b.pos[3*i],z=b.pos[3*i+2];
     b.uv[2*i]=(-x*v+z*u)/3.231;
-    b.uv[2*i+1]=(x*u+z*v)/.157
+    b.uv[2*i+1]=(x*u+z*v)/(tong?panelPitch:.157)
   }
   for(const {x,z,a,c,L,u,v,nx,nz} of segments){
     const rot=Math.atan2(-nx,nz);
@@ -421,7 +428,7 @@ function pier(group,poly,finish,w,index){
       const d=L*(i+.186)/count;
       if(swim&&Math.abs(d-L*.49)<.91)continue;
       const [X,,Z]=along(d,.034);
-      if(w.deck(X,Z)>0||X>=-114.4&&X< -24&&Math.abs(Z-marinaEdge(X))<.12)continue;
+      if(w.deck(X,Z)>0||X>=-114.4&&X<west.pierEdge&&Math.abs(Z-marinaEdge(X))<.12)continue;
       b.at(X,0,Z);
       fitting(b,guideStem);
       fitting(b,guideCap);
@@ -436,7 +443,7 @@ function pier(group,poly,finish,w,index){
       }
     }
   }
-  const base=b.mesh(finish);base.name='Cedar landing';group.add(base);
+  const base=b.mesh(finish);base.name=tong?'Tong Family Marina dock':'Cedar landing';group.add(base);
   if(gear.idx.length){
     const detail=gear.mesh(finish);detail.name='Pier hardware';
     detail.userData.range=108;group.add(detail)
@@ -591,8 +598,8 @@ function goodspeed(group,w,finish){
 function swimDeck(m){
   const {half:h,length:L,head:H,width}=swim,end=width-h,join=L-H;
   const deck=0xc9c8be;
-  m.quad([-h,0,0],[h,0,0],[h,0,-L],[-h,0,-L],deck,panel,1,Math.round(L/.147),0,0,[0,1,0]);
-  m.quad([h,0,-join],[h,0,-L],[end,0,-L],[end,0,-join],deck,panel,1,Math.round((width-2*h)/.147),0,0,[0,1,0]);
+  m.quad([-h,0,0],[h,0,0],[h,0,-L],[-h,0,-L],deck,panel,1,Math.round(L/panelPitch),0,0,[0,1,0]);
+  m.quad([h,0,-join],[h,0,-L],[end,0,-L],[end,0,-join],deck,panel,1,Math.round((width-2*h)/panelPitch),0,0,[0,1,0]);
   // A metal bridge plate covers the joint with the promenade.
   m.box(0,.005,-.111,h*2+.032,.012,.374,0xadaea9,brushed);
   for(const s of sides)for(let j=-4;j<=4;j++){

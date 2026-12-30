@@ -34,7 +34,7 @@ const pen=new Proxy({},{get:()=>()=>({addColorStop(){}})});
 globalThis.document={createElement:()=>({getContext(type,options){
   if([1028,260,68,36].includes(this.width)){
     assert.equal(type,'2d');
-    assert.equal(!!options?.willReadFrequently,this.width===36)
+    assert.equal(!!options?.willReadFrequently,this.width===36||this.width===68)
   }
   return pen
 }})};
@@ -48,6 +48,12 @@ assert.equal(texture(a).image,null);
 const c=build(1),d=build(1),e=build(2);
 assert.equal(texture(c).image,spare);
 assert.equal(new Set([b,c,d,e].map(m=>texture(m).image)).size,4);
-for(const m of [b,c,d,e,build(0),build(3)])release(m);
-release(build(3));
+const f=build(3);
+const distant=[texture(e).image,texture(f).image];
+for(const m of [b,c,d,e,f,build(0)])release(m);
+for(const lod of [3,2]){
+  const tile=build(lod);
+  assert.equal(texture(tile).image,distant[lod-2]);
+  release(tile)
+}
 console.log(checks,'terrain grids matched, retired masks stayed exclusive');

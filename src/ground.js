@@ -263,9 +263,9 @@ function splat(world,x,z,scale,pool){
     c=document.createElement('canvas');
     c.width=c.height=128*scale+4
   }
-  // Request CPU backing only for distant terrain. Creating many small
-  // accelerated canvases triggered context loss on Intel Arc (#340).
-  const ctx=c.getContext('2d',scale===.25?{willReadFrequently:true}:undefined);
+  // Eclipsemos (#340, #341) traced an Intel Arc context loss to distant
+  // masks. Hint CPU backing for the 36 and 68 px canvases on first use.
+  const ctx=c.getContext('2d',scale<1?{willReadFrequently:true}:undefined);
   ctx.save();
   ctx.fillStyle='#000';ctx.fillRect(0,0,c.width,c.height);
   ctx.setTransform(scale,0,0,scale,2-scale*x,2-scale*z);

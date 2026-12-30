@@ -14,6 +14,7 @@ import {visitorPack} from '../scripts/visitor-packs.mjs';
 const out=resolve(process.argv[2]||join(root,'..'));
 const path=join(out,title+'.html');
 const html=readFileSync(path,'utf8');
+assert.doesNotMatch(html,/__madversePerf|perf-hud|__madverse_perf/,'Devtool in the offline release');
 for(const compact of [true,false])
   assert(html.includes(visitorPack(compact).toString('base64')),'Missing or stale textures for visitors');
 const archive=readFileSync(join(out,title+'-source.zip'));
@@ -56,6 +57,8 @@ for(const file of ['public/world/campus.gz','public/world/height.gz','public/wor
   'public/inside/rath-light.webp','public/inside/rath-tiles.webp','src/district-worker.js','src/texture-worker.js','src/ray-worker.js','src/ray-shader.js','src/main.js','README.md','package.json','package-lock.json','scripts/package.mjs','tests/portable.mjs']){
   assert(names.has(file),'Missing '+file)
 }
+assert(names.has('devtool/perf/enabled.js')&&names.has('devtool/perf/vite-plugin.mjs'));
+assert(![...names].some(file=>file.startsWith('devtool/perf/logs/')&&file.endsWith('.json')));
 for(const dep of ['three','lucide','@fontsource-variable/dm-sans','@fontsource-variable/fraunces']){
   assert(html.includes(readFileSync(join(root,'node_modules',dep,'LICENSE'),'utf8').trim()),'Missing license for '+dep)
 }

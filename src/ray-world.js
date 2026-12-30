@@ -29,9 +29,13 @@ function geometryKind(game,mesh,root,group){
 // Retain a one-metre thumbnail per ground block in the worker, never in
 // the primary draw stream. CanvasTexture uses top-left UVs for this map.
 let cover;
-function terrainCover(mesh){
-  const source=mesh.material.uniforms?.groundMap?.value?.image;
+const coverCache=new WeakMap();
+function terrainCover(texture){
+  // A released tile's canvas can be repainted for a different tile.
+  const source=texture?.image;
   if(!source)return null;
+  const cached=coverCache.get(texture);
+  if(cached)return cached.slice();
   if(!cover){
     const temp=document.createElement('canvas');
     temp.width=temp.height=128;
@@ -41,10 +45,12 @@ function terrainCover(mesh){
   const size=source.width-4;
   cover.fillStyle='#000';cover.fillRect(0,0,128,128);
   cover.drawImage(source,2,2,size,size,0,0,128,128);
-  return cover.getImageData(0,0,128,128).data
+  const pixels=cover.getImageData(0,0,128,128).data;
+  coverCache.set(texture,pixels);
+  return pixels.slice()
 }
-export function nearbyGeometry(game,eye,distance,known){
-  const keys=[],added=[],transfer=[];
+export function nearbyGeometry(game,eye,distance,known,{keepDistance=distance,asyncCover=false}={}){
+  const keys=[],keepKeys=[],added=[],transfer=[],pendingCovers=[];
   let bytes=0;
   // Copy each unique attribute only once. Several adjacent partitions of a
   // building share a position/tint array but have separate index buffers.
@@ -61,8 +67,10 @@ export function nearbyGeometry(game,eye,distance,known){
   }
   // Coordinates in the static world batches are already in metres.
   // Do not capture animated skinned meshes or a moving boat's local mesh.
+  const scanRadius=Math.max(distance,keepDistance);
   for(const root of game.scene.children){
     const group=batches.exec(root.name)?.[1];
+    let retainOnly=false;
     if(group==='g'||group==='t'){
       const [x,z]=root.name.slice(1).split('_').map(Number);
       const step=group==='g'?128:48;
@@ -71,7 +79,8 @@ export function nearbyGeometry(game,eye,distance,known){
       const margin=group==='g'?0:33;
       const dx=Math.max(0,step*x-eye.x,eye.x-step*(x+1));
       const dz=Math.max(0,step*z-eye.z,eye.z-step*(z+1));
-      if(dx*dx+dz*dz>(distance+margin)**2)continue
+      if(dx*dx+dz*dz>(scanRadius+margin)**2)continue;
+      retainOnly=dx*dx+dz*dz>(distance+margin)**2
     }
     root.traverseVisible(m=>{
       if(!m.isMesh||m.isInstancedMesh||m.isSkinnedMesh||!(m.layers.mask&1))return;
@@ -80,18 +89,34 @@ export function nearbyGeometry(game,eye,distance,known){
       const kind=geometryKind(game,m,root,group);
       if(!kind)return;
       if(!geo.boundingSphere)geo.computeBoundingSphere();
-      if(geo.boundingSphere.distanceToPoint(eye)>(kind==='leaves'?34:distance)+1.2)return;
+      const limit=(kind==='leaves'?34:distance)+1.2;
+      const sphereDist=geo.boundingSphere.distanceToPoint(eye);
       const id=geo.id;
+      if(retainOnly||sphereDist>limit){
+        // Retain recently transferred meshes in a hysteresis band so curves
+        // and slight back-and-forth motion do not evict and re-copy buffers.
+        if(known.has(id)&&sphereDist<=limit+(keepDistance-distance))keepKeys.push(id);
+        return
+      }
       keys.push(id);
+      keepKeys.push(id);
       if(known.has(id))return;
       const needUV=kind==='leaves'||kind==='facade'||kind==='chairs'||kind==='garden';
-      const cover=kind==='ground'?terrainCover(m):null;
-      if(cover){transfer.push(cover.buffer);bytes+=cover.byteLength}
-      added.push({id,kind,cover,index:copy(geo.index.array),position:copy(a.position.array),
-        tint:copy(a.tint?.array),tile:copy(a.tile?.array),uv:needUV?copy(a.uv?.array):null})
+      const item={id,kind,cover:null,index:copy(geo.index.array),position:copy(a.position.array),
+        tint:copy(a.tint?.array),tile:copy(a.tile?.array),uv:needUV?copy(a.uv?.array):null};
+      if(kind==='ground'){
+        const texture=m.material.uniforms?.groundMap?.value,source=texture?.image;
+        if(asyncCover&&source&&!coverCache.has(texture)&&source.width>4&&source.height>4){
+          pendingCovers.push({item,source})
+        }else{
+          item.cover=terrainCover(texture);
+          if(item.cover){transfer.push(item.cover.buffer);bytes+=item.cover.byteLength}
+        }
+      }
+      added.push(item)
     })
   }
-  return {keys,added,bytes,transfer}
+  return {keys,keepKeys,added,bytes,transfer,pendingCovers}
 }
 
 // The main thread only updates the texture at the boundary between frames.
@@ -107,6 +132,8 @@ export class RayWorld{
     this.boat=new KayakField();
     this.vehicles=new VehicleField();
     this.waiting=new Set();
+    this.atlases=[null,null];
+    this.atlasSlot=0;
     this.generation=0;
     this.invalidate()
   }
@@ -137,7 +164,11 @@ export class RayWorld{
     this.u.rayHeader.value.x=0;
     this.u.rayMoving.value.set(0,0);this.start=0;
     this.vehicles.update(this.game,0);
-    this.u.rayAtlas.value?.dispose();this.u.rayAtlas.value=null;
+    for(let i=0;i<this.atlases.length;i++){
+      this.atlases[i]?.dispose();
+      this.atlases[i]=null
+    }
+    this.u.rayAtlas.value=null;
     this.done()
   }
   fail(message){
@@ -159,7 +190,12 @@ export class RayWorld{
       this.u.rayMoving.value.set(0,0)
     }
     if(this.active)this.motion();
-    if(requested&&requested.q===q&&eye.distanceToSquared(requested.point)<(q>0?58:47))return;
+    // Keep the original headroom under the 16.6 m cutoff for fast
+    // travel, a slow worker, or a field that is still being built.
+    const relaxed=!this.busy&&this.stats?.totalMs<300&&!game.drone?.flying&&
+      game.state?.mode!=='hotdog'&&game.state?.speed<8;
+    const rebuildDist2=relaxed?(q===2?110:q===1?90:58):(q>0?58:47);
+    if(requested&&requested.q===q&&eye.distanceToSquared(requested.point)<rebuildDist2)return;
     this.requested=this.next={point:eye.clone(),q};
     if(!this.busy)this.run()
   }
@@ -168,9 +204,17 @@ export class RayWorld{
     if(this.game.kayak.afloat)extra.push(...this.boat.update(this.game.kayak));
     this.people.update(this.game,this.start,this.maxPeople,extra)
   }
-  run(){
+  retryCover(){
+    // Recollect from live textures. An old tile may already be retired.
+    this.syncCover=true;
+    this.next??=this.busy;
+    this.busy=null;
+    this.run()
+  }
+  async run(){
     const job=this.next;
     if(!job)return;
+    let start=performance.now(),bitmaps;
     try{
       if(!this.worker){
         const {worker,url}=openModule(fieldUrl,'Local reflections');
@@ -179,34 +223,84 @@ export class RayWorld{
         worker.onmessageerror=()=>{if(this.worker===worker)this.fail('Invalid geometry data')};
         worker.onmessage=({data})=>{if(this.worker===worker)this.finish(data)}
       }
+      const worker=this.worker;
       this.busy=job;this.next=null;
-      job.started=performance.now();
+      job.started??=start;job.submitMs??=0;job.bytes??=0;
       const {q,point}=job;
       const distance=[32,44,54][q],limit=[24000,51000,86000][q];
-      const {added,keys,bytes,transfer}=nearbyGeometry(this.game,point,distance,this.known);
-      this.known=new Set(keys);
+      const asyncCover=!this.syncCover&&typeof createImageBitmap==='function'&&typeof OffscreenCanvas==='function';
+      const {added,keys,keepKeys,bytes,transfer,pendingCovers}=nearbyGeometry(
+        this.game,point,distance,this.known,{keepDistance:distance+28,asyncCover}
+      );
       job.people=actorLimit(this.game);
       // Reserve two slots so a mode change by the shore needs no rebuild.
       job.vehicles=vehicleLimit(this.game);
       const extraRows=motionRows(job.people+job.vehicles+2);
-      this.worker.postMessage({eye:point.toArray(),distance,limit,keys,added,extraRows},transfer);
-      job.submitMs=performance.now()-job.started;
-      job.bytes=bytes
-    }catch(e){this.fail(e.message)}
+      const prevRows=this.atlases[this.atlasSlot^1]?.image?.height||this.u.rayAtlas.value?.image?.height||0;
+      let bitmapBytes=0;
+      if(pendingCovers.length){
+        // Snapshot now, resize in the worker. Resizing in createImageBitmap
+        // can block the main thread and changes the road/grass mask colors.
+        const pending=pendingCovers.map(async({source})=>{
+          try{return await createImageBitmap(source)}catch{return null}
+        });
+        job.submitMs+=performance.now()-start;
+        bitmaps=await Promise.all(pending);
+        start=performance.now();
+        if(this.busy!==job||this.worker!==worker){
+          for(const bm of bitmaps)bm?.close();
+          return
+        }
+        for(let i=0;i<bitmaps.length;i++){
+          const bm=bitmaps[i];
+          if(!bm)throw Error('Terrain snapshot unavailable');
+          pendingCovers[i].item.coverBitmap=bm;
+          bitmapBytes+=4*bm.width*bm.height;
+          transfer.push(bm)
+        }
+      }
+      job.keepKeys=keepKeys;
+      worker.postMessage({eye:point.toArray(),distance,limit,keys,keepKeys,added,extraRows,prevRows},transfer);
+      job.submitMs+=performance.now()-start;
+      // Account for the RGBA size even when a bitmap handle transfers zero-copy.
+      job.bytes+=bytes+bitmapBytes
+    }catch(e){
+      if(!bitmaps)return this.fail(e.message);
+      for(const bm of bitmaps)bm?.close();
+      job.submitMs+=performance.now()-start;
+      this.retryCover()
+    }
   }
   finish(result){
     const job=this.busy;
-    this.busy=false;
     if(!job)return;
+    if(result.retryCover)return this.retryCover();
+    this.busy=false;
+    this.known=new Set(job.keepKeys);
     if(!this.next||job.point.distanceToSquared(this.next.point)<184){
       const {data,width,rows,...counts}=result;
-      const atlas=new T.DataTexture(data,width,rows,T.RGBAFormat,T.FloatType);
-      atlas.name='Campus ray acceleration structure';
-      atlas.generateMipmaps=false;
-      atlas.minFilter=atlas.magFilter=T.NearestFilter;
-      atlas.onUpdate=()=>{atlas.userData.ready=true};
-      atlas.needsUpdate=true;
-      this.u.rayAtlas.value?.dispose();
+      // Double-buffer the ray atlas so uploads never overwrite a texture
+      // still in flight on the GPU (which stalls Metal/ANGLE for ~50 ms)
+      // while reusing GPU storage across rebuilds and still toggling
+      // u.rayAtlas.value so RayLight resets its temporal history cleanly.
+      const slot=this.atlasSlot^1;
+      let atlas=this.atlases[slot];
+      if(atlas&&atlas.image&&atlas.image.width===width&&atlas.image.height===rows){
+        atlas.image.data=data;
+        atlas.userData.ready=false;
+        atlas.clearUpdateRanges?.();
+        atlas.needsUpdate=true
+      }else{
+        atlas?.dispose();
+        atlas=new T.DataTexture(data,width,rows,T.RGBAFormat,T.FloatType);
+        atlas.name='Campus ray acceleration structure';
+        atlas.generateMipmaps=false;
+        atlas.minFilter=atlas.magFilter=T.NearestFilter;
+        atlas.onUpdate=()=>{atlas.userData.ready=true};
+        atlas.needsUpdate=true;
+        this.atlases[slot]=atlas
+      }
+      this.atlasSlot=slot;
       this.u.rayAtlas.value=atlas;
       this.center=job.point;
       // In open water the rigid meshes can be the only geometry. An

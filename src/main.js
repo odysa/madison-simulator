@@ -1,5 +1,6 @@
 import './style.css';
 import './hud.css';
+import {profiling} from '../devtool/perf/enabled.js';
 import './panels.css';
 import './activities.css';
 import {activityList,featureGames} from './activities.js';
@@ -55,6 +56,7 @@ const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
 let seen,stored={};
 try{stored=JSON.parse(seen=localStorage.getItem(prefs))||{}}catch{}
 const link=new URLSearchParams(location.search);
+let pendingPerf=profiling&&link.get('perf')==='1';
 const requestedLight=link.get('light');
 // Let a visitor sample High from a direct link on one device without
 // overwriting the quality they chose for subsequent ordinary visits.
@@ -323,6 +325,7 @@ function screen(to,{unavailable=false}={}){
     launchChoices(unavailable);audio.mode('title');return
   }
   lastTick=lastDraw=performance.now();lastInfo=0;
+  if(profiling)game?.perf?.resetPacing();
   audio.mode('game');
   canvas.focus({preventScroll:true});
   if(to==='game'){if(!flying())race?.resume();flock?.refresh();telemetry(true)}
@@ -337,10 +340,17 @@ async function prepare(startsInside=!!initialVisit){
       player=game.player;
       atlas=new Atlas(game.world,{
         destinations:VENUES,onTravel:travel,onGame:id=>startActivity(id,'map'),
-        onClose:()=>{if(view==='map')screen('game')},
+        onClose:()=>{if(profiling)atlas.perfHeatmap?.onMapClose();if(view==='map')screen('game')},
         onTarget:p=>target(p),
         onPeer:peer=>{atlas.close();popup('friends');friends.meet(peer.id).catch(()=>friends.note('Could not reach this spot.'))}
       });
+      // Keep the dynamic import behind a build-time condition. Otherwise Vite
+      // can extract the profiler stylesheet into the public game's CSS.
+      if((import.meta.env.DEV||import.meta.env.MODE==='perf')&&game.renderer?.getContext){
+        const {attach}=await import('../devtool/perf/index.js');
+        attach(game,atlas);
+        if(pendingPerf){pendingPerf=false;game.perf.setMode('full')}
+      }
       friends=game.friends=new Friends({
         game,atlas,saveName,activity,read:()=>({player,state,profile:playerProfile(settings),paused:view!=='game',interior:game.interior?.id,
           dance:friends?.gestures.dance,
@@ -700,7 +710,8 @@ function openMap(){
   if(view==='map'){atlas.close();return}
   if(view!=='game'&&view!=='pause')return;
   dismiss(true);stop();view='map';
-  atlas.open(game.interior?{...state,...indoors.outside()}:state)
+  atlas.open(game.interior?{...state,...indoors.outside()}:state);
+  if(profiling)atlas.perfHeatmap?.onMapOpen()
 }
 function jump(){
   if(view!=='game'||flying()||game.fishing.busy)return;
@@ -877,11 +888,18 @@ function update(){
   queued=0;
   if(!active()||document.hidden)return;
   const now=performance.now(),ms=now-lastDraw;
+  const perf=profiling&&game?.perf?.active?game.perf:null;
+  perf?.noteRaf(now);
+  const simT0=perf?performance.now():0;
   physics(now);
   if(!active())return;
   friends.gestures.tick();
+  const simMs=perf?performance.now()-simT0:0;
+  let uiMs=0;
   if(now-lastInfo>65){
+    const uiT0=perf?performance.now():0;
     if(view==='game')telemetry();else if(!flying())audio.update(state,player.sail,game?.hotdog?.sourcePosition(),player?.hotdogView==='first');
+    if(perf)uiMs+=performance.now()-uiT0;
     lastInfo=now
   }
   // Environment and reflection changes must be visible on the first frame
@@ -898,14 +916,20 @@ function update(){
     photoSession.field=game.rays.generation;
     if(mode){
       lastDraw=now;zoomDirty=false;
+      perf?.beginFrame(now,ms,simMs,uiMs);
       game.render(0,{...mode,zoom});
-      game.frames?.submit(now)
+      game.frames?.submit(now);
+      perf?.endFrame(performance.now())
     }
   }else if(game.force||zoomDirty||ms>=(still?136:9)){
     lastDraw=now;zoomDirty=false;
+    perf?.beginFrame(now,ms,simMs,uiMs);
     game.render(Math.min(ms*.001,.48));
     game.frames?.submit(now);
-    atlas.projectLabels(game.camera,flying()?{...state,x:game.drone.x,z:game.drone.z,target:null}:state,!game.interior)
+    perf?.beginCpu('ui');
+    atlas.projectLabels(game.camera,flying()?{...state,x:game.drone.x,z:game.drone.z,target:null}:state,!game.interior);
+    perf?.endCpu('ui');
+    perf?.endFrame(performance.now())
   }
   queued=requestAnimationFrame(update)
 }
@@ -1156,6 +1180,14 @@ canvas.addEventListener('wheel',e=>{
 document.addEventListener('fullscreenchange',fullIcon);
 window.addEventListener('keydown',e=>{
   const key=e.code;
+  if(profiling&&key==='KeyP'&&e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+    if(e.repeat||e.isComposing||e.target instanceof HTMLInputElement||
+      e.target instanceof HTMLTextAreaElement||e.target.isContentEditable)return;
+    e.preventDefault();
+    if(game?.perf)game.perf.cycle();
+    else pendingPerf=!pendingPerf;
+    return
+  }
   if(e.ctrlKey||e.metaKey||e.altKey||view==='loading'||view==='pool'||gameIds.includes(view)||e.defaultPrevented)return;
   if(panelName){
     if(e.target.id==='player-name'&&key==='Enter'&&!e.isComposing){
@@ -1288,6 +1320,7 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden&&view==='game'&&race?.run&&!race.run.finished)popup('pause');
   friends?.gestures.reset();
   audio.fade();player?.stop();lastTick=lastDraw=performance.now();
+  if(profiling)game?.perf?.resetPacing();
   photoSession.reset();
   if(!document.hidden&&active()&&!queued)queued=requestAnimationFrame(update)
 });

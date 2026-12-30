@@ -1,0 +1,326 @@
+#perf-hud{
+  position:fixed;
+  top:calc(var(--top,24px) + 104px);
+  right:var(--edge,24px);
+  z-index:40;
+  width:336px;
+  max-width:calc(100vw - 24px);
+  max-height:calc(100vh - var(--top,24px) - var(--btm,24px) - 164px);
+  overflow-y:auto;
+  overflow-x:hidden;
+  padding:10px 12px;
+  border-radius:13px;
+  border:1px solid rgba(255,255,255,.15);
+  background:rgba(15,17,22,.84);
+  backdrop-filter:blur(18px) saturate(160%);
+  -webkit-backdrop-filter:blur(18px) saturate(160%);
+  box-shadow:0 12px 32px rgba(0,0,0,.44),inset 0 1px 0 rgba(255,255,255,.07);
+  color:#f4f6fa;
+  font:500 11.5px/1.35 -apple-system,BlinkMacSystemFont,'SF Pro Text','DM Sans Variable',system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;
+  pointer-events:auto;
+  user-select:text;
+  -webkit-user-select:text;
+}
+#perf-hud.compact{
+  width:274px;
+  padding:8px 10px;
+}
+#perf-hud .ph-mono{
+  font-family:'SF Mono',ui-monospace,Menlo,Monaco,Consolas,monospace;
+  font-variant-numeric:tabular-nums;
+}
+#perf-hud .ph-head{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  padding-bottom:6px;
+  border-bottom:1px solid rgba(255,255,255,.09);
+  cursor:grab;
+}
+#perf-hud .ph-head:active{cursor:grabbing}
+#perf-hud .ph-gpu{
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  font-size:11px;
+  font-weight:650;
+  color:rgba(244,246,250,.92);
+}
+#perf-hud .ph-meta{
+  margin-top:1px;
+  font-size:10px;
+  color:rgba(232,238,248,.58);
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+#perf-hud .ph-head-btns{
+  display:flex;
+  align-items:center;
+  gap:4px;
+  flex:none;
+}
+#perf-hud .ph-btn{
+  height:21px;
+  padding:0 7px;
+  border-radius:6px;
+  border:1px solid rgba(255,255,255,.13);
+  background:rgba(255,255,255,.07);
+  color:rgba(244,246,250,.88);
+  font:600 10px/1 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;
+  gap:4px;
+}
+#perf-hud .ph-btn:hover{
+  background:rgba(255,255,255,.16);
+  border-color:rgba(255,255,255,.25);
+}
+#perf-hud .ph-btn[aria-pressed=true]{
+  background:rgba(56,189,248,.24);
+  border-color:rgba(125,211,252,.5);
+  color:#e0f2fe;
+}
+#perf-hud .ph-hero{
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr);
+  align-items:center;
+  gap:10px;
+  padding:8px 0 6px;
+}
+#perf-hud .ph-fps-wrap{
+  display:flex;
+  flex-direction:column;
+  min-width:100px;
+}
+#perf-hud .ph-fps-row{
+  display:flex;
+  align-items:baseline;
+  gap:4px;
+}
+#perf-hud .ph-fps{
+  font-size:25px;
+  font-weight:700;
+  line-height:1;
+  letter-spacing:-.03em;
+  color:#4ade80;
+}
+#perf-hud .ph-fps.warn{color:#fbbf24}
+#perf-hud .ph-fps.bad{color:#f87171}
+#perf-hud .ph-fps-unit{
+  font-size:10px;
+  font-weight:650;
+  color:rgba(232,238,248,.58);
+  letter-spacing:.04em;
+}
+#perf-hud .ph-ms-row{
+  margin-top:3px;
+  font-size:10.5px;
+  color:rgba(232,238,248,.82);
+}
+#perf-hud .ph-ms-sub{
+  font-size:9.5px;
+  color:rgba(232,238,248,.52);
+}
+#perf-hud .ph-graph-box{
+  position:relative;
+  height:48px;
+  border-radius:7px;
+  background:rgba(0,0,0,.35);
+  border:1px solid rgba(255,255,255,.08);
+  overflow:hidden;
+}
+#perf-hud.compact .ph-graph-box{height:38px}
+#perf-hud .ph-graph{display:block;width:100%;height:100%}
+#perf-hud .ph-badge-row{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:6px;
+  padding-bottom:7px;
+}
+#perf-hud.compact .ph-badge-row{padding-top:3px;padding-bottom:0}
+#perf-hud .ph-badge{
+  display:inline-flex;
+  align-items:center;
+  padding:2px 8px;
+  border-radius:999px;
+  font-size:10px;
+  font-weight:650;
+  background:rgba(52,211,153,.16);
+  color:#6ee7b7;
+  border:1px solid rgba(52,211,153,.32);
+  max-width:100%;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+#perf-hud .ph-badge.shader{background:rgba(232,121,249,.2);color:#f5d0fe;border-color:rgba(232,121,249,.45)}
+#perf-hud .ph-badge.upload{background:rgba(192,132,252,.2);color:#e9d5ff;border-color:rgba(192,132,252,.45)}
+#perf-hud .ph-badge.stream{background:rgba(251,191,36,.18);color:#fde68a;border-color:rgba(251,191,36,.42)}
+#perf-hud .ph-badge.gpu{background:rgba(251,113,133,.18);color:#fecdd3;border-color:rgba(251,113,133,.42)}
+#perf-hud .ph-badge.cpu{background:rgba(251,146,60,.18);color:#fed7aa;border-color:rgba(251,146,60,.42)}
+#perf-hud .ph-hint-key{
+  font-size:9.5px;
+  color:rgba(232,238,248,.42);
+  white-space:nowrap;
+}
+#perf-hud .ph-body{
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+  padding-top:7px;
+  border-top:1px solid rgba(255,255,255,.09);
+}
+#perf-hud.compact .ph-body{display:none}
+#perf-hud .ph-meters{
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+}
+#perf-hud .ph-meter-top{
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:8px;
+  margin-bottom:3px;
+}
+#perf-hud .ph-meter-name{
+  font-size:10.5px;
+  font-weight:600;
+  color:rgba(235,240,248,.82);
+}
+#perf-hud .ph-meter-val{
+  font-size:10px;
+  color:rgba(244,246,250,.92);
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+#perf-hud .ph-track{
+  width:100%;
+  height:5px;
+  border-radius:999px;
+  background:rgba(255,255,255,.09);
+  overflow:hidden;
+}
+#perf-hud .ph-track-sm{height:3px;margin-top:2px}
+#perf-hud .ph-track i{
+  display:block;
+  height:100%;
+  border-radius:999px;
+  transition:width .16s linear;
+}
+#perf-hud .ph-sec-head{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  font-size:9.5px;
+  font-weight:700;
+  letter-spacing:.05em;
+  text-transform:uppercase;
+  color:rgba(232,238,248,.52);
+  margin-bottom:4px;
+}
+#perf-hud .ph-sec-val{
+  font-weight:600;
+  letter-spacing:0;
+  text-transform:none;
+  color:rgba(244,246,250,.86);
+}
+#perf-hud .ph-spikes{
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+  font-size:10.5px;
+}
+#perf-hud .ph-spike{
+  padding:4px 6px;
+  border-radius:6px;
+  background:rgba(255,255,255,.045);
+  border:1px solid rgba(255,255,255,.06);
+}
+#perf-hud .ph-spike-top{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:6px;
+}
+#perf-hud .ph-spike-sub{
+  margin-top:2px;
+  font-size:10px;
+  color:rgba(232,238,248,.68);
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+#perf-hud .ph-tag{
+  display:inline-block;
+  padding:1px 5px;
+  margin-right:5px;
+  border-radius:4px;
+  font-size:9.5px;
+  font-weight:700;
+}
+#perf-hud .ph-tag.shader{background:rgba(232,121,249,.26);color:#f5d0fe}
+#perf-hud .ph-tag.upload,#perf-hud .ph-tag.raybvh{background:rgba(192,132,252,.24);color:#e9d5ff}
+#perf-hud .ph-tag.stream,#perf-hud .ph-tag.shadow{background:rgba(251,191,36,.24);color:#fde68a}
+#perf-hud .ph-tag.gpu{background:rgba(251,113,133,.24);color:#fecdd3}
+#perf-hud .ph-tag.cpu{background:rgba(251,146,60,.24);color:#fed7aa}
+#perf-hud .ph-tag.gc{background:rgba(148,163,184,.24);color:#e2e8f0}
+#perf-hud .ph-drawer{
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+  padding:7px 8px;
+  border-radius:8px;
+  background:rgba(0,0,0,.3);
+  border:1px solid rgba(255,255,255,.08);
+  font-size:10px;
+}
+#perf-hud .ph-insp-row{margin-bottom:3px}
+#perf-hud .ph-grid{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:2px 10px;
+}
+#perf-hud .ph-rows{
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+}
+#perf-hud .ph-kv{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:6px;
+}
+#perf-hud .ph-k{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  color:rgba(232,238,248,.72);
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+#perf-hud .ph-dot{width:6px;height:6px;border-radius:50%;flex:none}
+#perf-hud .ph-v{color:#f4f6fa;white-space:nowrap}
+#perf-hud .ph-dim{color:rgba(232,238,248,.48);font-size:10px}
+#perf-hud .ph-foot{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:6px;
+  padding-top:6px;
+  border-top:1px solid rgba(255,255,255,.09);
+}
+#perf-hud .ph-foot-left{display:flex;gap:5px}
+#perf-hud .ph-status{font-size:10px;color:#6ee7b7;white-space:nowrap}
+@media(max-width:540px){
+  #perf-hud{
+    width:calc(100vw - 20px);
+    right:10px;
+  }
+}

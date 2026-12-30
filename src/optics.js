@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {profiling} from '../devtool/perf/enabled.js';
 import {RayReflections} from './ray-reflections.js';
 import {RayBudget} from './ray-budget.js';
 import {RayLight,indirect} from './ray-light.js';
@@ -309,8 +310,12 @@ export class Optics{
   // Reuse the lens and history buffers, skipping all outdoor light passes.
   renderInterior(scene,cam,q){
     const {renderer:r,u,temporal:t}=this;
+    const perf=profiling&&this.perf?.active?this.perf:null;
     if(!q&&!this.autoAA&&!this.lens&&!this.capturing){
-      r.setRenderTarget(null);r.render(scene,cam);return
+      perf?.beginPass('main');
+      r.setRenderTarget(null);r.render(scene,cam);
+      perf?.endPass('main');
+      return
     }
     this.targets(r.domElement.width,r.domElement.height,Math.max(q,1));
     // A direct visit has no outdoor frame to set up the lens.
@@ -322,7 +327,10 @@ export class Optics{
     if(exposures>1)t.reset();
     for(let i=0;i<exposures;i++){
       t.start(cam,this.image.width,this.image.height,exposures>1?i:-1);
+      perf?.beginPass('main');
       r.setRenderTarget(this.image);r.render(scene,cam);
+      perf?.endPass('main');
+      perf?.beginPass('post');
       this.layer.material=this.roomFinish;
       r.setRenderTarget(t.buffers[0]);r.render(this.pass,this.flat);
       if(i===exposures-1){
@@ -333,6 +341,7 @@ export class Optics{
         this.layer.material=this.lens?this.focused:this.present;
         r.setRenderTarget(null);r.render(this.pass,this.flat)
       }
+      perf?.endPass('post');
       t.finish(cam)
     }
     if(exposures>1)t.reset()
@@ -363,9 +372,17 @@ export class Optics{
     const vis=-t.z;
     if(vis>0){t.applyMatrix4(cam.projectionMatrix).multiplyScalar(.5).addScalar(.5)}
     t.z=vis;
+    const perf=profiling&&this.perf?.active?this.perf:null;
+    perf?.beginPass('reflect');
     this.reflections.render(scene,cam,q,still);
+    perf?.endPass('reflect');
+    perf?.beginPass('main');
     r.setRenderTarget(this.image);r.render(scene,cam);
+    perf?.endPass('main');
+    perf?.beginPass('raylight');
     this.rays.render(cam,q,still);
+    perf?.endPass('raylight');
+    perf?.beginPass('post');
     this.layer.material=this.local?this.localFilter:this.filter;r.setRenderTarget(this.low);r.render(this.pass,this.flat);
     this.layer.material=this.local?this.localFinish:this.final;
     r.setRenderTarget(this.temporal.buffers?.[0]||null);r.render(this.pass,this.flat);
@@ -380,5 +397,6 @@ export class Optics{
       }
       this.temporal.finish(cam)
     }
+    perf?.endPass('post')
   }
 }

@@ -4,6 +4,7 @@ dist-rooms/
 __pycache__/
 *.py[cod]
 *.log
+devtool/perf/logs/*.json*
 .env
 .env.*
 .DS_Store

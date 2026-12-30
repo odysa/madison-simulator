@@ -73,6 +73,10 @@ export async function standalone(dist=join(root,'dist')){
     if(url.startsWith('data:')||url.startsWith('#'))return m;
     return 'url("'+inline(assetPath(style,url))+'")'
   });
+  // A local --mode perf build can occupy the same dist as a release.
+  const profiler=/__madversePerf|perf-hud|__madverse_perf/;
+  if(profiler.test(js)||profiler.test(sheet)||profiler.test(html))
+    throw Error('Cannot package a profiling build. Run npm run build before packaging.');
   html=html.replace(script[0],'')
     .replace(css[0],()=>'<style>'+sheet+'</style>')
     .replace(/<link rel="preload" as="image"[^>]*>/g,'')

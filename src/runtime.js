@@ -1,10 +1,10 @@
 import * as T from 'three';
-import {readCampus,unpack,clamp} from './geo.js';
+import {readCampus,clamp} from './geo.js';
 import {loadPalette,loadDetails,Light,getImage} from './light.js';
 import {plantMaterials,plantDetails,Drift} from './foliage.js';
 import {loadCrowns} from './treeline.js';
 import textureURL from './texture-worker.js?worker&url';
-import {exposureAt} from './irradiance.js';
+import {exposureAt,readLighting} from './irradiance.js';
 import {Weather} from './weather.js';
 import {breathe,prepareScenery} from './scenery-build.js';
 import {WorldStream} from './stream.js';
@@ -88,7 +88,8 @@ export class Runtime{
     const threaded=typeof Worker!=='undefined'&&ram>=3&&params.get('stream')!=='sync';
     // While the texture worker is decoding, the main thread can already
     // build the campus. No material is drawn until both are complete.
-    const geometry=Promise.all([readCampus(),unpack(afternoon?'afternoon':'light')])
+    const campus=readCampus();
+    const geometry=Promise.all([campus,readLighting(campus,afternoon)])
       .then(([world,bounce])=>{
         if(!this.cancelled)return this.build(world,bounce,afternoon,threaded,inside)
       });

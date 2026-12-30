@@ -91,10 +91,7 @@ export {file,inflate} from './game-assets.js';
 export function unpack(name,folder='world'){
   return asset(folder+'/'+name+'.gz',inflate)
 }
-async function heights(campus){
-  // An unavailable campus already fails readCampus(). Do not mistake an
-  // unrelated map failure for bad elevation bytes and fetch both grids.
-  const extent=campus.then(data=>data.bounds,()=>null);
+async function heights(extent){
   async function check(words,cols){
     const bounds=await extent;
     if(!bounds)return words;
@@ -114,10 +111,32 @@ async function heights(campus){
   }
   return asset('world/height.gz',async r=>check(new Int16Array(await inflate(r))))
 }
+// scripts/backdrop.py stores a fixed skyline raster followed by one byte
+// per campus sample. Validate before the cached response leaves asset().
+export const skylineGrid={cols:213,rows:225};
+async function backdrop(extent){
+  return asset('world/backdrop.gz',async response=>{
+    const bytes=await inflate(response),bounds=await extent;
+    if(bounds){
+      const [x,z,X,Z]=bounds;
+      if(bytes.byteLength!==skylineGrid.cols*skylineGrid.rows+((X-x)/2+1)*((Z-z)/2+1))
+        throw Error('Invalid Lake Mendota shoreline grid')
+    }
+    return new Uint8Array(bytes)
+  })
+}
 export async function readCampus(){
-  const campus=asset('world/campus.gz',async r=>JSON.parse(new TextDecoder().decode(await inflate(r))));
-  const [data,elevation,backdrop]=await Promise.all([campus,heights(campus),unpack('backdrop')]);
-  return prepareScenery(Campus,data,elevation,new Uint8Array(backdrop))
+  const campus=asset('world/campus.gz',async r=>{
+    const data=JSON.parse(new TextDecoder().decode(await inflate(r)));
+    if(!Array.isArray(data?.bounds)||data.bounds.length!==4||!data.bounds.every(Number.isFinite))
+      throw Error('Missing campus bounds');
+    return data
+  });
+  // Keep all downloads parallel. A map failure must not trigger extra
+  // downloads of otherwise healthy height, backdrop or light grids.
+  const extent=campus.then(data=>data.bounds,()=>null);
+  const [data,elevation,shore]=await Promise.all([campus,heights(extent),backdrop(extent)]);
+  return prepareScenery(Campus,data,elevation,shore)
 }
 // District workers receive the assembled terrain and street grids. Share
 // these queries without shipping the campus builder or its source data.

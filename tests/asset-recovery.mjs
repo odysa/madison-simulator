@@ -1,7 +1,12 @@
 // URL points at a running dev:rooms or preview server, with the normal game enabled.
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {gunzipSync,gzipSync} from 'node:zlib';
 import {chromium} from 'playwright';
 import {asset} from '../src/game-assets.js';
+import {readCampus} from '../src/geo.js';
+import {readLighting} from '../src/irradiance.js';
+import {readWoodland} from '../src/woodland.js';
 import {indoorTexture} from '../src/indoor-texture.js';
 import {loadSheets} from '../src/texture-loader.js';
 
@@ -41,6 +46,43 @@ try{
     ['./art/visitors.bin?v=fall2&mv=two','reload'],['./sound/lake.mp3',undefined],
     ['data:application/gzip,local',undefined]
   ]);
+  // Even an HTTP success can be stale. Exercise both a title prefetch
+  // and regular cache hits. Healthy downloads must not start over.
+  const read=name=>readFileSync(new URL('../public/'+name,import.meta.url));
+  const expected={
+    'world/campus.gz':['force-cache'],
+    'world/height.gz':['force-cache'],
+    'world/backdrop.gz':['reload'],
+    'world/light.gz':['force-cache','reload'],
+    'world/afternoon.gz':['force-cache','reload'],
+    'art/woodland.gz':['force-cache','reload']
+  };
+  const files=Object.keys(expected);
+  const attempts=Object.fromEntries(files.map(name=>[name,[]]));
+  globalThis.MENDOTA_ASSETS=Object.fromEntries(files.map(name=>[name,'test']));
+  globalThis.MENDOTA_MAP={'./world/backdrop.gz?mv=test':Promise.resolve(new Response(gzipSync('old raster')))};
+  globalThis.fetch=async(url,{cache})=>{
+    const name=url.slice(2).split('?')[0];
+    attempts[name].push(cache);
+    if(cache==='force-cache'){
+      if(name==='world/light.gz')return new Response(null,{status:204});
+      if(name==='world/afternoon.gz')return new Response('Not available');
+      if(name==='art/woodland.gz')return new Response(gzipSync('[]'))
+    }
+    return new Response(read(name))
+  };
+  const world=readCampus();
+  const [campus,light,groves]=await Promise.all([world,readLighting(world,false),readWoodland()]);
+  const late=await readLighting(campus,true);
+  assert.deepEqual(Buffer.from(campus.backdrop),gunzipSync(read('world/backdrop.gz')));
+  assert.deepEqual(Buffer.from(light),gunzipSync(read('world/light.gz')));
+  assert.deepEqual(Buffer.from(late),gunzipSync(read('world/afternoon.gz')));
+  assert.deepEqual(groves,JSON.parse(gunzipSync(read('art/woodland.gz'))));
+  assert.deepEqual(attempts,expected);
+  assert.deepEqual(globalThis.MENDOTA_MAP,{});
+  delete globalThis.MENDOTA_MAP;
+  delete globalThis.MENDOTA_ASSETS;
+
   let native=0,requests=0,decoded=0,blob;
   const path='inside/rath-probes.webp';
   const loader={async loadAsync(url){

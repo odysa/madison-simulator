@@ -32,6 +32,10 @@ export class Match{
     this.time=this.rest=this.ticks=0;
     this.serveUp()
   }
+  // The same players start again from love all.
+  restart(){
+    this.score=new Score(this.score.target,this.score.server);this.serveUp()
+  }
   emit(type,data={}){this.onEvent?.(type,data)}
   // Each player's right-hand court, so the two always stand diagonally.
   spot(p){

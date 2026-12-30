@@ -5,6 +5,35 @@ const mobile=process.env.MOBILE==='1';
 const {browser,page,errors}=await launch(...(mobile?[378,686,true]:[848,468,false]));
 try{
   await page.waitForFunction(()=>window.tour,null,{timeout:60000});
+  // Fail the second upload while the worker is still busy. A retry must
+  // neither race that plan nor send the first, already released array.
+  const retry=await page.evaluate(async()=>{
+    const game=Object.create(Object.getPrototypeOf(tour.game));
+    const uploads=[],events=[];
+    const map=name=>({value:{name,image:{data:new Uint8Array([1])}}});
+    const u={palette:map('color'),reliefMap:map('relief'),closeTex:map('close')};
+    let done;
+    const plan=new Promise(resolve=>done=resolve);
+    Object.assign(game,{
+      outdoors:true,light:{u},state:{},settings:{},relocate(){},size(){},player:{camera(){}},
+      stream:{prime(){events.push('plan');return plan}},
+      renderer:{initTexture(texture){
+        if(!texture.image.data)throw Error('Missing bytes');
+        uploads.push(texture.name);
+        if(uploads.length===2){
+          setTimeout(()=>{events.push('ready');done()},0);
+          throw Error('Test upload failure')
+        }
+      }},
+      render(){events.push('draw')}
+    });
+    const first=game.arrive().catch(error=>events.push(error.message));
+    if(!events.length||uploads.length!==1)throw Error('District planning and uploads did not start together');
+    await first;
+    await game.arrive();
+    return {events,uploads}
+  });
+  assert.deepEqual(retry,{events:['plan','ready','Test upload failure','plan','draw'],uploads:['color','relief','relief','close']});
   const places=process.argv.slice(2);
   // The Mall and the Armory entrance reuse the same Red Gym partitions,
   // initially distant at the Mall and then directly in front of the camera.

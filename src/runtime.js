@@ -252,27 +252,30 @@ export class Runtime{
     this.relocate(p);
     this.render(0,{force:true})
   }
+  async uploadSurfaces(){
+    // The CPU has sampled the foliage by the first outdoor arrival,
+    // including exits from an indoor start. Each array is immutable.
+    const {palette,reliefMap,closeTex}=this.light.u;
+    for(const {value:texture} of [palette,reliefMap,closeTex]){
+      if(!texture.image.data)continue;
+      this.renderer.initTexture(texture);
+      texture.image.data=null;
+      if(texture!==closeTex.value)await breathe()
+    }
+  }
   async arrive(p,progress,beforePrime){
     if(!this.outdoors)await this.prepareOutside();
-    if(!this.uploaded){
-      // Queue the large outdoor arrays before district priming. Leave
-      // their GPU storage unallocated while the player is on the title.
-      const {palette,reliefMap,closeTex}=this.light.u;
-      for(const map of [palette,reliefMap,closeTex]){
-        this.renderer.initTexture(map.value);
-        // These arrays are immutable and shared by every district. By
-        // now the CPU has sampled the foliage, even on an indoor start.
-        // WebGL owns its copy. Keep the dimensions, drop the source bytes.
-        map.value.image.data=null;
-        await breathe()
-      }
-      this.uploaded=true
-    }
     this.relocate(p);
     beforePrime?.();
     this.size(0,false,false,true);
     this.player.camera(this.camera,this.settings.reduce);
-    await this.stream.prime(this.state.x,this.state.z,this.camera,progress);
+    // Give the district worker the real view before starting the three
+    // uploads. Finish both jobs before drawing or letting a retry start.
+    const tasks=await Promise.allSettled([
+      this.stream.prime(this.state.x,this.state.z,this.camera,progress),
+      this.uploadSurfaces()
+    ]);
+    for(const task of tasks)if(task.status==='rejected')throw task.reason;
     this.render(0,{force:true,primed:true});
     this.frames?.submit()
   }

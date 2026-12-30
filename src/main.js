@@ -1,3 +1,4 @@
+import {track,log} from './posthog.js';
 import './style.css';
 import './hud.css';
 import './panels.css';
@@ -297,9 +298,13 @@ async function joinWorld(){
   await travel();
   // Let the first scene draw before the server starts waiting for a pose.
   await frame();
-  if(view==='game'&&!panelName)friends.start(null,()=>{
-    stop();screen('title',{unavailable:true})
-  })
+  if(view==='game'&&!panelName){
+    track('online_world_joined');
+    log('info','online world joined');
+    friends.start(null,()=>{
+      stop();screen('title',{unavailable:true})
+    })
+  }
 }
 function screen(to,{unavailable=false}={}){
   photoSession.reset();
@@ -511,12 +516,14 @@ function playLocal(id){
     const session=localGames[id]??=new Session({game,audio,mute:()=>dispatch('sound'),
       reduce:()=>settings.reduce,leave:()=>screen('game')});
     if(import.meta.env.DEV)game[id]=session;
-    session.open()
+    session.open();
+    track('minigame_opened',{game:id})
   }catch(err){
     localGames[id]?.close(false);
     delete localGames[id];
     screen('game');
     console.warn('Game unavailable',id,err);
+    log('warn','minigame failed to open',{game:id,error_name:err?.name});
     toast('This game could not open. Try again.',3000)
   }
 }
@@ -525,11 +532,12 @@ function playPool(){
   stop();view='pool';
   pool??=new PoolSession({audio,mute:()=>dispatch('sound'),reduce:()=>settings.reduce,leave:()=>screen('game')});
   if(import.meta.env.DEV)game.pool=pool;
-  try{pool.open()}
+  try{pool.open();track('minigame_opened',{game:'pool'})}
   catch(err){
     pool.close(false);
     screen('game');
     console.warn('Pool table unavailable',err);
+    log('warn','minigame failed to open',{game:'pool',error_name:err?.name});
     toast('The pool table could not open. Try again.',3000)
   }
 }
@@ -547,6 +555,7 @@ async function startActivity(id,source='menu'){
   }else if(panelName!=='activities'||(view!=='title'&&view!=='pause'))return;
   const action=activityList.find(p=>p.id===id);
   if(!action)return;
+  track('activity_started',{activity:id,source});
   // In play the old room and chair must survive a failed interior load.
   if(view!=='title'&&action.inside){
     if(await enter(findSite(action.inside,action.start))){
@@ -983,7 +992,8 @@ async function save(){
     const url=URL.createObjectURL(blob);
     a.href=url;a.download='Madverse-'+subject.replace(/[^a-z0-9]+/gi,'-')+'-'+new Date().toISOString().slice(11,19).replaceAll(':','')+'.png';
     document.body.append(a);a.click();a.remove();
-    setTimeout(()=>URL.revokeObjectURL(url),30000);toast('Photo captured',2100,'Camera')
+    setTimeout(()=>URL.revokeObjectURL(url),30000);toast('Photo captured',2100,'Camera');
+    track('photo_saved',{of_catch:!!(game.fishing.photoCatch&&line.phase==='landed'),zoom})
   }catch{toast('This browser could not save the photo.')}
   finally{save.busy=false;photoSession.reset()}
 }
@@ -1013,6 +1023,7 @@ function saveName(){
 function pickCharacter(id){
   if(!isCharacter(id))return;
   settings.character=id;persist('character');
+  track('character_selected',{character:id});
   markCharacter(panel,id);
   const list=panel.querySelector('.profile-outfit');
   if(list){list.open=false;list.querySelector('summary').focus()}

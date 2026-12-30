@@ -242,13 +242,109 @@ function show(group,b,finish,name,range=412,shadow=true){
   const mesh=b.mesh(finish,shadow);
   mesh.name=name;mesh.userData.range=range;group.add(mesh);return mesh
 }
-function cleat(m){
-  m.box(0,.013,0,.204,.026,.084,0x777775,-1);
+// One 290 mm casting. Keep the two horns connected over the opening and
+// share its smooth normals across the legs, crown and tapered tips.
+const dockCleat=(()=>{
+  const vertices=[],indices=[];
+  const vertex=(x,y,z,nx,ny,nz,color)=>vertices.push([[x*.001,y*.001,z*.001],unit([nx,ny,nz]),rgb(color)]);
+  const quad=(a,b,c,d)=>indices.push(a,b,c,c,d,a);
+  // Chamfered foot. The lip and top share positions but have distinct normals.
+  for(let i=0;i<3;i++){
+    const x=i?97:102,z=i?37:42;
+    for(const [a,b,n,m] of [[x-15,z,39,100],[x,z-15,100,39],[x,15-z,100,-39],[x-15,-z,39,-100],
+        [15-x,-z,-39,-100],[-x,15-z,-100,-39],[-x,z-15,-100,39],[15-x,z,-39,100]]){
+      if(i===2)vertex(a,20,b,0,1,0,0x969c9b);
+      else vertex(a,i*20,b,n,i?63:5,m,i?0xa4a8a5:0x696d6d)
+    }
+  }
+  for(let i=0;i<8;i++)quad(i,(i+1)%8,(i+1)%8+8,i+8);
+  for(let i=1;i<7;i++)indices.push(16,16+i,17+i);
   for(const s of sides){
-    m.cyl(s*.043,.047,0,.024,.058,steel,6,.018,-1,false);
-    m.tube([0,.072,0],[s*.144,.089,0],.021,.011,steel,7,-1,0,true)
+    const a=vertices.length;
+    for(const t of sides){
+      vertex(45*s,92,12*t,-4*s,96,38*t,0xbfc0bc);
+      vertex(45*s,73,24*t,5*s,-3,100*t,0xafb5b4);
+      vertex(23*s,53,16*t,-62*s,-39,74*t,0x858b8b);
+      vertex(67*s,59,16*t,55*s,-31,82*t,0x9fa7a7);
+      vertex(18*s,19,24*t,-66*s,16,80*t,0x727775);
+      vertex(72*s,19,24*t,66*s,16,80*t,0x838885);
+      vertex(139*s,90,10*t,46*s,-3,100*t,0xb0b5b4)
+    }
+    vertex(139*s,99.5,0,30*s,99,0,0xc2c4c0);
+    vertex(139*s,80,0,47*s,-94,0,0xa8adab);
+    vertex(145*s,90,0,99*s,9,0,0xbec1bf);
+    const u=a+14,r=a+15,q=a+16;
+    for(const t of sides){
+      const j=t>0?a+7:a;
+      const tri=(x,y,z)=>s*t>0?indices.push(x,y,z):indices.push(x,z,y);
+      tri(j+1,j+2,j+3);tri(j+2,j+4,j+5);tri(j+5,j+3,j+2);
+      tri(j,j+1,j+6);tri(j+6,u,j);tri(j+1,j+3,r);
+      tri(r,j+6,j+1);tri(j+6,q,u);tri(j+6,r,q)
+    }
+    const face=(i,j,k)=>s<0?indices.push(a+i,a+j,a+k):indices.push(a+i,a+k,a+j);
+    face(0,14,7);face(3,10,15);
+    face(2,9,11);face(11,4,2);
+    face(3,12,10);face(12,3,5)
+  }
+  for(const [a,b] of [[0,1],[1,2],[2,9],[9,8],[8,7],[7,0]])
+    quad(24+a,41+a,41+b,24+b);
+  return {vertices,indices,finish:metal}
+})();
+// Indexed cross sections from the dock guide study, in millimeters.
+// The cap and its stem stay visible with the landing. The sleeve, collar
+// and mooring hardware only draw with the near detail mesh.
+function turned(n,rings,finish,crown){
+  const vertices=[],indices=[];
+  for(const [y,r,up,tint] of rings){
+    const start=vertices.length,k=Math.sqrt(1-up*up);
+    for(let i=0;i<n;i++){
+      const a=TAU*i/n,x=Math.cos(a),z=-Math.sin(a);
+      vertices.push([[x*r*.001,y*.001,z*r*.001],[x*k,up,z*k],rgb(tint)]);
+      if(start){
+        const u=start-n+i,v=start-n+(i+1)%n;
+        indices.push(u,v,u+n,u+n,v,v+n)
+      }
+    }
+  }
+  if(crown){
+    const c=vertices.length;
+    vertices.push([[0,crown[0]*.001,0],[0,1,0],rgb(crown[1])]);
+    for(let i=0;i<n;i++)indices.push(c-n+i,c-n+(i+1)%n,c)
+  }
+  return {vertices,indices,finish}
+}
+const guideStem=turned(7,[[-246,71,0,0x88847a],[1100,72,0,0x8a8a81]],brushed);
+const guideCap=turned(8,[[1095,85,-.145,0xb4b7b6],[1148,82,.735,0xe2e0d8]],plastic,[1157,0xdfddd3]);
+const guideSleeve=turned(7,[[-372.5,94,-.17,0x343a39],[-41.5,94,.38,0x484c4b]],plastic);
+const guideCollar=turned(7,[[1041.2,72.6,-.35,0x535652],[1099.2,77,.11,0x676b69]],brushed);
+function fitting(m,{vertices,indices,finish}){
+  const first=m.tile.length;
+  for(const [p,n,c] of vertices)m.v(p,n,c,0,0,finish);
+  for(const i of indices)m.idx.push(first+i)
+}
+// A continuous lip over the fender. The cedar deck and float enclose
+// its back, so there is no inside wall or pair of overlapping boxes.
+function pierTrim(m,L){
+  const h=L*.5;
+  const edge=(z,y,Z,Y,tint,id)=>{
+    m.quad([-h,y,z],[-h,Y,Z],[h,Y,Z],[h,y,z],tint,id)
+  };
+  edge(-.061,.001,.007,.002,0xb0aaa0,metal);
+  edge(.007,.002,.007,-.022,0x97978f,metal);
+  edge(.007,-.022,.022,-.022,0x666964,0);
+  edge(.022,-.022,.022,-.076,0x4b4c4a,0);
+  edge(.022,-.076,0,-.076,0x393b39,0);
+  for(const s of sides){
+    const x=s*h;
+    const end=(lo,hi,z,color,id)=>{
+      const a=s>0?0:z,b=z-a;
+      m.quad([x,lo,a],[x,hi,a],[x,hi,b],[x,lo,b],color,id)
+    };
+    end(-.076,-.022,.022,0x474945,0);
+    end(-.022,.002,.007,0x97978f,metal)
   }
 }
+function cleat(m){fitting(m,dockCleat)}
 function ladder(m){
   for(const s of sides){
     const x=s*.297;
@@ -312,8 +408,7 @@ function pier(group,poly,finish,w,index){
     floatingEdge(b,{x,z,a,c,L,nx,nz},top);
     if(L<.67)continue;
     gear.at(...along(L*.5),rot);
-    gear.box(0,-.049,0,L,.054,.044,0x4b4c4a);
-    gear.box(0,-.011,-.027,L,.026,.068,0xb0aaa0,-1);
+    pierTrim(gear,L);
     const [lx,,lz]=along(L*.49,.61);
     const swim=((lx>-9&&lx<87&&lz<-12)||(lx> -28&&lx< -12&&lz< -27))&&
       ((Math.abs(v)<.7&&L>3.54&&nz<.5)||(L>22&&nx>.74))&&w.floor(lx,lz)<.11;
@@ -327,11 +422,14 @@ function pier(group,poly,finish,w,index){
       if(swim&&Math.abs(d-L*.49)<.91)continue;
       const [X,,Z]=along(d,.034);
       if(w.deck(X,Z)>0||X>=-114.4&&X< -24&&Math.abs(Z-marinaEdge(X))<.12)continue;
-      b.cyl(X,.427,Z,.071,1.346,0x898579,7,.072,brushed,false);
-      b.cyl(X,1.126,Z,.085,.062,0xdeddd4,7,.08,plastic);
-      gear.at(X,top,Z,rot);
-      gear.cyl(0,-.207,0,.094,.331,0x343a39,7,.094,plastic,false);
-      gear.cyl(0,.193,0,.077,.034,0x626561,7,.077,brushed,false);
+      b.at(X,0,Z);
+      fitting(b,guideStem);
+      fitting(b,guideCap);
+      b.at();
+      gear.at(X,0,Z);
+      fitting(gear,guideCollar);
+      gear.at(X,top,Z);
+      fitting(gear,guideSleeve);
       if(L>=3&&d+.65<L){
         gear.at(...along(d+.463,-.147),rot);
         cleat(gear)

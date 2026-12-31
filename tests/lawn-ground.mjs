@@ -17,6 +17,25 @@ const mat=new T.Matrix4(),a=new T.Vector3(),b=new T.Vector3();
 const make=(x,z,q)=>meadow(w,material,x,z,4,q,random(6719*x+15373*z+1544));
 const get=id=>PLACES.find(p=>p.id===id);
 
+// Cells wholly on the Terrace apron have no possible root. Cells near its
+// edge or a road must still match the full point-by-point road query.
+{
+  const apron=Object.create(w);
+  apron.altitude=()=>assert.fail('sampled a fully paved Terrace cell');
+  assert.equal(meadow(apron,material,40,28,4,2,random(1)),null);
+  const reference=Object.create(w);
+  reference.onLawn=(x,z)=>w.onLawn(x,z);
+  for(const [x,z] of [[64,8],[60,40],[-700,-100],[-228,196],[60,204],[308,244]]){
+    const fast=make(x,z,2);
+    const full=meadow(reference,material,x,z,4,2,random(6719*x+15373*z+1544));
+    assert.equal(fast?.count,full?.count);
+    if(!fast)continue;
+    assert.deepEqual(fast.instanceMatrix.array,full.instanceMatrix.array);
+    assert.deepEqual(fast.instanceColor.array,full.instanceColor.array);
+    fast.dispose();full.dispose()
+  }
+}
+
 // Read the actual packed vertex texture. The comparison source is the
 // independent campus survey interpolation (including negative coordinates).
 function sample(x,z){

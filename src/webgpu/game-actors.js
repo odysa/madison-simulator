@@ -14,42 +14,43 @@ import {studentMaterial} from './actor-students.js';
 import {trafficMaterial} from './actor-traffic.js';
 import {visitorMaterial} from './actor-visitors.js';
 
-// Four joint IDs already form one aligned uint8x4 vertex. Three widens
+// Joint IDs and cockpit controls already form uint8x4 vertices. Three widens
 // ordinary integer BufferAttributes to uint32x4 on upload. A strided view
 // keeps the original bytes and the same vec4<u32> shader input. Reuse the
 // view for the near and distant index buffers and the helmet variant.
-const jointViews=new WeakMap();
-function visitorJoints(source){
+const views=new WeakMap();
+function byte4(source){
   if(source.isInterleavedBufferAttribute||source.usage!==StaticDrawUsage||source.normalized||
       source.itemSize!==4||!(source.array instanceof Uint8Array))return source;
-  let view=jointViews.get(source);
+  let view=views.get(source);
   if(!view){
     view=new InterleavedBufferAttribute(new InterleavedBuffer(source.array,4),4,0);
-    jointViews.set(source,view)
+    views.set(source,view)
   }
   return view
 }
 
 // The visitor archive shares each vertex stream between the near and
 // distant index lists. Keep that sharing when adapting three-byte normals
-// and one-byte region IDs to WebGPU's aligned vertex strides. The vec3
-// normal shader input uses xyz of snorm8x4. Region IDs are integer labels,
-// not normalized weights. Leave mutable buffers to the versioned adapter.
-const visitorViews=new WeakMap();
-function visitorView(source,normal){
-  if(!source||source.usage!==StaticDrawUsage||source.isInterleavedBufferAttribute)return source;
-  if(normal?!(source.normalized&&source.itemSize===3&&source.array instanceof Int8Array):
-    source.normalized||source.itemSize!==1||!(source.array instanceof Uint8Array))return source;
-  let view=visitorViews.get(source);
+// and one-byte region IDs to WebGPU's aligned vertex strides. Shaders
+// use xyz of snorm8x4 (normals) or unorm8x4 (motorcycle tints). Region IDs
+// stay non-normalized. Leave mutable buffers to the versioned adapter.
+function alignedBytes(source){
+  if(source.usage!==StaticDrawUsage||source.isInterleavedBufferAttribute)return source;
+  const bytes=source.array;
+  if(!(bytes instanceof Uint8Array||bytes instanceof Int8Array))return source;
+  let view=views.get(source);
   if(!view){
-    if(normal){
-      const data=new Int8Array(source.count*4),bytes=source.array;
+    if(source.normalized&&source.itemSize===3){
+      const data=new bytes.constructor(source.count*4);
       for(let i=0,j=0;i<bytes.length;i+=3,j+=4){
         data[j]=bytes[i];data[j+1]=bytes[i+1];data[j+2]=bytes[i+2]
       }
       view=new BufferAttribute(data,4,true)
-    }else view=new BufferAttribute(new Float32Array(source.array),1);
-    visitorViews.set(source,view)
+    }else if(!source.normalized&&source.itemSize===1){
+      view=new BufferAttribute(new Float32Array(bytes),1)
+    }else return source;
+    views.set(source,view)
   }
   return view
 }
@@ -57,11 +58,15 @@ function visitorView(source,normal){
 export function prepareActorGeometry(g,mesh){
   const a=g.attributes;
   if(a.jointIds){
-    g.setAttribute('jointIds',visitorJoints(a.jointIds));
+    g.setAttribute('jointIds',byte4(a.jointIds));
     if(a.normal&&a.region&&a.weights&&a.mimic){
-      g.setAttribute('normal',visitorView(a.normal,true));
-      g.setAttribute('region',visitorView(a.region,false))
+      g.setAttribute('normal',alignedBytes(a.normal));
+      g.setAttribute('region',alignedBytes(a.region))
     }
+  }
+  if(mesh?.material?.userData?.motorcycle){
+    if(a.rig)g.setAttribute('rig',byte4(a.rig));
+    if(a.tint)g.setAttribute('tint',alignedBytes(a.tint))
   }
   // Footprints, TableContacts, RoadShadows, CoachShadows and
   // MotorcycleShadow mark each changed attribute on flush/place.

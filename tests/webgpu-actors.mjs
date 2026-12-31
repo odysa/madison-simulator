@@ -4,7 +4,7 @@ import {launch,actorPage} from './webgpu-actor-driver.mjs';
 const browser=await launch();
 try{
   const {page,errors}=await actorPage(browser);
-  const values=await page.evaluate(async()=>{
+  const values=await page.evaluate(async allBikes=>{
     const T=await import('three/webgpu');
     const {actorMaterial,isolatedVehicleMaterial}=await import('/src/webgpu/game-actors.js');
     const adapter=await navigator.gpu.requestAdapter(),device=await adapter.requestDevice();
@@ -593,7 +593,7 @@ try{
     const [{Bicycle},{Recumbent}]=await Promise.all([import('/src/bicycle.js'),import('/src/recumbent.js')]);
     const bikes={bike:new Bicycle(shared),recumbent:new Recumbent(shared)};
     for(const cycle of Object.values(bikes))cycle.wear('f09');
-    const [{Motorcycles},{MotorcycleCockpit},{MotorcycleMirrors},{bikeOf}]=await Promise.all([
+    const [{Motorcycles},{MotorcycleCockpit},{MotorcycleMirrors},{bikeOf,BIKES}]=await Promise.all([
       import('/src/motorcycle.js'),import('/src/motorcycle-cockpit.js'),import('/src/motorcycle-mirrors.js'),
       import('/src/motorcycle-garage.js')
     ]);
@@ -726,8 +726,29 @@ try{
       await paired(mode+'Pair',cycle.scene,cycle.cam,false)
     }
     const driver={state:{mode:'moto',yaw:29,pitch:-13},speed:11,distance:10,turn:.49};
+    // Measure only the streams changed by the adapter. Replay the exact
+    // same shot with r188's previous uint32x4 controls + float32x3 colors.
+    result.motorBytes={};
+    const gpuSize=a=>renderer.backend.get(renderer.backend.getBufferAttribute(a)).buffer.size;
+    async function checkMotor(name,mesh,root,camera,display,pixels){
+      const current=mesh.geometry,original=packed.get(current),wide=original.clone();
+      const {tint,rig}=original.attributes;
+      const rgb=new Float32Array(tint.count*3);
+      for(let i=0;i<tint.count;i++)for(let j=0;j<3;j++)rgb[i*3+j]=tint.getComponent(i,j);
+      wide.setAttribute('tint',new T.BufferAttribute(rgb,3));
+      if(rig)wide.setAttribute('rig',new T.BufferAttribute(new Uint32Array(rig.array),4));
+      const size=g=>gpuSize(g.attributes.tint)+(rig?gpuSize(g.attributes.rig):0);
+      const actual=size(current);
+      mesh.geometry=wide;
+      const previous=await nativeFrame(root,camera,display);
+      result.motorBytes[name]=[size(wide),actual];
+      mesh.geometry=current;
+      wide.dispose();
+      if(previous.some((v,i)=>v!==pixels[i]))throw Error('Motorcycle pixel mismatch: '+name)
+    }
     seatView.render({render(){},clearDepth(){}},observer,driver,.49,false,false);
     const painted=await paired('seatPair',seatView.scene,seatView.cam,false);
+    await checkMotor('sportSeat',seatView.solid,seatView.scene,seatView.cam,false,painted);
     // The curved glass crops its own asymmetric projection. Draw a
     // tilted, two-tone card into each mirror; compare both raw views,
     // then sample those views through the actual cockpit shader.
@@ -783,7 +804,24 @@ try{
     court.add(moto.root);
     side.position.set(-2.1,1.17,1.41);
     side.lookAt(0,.58,0);
-    await paired('motoPair',court,side);
+    const sportBody=await paired('motoPair',court,side);
+    await checkMotor('sportBody',moto.solid,court,side,true,sportBody);
+    if(allBikes)for(const bike of BIKES){
+      if(bike===sport)continue;
+      const model=await bike.load(),parts=new Motorcycles(shared,bike,model);
+      const mirrors=new MotorcycleMirrors(undefined,bike.mirrorsOnBars);
+      const seat=new MotorcycleCockpit(shared,{rpm:4180,gear:2,load:.4},bike,model,mirrors);
+      seat.wear('f09');
+      seat.render({render(){},clearDepth(){}},observer,driver,.49,false,false);
+      const cockpit=await paired(bike.id+'SeatPair',seat.scene,seat.cam,false);
+      await checkMotor(bike.id+'Seat',seat.solid,seat.scene,seat.cam,false,cockpit);
+      const machine=parts.create(2);
+      machine.pose(1.57,{steer:.17,dive:.031,stop:.71});
+      court.clear();court.add(machine.root);
+      const body=await paired(bike.id+'BodyPair',court,side);
+      await checkMotor(bike.id+'Body',machine.solid,court,side,true,body);
+      machine.dispose();parts.dispose();seat.dispose()
+    }
     const [{motorGeometry},{trafficFinish},{coachGeometry},{coachFinish},{SignSheet}]=await Promise.all([
       import('/src/life-traffic-model.js'),import('/src/life-traffic-surface.js'),
       import('/src/bus-coach.js'),import('/src/bus-paint.js'),import('/src/bus-signs.js')
@@ -842,7 +880,7 @@ try{
     const error=await device.popErrorScope();
     renderer.dispose();
     return {...result,error:error?.message}
-  });
+  },process.env.MOTORCYCLES==='1');
   console.log(values);
   assert.deepEqual(errors,[]);
   assert.equal(values.error,undefined);
@@ -888,6 +926,14 @@ try{
     assert.ok(coverage>700&&iou>.995&&mean<2,name+' '+JSON.stringify(values[name]))
   }
   assert.equal(values.jointBytes[0],4*values.jointBytes[1]);
+  assert.equal(Object.keys(values.motorBytes).length,process.env.MOTORCYCLES==='1'?10:2);
+  for(const [name,[before,after]] of Object.entries(values.motorBytes)){
+    assert.ok(before>0&&after>0&&after<=before/3,name);
+    if(!name.startsWith('sport')){
+      const [coverage,iou,mean]=values[name+'Pair'];
+      assert.ok(coverage>700&&iou>.995&&mean<2,name+' '+JSON.stringify(values[name+'Pair']))
+    }
+  }
   assert.ok(values.rearChange[0]>5,'No live rear view drawn in the cockpit');
   assert.ok(values.avatar[0]>700);
   for(const kind of ['drink','cone','tender']){

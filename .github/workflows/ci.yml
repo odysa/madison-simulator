@@ -16,6 +16,7 @@ jobs:
     name: Build
     runs-on: ubuntu-latest
     outputs:
+      jobs: ${{ steps.plan.outputs.jobs }}
       world: ${{ steps.plan.outputs.world }}
       node: ${{ steps.plan.outputs.node }}
       browser: ${{ steps.plan.outputs.browser }}
@@ -66,13 +67,16 @@ jobs:
           go run ./cmd/load -players 101 -dense -rounds 30 -chat
 
   test:
-    name: E2E & Vehicle Tests
+    name: ${{ matrix.name }}
     needs: build
     if: needs.build.outputs.node || needs.build.outputs.browser || needs.build.outputs.portable == 'true'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.build.outputs.jobs) }}
     runs-on: ubuntu-latest
     env:
-      NODE_TESTS: ${{ needs.build.outputs.node }}
-      BROWSER_TESTS: ${{ needs.build.outputs.browser }}
+      NODE_TESTS: ${{ matrix.node }}
+      BROWSER_TESTS: ${{ matrix.browser }}
       GAME_URL: http://127.0.0.1:5174
       URL: http://127.0.0.1:5174
     steps:
@@ -98,7 +102,7 @@ jobs:
           done
 
       - name: Use Chrome on the runner or the pinned Playwright Chromium
-        if: env.BROWSER_TESTS || needs.build.outputs.portable == 'true'
+        if: env.BROWSER_TESTS || matrix.portable
         run: |
           if ! chrome=$(command -v google-chrome); then
             npx playwright install --no-shell chromium
@@ -109,7 +113,7 @@ jobs:
           echo "CHROME_PATH=$chrome" >> "$GITHUB_ENV"
 
       - name: Verify standalone portable package
-        if: needs.build.outputs.portable == 'true'
+        if: matrix.portable
         run: |
           npm run package -- "$RUNNER_TEMP/mendota-dist"
           npm run test:portable -- "$RUNNER_TEMP/mendota-dist"

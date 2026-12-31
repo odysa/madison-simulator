@@ -1,7 +1,7 @@
 // Runs on the checkout itself with no npm installation or browser.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {changed,select} from '../scripts/ci.mjs';
+import {changed,select,testJobs} from '../scripts/ci.mjs';
 
 const none={world:false,film:false,portable:false,node:'',browser:''};
 const full=select(null);
@@ -140,4 +140,22 @@ test('push verifies the old tip and falls back to full on missing history',()=>{
   const missing=()=>{throw Error('shallow history')};
   assert.equal(changed('push',sha,missing),null);
   assert.equal(changed('pull_request',null,missing),null)
+});
+
+test('parallel runners execute each selected check exactly once',()=>{
+  assert.deepEqual(testJobs(none),[]);
+  for(const plan of [full,select(['src/main.js']),select(['src/geo.js']),select(['src/room-ui.js']),
+    select(['server/meeting.js']),select(['tests/portable.mjs']),select(['tests/kayak.mjs']),
+    {...none,browser:full.browser+' future-test'}]){
+    const jobs=testJobs(plan);
+    assert.equal(jobs.length,plan.browser.split(' ').length<12?1:4-Number(!plan.node));
+    assert.equal(jobs.filter(j=>j.portable).length,Number(plan.portable));
+    for(const kind of ['node','browser']){
+      const names=s=>s.split(' ').filter(Boolean);
+      assert.deepEqual(jobs.flatMap(j=>names(j[kind])).sort(),names(plan[kind]).sort())
+    }
+  }
+  const jobs=testJobs(full);
+  const ride=name=>jobs.find(job=>job.browser.split(' ').includes(name));
+  assert.notEqual(ride('kayak'),ride('recumbent'))
 });

@@ -136,6 +136,27 @@ export function select(files){
     node:[...checks.node].join(' '),browser:[...checks.browser].join(' ')}
 }
 
+// Broad builds currently spend several minutes in Chromium alone. Keep the
+// two live rides on separate runners, and use the portable runner for UI
+// checks too. Group only after selection so new tests cannot drop out.
+export function testJobs({node,browser,portable}){
+  const tests=words(browser);
+  if(!node&&!browser&&!portable)return [];
+  if(tests.length<12)return [{name:'E2E & Vehicle Tests',node,browser,portable}];
+  const groups=[
+    {name:'Node',node,browser:'',portable:false},
+    {name:'Package and UI',node:'',browser:'',portable},
+    {name:'Road and rendering',node:'',browser:'',portable:false},
+    {name:'Lake and controls',node:'',browser:'',portable:false}
+  ];
+  for(const test of tests){
+    const group=['recumbent','ray-shaders','facade-fallback','optics','leaf-lighting','visitor-grip','ray-cover','flamingo-layout','indoor-layout'].includes(test)?groups[2]:
+      ['kayak','vehicle-layout','regatta-map','sailing-layout','launch-pad-dom','directory-ui','two-tabs'].includes(test)?groups[3]:groups[1];
+    group.browser+=(group.browser?' ':'')+test
+  }
+  return groups.filter(j=>j.node||j.browser||j.portable)
+}
+
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8',stdio:['ignore','pipe','pipe']});
 export function changed(event,before,run=git){
   try{
@@ -159,6 +180,7 @@ if(process.argv[1]===fileURLToPath(import.meta.url)){
   const files=changed(process.env.GITHUB_EVENT_NAME,process.env.BEFORE);
   const plan=select(files);
   console.log(files?files.length+' changed paths':'Full verification',plan);
-  if(process.env.GITHUB_OUTPUT)for(const [key,value] of Object.entries(plan))
+  const jobs=JSON.stringify({include:testJobs(plan)});
+  if(process.env.GITHUB_OUTPUT)for(const [key,value] of Object.entries({...plan,jobs}))
     appendFileSync(process.env.GITHUB_OUTPUT,key+'='+value+'\n')
 }

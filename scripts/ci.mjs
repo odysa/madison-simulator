@@ -155,25 +155,37 @@ export function select(files){
     node:[...checks.node].join(' '),browser:[...checks.browser].join(' ')}
 }
 
-// Broad builds currently spend several minutes in Chromium alone. Keep the
-// two live rides on separate runners, and use the portable runner for UI
-// checks too. Group only after selection so new tests cannot drop out.
+// Keep short selections together. For broad plans, isolate the offline
+// walk and distribute the slow browser and simulation checks by runtime.
 export function testJobs({node,browser,portable}){
-  const tests=words(browser);
+  const tests=words(browser),checks=words(node);
   if(!node&&!browser&&!portable)return [];
-  if(tests.length<12)return [{name:'E2E & Vehicle Tests',node,browser,portable}];
-  const groups=[
-    {name:'Node',node,browser:'',portable:false},
-    {name:'Package and UI',node:'',browser:'',portable},
-    {name:'Road and rendering',node:'',browser:'',portable:false},
-    {name:'Lake and controls',node:'',browser:'',portable:false}
-  ];
-  for(const test of tests){
-    const group=['voice-rtc','recumbent','ray-shaders','facade-fallback','optics','leaf-lighting','visitor-grip','ray-cover','flamingo-layout','indoor-layout'].includes(test)?groups[2]:
-      ['kayak','vehicle-layout','regatta-map','sailing-layout','launch-pad-dom','directory-ui','two-tabs'].includes(test)?groups[3]:groups[1];
-    group.browser+=(group.browser?' ':'')+test
+  const jobs=[];
+  function lane(name,node='',browser='',portable=false){
+    const job={name,node,browser,portable};
+    jobs.push(job);
+    return job
   }
-  return groups.filter(j=>j.node||j.browser||j.portable)
+  if(portable)lane('Offline package','','',true);
+  if(checks.length>=60){
+    const vehicles=lane('Vehicle simulations'),other=lane('Node');
+    for(const test of checks){
+      const group=/^(bus-|motorcycle|ride-traffic)/.test(test)?vehicles:other;
+      group.node+=(group.node?' ':'')+test
+    }
+    node=''
+  }
+  if(tests.length<12)lane('E2E & Vehicle Tests',node,browser);
+  else{
+    if(node)lane('Node',node);
+    const ui=lane('Campus UI'),road=lane('Road and rendering'),lake=lane('Lake and controls');
+    for(const test of tests){
+      const group=['voice-rtc','recumbent','ray-shaders','facade-fallback','optics','leaf-lighting','visitor-grip','ray-cover','flamingo-layout','indoor-layout','perf-hud','motorcycle-livery'].includes(test)?road:
+        ['kayak','vehicle-layout','regatta-map','sailing-layout','launch-pad-dom','directory-ui','two-tabs'].includes(test)?lake:ui;
+      group.browser+=(group.browser?' ':'')+test
+    }
+  }
+  return jobs.filter(j=>j.node||j.browser||j.portable)
 }
 
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8',stdio:['ignore','pipe','pipe']});

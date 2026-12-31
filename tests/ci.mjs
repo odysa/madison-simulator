@@ -181,7 +181,9 @@ test('parallel runners execute each selected check exactly once',()=>{
     select(['server/meeting.js']),select(['tests/portable.mjs']),select(['tests/kayak.mjs']),
     {...none,browser:full.browser+' future-test'}]){
     const jobs=testJobs(plan);
-    assert.equal(jobs.length,plan.browser.split(' ').length<12?1:4-Number(!plan.node));
+    assert.ok(jobs.every(j=>j.node||j.browser||j.portable));
+    assert.equal(new Set(jobs.map(j=>j.name)).size,jobs.length);
+    assert.ok(jobs.every(j=>!j.portable||(!j.node&&!j.browser)));
     assert.equal(jobs.filter(j=>j.portable).length,Number(plan.portable));
     for(const kind of ['node','browser']){
       const names=s=>s.split(' ').filter(Boolean);
@@ -190,7 +192,11 @@ test('parallel runners execute each selected check exactly once',()=>{
   }
   const jobs=testJobs(full);
   const ride=name=>jobs.find(job=>job.browser.split(' ').includes(name));
-  assert.notEqual(ride('kayak'),ride('recumbent'))
+  assert.notEqual(ride('kayak'),ride('recumbent'));
+  assert.notEqual(ride('perf-hud'),ride('bus-card-layout'));
+  assert.equal(jobs.filter(j=>j.node).length,2);
+  assert.equal(testJobs(select(['tests/kayak.mjs'])).length,1);
+  assert.equal(testJobs(select(['tests/portable.mjs'])).length,1)
 });
 
 test('radio, climate and riding UI flows stay local even on full runs',()=>{

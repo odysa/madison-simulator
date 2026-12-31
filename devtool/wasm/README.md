@@ -1,6 +1,6 @@
 # Madverse WebAssembly experiment
 
-This is an isolated developer tool built against Madverse main at `e7cd322394c7770408c8bf147f3ec1169202ffcb`. It keeps the original browser renderer, geometry budgets, materials and multiplayer code. Production now shares the static BVH kernel and uses SIMD by default when the ray worker runs. This lab keeps an explicit JS baseline and separate selectable WASM builds.
+This is an isolated developer tool built against Madverse main at `e7cd322394c7770408c8bf147f3ec1169202ffcb`. It keeps the original browser renderer, geometry budgets, materials and multiplayer code. Production includes static ray selection, packing and BVH construction in the ray worker and a scalar terrain kernel in the district worker. This lab keeps an explicit JS baseline and separate selectable WASM builds.
 
 ## Try it locally
 
@@ -24,7 +24,7 @@ The loopback server prints the actual port. The default port is 5189. Open these
 | `/?wasm=scalar&rt=on` | Request the scalar module explicitly |
 | `/devtool/wasm/` | Run a four-way CPU replay in the browser and download elapsed samples |
 
-Omitting the parameter or specifying `off` leaves WASM unloaded. The `auto` and `bvh` options try SIMD, then scalar, then JS if loading or compilation fails. A failed forced module reverts directly to JS. This fallback covers startup. Unexpected runtime errors during a kernel call are surfaced by the experiment. Both modules are required for the four-way benchmark. `window.wasmLab` shows the active module. In the game, check `window.tour.game.rays.stats.wasmKind` after the ray field is ready. Outside the experimental server, only `?wasm=off` overrides the production worker default.
+Omitting the parameter or specifying `off` leaves WASM unloaded. The `auto` and `bvh` options try SIMD, then scalar, then JS if loading or compilation fails. A failed forced module reverts directly to JS. This fallback covers startup. Unexpected runtime errors during a kernel call are surfaced by the experiment. Both modules are required for the four-way benchmark. `window.wasmLab` shows the active module. In the game, check `window.tour.game.rays.stats.wasmKind` after the ray field is ready. Outside the experimental server, `?wasm=off` disables both WASM paths. Use `?selection=off` to isolate the old ray selector with the SIMD tree.
 
 ## Reproduce the comparison
 
@@ -67,3 +67,19 @@ The harness alternates the order and reverses every cycle. It excludes three war
 The CLI uses matching `blink.user_timing` marks on one Chromium process and thread per synchronous measurement. It checks both trace timestamps and fails on missing CPU clocks. Thread time excludes time descheduled and work performed by other threads. Elapsed times can be noisy on shared machines. Initialization records elapsed time for fresh instances of a compiled module, including height copy and the walk lookup table. It excludes download and compilation. Linear memory capacities are separate from JS allocations, process RSS and GPU memory.
 
 `dist/` contains the two Rust binaries and generated JS fixtures with narrow function substitutions. `live.mjs` applies only in-memory replacements for a separate Vite server. If the game changes, rebuild and review the replacement checks, special grading bounds and streamed job rules before reusing this lab. No release integration, new backend protocol, GPU acceleration claim or FPS forecast is implied.
+
+## Production workers
+
+Use the toolchain above. Regenerate the checked-in modules after editing the Rust sources. Regular site and offline builds use the embedded modules directly.
+
+```sh
+node scripts/build-ray-wasm.mjs
+node scripts/build-terrain-wasm.mjs
+node tests/ray-kernel.mjs
+node tests/terrain-worker.mjs --full
+node devtool/wasm/build.mjs
+node devtool/wasm/selection-test.mjs
+node devtool/wasm/terrain-replay.mjs
+```
+
+Run each benchmark separately. The selection check measures a complete worker round trip with and without geometry replacement. It checks every returned atlas word against JavaScript selection with the SIMD tree. The terrain check replays twelve 32 m eastbound segments in Balanced mode, with accelerated movement and no waiting for worker readiness. It compares ground attributes, indices, clip flags, material defines and texture pixels during warmup. Its route CPU samples include scheduling, ground construction and disposal on the main thread. They exclude worker CPU time, other district construction and GPU draws. Neither test measures FPS. Raw samples go to `results/selection.json` and `results/terrain-replay.json`.

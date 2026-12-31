@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {terrainGeometry,scales,steps} from './terrain-geometry.js';
 import {recTile} from './rec-courts.js';
 import {recPaint} from './rec-paint.js';
 import {fieldTile} from './lakeshore-fields.js';
@@ -430,9 +431,9 @@ export function terrainGeo(w,x,z,step,scale){
   return g;
 }
 
-export function buildGround(w,light,x,z,lod,walk){
-  const scale=[8,2,.5,.25][lod],step=[2,4,8,16][lod];
-  const g=terrainGeo(w,x,z,step,scale);
+export function buildGround(w,light,x,z,lod,walk,packet){
+  const scale=scales[lod],step=steps[lod];
+  const g=packet===undefined?terrainGeo(w,x,z,step,scale):terrainGeometry(packet);
   if(!g)return null;
   const t=splat(w,x,z,scale);
   const bank=shoulderField(w.roadsGrid.get(x,z),x,z);

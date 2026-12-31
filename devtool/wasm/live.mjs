@@ -30,8 +30,8 @@ export async function serve(port=0){
           `);
       }
       if(file===root+'src/ground.js'){
-        return insert(source,'const g=terrainGeo(w,x,z,step,scale);',
-          'const g=(globalThis.wasmLab?.terrain || terrainGeo)(w,x,z,step,scale);');
+        return insert(source,'const g=packet===undefined?terrainGeo(w,x,z,step,scale):terrainGeometry(packet);',
+          'const g=packet===undefined?(globalThis.wasmLab?.terrain || terrainGeo)(w,x,z,step,scale):terrainGeometry(packet);');
       }
       if(file===root+'src/walk-surface.js'){
         if(source.split('writeWalk(this.data,').length!==6)throw Error('Check WalkField against main');
@@ -47,7 +47,8 @@ export async function serve(port=0){
             construct=rayKernel(new WebAssembly.Instance(job.wasmModule).exports);
             kind=job.wasmKind;
           }`);
-        return insert(selectable,'job.extraRows,construct);',
+        const original=insert(selectable,'construct.select(active,job)??','');
+        return insert(original,'job.extraRows,construct);',
           'job.extraRows,job.wasmModule?construct:undefined);result.wasmKind=job.wasmModule?kind:"js";');
       }
       if(file===root+'src/ray-world.js'){

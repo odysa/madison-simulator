@@ -47,7 +47,8 @@ self.onmessage=({data:job})=>{
     if(item)active.push(item);
   }
   construct??=staticBuilder(job.wasm!==false);
-  const result=buildField(active,job.eye,job.limit,job.distance,job.extraRows,construct);
+  const result=construct.select(active,job)??buildField(active,job.eye,job.limit,job.distance,job.extraRows,construct);
+  result.selectionKind??='js';
   // Bucket texture height so repeated rebuilds reuse the existing GPU texture
   // in place instead of reallocating a multi-megabyte Float32 texture.
   const prevRows=job.prevRows||0;

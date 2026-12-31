@@ -73,9 +73,24 @@ export class WorldStream{
     // around the lens. Reuse this selection for small changes in aim.
     const level=!camera||camera.fov>=36?0:camera.fov<13?3:camera.fov<21?2:1;
     const forward=level?camera.getWorldDirection(new T.Vector3()):null;
+    // The next ring change follows 15 metres of travel. Once the bearing
+    // is clear, prepare only the dense tiles likely to change on that hop.
+    const travel=dist(px,pz,this.lastX,this.lastZ);
+    if(!level&&!arriving&&travel>=6&&travel<15&&!this.predicted&&this.queue?.terrainEnabled){
+      this.predicted=true;
+      const x=this.lastX+(px-this.lastX)*16/travel,z=this.lastZ+(pz-this.lastZ)*16/travel;
+      const jobs=[];
+      visitCells(x,z,128,238,null,(i,j,x,z,d)=>{
+        const lod=d<(this.quality===0?36:72)?0:1;
+        const prev=this.active.get('g'+i+'_'+j);
+        if(prev&&prev.lod!==lod)jobs.push({kind:'g',x,z,lod})
+      });
+      if(jobs.length)this.queue.prefetchTerrain(jobs)
+    }
     // Travel can cross a detail boundary even on a hop between neighbors.
-    if(!arriving&&dist(px,pz,this.lastX,this.lastZ)<(level?6:15)&&level===(this.level||0)&&
+    if(!arriving&&travel<(level?6:15)&&level===(this.level||0)&&
       (!level||(this.lensDir.dot(forward)>.9978&&this.lensShape===camera.aspect)))return;
+    this.predicted=false;
     this.level=level;this.lensDir=forward;this.lensShape=camera?.aspect;
     const cone=level?new T.Frustum().setFromProjectionMatrix(
       new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)):null;
@@ -169,7 +184,7 @@ export class WorldStream{
     if(kind==='t'&&lod===2)return this.queueCanopy(x,z,id,items);
     const w=this.w,l=this.light;
     let node;
-    if(kind==='g')node=buildGround(w,l,x,z,lod,this.walk);
+    if(kind==='g')node=buildGround(w,l,x,z,lod,this.walk,job.terrain);
     else if('packet' in job)node=drawDistrict(job,job.packet,w,l);
     else if(kind==='b'){
       const block=cityBlock(items,w,l,lod);

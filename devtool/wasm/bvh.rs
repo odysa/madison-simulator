@@ -1,6 +1,9 @@
 // Same threaded, binned SAH tree as src/ray-bvh.js. Preserve the JS order
 // of arithmetic, including the explicit Float32 rounding of prefix costs.
-// Only selection, material packing and upload stay outside the kernel.
+// Production also packs triangle records directly into this tree.
+#[cfg(production)]
+#[path = "select.rs"]
+mod select;
 use std::cell::RefCell;
 
 const BINS: usize = 10;

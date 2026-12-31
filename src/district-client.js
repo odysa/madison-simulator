@@ -1,3 +1,4 @@
+import {TerrainPrefetch} from './terrain-prefetch.js';
 import {arrivalBlocks} from './arrival-blocks.js';
 import {openModule} from './module-worker.js';
 import {districtSeed,lakeSeed,unpackLake} from './district-packets.js';
@@ -12,6 +13,7 @@ const MiB=1024*1024,arrivalLimit=24*MiB;
 // geometry. There is no interval with an empty building lot or missing tree.
 export class DistrictQueue {
   constructor(world,source){
+    this.terrain=new TerrainPrefetch(world);
     this.todo=new Set();this.ready=new Map();this.finished=0;this.discarded=0;
     this.arrival=null;this.prepared=0;
     try{
@@ -40,6 +42,14 @@ export class DistrictQueue {
     try{this.worker.postMessage({lake:lakeSeed(world,compact)})}
     catch{this.fallback()}
     return pending
+  }
+  get terrainReady(){return this.terrain.ready}
+  get terrainStats(){return this.terrain.stats}
+  get terrainEnabled(){return this.terrain.enabled}
+  set terrainEnabled(value){this.terrain.enabled=value}
+  prefetchTerrain(jobs){
+    // Lake setup and normal district requests always take priority.
+    if(!this.busy&&!this.lake&&!this.arrival)this.terrain.plan(this.worker,jobs)
   }
   plan(jobs,quality){
     const arrival=this.arrival;
@@ -79,6 +89,7 @@ export class DistrictQueue {
     }
   }
   receive(data){
+    if(data&&Object.hasOwn(data,'terrain'))return this.terrain.receive(data.terrain);
     const {packet,lake,bytes}=data??{};
     if(this.lake){
       if(!lake)return this.fallback();
@@ -108,6 +119,7 @@ export class DistrictQueue {
     while(i<jobs.length&&this.todo.has(jobs[i])&&!this.ready.has(jobs[i]))i++;
     if(i===jobs.length)return null;
     const [job]=jobs.splice(i,1);
+    if(job.kind==='g')this.terrain.take(job);
     if(this.todo.delete(job)){
       job.packet=this.ready.get(job);
       this.ready.delete(job);
@@ -116,6 +128,7 @@ export class DistrictQueue {
     return job
   }
   fallback(){
+    this.terrain.stop();
     clearTimeout(this.timeout);
     this.worker?.terminate();this.worker=null;
     if(this.url){URL.revokeObjectURL(this.url);this.url=null}

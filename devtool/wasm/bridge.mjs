@@ -2,16 +2,10 @@
 // The returned results have standalone buffers that Three or a worker can keep.
 import * as T from 'three';
 import {terrainGeo} from '../../src/ground.js';
-import {terrain} from '../../src/henry.js';
+import {specialTile} from '../../src/terrain-geometry.js';
+export {specialTile};
 
 export {rayKernel} from '../../src/ray-bridge.js';
-
-export function specialTile(w,x,z){
-  // One extra altitude query on each side for exact surface normals.
-  const touches=(west,north,east,south)=>x<=east+1.5 && z<=south+1.5 && x+129.5>=west && z+129.5>=north;
-  return touches(-42,-20,144,60)||touches(-309,177,-295,197)||
-    !!(w.east&&touches(terrain.west,terrain.north,terrain.east,terrain.south));
-}
 
 export function terrainKernel(wasm,w){
   const [west,north,east,south]=w.bounds;

@@ -22,3 +22,20 @@ Each requested mode starts a fresh Chromium process. The script clicks Play and 
 - FPS is measured frame count divided by elapsed time between render starts. Frame intervals include simulation, scheduling and stalls. The hook counts actual game draws, so skipped animation callbacks do not inflate FPS. Percentiles use nearest rank. Raw intervals are retained. `over50ms` counts intervals strictly above 50 ms before rounding.
 - `renderWallMs` measures the main thread's elapsed time inside the renderer, including driver waits. It excludes simulation outside that call. It is not a measure of CPU utilization. `gpuMs` is available only for completed WebGL elapsed queries without a disjoint event. Missing GPU timing is null. Check the sample count because the final queries can still be pending. The test never blocks to drain GPU queries.
 - Calls and triangles come from the renderer counters for each submitted frame. Geometry and texture counts are end-of-route snapshots. `geometryBufferBytes` estimates the scene’s geometry upload size by counting the backing buffers of vertex, morph, index and instance attributes once, including shared and interleaved data. It includes scene objects outside the camera and entire backing buffers, excludes textures, render targets, separate overlay scenes and driver overhead, and cannot measure actual GPU residency. `heapBytes` estimates used JS heap where Chromium exposes it. It excludes GPU memory and is unsuitable for comparing VRAM use.
+
+## Historical software baseline at a21d24a
+
+[Raw route intervals](webgpu/streaming-a21d24a.json) come from one local Chromium SwiftShader run of both renderers at a21d24a. The run used a 640 × 360 viewport, Performance quality, fall morning, clear skies, rays off and fixed simulation steps. Each stop had three warm-up frames and twelve measured intervals. Streaming continued during sampling. Both renderers were active as requested. The [ten Balanced screenshot pairs](webgpu/parity/) used different builds and settings.
+
+| Pooled across five stops | WebGL2 | WebGPU |
+|---|---:|---:|
+| Frames per second | 0.2445 | 0.1340 |
+| P95 / P99 interval (ms) | 9963 / 11889 | 20056 / 23795 |
+| Intervals over 50 ms | 60 / 60 | 60 / 60 |
+| Mean render wall time (ms) | 29.74 | 80.83 |
+| Mean GPU query on software (ms) | 3901.74 | 7276.32 |
+| Mean draw calls | 147.98 | 147.78 |
+| Peak tracked geometry (MiB) | 76.33 | 79.53 |
+| Play to HUD (s) | 36.90 | 39.31 |
+
+Recompute with `node tests/webgpu-report.mjs docs/webgpu/streaming-a21d24a.json`. WebGPU was slower here. Both paths ran on the CPU. These measurements predate the later pipeline, streaming and buffer changes. They cannot establish hardware performance, total VRAM usage or the effect of those changes.

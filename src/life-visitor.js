@@ -113,6 +113,10 @@ function link(a,b,length,width,roll){
 }
 
 const lasts=new WeakMap();
+const rollAngles=Array.from({length:41},(_,j)=>{
+  const a=(j-20)*.05;
+  return {c:Math.cos(a),s:Math.sin(a),z:a<0?-.069:.193}
+});
 function shoe(asset,joint,foot,toe){
   // Fit the actual sole of each style to the heel/toe roll used by the
   // gait solver. Exported boots, sneakers and flats have different lasts.
@@ -136,12 +140,12 @@ function shoe(asset,joint,foot,toe){
   // A rounded toe rises sooner than the rectangular contact assumed by
   // the stride solver. Tabulate that offset in metres by pitch so even a
   // lifted heel keeps its toe on the path. Shared by all users of a shoe.
-  const profile=new Float32Array(41).fill(Infinity);
+  const profile=new Float32Array(rollAngles.length).fill(Infinity);
   for(const i of sole){
     point.fromBufferAttribute(position,i).applyMatrix4(frame);
     for(let j=0;j<profile.length;j++){
-      const a=(j-20)*.05,z=a<0?-.069:.193;
-      const h=Math.cos(a)*(point.y+.082)-Math.sin(a)*(point.z-z);
+      const {c,s,z}=rollAngles[j];
+      const h=c*(point.y+.082)-s*(point.z-z);
       profile[j]=Math.min(profile[j],h)
     }
   }

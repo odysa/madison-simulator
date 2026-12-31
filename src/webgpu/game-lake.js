@@ -145,7 +145,7 @@ export function sky(u,ray){
 }
 
 // ripples.js gravityWave, evaluated at the same ring vertices as floating leaves.
-const motion=wgslFn(`
+export const motion=wgslFn(`
 fn lakeWave(q:vec2f,radius:f32,t:f32)->vec3f{
   let k=vec3f(1.33,-1.91,-1.76);
   let l=vec3f(2.04,1.1,-2.84);

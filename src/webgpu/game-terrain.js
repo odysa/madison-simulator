@@ -2,14 +2,13 @@
 // already stores building and canopy contact shade, not transparency.
 // Match ground.js and roadside-material.js in one evaluation per pixel.
 import {cameraPosition,cameraProjectionMatrix,cameraViewMatrix,float,normalWorldGeometry,
-  output,positionWorld,sampler,texture,uniform,uv,vec2,vec3,vec4,wgslFn} from 'three/tsl';
+  output,positionWorld,sampler,texture,uv,vec2,vec3,vec4,wgslFn} from 'three/tsl';
 import {roads} from '../road-surface.js';
 import {axis,stateHalfWidth} from '../state-street.js';
 import {west,east,hoops,sand,witte,nielsen} from '../rec-courts.js';
 import {daylight} from './campus-daylight.js';
 import {scannedRelief} from './game-relief.js';
-
-const live=w=>uniform(w.value).onRenderUpdate(()=>w.value);
+import {live} from './campus-uniforms.js';
 function pair(w){
   const node=texture(w.value);
   return [node,sampler(node)]
@@ -343,53 +342,74 @@ fn lawnBlades(p:vec2f,pitch:f32,eye:vec3f,width:f32,growth:vec4f,fescue:vec4f,
 }
 `;
 
+// walkField is a single linear-filtered level. Use an explicit LOD to
+// keep the 22 m distance and survey masks outside the texture fetch.
 const walk=`
-  let tile=(p-walk.xy)/64.;
-  let stripInfo=textureSample(walkField,walkSampler,tile);
   let range=(1.-smoothstep(13.,22.,d))*walk.z;
-  let rot=stripInfo.gb*2.-1.;
-  let continuous=smoothstep(.429,.863,dot(rot,rot));
-  let edgeSignal=stripInfo.r-.5;
-  let foot=clamp(footprint,.0003,.169);
-  let tolerance=.00271+foot*.557;
-  let noMark=range*(1.-smoothstep(.072,.282,m.g+m.b));
-  let fringe=(1.-smoothstep(.12,.471,abs(m.r-.5)))*noMark;
-  let hasLine=smoothstep(.018,.147,stripInfo.r);
-  let wear=textureSampleLevel(palette,tiles,p*.831,31,clamp(log2(1.+143.*foot),0.,4.)).g-.5;
-  let grassDistance=mix((m.r-.5)*.189,edgeSignal,hasLine)+wear*.014;
-  let border=smoothstep(-tolerance,tolerance,grassDistance);
-  m.r=mix(m.r,border,fringe);
-  sideLip=(1.-smoothstep(.006,.018+foot,abs(grassDistance)))*fringe;
-  soilRim=(1.-smoothstep(.013,.074+foot,-grassDistance))*fringe*(1.-border);
-  let influence=range*continuous*hasLine*smoothstep(-.096,.008,edgeSignal);
-  sidewalk=influence*(1.-smoothstep(.12,.432,m.g+m.b));
-  let alongCut=select(.35,abs(rot.x)*.31,rot.y>.0);
-  let widthCut=abs(stripInfo.a-.5);
-  let cutDistance=min(widthCut,alongCut);
-  sideCut=(1.-smoothstep(.0011-tolerance,.0048+tolerance,cutDistance))*min(1.,.015/tolerance)
-    *(1.-smoothstep(.038,.152,foot));
-  sideSeal=(1.-smoothstep(.006,.024+tolerance,cutDistance))*min(1.,.033/tolerance);
-  let spread=vec2f(1.33,3.77);
-  broom=(textureSampleGrad(palette,tiles,p*spread,31,dpx*spread,dpy*spread).r-.5)
-    *(1.-smoothstep(.0017,.016,max(.001,foot)))*sidewalk;
+  if(range>0.&&m.g+m.b<.432){
+    let tile=(p-walk.xy)/64.;
+    let stripInfo=textureSampleLevel(walkField,walkSampler,tile,0.);
+    let rot=stripInfo.gb*2.-1.;
+    let continuous=smoothstep(.429,.863,dot(rot,rot));
+    let edgeSignal=stripInfo.r-.5;
+    let foot=clamp(footprint,.0003,.169);
+    let tolerance=.00271+foot*.557;
+    let noMark=range*(1.-smoothstep(.072,.282,m.g+m.b));
+    let fringe=(1.-smoothstep(.12,.471,abs(m.r-.5)))*noMark;
+    let hasLine=smoothstep(.018,.147,stripInfo.r);
+    if(fringe>0.){
+      let wear=textureSampleLevel(palette,tiles,p*.831,31,clamp(log2(1.+143.*foot),0.,4.)).g-.5;
+      let grassDistance=mix((m.r-.5)*.189,edgeSignal,hasLine)+wear*.014;
+      let border=smoothstep(-tolerance,tolerance,grassDistance);
+      m.r=mix(m.r,border,fringe);
+      sideLip=(1.-smoothstep(.006,.018+foot,abs(grassDistance)))*fringe;
+      soilRim=(1.-smoothstep(.013,.074+foot,-grassDistance))*fringe*(1.-border);
+    }
+    let influence=range*continuous*hasLine*smoothstep(-.096,.008,edgeSignal);
+    sidewalk=influence*(1.-smoothstep(.12,.432,m.g+m.b));
+    if(sidewalk>0.){
+      let alongCut=select(.35,abs(rot.x)*.31,rot.y>.0);
+      let widthCut=abs(stripInfo.a-.5);
+      let cutDistance=min(widthCut,alongCut);
+      sideCut=(1.-smoothstep(.0011-tolerance,.0048+tolerance,cutDistance))*min(1.,.015/tolerance)
+        *(1.-smoothstep(.038,.152,foot));
+      sideSeal=(1.-smoothstep(.006,.024+tolerance,cutDistance))*min(1.,.033/tolerance);
+      if(foot<.016){
+        let spread=vec2f(1.33,3.77);
+        broom=(textureSampleGrad(palette,tiles,p*spread,31,dpx*spread,dpy*spread).r-.5)
+          *(1.-smoothstep(.0017,.016,max(.001,foot)))*sidewalk;
+      }
+    }
+  }
 `;
 
+// At field <= .004 the verge weight vanishes and even the maximum
+// combined noise leaves brink above 1.28 m (trail ends at .368 m).
+// Keep the UV derivatives outside the branch for anisotropic filtering.
 const temin=`
   let field=textureSample(shoulders,shoulderSampler,((p-tileOrigin)*4.+2.)/516.).r;
-  let offset=(1.-field)*4.46-2.1;
-  shoulder=saturate(1.+offset/2.1);
-  let gravelPatch=textureSample(palette,tiles,p*.319+detail.xy*.071,31).g-.5;
-  let crumbs=textureSample(palette,tiles,p/.941+detail.yx*.018,37).b-.53;
-  let windrow=.221*sin(.62*p.x-.966*p.y)+.18*sin(.821*p.y+1.492*p.x);
-  let brink=offset+windrow*.413+detail.r*.748+gravelPatch*.632+crumbs*.368;
-  let crossing=1.-smoothstep(.54,.93,m.r+m.g*.77)*(1.-m.b)*smoothstep(-1.07,.85,brink);
-  trail=(1.-smoothstep(-.174,.368,brink))*crossing;
-  let gust=sin(.823*p.x+.491*p.y+1.52*sin(.75*p.y))*.151+.16*cos(.451*p.x-.672*p.y);
-  let pockets=smoothstep(-.158,.217,gust+gravelPatch*.912+detail.y*.726);
-  let inside=smoothstep(-.807,.286,brink+.52*windrow+gravelPatch*1.36+.51*(pockets-.524));
-  let outside=1.-smoothstep(.084,1.22,brink+windrow+.912*gravelPatch-.74*(pockets-.51));
-  verge=inside*outside*crossing*smoothstep(.004,.169,field)*(.379+.621*pockets);
-  m=vec4f(mix(m.rgb,vec3f(0.,0.,1.),trail),m.a);
+  let patchUV=p*.319+detail.xy*.071;
+  let crumbUV=p/.941+detail.yx*.018;
+  let patchX=dpdx(patchUV);
+  let patchY=dpdy(patchUV);
+  let crumbX=dpdx(crumbUV);
+  let crumbY=dpdy(crumbUV);
+  if(field>.004){
+    let offset=(1.-field)*4.46-2.1;
+    shoulder=saturate(1.+offset/2.1);
+    let gravelPatch=textureSampleGrad(palette,tiles,patchUV,31,patchX,patchY).g-.5;
+    let crumbs=textureSampleGrad(palette,tiles,crumbUV,37,crumbX,crumbY).b-.53;
+    let windrow=.221*sin(.62*p.x-.966*p.y)+.18*sin(.821*p.y+1.492*p.x);
+    let brink=offset+windrow*.413+detail.r*.748+gravelPatch*.632+crumbs*.368;
+    let crossing=1.-smoothstep(.54,.93,m.r+m.g*.77)*(1.-m.b)*smoothstep(-1.07,.85,brink);
+    trail=(1.-smoothstep(-.174,.368,brink))*crossing;
+    let gust=sin(.823*p.x+.491*p.y+1.52*sin(.75*p.y))*.151+.16*cos(.451*p.x-.672*p.y);
+    let pockets=smoothstep(-.158,.217,gust+gravelPatch*.912+detail.y*.726);
+    let inside=smoothstep(-.807,.286,brink+.52*windrow+gravelPatch*1.36+.51*(pockets-.524));
+    let outside=1.-smoothstep(.084,1.22,brink+windrow+.912*gravelPatch-.74*(pockets-.51));
+    verge=inside*outside*crossing*smoothstep(.004,.169,field)*(.379+.621*pockets);
+    m=vec4f(mix(m.rgb,vec3f(0.,0.,1.),trail),m.a);
+  }
 `;
 // The template is specialized by available fields, never tile position.
 // This avoids a material-dependent program per 128 m ground tile.
@@ -551,20 +571,25 @@ fn campusGround(pos:vec3f,n:vec3f,eyePos:vec3f,lens:f32,mask:vec4f,year:vec4f,cl
     let lush=mix(vec3f(.62,1.12,.36),vec3f(.7,1.19,.37),year.z)*value;
     lawn=mix(mix(lawn,lush,.62*year.y),vec3f(1.12,1.,.7)*value,.85*year.x);
   }
+  // Only woodland uses patchwork beyond the 26 m leaf fade. Road
+  // and pavement interiors contribute zero to both nearby pile terms.
+  let leafFloor=leafMask>0.&&max(max(m.r,m.g),m.b)<1.;
+  let nearPiles=d<26.&&year.w<1.&&settings.x>=0.&&(verge>0.||woodland>0.||leafFloor);
   var patchwork=vec3f(0.);
-  var cutEnds=vec3f(0.);
-  if(woodland>.001||verge>.001||d<26.){
+  let needPatch=woodland>.001||verge>.001||d<26.;
+  if(needPatch&&(woodland>0.||nearPiles)){
     let pr=mat2x2f(.864,.503,-.503,.864)*.186;
     patchwork=textureSampleGrad(palette,tiles,pr*p+detail.xy*.062,31,pr*dpx,pr*dpy).rgb-.5;
-    let tr=mat2x2f(.677,.736,-.736,.677)*.813;
-    cutEnds=textureSampleGrad(palette,tiles,tr*sod+patchwork.xz*.11,31,tr*dpx,tr*dpy).rgb-.5;
   }
   let corridor=step(p.x,-214.)*step(-999.,p.x)*(1.-smoothstep(-40.,65.,p.y));
   let clearing=smoothstep(.73,.998,m.a+patchwork.x*.292+detail.b*.226);
   let understory=mix(forest*vec3f(.963,1.041,.947),lawn*vec3f(1.078,.964,.911),clearing*(.618+corridor*.347));
   if(needGravel){gravel=mix(gravel,fineStone,.46-.362*nearby)*vec3f(.96,.998,1.03);}
-  ${trail?`if(trail>.01){
-    let mottling=textureSampleGrad(palette,tiles,p*.329+detail.yz*.056,31,dpx*.329,dpy*.329).x-.5;
+  ${trail?`let trackUV=p*.329+detail.yz*.056;
+  let trackX=dpdx(trackUV);
+  let trackY=dpdy(trackUV);
+  if(trail>.01){
+    let mottling=textureSampleGrad(palette,tiles,trackUV,31,trackX,trackY).x-.5;
     let track=1.-smoothstep(.031,.169,abs(shoulder-.295));
     let fines=gravel*vec3f(1.223,1.147,1.026)*(1.061-.077*shoulder+.225*mottling+.048*track);
     gravel=mix(gravel,fines,trail);
@@ -581,15 +606,20 @@ fn campusGround(pos:vec3f,n:vec3f,eyePos:vec3f,lens:f32,mask:vec4f,year:vec4f,cl
   base=mix(base,vec3f(.322,.257,.174)*(.903+detail.b*.661),soilRim*.792);
   base*=1.-sideLip*.136+.163*broom;
   base=mix(base,forest*vec3f(.98,.876,.786),verge*.84*(1.-.68*year.w));
-  let rakeMask=smoothstep(-.057,.18,.577*patchwork.y+.313*cutEnds.z+detail.y*.48+.097*leafMask);
-  var piles=clamp((.163+.626*rakeMask)*max(verge,woodland*(1.-.73*clearing))+
-    (.311+.319*rakeMask)*leafMask*(1.-m.r)*(1.-m.g)*(1.-m.b),0.,.946);
-  piles=max(piles,verge*(.343+.504*rakeMask));
-  piles*=(1.-smoothstep(10.,26.,d))*(1.-year.w);
+  var piles=0.f;
+  if(nearPiles){
+    let tr=mat2x2f(.677,.736,-.736,.677)*.813;
+    let cutEnds=textureSampleGrad(palette,tiles,tr*sod+patchwork.xz*.11,31,tr*dpx,tr*dpy).rgb-.5;
+    let rakeMask=smoothstep(-.057,.18,.577*patchwork.y+.313*cutEnds.z+detail.y*.48+.097*leafMask);
+    piles=clamp((.163+.626*rakeMask)*max(verge,woodland*(1.-.73*clearing))+
+      (.311+.319*rakeMask)*leafMask*(1.-m.r)*(1.-m.g)*(1.-m.b),0.,.946);
+    piles=max(piles,verge*(.343+.504*rakeMask));
+    piles*=(1.-smoothstep(10.,26.,d))*(1.-year.w);
+  }
   var fallUV=mat2x2f(.489,-.872,.872,.489)*p/1.534+detail.gb*.075;
   let fallX=dpdx(fallUV);
   let fallY=dpdy(fallUV);
-  if(piles>.032&&settings.x>=0.){
+  if(piles>.032){
     let hit=closeHit(scans,scanFilter,7,fallUV,fallX,fallY,dx,dy,n,eye,d,.014,settings);
     fallUV=hit[1].xy;
     let fallen=hit[0];

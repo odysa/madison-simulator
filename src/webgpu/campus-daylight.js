@@ -1,5 +1,6 @@
 // Daylight from surface.js and the two-height diffuse field from irradiance.js.
 // Keep Three's directional shadow sampling and the game's display-space inputs.
+import {live} from './campus-uniforms.js';
 import {surveyShadow} from './campus-shadow.js';
 import {dampness,fogged,snowed} from './campus-climate.js';
 import {LightingModel} from 'three/webgpu';
@@ -7,7 +8,7 @@ import {Fn,If,cameraPosition,diffuseColor,float,mix,normalWorld,positionWorld,te
 
 export function probe(u,n,p=positionWorld){
   if(!u.skyField?.value||!u.probeRect?.value)return vec3(1);
-  const rect=uniform(u.probeRect.value);
+  const rect=live(u.probeRect);
   const at=p.xz.add(n.xz.mul(1.75)).sub(rect.xy).mul(rect.zw).clamp(.0008,.9992).mul(vec2(1,.5));
   const low=texture(u.skyField.value,at),high=texture(u.skyField.value,at.add(vec2(0,.5)));
   const height=p.y.sub(low.a.mul(63.75)).max(0);
@@ -20,9 +21,9 @@ export function campusShadow(lightNode,u,n,p=positionWorld,eye=cameraPosition){
   if(u.shadows?.value&&u.sunVP?.value&&u.blockers?.value&&u.outsideMap?.value)return surveyShadow(u,n,p,eye);
   const near=lightNode.shadowNode?float(lightNode.shadowNode):float(1);
   if(!lightNode.shadowNode||!u.outsideMap?.value||!u.outsideVP?.value)return near;
-  const quality=uniform(0).onRenderUpdate(()=>u.highQuality.value);
-  const pixel=uniform(0).onRenderUpdate(()=>u.farPixel.value);
-  const nearMatrix=uniform(lightNode.light.shadow.matrix),farMatrix=uniform(u.outsideVP.value);
+  const quality=live(u.highQuality);
+  const pixel=live(u.farPixel);
+  const nearMatrix=uniform(lightNode.light.shadow.matrix),farMatrix=live(u.outsideVP);
   const map=texture(u.outsideMap.value).onRenderUpdate(()=>u.outsideMap.value);
   const a=nearMatrix.mul(vec4(positionWorld.add(n.mul(.023)),1));
   const edge=a.xy.sub(.5).abs(),high=quality.greaterThan(.5);
@@ -33,7 +34,7 @@ export function campusShadow(lightNode,u,n,p=positionWorld,eye=cameraPosition){
   const at=b.xy.mul(vec2(.5,-.5)).add(.5);
   const limit=b.xy.abs().mul(.5);
   const fade=limit.x.max(limit.y).smoothstep(.377,.498);
-  const depth=b.z.sub(n.dot(uniform(u.sun.value)).max(0).oneMinus().mul(.00052).add(.00029));
+  const depth=b.z.sub(n.dot(live(u.sun)).max(0).oneMinus().mul(.00052).add(.00029));
   const sample=p=>map.sample(p).compare(depth);
   return Fn(()=>{
     const cover=sample(at).toVar();
@@ -52,10 +53,10 @@ export function surfaceLight(u,base,n,shade,rough,cavity,gloss,p=positionWorld,v
   base=snowed(u,base.mul(damp.mul(.27).oneMinus()),n,exposure,p);
   rough=mix(rough,float(.3),damp.mul(.72));
   gloss=mix(gloss,float(.92),damp.mul(.7));
-  const v=view.sub(p).normalize(),sun=uniform(u.sun.value);
+  const v=view.sub(p).normalize(),sun=live(u.sun);
   const h=v.add(sun).normalize(),nl=n.dot(sun).max(0),nv=n.dot(v).max(.033);
   const nh=n.dot(h).max(0),vh=v.dot(h).max(0);
-  const late=sun.y.smoothstep(.275637,.601815).oneMinus().mul(uniform(u.keyLight.value).z.oneMinus());
+  const late=sun.y.smoothstep(.275637,.601815).oneMinus().mul(live(u.keyLight).z.oneMinus());
   const lux=mix(vec3(1.47,1.274,.989),vec3(1.887,1.143,.54),late);
   const skyUp=n.y.mul(.5).add(.5).saturate();
   const sky=mix(vec3(.207,.211,.224),vec3(.347,.416,.539),skyUp)
@@ -87,12 +88,13 @@ export class SurfaceLighting extends LightingModel{
   constructor(u,n,light,visibility){
     super();Object.assign(this,{u,n,light,visibility})
   }
-  direct({lightNode,reflectedLight}){
+  direct({lightNode,reflectedLight},builder){
     if(!lightNode.light.isDirectionalLight)return;
     const {u,n,light}=this;
-    const shade=(this.visibility??campusShadow(lightNode,u,n)).mul(uniform(u.keyLight.value).x.oneMinus());
-    const color=light(diffuseColor.rgb.max(0).pow(1/2.2),shade);
-    reflectedLight.directDiffuse.addAssign(color.max(0).pow(2.2))
+    const shade=(this.visibility??campusShadow(lightNode,u,n)).mul(live(u.keyLight).x.oneMinus());
+    const direct=builder.material.campusDisplay;
+    const color=light(direct?diffuseColor.rgb:diffuseColor.rgb.max(0).pow(1/2.2),shade).max(0);
+    reflectedLight.directDiffuse.addAssign(direct?color:color.pow(2.2))
   }
 }
 
@@ -103,11 +105,12 @@ class CampusDaylight extends LightingModel{
   direct({lightNode,reflectedLight}){
     if(!lightNode.light.isDirectionalLight)return;
     const {m,u,gloss,mask}=this;
-    const shade=campusShadow(lightNode,u,m.visibilityNormal??normalWorld).mul(uniform(u.keyLight.value).x.oneMinus());
-    const n=normalWorld,v=cameraPosition.sub(positionWorld).normalize(),sun=uniform(u.sun.value);
-    let result=surfaceLight(u,diffuseColor.rgb.max(0).pow(1/2.2),n,shade,m.roughnessNode??float(.82),
+    const shade=campusShadow(lightNode,u,m.visibilityNormal??normalWorld).mul(live(u.keyLight).x.oneMinus());
+    const n=normalWorld,v=cameraPosition.sub(positionWorld).normalize(),sun=live(u.sun);
+    const albedo=m.campusDisplay?diffuseColor.rgb:diffuseColor.rgb.max(0).pow(1/2.2);
+    let result=surfaceLight(u,albedo,n,shade,m.roughnessNode??float(.82),
       m.aoNode??float(1),gloss,positionWorld,cameraPosition,m.exposedSurfaceNode??float(1));
-    if(m.litAtNode)result=m.litAtNode.select(litAt(u,diffuseColor.rgb.max(0).pow(1/2.2),n,shade),result);
+    if(m.litAtNode)result=m.litAtNode.select(litAt(u,albedo,n,shade),result);
     if(mask){
       const turf=mask.r.oneMinus().mul(mask.g.oneMinus()).mul(mask.b.oneMinus());
       const glint=v.negate().dot(sun).smoothstep(.342,.917).mul(.05).mul(shade)
@@ -116,7 +119,8 @@ class CampusDaylight extends LightingModel{
       if(m.puddles)result=m.puddles(result);
       result=result.add(vec3(.964,.948,.682).mul(turf).mul(glint))
     }
-    reflectedLight.directDiffuse.addAssign(fogged(u,result,n).max(0).pow(2.2))
+    const color=fogged(u,result,n).max(0);
+    reflectedLight.directDiffuse.addAssign(m.campusDisplay?color:color.pow(2.2))
   }
 }
 export function daylight(m,u,gloss,mask){
@@ -126,8 +130,8 @@ export function daylight(m,u,gloss,mask){
 
 // Simpler direct + probe model used on painted street furniture.
 export function litAt(u,base,n,shade,p=positionWorld,exposure=float(1)){
-  const sun=uniform(u.sun.value),face=n.dot(sun);
-  const late=sun.y.smoothstep(.275637,.601815).oneMinus().mul(uniform(u.keyLight.value).z.oneMinus());
+  const sun=live(u.sun),face=n.dot(sun);
+  const late=sun.y.smoothstep(.275637,.601815).oneMinus().mul(live(u.keyLight).z.oneMinus());
   const color=snowed(u,base.mul(dampness(u,n,exposure).mul(.24).oneMinus()),n,exposure,p);
   const fill=mix(vec3(.505,.554,.64),vec3(.481,.518,.578),late).mul(n.y.mul(.131).add(.91).add(face.mul(.061)));
   const direct=mix(vec3(.68,.59,.475),vec3(.795,.589,.354),late).mul(face.max(0).pow(.683)).mul(shade);

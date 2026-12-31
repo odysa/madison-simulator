@@ -1,6 +1,6 @@
 // World-space relief from surface.js and closeup.js. Shared by terrain,
 // bark and architecture, so texture gradients stay consistent across banks.
-export const scannedRelief=`
+export const reliefNormal=`
 fn tangentMap(n:vec3f,dx:vec3f,dy:vec3f,sx:vec2f,sy:vec2f,rg:vec2f,gain:f32)->vec3f{
   let orientation=sign(sx.x*sy.y-sx.y*sy.x);
   var t=dx*sy.y-dy*sx.y;
@@ -19,7 +19,8 @@ fn raised(n:vec3f,dx:vec3f,dy:vec3f,height:f32,strength:f32)->vec3f{
   let displacement=(dpdx(height)*a+dpdy(height)*b)*strength*sign(det);
   return normalize(n-displacement/max(abs(det),.000001));
 }
-
+`;
+export const scannedRelief=reliefNormal+`
 // closeup.js. Return the hit and displaced UV. All taps use the original
 // footprint even as the ray advances across the surface.
 fn closeHit(scan:texture_2d_array<f32>,filters:sampler,id:i32,start:vec2f,sx:vec2f,sy:vec2f,

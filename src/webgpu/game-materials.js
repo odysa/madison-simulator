@@ -1,9 +1,9 @@
 import {granite,treeWell,planter} from './game-quay.js';
 import {sky,skybox,water,horizon,marineMaterial} from './game-lake.js';
-import {actorMaterial} from './game-actors.js';
+import {actorMaterial,visitorJoints} from './game-actors.js';
 import {infrastructureMaterial} from './game-infrastructure.js';
 import {kayakMaterial} from './game-kayak.js';
-import {climateLit} from './campus-climate.js';
+import {precipitation} from './game-distance.js';
 import {terrain,street} from './game-terrain.js';
 import {litter,turf} from './game-meadow.js';
 import {wildlifeMaterial} from './game-wildlife.js';
@@ -16,8 +16,8 @@ import {architecture} from './game-facades.js';
 import {minigameMaterial} from './minigames.js';
 import {indoorMaterial} from './indoor-materials.js';
 import * as T from 'three/webgpu';
-import {attribute,output,cameraProjectionMatrix,cameraPosition,cameraViewMatrix,float,mix,
-  positionGeometry,positionLocal,positionWorld,texture,uniform,uv,varying,vec2,vec3,vec4} from 'three/tsl';
+import {attribute,output,cameraProjectionMatrix,cameraViewMatrix,float,mix,
+  positionGeometry,positionLocal,texture,uniform,uv,vec2,vec3,vec4} from 'three/tsl';
 
 const live=wrapper=>uniform(wrapper.value).onRenderUpdate(()=>wrapper.value);
 const linear=rgb=>rgb.max(0).pow(2.2);
@@ -36,36 +36,10 @@ function surface(mesh,src,m){
     m.opacityNode=d.smoothstep(v.z.abs(),1).oneMinus().mul(v.w);
     return vec3(.029,.027,.033)
   }
-  if(attrs.seed&&u.falling){
-    const seed=attribute('seed','vec4'),snow=live(u.falling).greaterThan(.5),time=live(u.time);
-    const wind=snow.select(vec3(.62,seed.w.mul(-.5).sub(1.25),.31),vec3(1.15,seed.w.mul(-1.7).sub(8.6),.52));
-    const room=vec3(26,15,26),st=positionGeometry.xy.mul(2);
-    const drift=vec3(time.mul(1.3).add(seed.w.mul(41)).sin(),0,time.mul(1.07).add(seed.w.mul(67)).cos());
-    const pos=seed.xyz.mul(room).add(wind.mul(time)).add(snow.select(drift.mul(.27),vec3(0)));
-    const p=pos.sub(cameraPosition).div(room).fract().sub(.5).mul(room).add(cameraPosition);
-    const eye=cameraPosition.sub(p),d=eye.length();
-    const up=vec3(cameraViewMatrix.element(0).y,cameraViewMatrix.element(1).y,cameraViewMatrix.element(2).y);
-    const axis=snow.select(up.normalize(),wind.normalize()),across=axis.cross(eye).normalize();
-    const size=snow.select(vec2(seed.w.mul(.019).add(.017)),vec2(d.mul(.0007).add(.0031),seed.w.mul(.2).add(.3)));
-    m.positionNode=p.add(across.mul(st.x.mul(size.x))).add(axis.mul(st.y.mul(size.y)));
-    const fade=d.smoothstep(.5,1.6).mul(d.smoothstep(8.5,12.8).oneMinus());
-    const shape=snow.select(st.length().smoothstep(.25,1).oneMinus(),st.x.abs().oneMinus().mul(st.y.mul(st.y).oneMinus()));
-    m.opacityNode=shape.mul(varying(fade)).mul(snow.select(float(.93),float(.44)));
-    m.maskNode=positionWorld.y.greaterThanEqual(0).and(cameraPosition.y.greaterThanEqual(0));
-    return climateLit(u,snow.select(vec3(.8,.82,.85),vec3(.66,.71,.76)),vec3(0))
-  }
+  if(attrs.seed&&u.falling)return precipitation(m,u);
   if(u.trees&&u.palette?.value&&attrs.tile&&attrs.uv)return leafSurface(m,u,base,!!attrs.hinge);
   if(attrs.leafOrigin)return litter(m,u,!!src.defines?.LEAF_CONTACT);
   if(u.tufts?.value)return turf(m,u);
-  if(attrs.blockN){
-    const d=positionGeometry.xz.sub(cameraPosition.xz).length();
-    const q=live(u.highQuality),limit=q.lessThan(.5).select(float(446),q.lessThan(1.5).select(float(704),float(940)));
-    const reveal=d.smoothstep(limit.sub(107),limit);
-    const p=positionGeometry;
-    m.positionNode=vec3(p.x,mix(float(-3),p.y,reveal),p.z);
-    m.maskNode=positionWorld.y.greaterThanEqual(0);
-    return mix(base,vec3(.61,.717,.808),positionWorld.sub(cameraPosition).length().mul(.00052).clamp(.18,.92))
-  }
   if(u.groundMap?.value)return terrain(m,u,src.defines);
   for(const name of ['board','inscription']){
     if(u[name]?.value?.isTexture&&attrs.uv){
@@ -97,11 +71,11 @@ function surface(mesh,src,m){
   return base.mul(use.select(color,vec3(1)))
 }
 
-function translate(mesh,src){
+function translate(mesh,src,display=false){
   const room=minigameMaterial(mesh,src)??indoorMaterial(mesh,src)??infrastructureMaterial(mesh,src)??actorMaterial(mesh,src)??marineMaterial(mesh,src)??kayakMaterial(mesh,src)??wildlifeMaterial(mesh,src)??crownMaterial(mesh,src)??terraceMaterial(mesh,src);
   if(room)return room;
   const u=src.uniforms,skyOnly=src.vertexShader.includes('p.xyww')&&u.skyDome?.value;
-  if(u.woods&&mesh.geometry.attributes.blockN)return horizon(u,src);
+  if(mesh.geometry.attributes.blockN)return horizon(u,src);
   const fallen=mesh.geometry.attributes.leafOrigin;
   const basic=skyOnly||mesh.name==='Terrace table and foot contacts'||u.slopes?.value||(!mesh.geometry.attributes.normal&&!fallen);
   const m=basic?new T.MeshBasicNodeMaterial():new T.MeshStandardNodeMaterial({roughness:.82});
@@ -114,7 +88,19 @@ function translate(mesh,src){
     m.vertexNode=vec4(clip.xy,clip.w,clip.w);
     m.colorNode=sky(u,positionGeometry.normalize());m.fog=false
   }else if(u.slopes?.value&&u.skyDome?.value)m.colorNode=water(u,m,true);
-  else m.colorNode=linear(surface(mesh,src,m));
+  else{
+    const color=surface(mesh,src,m);
+    // These custom lighting models consume and return display RGB. They
+    // have one directional source, no PBR environment contribution from
+    // Three, and keep ambient/contact terms in the surveyed color space.
+    // Keep Three's linear conversion for actual instance color modulation.
+    const plain=!mesh.instanceColor&&!mesh.isBatchedMesh&&!m.vertexColors;
+    const shared=fallen||u.groundMap?.value||u.tufts?.value||(!u.shoots&&!u.trees&&mesh.geometry.attributes.tile);
+    if(display&&shared&&(plain||u.tufts?.value)&&Object.hasOwn(m,'setupLightingModel')){
+      m.campusDisplay=true;
+      m.colorNode=color.max(0)
+    }else m.colorNode=linear(color)
+  }
   return m
 }
 
@@ -122,7 +108,8 @@ function translate(mesh,src){
 // attachment is display-referred. Convert once, before blending and MSAA
 // so coverage at silhouettes and in mirrors is identical. Keep AO alpha.
 function displayMaterial(mesh,src){
-  const m=translate(mesh,src);
+  const m=translate(mesh,src,true);
+  if(m.campusDisplay)return m;
   const value=m.outputNode??output;
   m.outputNode=vec4(value.rgb.max(0).pow(1/2.2),value.a);
   return m
@@ -145,6 +132,8 @@ export function prepareGeometry(g,mesh){
     // producers may retain the packed attribute (e.g. floating leaves).
     // Keep a versioned link instead of freezing it on the first draw.
     prepared.set(g,streams=[]);
+    const joints=g.attributes.jointIds;
+    if(joints)g.setAttribute('jointIds',visitorJoints(joints));
     const leaves=g.attributes.leafOrigin?.data;
     if(leaves?.isInstancedInterleavedBuffer&&leaves.stride===16&&leaves.usage===T.DynamicDrawUsage)
       leaves.setUsage(T.StaticDrawUsage);
@@ -183,9 +172,13 @@ export function gameMaterials(){
     const u=src.uniforms;
     const sky=u.skyDome?.value,palette=u.palette?.value,crown=u.crowns?.value,detail=u.reliefMap?.value;
     const walls=u.wallGrid?.value,trees=u.treeGrid?.value,close=u.closeTex?.value,field=u.skyField?.value,plants=u.trees?.value,shoots=u.shoots?.value;
+    // An indoor start may compile a visitor or a held item before the
+    // outdoor shadow cameras or ray images exist.
+    const cascades=!!(u.shadows?.value&&u.blockers?.value&&u.outsideMap?.value);
+    const rayReady=!!u.rayReflection?.value;
     const last=signatures.get(mesh);
-    if(last&&last.display===display&&last.instanceColor===mesh.instanceColor&&last.walls===walls&&last.trees===trees&&last.close===close&&last.field===field&&last.plants===plants&&last.shoots===shoots&&last.src===src&&last.g===g&&last.sky===sky&&last.palette===palette&&last.crown===crown&&last.detail===detail)return last.material;
-    const key=[display,!!mesh.isInstancedMesh,!!mesh.instanceColor,Object.keys(g.attributes).join(','),mesh.name==='Granite seating steps and level promenades',mesh.name==='Terrace tree wells and cast iron grates',walls?.id,trees?.id,close?.id,sky?.id,palette?.id,crown?.id,detail?.id,plants?.id,shoots?.id,field?.id].join('|');
+    if(last&&last.cascades===cascades&&last.rayReady===rayReady&&last.display===display&&last.instanceColor===mesh.instanceColor&&last.walls===walls&&last.trees===trees&&last.close===close&&last.field===field&&last.plants===plants&&last.shoots===shoots&&last.src===src&&last.g===g&&last.sky===sky&&last.palette===palette&&last.crown===crown&&last.detail===detail)return last.material;
+    const key=[display,cascades,rayReady,!!mesh.isInstancedMesh,!!mesh.instanceColor,Object.keys(g.attributes).join(','),mesh.name==='Granite seating steps and level promenades',mesh.name==='Terrace tree wells and cast iron grates',walls?.id,trees?.id,close?.id,sky?.id,palette?.id,crown?.id,detail?.id,plants?.id,shoots?.id,field?.id].join('|');
     if(!entries.has(key)){
       const material=display?displayMaterial(mesh,src):translate(mesh,src);
       // Culling callbacks read highQuality from the draw material.
@@ -193,7 +186,7 @@ export function gameMaterials(){
       entries.set(key,material)
     }
     const material=entries.get(key);
-    signatures.set(mesh,{display,instanceColor:mesh.instanceColor,src,g,walls,trees,close,field,plants,shoots,sky,palette,crown,detail,material});
+    signatures.set(mesh,{display,cascades,rayReady,instanceColor:mesh.instanceColor,src,g,walls,trees,close,field,plants,shoots,sky,palette,crown,detail,material});
     return material
   }
 }

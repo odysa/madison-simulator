@@ -1,7 +1,7 @@
 // Multiplayer food and drinks use the real per-portion mesh and state.
 // Keep room service independent of the outdoor sky and shadow textures.
 import {attribute,cameraPosition,float,mix,modelWorldMatrix,positionGeometry,positionWorld,
-  uv,varying,vec2,vec3,vec4,wgslFn} from 'three/tsl';
+  texture,uv,varying,vec2,vec3,vec4,wgslFn} from 'three/tsl';
 import {actorSurface,linear,litActor,live} from './actor-lighting.js';
 import {litAt} from './campus-daylight.js';
 import {fogged} from './campus-climate.js';
@@ -31,7 +31,7 @@ fn snackColor(id:f32,tint:vec3f,local:vec3f,st:vec2f,facing:f32)->vec4f{
     albedo*=1.+select(-.39,.34,id<3.5)*(cells-.41)*(.28+.72*detail);
   }else if(id>4.5&&id<5.5){
     let s=floor(st*vec2f(21.,7.));
-    albedo=mix(albedo,vec3f(.863,.198,.126),((s.x+s.y)%2.)*.89);
+    albedo=mix(albedo,vec3f(.863,.198,.126),fract((s.x+s.y)*.5)*1.78);
   }else if(id>5.5){
     let p=local.xy+vec2f(.58,.85)*local.z;
     let crumb=windowHash(floor(p*577.));
@@ -58,10 +58,23 @@ export function snackMaterial(src){
     return m
   }
   const warm=id.sub(2).abs().lessThan(.5).or(id.sub(6).abs().lessThan(.5));
-  return litActor(m,u,n,sh=>{
+  const shade=sh=>{
     const color=litAt(u,layer.rgb,n,sh,positionWorld,float(0))
       .add(warm.select(layer.rgb.mul(vec3(.146,.102,.063)).mul(sh.oneMinus()),vec3(0)));
     const gleam=sh.mul(.77).mul(r.dot(live(u.sun)).max(0).pow(34));
     return linear(fogged(u,finish(color,reflectionSky(u,r),gleam),n))
-  })
+  };
+  // Shared items occupy only a few screen pixels. room-snack-art.js
+  // uses one filtered local comparison and no outer cascade.
+  if(u.shadows?.value&&u.sunVP?.value){
+    const clip=live(u.sunVP).mul(vec4(positionWorld.add(n.mul(.022)),1));
+    const st=clip.xy.mul(vec2(.5,-.5)).add(.5);
+    const edge=st.sub(.5).abs(),inside=edge.x.max(edge.y).lessThan(.486);
+    const cover=texture(u.shadows.value,st).compare(clip.z.sub(.000321)).onRenderUpdate(()=>u.shadows.value);
+    cover.mergeable=false;
+    const visible=live(u.shadeOn).greaterThan(.5).and(inside).select(cover,float(1));
+    m.colorNode=shade(visible.mul(live(u.keyLight).x.oneMinus()));
+    return m
+  }
+  return litActor(m,u,n,shade)
 }

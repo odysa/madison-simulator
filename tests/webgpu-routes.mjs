@@ -3,6 +3,8 @@ import {chromium} from 'playwright';
 import {existsSync,mkdirSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {PLACES} from '../src/places.js';
+import assert from 'node:assert/strict';
+import {installMeters} from './webgpu-telemetry.mjs';
 
 const env=process.env;
 const places=(env.STOPS||'terrace,lakeshore,bascom,state-street,mendota').split(',').map(id=>
@@ -17,6 +19,7 @@ const number=(key,fallback)=>{
 const viewport={width:number('WIDTH',smoke?400:1280),height:number('HEIGHT',smoke?240:720)};
 const frames=number('FRAMES',smoke?3:300),warm=number('WARMUP',smoke?1:30);
 const modes=(env.MODES||'webgl,webgpu').split(',');
+const rt=env.RT||'auto',light=env.LIGHT||'morning',weather=env.WEATHER||'clear',season=env.SEASON||'fall';
 const quality=env.QUALITY||'auto',out=env.OUT||'../webgpu-routes';
 if(!modes.every(m=>['webgl','webgpu'].includes(m))||!['auto','high','balanced','performance'].includes(quality))throw Error('Invalid renderer or quality');
 mkdirSync(out,{recursive:true});
@@ -26,21 +29,46 @@ const stats=values=>{
   const sorted=[...values].sort((a,b)=>a-b),pct=p=>rounded(sorted[Math.ceil(sorted.length*p)-1]);
   return {count:values.length,mean:rounded(values.reduce((a,b)=>a+b,0)/values.length),p95:pct(.95),p99:pct(.99)}
 };
-const report={date:new Date().toISOString(),viewport,quality,frames,warm,smoke,runs:[]};
+const settled=env.SETTLED==='1';
+const report={settled,date:new Date().toISOString(),viewport,quality,frames,warm,smoke,rt,light,weather,season,
+  fixedStep:env.FIXED_STEP==='1',runs:[]};
 const save=()=>writeFileSync(join(out,'routes.json'),JSON.stringify(report,null,2)+'\n');
 
 // Sample the game's own submissions. Browser animation callbacks also run on
 // frames the software GPU fence skips, so rAF frequency would overstate FPS.
-async function sample({place,frames,warm}){
+async function sample({place,frames,warm,fixedStep,settled,timeoutMs}){
   const {game:g,state:s,player,travel}=window.tour;
   const start=performance.now();
   if(place.id!=='terrace')await travel(place,'walk');
   if(tour.view()!=='game'||s.mode!=='walk')throw Error('Arrival failed at '+place.id);
   const arrivalMs=performance.now()-start;
-  const {x,z}=s,theta=place.yaw*Math.PI/180;
+  const {x,z}=place,theta=place.yaw*Math.PI/180;
   const r=g.renderer,gl=r.getContext?.();
   const ext=gl?.getExtension?.('EXT_disjoint_timer_query_webgl2');
-  const pending=[],gpuMs=[],cpuMs=[],calls=[],triangles=[],times=[];
+  const device=r.backend?.device;
+  // Keep initial streaming and fully loaded turns separate in the data.
+  // In a settled run the first warm-up (never sampled) drains pending tiles.
+  const meter=device?window.routeMeter(device,frames):null;
+  const pendingFrames=[],submitStages=[];
+  let stages={};
+  const pending=[],gpuMs=[],cpuMs=[],submitMs=[],calls=[],drawCounters=[],dispatches=[],triangles=[],times=[];
+  const original=r.render;
+  let submitted=0;
+  r.render=function(...args){
+    const [scene,camera]=args,rt=r.getRenderTarget();
+    const label=rt===g.light.target?'shadows':rt===g.weather.rt?'mirror':
+      rt===g.optics.image?'campus':camera===g.camera?'overlay':
+      scene===g.scene?'secondary':rt?'offscreen':'output';
+    meter?.section(label);
+    const begin=performance.now();
+    try{return original.apply(this,args)}
+    finally{
+      const dt=performance.now()-begin;
+      submitted+=dt;
+      stages[label]=(stages[label]??0)+dt;
+      meter?.section('')
+    }
+  };
   const render=g.render;
   let index=-warm,disjoint=false;
   function poll(){
@@ -53,15 +81,28 @@ async function sample({place,frames,warm}){
     }
   }
   return new Promise((resolve,reject)=>{
-    const timeout=setTimeout(()=>finish(Error('No progress at '+place.id)),420000);
-    function finish(error){
+    let done=false;
+    const timeout=setTimeout(()=>finish(Error('No progress at '+place.id)),timeoutMs);
+    async function finish(error){
+      if(done)return;
+      done=true;
       clearTimeout(timeout);
+      r.render=original;
       g.render=render;
       g.handling=0;
-      if(error){reject(error);return}
+      // Capture the last measured pose before allowing a later game frame
+      // to change the camera, time, streaming state or uniforms.
+      const timers=meter?.finish();
+      if(error){
+        try{await timers}catch{/* Preserve the original renderer error. */}
+        for(const q of pending)gl.deleteQuery(q);
+        reject(error);
+        return
+      }
       poll();
-      for(const q of pending)gl.deleteQuery(q);
       const memory=r.info?.memory;
+      // Desktop High may choose supersampling. Preserve actual dimensions
+      // and precision in every trace instead of inferring them from CSS.
       // Estimate the scene's upload footprint outside the timed samples. As in
       // tests/budget.mjs, shared attribute backing stores count only once.
       const seen=new Set();
@@ -79,11 +120,29 @@ async function sample({place,frames,warm}){
         for(const targets of Object.values(geo.morphAttributes??{}))targets.forEach(count);
         count(geo.index);count(node.instanceMatrix);count(node.instanceColor)
       });
-      resolve({arrivalMs,origin:{x,z},end:{x:s.x,z:s.z,yaw:s.yaw},times,cpuMs,calls,triangles,
-        gpuMs:disjoint?[]:gpuMs,gpuTimer:!ext?'unavailable':disjoint?'disjoint':'WebGL elapsed',
+      const meta={arrivalMs,pendingFrames,submitStages,tiles:g.stream.active.size,
+        climate:[g.settings.time,g.settings.weather,g.settings.season],
+        lens:[g.camera.fov,g.camera.near,g.camera.far],
+        camera:[...g.camera.position.toArray(),...g.camera.quaternion.toArray()],
+        rendererReportedBytes:memory?.total??null,origin:{x,z},end:{x:s.x,z:s.z,yaw:s.yaw},times,cpuMs,submitMs,calls,drawCounters,triangles,dispatches,
+        rays:g.rays.active,raySetting:g.settings.rays,
+        samples:g.optics.samples,wide:g.optics.wide,exposure:g.optics.u.exposure.value,
+        mirror:g.weather.waterUniforms.hasMirror.value,sun:g.light.sun.toArray(),
+        pending:g.stream.jobs.length,summerPiers:g.world.summerPiers,
         drawingBuffer:[r.domElement.width,r.domElement.height],quality:g.q,
         heapBytes:performance.memory?.usedJSHeapSize??null,geometryBufferBytes,
-        geometries:memory?.geometries??null,textures:memory?.textures??null})
+        geometries:memory?.geometries??null,textures:memory?.textures??null};
+      try{
+        const native=await timers;
+        const limit=performance.now()+5000;
+        while(pending.length&&!disjoint&&performance.now()<limit){
+          await new Promise(requestAnimationFrame);
+          poll()
+        }
+        for(const q of pending)gl.deleteQuery(q);
+        resolve({...meta,passes:native?.passes??[],gpuActiveMs:native?.active??[],gpuMs:native?.elapsed??(disjoint?[]:gpuMs),
+          gpuTimer:native?.reason??(!ext?'unavailable':disjoint?'disjoint':'WebGL elapsed')})
+      }catch(ex){reject(ex)}
     }
     g.render=function(...args){
       try{
@@ -94,17 +153,33 @@ async function sample({place,frames,warm}){
         s.foot=g.world.floor(s.x,s.z);player.eye=s.foot+1.71;
         poll();
         const q=index>=0&&index<frames&&ext?gl.createQuery():null;
+        const measuring=index>=0&&index<frames;
+        if(fixedStep){
+          g.time=12+(index+warm)/60;
+          args[0]=1/60
+        }
+        if(settled&&index===-warm)args[1]={...args[1],force:true,settle:true};
+        submitted=0;stages={};
+        if(measuring)meter?.begin(index);
         if(q)gl.beginQuery(ext.TIME_ELAPSED_EXT,q);
         const before=performance.now();
         const result=render.apply(this,args);
         const after=performance.now();
         if(q){gl.endQuery(ext.TIME_ELAPSED_EXT);pending.push(q)}
         if(index>=0)times.push(before);
-        if(index>=0&&index<frames){
+        if(measuring){
+          const counted=meter?.end();
+          pendingFrames.push(g.stream.jobs.length);
+          submitStages.push(stages);
           cpuMs.push(after-before);
+          submitMs.push(submitted);
           const info=r.info?.render;
           const draws=info?.drawCalls??info?.calls;
-          if(Number.isFinite(draws))calls.push(draws);
+          if(Number.isFinite(draws)){
+            drawCounters.push(draws);
+            calls.push(counted?.draws??draws)
+          }
+          dispatches.push(counted?.dispatches??0);
           if(Number.isFinite(info?.triangles))triangles.push(info.triangles)
         }
         if(index++===frames)finish();
@@ -126,12 +201,15 @@ for(const requested of modes){
   try{
     const page=await browser.newPage({viewport,deviceScaleFactor:1});
     run.browser=browser.version();
-    page.setDefaultTimeout(420000);
+    await page.addInitScript(installMeters);
+    page.setDefaultTimeout(number('LOAD_TIMEOUT',600000));
     page.on('console',m=>{if(m.type()==='error'){run.errors.push(m.text().slice(0,750));console.warn(run.errors.at(-1))}});
     page.on('pageerror',e=>run.errors.push(e.message));
-    await page.routeWebSocket(u=>['127.0.0.1','localhost'].includes(u.hostname),()=>{});
+    await page.routeWebSocket(()=>true,()=>{});
     const url=new URL(env.URL||'http://127.0.0.1:4173/');
-    url.search=new URLSearchParams({renderer:requested,benchmark:1,quality,start:'terrace',mode:'walk'});
+    assert(['localhost','127.0.0.1','[::1]'].includes(url.hostname),'Use a local build');
+    url.search=new URLSearchParams({renderer:requested,benchmark:1,quality,start:'terrace',mode:'walk',rt,light,weather,season});
+    if(env.LEAF_COMPUTE==='1')url.searchParams.set('leafCompute','1');
     console.log('Opening',url.href);
     await page.goto(url.href);
     await page.waitForSelector('#where svg');
@@ -146,21 +224,41 @@ for(const requested of modes){
         software:g.software,adapter:d?gl.getParameter(d.UNMASKED_RENDERER_WEBGL):null,
         navigationToGameMs:now,playToGameMs:now-click}
     },click));
+    run.bytes=await page.evaluate(()=>performance.getEntriesByType('resource')
+      .reduce((sum,item)=>sum+item.encodedBodySize,0));
     run.fallback=run.active!==requested;
     console.log('Loaded',requested,run.active,run.adapter,run.reason);
     save();
     if(run.fallback)throw Error('Requested '+requested+' but loaded '+run.active);
     for(const place of places){
-      const raw=await page.evaluate(sample,{place,warm,frames});
-      const {times,cpuMs,calls,triangles,gpuMs,...meta}=raw;
+      const raw=await page.evaluate(sample,{place,warm,frames,settled,fixedStep:report.fixedStep,
+        timeoutMs:number('ROUTE_TIMEOUT',Math.max(420000,(frames+warm)*30000))});
+      const {times,cpuMs,submitMs,calls,drawCounters,dispatches,triangles,gpuMs,gpuActiveMs,passes,submitStages,pendingFrames,...meta}=raw;
       const intervals=times.slice(1).map((v,i)=>v-times[i]);
       const screenshot=requested+'-'+place.id+'.png';
-      if(meta.drawingBuffer.join()!==[viewport.width,viewport.height].join())throw Error('Unexpected buffer size '+meta.drawingBuffer);
+      const previous=report.runs.find(other=>other!==run)?.routes.find(row=>row.id===place.id);
+      if(previous){
+        for(const key of ['drawingBuffer','quality','summerPiers','rays','sun','origin','end','samples','wide','lens','climate','mirror']){
+          if(JSON.stringify(previous[key])!==JSON.stringify(meta[key]))throw Error('Unpaired '+place.id+' '+key)
+        }
+      }
+      if(previous&&report.fixedStep&&previous.camera.some((x,i)=>Math.abs(x-meta.camera[i])>1e-6))throw Error('Unpaired camera');
+      assert.deepEqual(meta.climate,[light,weather,season]);
+      if(settled&&pendingFrames.some(n=>n!==0))throw Error('Streaming during settled test');
+      if(!meta.summerPiers)throw Error('Missing summer piers');
+      if(quality!=='auto'&&meta.quality!==['performance','balanced','high'].indexOf(quality))throw Error('Quality mismatch');
+      if(rt==='on'&&!meta.rays)throw Error('Rays did not become active');
       await page.screenshot({path:join(out,screenshot)});
+      const breakdown=rows=>Object.fromEntries([...new Set(rows.flatMap(row=>Object.keys(row)))].map(key=>
+        [key,stats(rows.map(row=>row[key]??0))]));
       const line={id:place.id,screenshot,...meta,fps:rounded(frames*1000/(times.at(-1)-times[0])),
         over50ms:intervals.filter(ms=>ms>50).length,
-        frameMs:stats(intervals),renderWallMs:stats(cpuMs),gpuMs:stats(gpuMs),
-        calls:stats(calls),triangles:stats(triangles),intervalsMs:intervals.map(rounded)};
+        frameMs:stats(intervals),renderWallMs:stats(cpuMs),threeRenderMs:stats(submitMs),gpuMs:stats(gpuMs),
+        gpuPassMs:breakdown(passes),threeStageMs:breakdown(submitStages),
+        gpuActiveMs:stats(gpuActiveMs),threeCalls:stats(drawCounters),dispatches:stats(dispatches),
+        calls:stats(calls),triangles:stats(triangles),intervalsMs:intervals.map(rounded),
+        raw:{pendingFrames,renderWallMs:cpuMs.map(rounded),threeRenderMs:submitMs.map(rounded),
+          gpuMs:gpuMs.map(rounded),gpuActiveMs:gpuActiveMs.map(rounded),calls,triangles,dispatches}};
       run.routes.push(line);save();
       console.log(requested,line.id,line.fps,'fps',line.frameMs.p95,'ms p95',screenshot)
     }

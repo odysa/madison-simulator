@@ -1,5 +1,7 @@
 // Original materials retain their uniforms, including active animation
 // state, when the renderer borrows a WebGPU material for the current draw.
+import {InterleavedBuffer,InterleavedBufferAttribute,MeshStandardNodeMaterial,StaticDrawUsage} from 'three/webgpu';
+import {lights} from 'three/tsl';
 import {cycleMaterial} from './actor-cycles.js';
 import {interiorContact,motorContact,roadContact,visitorContact} from './actor-contacts.js';
 import {mealEffect,mealMaterial} from './actor-meal.js';
@@ -11,6 +13,40 @@ import {streetMaterial,streetSign} from './actor-street.js';
 import {studentMaterial} from './actor-students.js';
 import {trafficMaterial} from './actor-traffic.js';
 import {visitorMaterial} from './actor-visitors.js';
+
+// Four joint IDs already form one aligned uint8x4 vertex. Three widens
+// ordinary integer BufferAttributes to uint32x4 on upload. A strided view
+// keeps the original bytes and the same vec4<u32> shader input. Reuse the
+// view for the near and distant index buffers and the helmet variant.
+const jointViews=new WeakMap();
+export function visitorJoints(source){
+  if(source.isInterleavedBufferAttribute||source.usage!==StaticDrawUsage||source.normalized||
+      source.itemSize!==4||!(source.array instanceof Uint8Array))return source;
+  let view=jointViews.get(source);
+  if(!view){
+    view=new InterleavedBufferAttribute(new InterleavedBuffer(source.array,4),4,0);
+    jointViews.set(source,view)
+  }
+  return view
+}
+
+// Authored outdoor standard materials see no Three lights in WebGL.
+// The vehicle glass should only attenuate its background in both views.
+const isolated=new WeakMap();
+export function isolatedVehicleMaterial(src){
+  let m=isolated.get(src);
+  if(m)return m;
+  m=new MeshStandardNodeMaterial().copy(src);
+  m.lightsNode=lights([]);
+  isolated.set(src,m);
+  function release(){
+    src.removeEventListener('dispose',release);
+    isolated.delete(src);
+    m.dispose()
+  }
+  src.addEventListener('dispose',release);
+  return m
+}
 
 export function actorMaterial(mesh,src){
   const a=mesh.geometry.attributes,u=src.uniforms;

@@ -7,8 +7,8 @@ import {DataTexture,LightingModel,LinearFilter,MeshBasicNodeMaterial} from 'thre
 import {attribute,bool,uv,cameraPosition,cameraViewMatrix,dFdx,dFdy,float,frontFacing,mix,
   modelWorldMatrix,modelWorldMatrixInverse,normalWorldGeometry,positionGeometry,positionWorld,
   output,sampler,screenCoordinate,texture,uniform,varying,vec2,vec3,vec4,wgslFn} from 'three/tsl';
+import {live} from './campus-uniforms.js';
 
-const live=w=>uniform(w.value).onRenderUpdate(()=>w.value);
 function pair(w){
   const t=texture(w.value);
   return [t,sampler(t)]
@@ -553,8 +553,10 @@ fn farShore(pos:vec3f,eye:vec3f,baseHeight:f32,id:f32,uv:vec2f,tint:vec3f,lighti
       base*=mix(leaf.rgb,leaf.rgb*vec3f(.81,.98,1.05),.58);
       base*=.92+smoothstep(.04,.74,fract(uv.y*2.))*.25;
     }
-    let y=dot(base,vec3f(.38,.52,.1));
-    base=mix(base,mix(vec3f(.52,.86,.27),vec3f(.78,1.08,.34),season.z)*y,season.y);
+    if(season.y>=.004){
+      let y=dot(base,vec3f(.38,.52,.1));
+      base=mix(base,mix(vec3f(.52,.86,.27)*y,vec3f(.78,1.08,.34)*y,season.z),season.y);
+    }
     base=mix(base,vec3f(.46,.41,.37)*(.45+.75*dot(base,vec3f(.33,.55,.12))),season.x);
     if(id<1.5){base=mix(base,vec3f(.79,.82,.86),.52*weather.z);}
     base*=mix(vec3f(1.),vec3f(.966,.841,.739)*(.99-.379*glare),late);
@@ -596,7 +598,7 @@ fn farShore(pos:vec3f,eye:vec3f,baseHeight:f32,id:f32,uv:vec2f,tint:vec3f,lighti
 // The plant atlas can arrive after the first outdoor draw. Bind a fully
 // transparent texel until then to avoid drawing opaque billboard rectangles.
 let emptyAtlas;
-function delayed(wrapper){
+function delayed(wrapper={value:null}){
   if(!wrapper.value&&!emptyAtlas){
     emptyAtlas=new DataTexture(new Uint8Array(4),1,1);
     emptyAtlas.minFilter=emptyAtlas.magFilter=LinearFilter;

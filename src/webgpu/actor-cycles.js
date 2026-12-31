@@ -1,8 +1,8 @@
 // First-person bicycles. Keep geometry local to the overlay camera but
 // light it at the rider's actual heading and height on the campus.
 import {attribute,float,modelNormalMatrix,modelWorldMatrix,positionGeometry,positionWorld,
-  sampler,samplerComparison,texture,uniformArray,uv,varying,vec2,vec3,vec4,wgslFn} from 'three/tsl';
-import {actorSurface,litActor,lit,live,lowSun} from './actor-lighting.js';
+  sampler,samplerComparison,texture,uv,varying,vec2,vec3,vec4,wgslFn} from 'three/tsl';
+import {actorSurface,liveArray,litActor,lit,live,lowSun} from './actor-lighting.js';
 import {leg} from './actor-fabric.js';
 import {actorNormal} from './actor-reflections.js';
 import {air,reflectionSky} from './game-lake.js';
@@ -310,7 +310,7 @@ export function cycleMaterial(src,recumbent){
   }
   const vertexNormal=modelNormalMatrix.mul(normal).normalize(),n=varying(vertexNormal).normalize();
   if(recumbent){
-    const joints=uniformArray(u.joints.value,'vec3');
+    const joints=liveArray(u.joints,'vec3');
     cover=varying(contact(modelWorldMatrix.mul(vec4(positionGeometry,1)).xyz,vertexNormal,
       tile,d,sun,live(u.bikeFrame),...u.joints.value.map((_,i)=>joints.element(i)),
       live(u.bracket),live(u.crankTip),live(u.chainStart),live(u.chainTail)))

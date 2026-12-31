@@ -4,12 +4,11 @@
 import {MeshBasicNodeMaterial} from 'three/webgpu';
 import {Fn,If,attribute,cameraPosition,float,fwidth,instanceColor,mix,modelWorldMatrix,
   normalWorldGeometry,output,positionGeometry,positionWorld,referenceAttribute,
-  screenCoordinate,screenSize,texture,uniform,uv,varying,vec2,vec3,vec4,wgslFn} from 'three/tsl';
+  screenCoordinate,screenSize,texture,uv,varying,vec2,vec3,vec4,wgslFn} from 'three/tsl';
 import {marineLight,reflectionSky} from './game-lake.js';
 import {litAt,surfaceLight} from './campus-daylight.js';
 import {fogged} from './campus-climate.js';
-
-const live=w=>uniform(w.value).onRenderUpdate(()=>w.value);
+import {live} from './campus-uniforms.js';
 
 const pose=wgslFn(`
 fn birdPose(position:vec3f,normal:vec3f,joint:f32,motion:vec4f)->mat3x3f{

@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 export default {
   ...base,cacheDir:'.vite/campus',
   resolve:{alias:[
+    {find:'./landscape.js',replacement:fileURLToPath(new URL('./src/webgpu/game-landscape.js',import.meta.url))},
     {find:'./optics.js',replacement:fileURLToPath(new URL('./src/webgpu/game-optics.js',import.meta.url))},
     {find:/^three$/,replacement:'three/webgpu'}
   ]},

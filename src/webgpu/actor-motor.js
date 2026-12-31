@@ -1,8 +1,8 @@
 // The WebGL model supplies meshes, transport state and per-machine uniforms.
 // Match motorcycle-surface.js and use the sky of the current world and hour.
 import {attribute,cameraPosition,float,frontFacing,modelWorldMatrix,positionGeometry,positionWorld,
-  sampler,texture,uniformArray,uv,varying,vec3,vec4,wgslFn} from 'three/tsl';
-import {actorSurface,linear,litActor,live} from './actor-lighting.js';
+  sampler,texture,uv,varying,vec3,vec4,wgslFn} from 'three/tsl';
+import {actorSurface,liveArray,linear,litActor,live} from './actor-lighting.js';
 import {decor,liveries} from './actor-motor-paint.js';
 import {litAt} from './campus-daylight.js';
 import {fogged} from './campus-climate.js';
@@ -272,7 +272,7 @@ ${liveries[bike]}`,[skyAt]);
 
 export function motorMaterial(src,bike){
   const u=src.uniforms,m=actorSurface(src);
-  const move=uniformArray(u.moves.value,'mat4').element(attribute('joint','float').round().toInt());
+  const move=liveArray(u.moves,'mat4').element(attribute('joint','float').round().toInt());
   m.positionNode=move.mul(vec4(positionGeometry,1)).xyz;
   const transformed=modelWorldMatrix.mul(move.mul(vec4(attribute('normal','vec3'),0))).xyz;
   const exterior=varying(transformed).normalize();

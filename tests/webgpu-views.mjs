@@ -6,14 +6,19 @@ import {mkdirSync,writeFileSync,existsSync} from 'node:fs';
 import {join} from 'node:path';
 import assert from 'node:assert/strict';
 import {PLACES} from '../src/places.js';
+import {installAllocationMeter} from './webgpu-allocations.mjs';
 
 const env=process.env,root=new URL(env.URL||'http://127.0.0.1:4173/');
 assert(['localhost','127.0.0.1','[::1]'].includes(root.hostname));
 const out=env.OUT||'../views',modes=(env.MODES||'webgl,webgpu').split(',');
 const width=Number(env.WIDTH||640),height=Number(env.HEIGHT||360);
-const quality=env.QUALITY||'performance',light=env.LIGHT||'morning';
+const quality=env.QUALITY||'performance',light=env.LIGHT||'morning',rt=env.RT||'auto';
 const locations=[...PLACES,
   {id:'state-street',name:'State Street',x:324.8,z:241.8,yaw:81,pitch:-2},
+  {id:'brats-front',name:'Brats storefront',x:326.15,z:240.5,yaw:158,pitch:0},
+  {id:'library-door',name:'Library vestibule',x:-104.4,z:47.05,yaw:338,pitch:0},
+  {id:'gilman',name:'Gilman storefront',x:575,z:234.1,yaw:338,pitch:0},
+  {id:'outfitter',name:'State Street outfitter',x:261.8,z:237.5,yaw:158,pitch:0},
   {id:'brats-sign',name:'Brats',x:326.15,z:234.1,yaw:180,pitch:16}];
 const stops=(env.STOPS||'terrace,lakeshore,bascom,state-street,mendota,brats-sign').split(',').map(id=>{
   const place=locations.find(p=>p.id===id);
@@ -30,11 +35,12 @@ for(const mode of modes){
     executablePath:env.CHROME||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),
     args:env.SOFTWARE==='1'?['--enable-features=Vulkan','--use-vulkan=swiftshader','--enable-unsafe-webgpu','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']:[]
   });
-  const results={mode,width,height,quality,light,browser:browser.version(),errors:[],stops:[]};
+  const results={mode,width,height,quality,light,rt,browser:browser.version(),errors:[],stops:[]};
   const save=()=>writeFileSync(join(out,mode+'.json'),JSON.stringify(results,null,2)+'\n');
   try{
     const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1});
     page.setDefaultTimeout(360000);
+    if(env.ALLOCATIONS==='1')await page.addInitScript(installAllocationMeter);
     page.on('pageerror',e=>{results.errors.push(e.message);console.log(e.message)});
     page.on('console',m=>{
       if(m.type()==='error'){results.errors.push(m.text().slice(0,700));if(results.errors.length<5)console.log(results.errors.at(-1))}
@@ -54,7 +60,8 @@ for(const mode of modes){
     });
     const url=new URL(root);
     url.search=new URLSearchParams({renderer:mode,benchmark:1,quality,light,season:'fall',weather:'clear',
-      start:'terrace',mode:'walk',rt:env.RT||'auto'});
+      start:'terrace',mode:'walk',rt});
+    if(env.LEAF_COMPUTE==='1')url.searchParams.set('leafCompute','1');
     await page.goto(url.href);
     await page.waitForSelector('#where svg');
     await page.click('#play');
@@ -79,6 +86,28 @@ for(const mode of modes){
           else r.getContext().finish()
         };
         await frames({settle:true,force:true});
+        // Travel between districts can swap either retail sampler while
+        // the new bitmap is decoding. Compare the same complete displays.
+        const maps=g.light.counterMaps;
+        const shops={};
+        if(maps){
+          const slots=Object.keys(maps).filter(key=>key.endsWith('Map')&&maps[key].value?.userData?.loading);
+          await Promise.all(slots.map(key=>maps[key].value.userData.loading));
+          for(const key of ['sideMap','bayMap']){
+            const t=maps[key].value;
+            shops[key]=[t.name,t.image?.width??0,t.image?.height??0]
+          }
+          for(const key of slots){
+            if(maps[key.slice(0,-3)+'Ready']?.value<0)throw Error('Failed to load '+key)
+          }
+        }
+        if(g.rays.enabled)await g.rays.ready();
+        // A pending plate or acceleration atlas must not leave different
+        // history in the first TAA frame.
+        g.optics.temporal.reset();
+        g.optics.rays.reset();
+        await frames({force:true,settle:true});
+        if(g.rays.enabled)await g.rays.ready();
         for(let i=0;i<settle;i++)await frames({});
         const list={};
         if(inspect)g.scene.traverseVisible(obj=>{
@@ -89,16 +118,21 @@ for(const mode of modes){
           line.count++;
         });
         const camera=g.camera;
-        return {id:place.id,eye:camera.position.toArray(),orientation:camera.quaternion.toArray(),fov:camera.fov,
+        return {id:place.id,shops,allocation:window.campusAllocations?.(device??r.getContext()),season:g.settings.season,weather:g.settings.weather,light:g.settings.time,eye:camera.position.toArray(),orientation:camera.quaternion.toArray(),fov:camera.fov,
           drawingBuffer:[r.domElement.width,r.domElement.height],time:g.time,quality:g.q,exposure:g.optics.u.exposure.value,
           summerPiers:g.world.summerPiers,sun:g.light.sun.toArray(),pending:g.stream.jobs.length,tiles:g.stream.active.size,
           mirror:g.weather.waterUniforms.hasMirror.value,rays:g.rays.active,software:g.software,
           draws:r.info.render.drawCalls??r.info.render.calls,triangles:r.info.render.triangles,materials:list}
       },{place,settle:Number(env.SETTLE??2),inspect:env.INSPECT==='1'});
       assert.equal(shot.quality,q);
+      if(env.ALLOCATIONS==='1')assert(shot.allocation.textureBytes>0&&shot.allocation.bufferBytes>0);
       assert.equal(shot.pending,0);
       assert.equal(shot.time,12);
       assert(shot.summerPiers);
+      assert.equal(shot.light,light);
+      assert.equal(shot.season,'fall');
+      assert.equal(shot.weather,'clear');
+      if(rt!=='auto')assert.equal(shot.rays,rt==='on');
       await page.screenshot({path:join(out,mode+'-'+place.id+'.png')});
       results.stops.push(shot);save();
       console.log(mode,place.id,shot.eye,shot.draws,shot.triangles,'mirror',shot.mirror,'errors',results.errors.length);

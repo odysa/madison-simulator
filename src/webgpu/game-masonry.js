@@ -1,12 +1,12 @@
 // Keep the physical wall field in metres across visibility tiles. Near
 // architecture resolves individual joints and mineral relief. Distant
 // blocks reuse its dry albedo field without the subpixel displacement.
-import {attribute,cameraPosition,float,mix,positionWorld,sampler,texture,uniform,uv,vec2,vec3,wgslFn} from 'three/tsl';
+import {live} from './campus-uniforms.js';
+import {attribute,cameraPosition,float,mix,positionWorld,sampler,texture,uv,vec2,vec3,wgslFn} from 'three/tsl';
 import {scannedRelief} from './game-relief.js';
 import {probe} from './campus-daylight.js';
 import {snowed} from './campus-climate.js';
 
-const live=w=>uniform(w.value).onRenderUpdate(()=>w.value);
 function pair(w){
   const tex=texture(w.value);
   return [tex,sampler(tex)]

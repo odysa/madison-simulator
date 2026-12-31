@@ -1,10 +1,12 @@
 // The simulation continues to drive the original material uniforms. Keep
 // a reference to each owner, including uniforms replaced by a new rider.
 import {DataTexture,LightingModel,LinearFilter,MeshBasicNodeMaterial} from 'three/webgpu';
-import {Fn,cameraViewMatrix,diffuseColor,float,mix,screenCoordinate,texture,uniform,vec3,wgslFn} from 'three/tsl';
+import {Fn,cameraViewMatrix,diffuseColor,float,mix,screenCoordinate,screenSize,texture,vec2,vec3,wgslFn} from 'three/tsl';
 import {campusShadow} from './campus-daylight.js';
 
-export const live=u=>uniform(u.value).onRenderUpdate(()=>u.value);
+import {live} from './campus-uniforms.js';
+export {live,liveArray} from './campus-uniforms.js';
+
 export const linear=color=>color.max(0).pow(2.2);
 export function actorSurface(src){
   const m=new MeshBasicNodeMaterial({fog:false,toneMapped:false});
@@ -24,7 +26,12 @@ fn actorHash(p:vec2f)->f32{
   a+=vec3f(dot(a,a.yzx+vec3f(33.33)));
   return fract((a.x+a.y)*a.z);
 }`);
-export const visible=(alpha,pixel=false)=>alpha.greaterThanEqual(.998).or(noise(pixel?screenCoordinate.xy.floor():screenCoordinate.xy).lessThanEqual(alpha));
+export function visible(alpha,pixel=false){
+  // Preserve the exact screen-door pattern in mirrors as well as the
+  // main image. gl_FragCoord has its origin on the bottom left.
+  const coords=vec2(screenCoordinate.x,screenSize.y.sub(screenCoordinate.y));
+  return alpha.greaterThanEqual(.998).or(noise(pixel?coords.floor():coords).lessThanEqual(alpha))
+}
 
 // Visibility is a lighting input. The materials have their own models for
 // indirect light, specular lobes, interior lights and emissive surfaces.

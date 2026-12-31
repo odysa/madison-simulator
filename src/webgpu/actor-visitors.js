@@ -2,9 +2,9 @@
 // expressions are the very same objects used by pedestrians, room avatars,
 // service staff and the first-person sleeves and trousers.
 import {Vector2,Vector3} from 'three/webgpu';
-import {attribute,cameraPosition,dFdx,dFdy,float,ivec4,mix,modelWorldMatrix,positionGeometry,positionWorld,
-  samplerComparison,texture,uniform,uniformArray,uv,varying,vec3,vec4,wgslFn} from 'three/tsl';
-import {actorSurface,linear,litActor,live,visible} from './actor-lighting.js';
+import {Fn,If,attribute,cameraPosition,float,ivec4,mix,modelWorldMatrix,positionGeometry,positionWorld,
+  samplerComparison,texture,uniform,uv,varying,vec3,vec4,wgslFn} from 'three/tsl';
+import {actorSurface,liveArray,linear,litActor,live,visible} from './actor-lighting.js';
 import {probe,surfaceLight} from './campus-daylight.js';
 import {fogged,climateLit} from './campus-climate.js';
 
@@ -339,6 +339,18 @@ fn visitorLight(s:mat4x4f,lit:vec3f,view:vec3f,sun:vec3f,sh:f32,late:f32,field:v
   return color;
 }`);
 
+// Compute the hair edge in a single coverage evaluation, sharing the
+// albedo lookup with clothing. Avoid nonuniform derivatives on cutouts.
+const coverage=wgslFn(`
+fn visitorCoverage(piece:f32,alpha:f32,msaa:f32)->f32{
+  var covered=step(.426,alpha);
+  if(msaa>.5){
+    let width=clamp(.461*fwidth(alpha),.055,.32);
+    covered=smoothstep(max(.018,.426-width),.426+width,alpha);
+  }
+  return select(1.,covered,piece>=1.5);
+}`);
+
 const black=new Vector3();
 // Distant walkers only need one filtered sample per cascade. For a near
 // face, keep the four extra taps at a stable radius as the camera moves.
@@ -390,7 +402,7 @@ export function visitorMaterial(src){
   const eye=live(u.eye),expression=live(u.expression),focus=live(u.focus),sun=live(u.sun);
   const apron=inside?live(u.apron):float(0);
   const range=u.range?live(u.range):uniform(0).onObjectUpdate(viewRange);
-  const bones=uniformArray(u.skin.value,'mat4'),j=ivec4(attribute('jointIds','vec4').round());
+  const bones=liveArray(u.skin,'mat4'),j=ivec4(attribute('jointIds','vec4').round());
   const posed=pose(positionGeometry,attribute('normal','vec3'),uv(),attribute('region','float'),
     attribute('mimic','vec4'),modelWorldMatrix,bones.element(j.x),bones.element(j.y),
     bones.element(j.z),bones.element(j.w),j.x,attribute('weights','vec4'),live(u.gear),
@@ -403,16 +415,22 @@ export function visitorMaterial(src){
   const p=cockpit?cockpit.mul(vec4(positionWorld,1)).xyz:positionWorld;
   const observer=cockpit?cockpit.element(3).xyz:cameraPosition;
   const normal=cockpit?cockpit.mul(vec4(frame.xyz,0)).xyz:frame.xyz;
-  const base=texture(u.wardrobe.value,atlas.xy),detail=texture(u.detailMap.value,atlas.xy);
+  const base=texture(u.wardrobe.value,atlas.xy).toVar();
+  // Match FAR_VISITOR without compiling a new pipeline at the range
+  // threshold. Range is uniform across each draw, so derivative-based
+  // mip selection stays valid inside the near-only branch.
+  const close=range.lessThanEqual(10.84);
+  const detail=Fn(()=>{
+    const data=vec3(0).toVar();
+    If(close,()=>{data.assign(texture(u.detailMap.value,atlas.xy).rgb)});
+    return data
+  })();
   const cut=base.a.greaterThanEqual(.426),solid=piece.lessThan(1.5);
   const shown=piece.greaterThan(-99).and(visible(live(u.alpha)));
   m.maskShadowNode=shown.and(solid.or(cut));
   if(u.coverageOn){
-    const width=dFdx(base.a).abs().add(dFdy(base.a).abs()).mul(.461).clamp(.055,.32);
-    const edge=base.a.smoothstep(float(.426).sub(width).max(.018),width.add(.426));
-    const coverage=live(u.coverageOn).greaterThan(.5).select(edge,cut.select(float(1),float(0)));
     m.alphaToCoverage=true;
-    m.opacityNode=solid.select(float(1),coverage);
+    m.opacityNode=coverage(piece,base.a,live(u.coverageOn)).toVar();
     m.maskNode=shown.and(m.opacityNode.greaterThanEqual(.012))
   }else m.maskNode=m.maskShadowNode;
   const racer=uniform(0).onRenderUpdate(()=>u.jacket?1:0);
@@ -427,17 +445,21 @@ export function visitorMaterial(src){
     return m
   }
   const late=sun.y.smoothstep(.275637,.601815).oneMinus().mul(live(u.keyLight).z.oneMinus());
-  const shade=shadow=>{
-    const sh=shadow.mul(atlas.z);
-    const color=surfaceLight(u,outfit.element(0).rgb,n,sh,outfit.element(1).w.max(.316),
-      float(.962),outfit.element(2).x,p,observer,float(0));
-    const shaded=lightFigure(outfit,color,view,sun,sh,late,probe(u,n,p),false,range,expression.x,iris);
+  const shade=shadow=>Fn(()=>{
+    const sh=shadow.mul(atlas.z).toVar();
+    const color=vec3(0).toVar(),field=vec3(1).toVar();
+    If(close,()=>{
+      color.assign(surfaceLight(u,outfit.element(0).rgb,n,sh,outfit.element(1).w.max(.316),
+        float(.962),outfit.element(2).x,p,observer,float(0)))
+    }).Else(()=>{field.assign(probe(u,n,p))});
+    const shaded=lightFigure(outfit,color,view,sun,sh,late,field,false,range,expression.x,iris);
+    const lamp=close.select(n,vec3(0));
     if(cockpit){
       const indoor=uniform(0).onRenderUpdate(()=>src.defines.INDOOR_VISITOR?1:0);
-      return mix(climateLit(u,shaded,n,vec3(0),p),room(),indoor)
+      return mix(climateLit(u,shaded,lamp,vec3(0),p),room(),indoor)
     }
-    return linear(fogged(u,shaded,n))
-  };
+    return linear(fogged(u,shaded,lamp))
+  })();
   if(u.shadows?.value?.isDepthTexture&&u.outsideMap?.value?.isDepthTexture&&u.sunVP&&u.outsideVP){
     const near=depth(u.shadows),far=depth(u.outsideMap);
     const visibility=walk(p,n,sun,range,live(u.shadeOn),live(u.highQuality),live(u.sunVP),live(u.outsideVP),

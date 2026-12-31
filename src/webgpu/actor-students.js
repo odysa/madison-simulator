@@ -2,8 +2,8 @@
 // fallback student. It carries cups, shoulder straps, helmets and bicycles
 // even when the imported skin supplies the rest of the avatar.
 import {Fn,If,attribute,cameraPosition,float,mix,modelWorldMatrix,positionGeometry,positionWorld,
-  sampler,texture,uniformArray,uv,varying,vec2,vec3,wgslFn} from 'three/tsl';
-import {actorSurface,linear,litActor,live,lowSun,visible} from './actor-lighting.js';
+  sampler,texture,uv,varying,vec2,vec3,wgslFn} from 'three/tsl';
+import {actorSurface,liveArray,linear,litActor,live,lowSun,visible} from './actor-lighting.js';
 import {actorNormal,reflectionHash} from './actor-reflections.js';
 import {litAt,probe} from './campus-daylight.js';
 import {fogged} from './campus-climate.js';
@@ -384,7 +384,7 @@ fn eyeball(p:vec2f,iris:vec3f,sh:f32,focus:vec4f,vSun:vec3f)->vec3f{
 
 export function studentMaterial(src){
   const m=actorSurface(src),u=src.uniforms;
-  const bones=uniformArray(u.pose.value,'mat4'),joint=attribute('joint','float');
+  const bones=liveArray(u.pose,'mat4'),joint=attribute('joint','float');
   const j=joint.round().toInt(),tile=attribute('tile','float'),tint=attribute('tint','vec3');
   const sun=live(u.sun),motion=live(u.motion),expression=live(u.expression);
   const anchors=live(u.anchors),focus=live(u.focus);

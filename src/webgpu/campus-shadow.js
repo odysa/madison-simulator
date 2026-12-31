@@ -1,8 +1,9 @@
 // The same two sun cameras, packed caster distance and wind flag as
 // light.js/penumbra.js. A hardware comparison sampler provides the final
 // bilinear coverage. All UVs enter as clip coordinates with +Y up.
+import {live as dynamic} from './campus-uniforms.js';
 import {DoubleSide,MeshBasicNodeMaterial,WebGPUCoordinateSystem} from 'three/webgpu';
-import {attribute,cameraPosition,depth,float,positionWorld,samplerComparison,texture,uniform,uv,vec4,wgslFn} from 'three/tsl';
+import {attribute,cameraPosition,depth,float,positionWorld,samplerComparison,texture,uv,vec4,wgslFn} from 'three/tsl';
 import {followSun} from '../light-grid.js';
 
 // Use one WGSL dependency graph for TSL, including materials with both
@@ -86,7 +87,6 @@ export function outsideShadow(u,n,p=positionWorld){
 }
 
 
-const dynamic=w=>uniform(w.value).onRenderUpdate(()=>w.value);
 // A glazed facade reads the same outer map directly and through the
 // combined cascade. Share its binding by uniform slot across both paths,
 // without merging initially identical textures with separate lifetimes.

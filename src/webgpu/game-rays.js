@@ -1,8 +1,8 @@
 // Shared by the primary surface shaders and the two secondary-ray passes.
 // Secondary images are stored in GPU orientation (row zero at the top).
-import {cameraPosition,float,screenCoordinate,texture,uniform,wgslFn} from 'three/tsl';
+import {live} from './campus-uniforms.js';
+import {cameraPosition,float,screenCoordinate,texture,wgslFn} from 'three/tsl';
 
-const live=w=>uniform(w.value).onRenderUpdate(()=>w.value);
 
 export function rayInfluence(u,p,detail){
   if(!u.rayReflection?.value)return float(0);

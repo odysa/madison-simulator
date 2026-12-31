@@ -1,6 +1,8 @@
 import * as T from 'three/webgpu';
 import {shadowMaterials} from './campus-shadow.js';
 import {gameMaterials} from './game-materials.js';
+import {screenRoomMaterial} from './indoor-materials.js';
+import {isolatedVehicleMaterial} from './game-actors.js';
 
 export async function openCampus(canvas){
   const status=window.__madverseRenderer={requested:'webgpu',active:null,frames:0,ready:false};
@@ -28,6 +30,9 @@ export async function openCampus(canvas){
     device.addEventListener('uncapturederror',e=>fallback(e.error.message));
     await renderer.init();
     if(!renderer.backend.isWebGPUBackend)throw Error('No WebGPU backend');
+    // Room texture factories use the WebGL capabilities shape. Expose
+    // Three's actual device limit so both paths request the same filtering.
+    renderer.capabilities??=renderer.backend.capabilities;
     status.active='webgpu';
     // The campus pass already encoded the swap chain. A second
     // Three color-conversion framebuffer would overwrite it with black
@@ -45,8 +50,14 @@ export async function openCampus(canvas){
       if(!camera.userData.campusSun&&source.isShaderMaterial&&!scene.overrideMaterial&&source.onBeforeRender!==T.Material.prototype.onBeforeRender){
         source.onBeforeRender(renderer,scene,camera,geometry,object,group)
       }
-      const material=camera.userData.campusSun?caster(object,source):
-        translate(object,source,!!renderer.getRenderTarget()?.texture.userData.campusColor);
+      let material;
+      if(camera.userData.campusSun)material=caster(object,source);
+      else{
+        const pass=renderer.getRenderTarget()?.texture.userData;
+        if(source.isShaderMaterial)material=translate(object,source,!!pass?.campusColor);
+        else if(source.isMeshStandardMaterial&&source.userData.campusLights===false)material=isolatedVehicleMaterial(source);
+        else material=pass?.campusRoomDirect?screenRoomMaterial(source):source
+      }
       if(material.blending===T.MultiplyBlending)material.premultipliedAlpha=true;
       draw(object,scene,camera,geometry,material,group,lights,clip,id)
     };

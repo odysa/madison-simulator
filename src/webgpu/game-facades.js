@@ -1,5 +1,6 @@
 // Campus glazing uses the existing material IDs, opening attributes, and
 // glyph atlas. All paint below uses the same display-space RGB as mesh.js.
+import {live} from './campus-uniforms.js';
 import {counters,displays,plates} from '../shop-windows.js';
 import {wallFinish,distantLight} from './game-masonry.js';
 import {reflectionHash,wallProbe} from './actor-reflections.js';
@@ -11,10 +12,9 @@ import {windowPane} from './game-pane.js';
 import {rayInfluence,traceReflection} from './game-rays.js';
 import {behindGlass} from './game-interiors.js';
 import {CustomBlending,OneFactor,DataTexture,LinearFilter} from 'three/webgpu';
-import {attribute,cameraPosition,dFdx,dFdy,float,fwidth,mix,normalWorldGeometry,
-  output,positionWorld,sampler,texture,uniform,uv,vec2,vec3,vec4,wgslFn} from 'three/tsl';
+import {Fn,If,attribute,cameraPosition,dFdx,dFdy,float,fwidth,mix,normalWorldGeometry,
+  output,positionWorld,sampler,texture,uv,vec2,vec3,vec4,wgslFn} from 'three/tsl';
 
-const live=slot=>uniform(slot.value).onRenderUpdate(()=>slot.value);
 
 function hash12(p){
   const a=p.xyx.mul(vec3(.1031,.103,.0973)).fract();
@@ -59,67 +59,90 @@ function plane(n){
   return n.y.abs().greaterThan(.75).select(positionWorld.xz,vec2(x,positionWorld.y))
 }
 
-// Project the original two texture slots onto the marked tenant panes.
-// visitWindows swaps the active image when the player changes districts.
-function shopInterior(room,u,id,n,eye){
-  if(!u.bayMap||!u.sideMap)return room;
-  const k=attribute('tile','float').sub(id).mul(16).round();
-  const bay=live(u.bayPlate),bakery=live(u.bakery);
-  const side=name=>name==='cookies'||name==='tavern';
-  let plane=vec4(0,0,0,1),enabled=float(0),useSide=float(0);
-  for(const [entries,sign] of [[counters,1],[displays,-1]]){
-    entries.forEach(([,name,x,z,y,depth],i)=>{
-      const match=k.equal(sign*(i+1));
-      const selected=side(name)?bakery.equal(name==='cookies'?1:0):bay.equal(plates[name]);
-      plane=match.select(vec4(x,y,z,depth),plane);
-      enabled=match.and(selected).select(live(u[name+'Ready']),enabled);
-      if(side(name))useSide=match.select(float(1),useSide)
-    })
+// One dispatch table for retail elevations. The material stores a signed
+// bay index in 1/16 increments. Unmarked panes return before touching either
+// sampler. Keep the coordinates in sync with the campus survey.
+const tenants=[...counters.map((entry,i)=>[i+1,entry]),...displays.map((entry,i)=>[-i-1,entry])];
+const names=['tavern','cookies','cream','outfitter','galley','kitchen','library'];
+const shopCases=tenants.map(([tag,[,name,x,z,y,d]])=>{
+  const side=name==='cookies'||name==='tavern';
+  const ready=(names.indexOf(name)<4?'openA.':'openB.')+'xyzw'[names.indexOf(name)%4];
+  const selected=side?'bakery=='+(name==='cookies'?'1.':'0.'):'bay=='+plates[name]+'.';
+  return `    case ${tag}: {
+      if(!(${selected})||${ready}<.5){return room;}
+      plane=vec4f(${[x,y,z,d].map(f=>f.toFixed(3)).join(',')});
+      side=${side};
+    }`
+}).join('\n');
+const windowDisplay=wgslFn(`
+fn windowDisplay(room:vec3f, tile:f32, n:vec3f, eye:vec3f, p:vec3f, distanceToEye:f32,
+    bay:f32, bakery:f32, openA:vec4f, openB:vec3f,
+    mainMap:texture_2d<f32>, mainSampler:sampler, sideMap:texture_2d<f32>, sideSampler:sampler)->vec3f{
+  let id=floor(tile+.5);
+  if(id>=0.){return room;}
+  let k=i32(round(16.*(tile-id)));
+  let axis=vec2f(n.z,-n.x);
+  let facing=abs(dot(n,eye));
+  let slope0=-vec2f(dot(eye.xz,axis),eye.y);
+  if(k==0){
+    let offset=p-vec3f(-104.405,9.47,39.47);
+    if(id!=-1.||bay!=${plates.library}.||openB.z<.5||abs(offset.x)>4.778||abs(offset.z)>.14||
+       offset.y<.055||offset.y>3.279||n.z<.986){return room;}
+    let originUV=vec2f(dot(offset.xz,axis),offset.y-1.65);
+    let dir=slope0/max(.128,facing);
+    let limit=(vec2f(4.75,1.611)-sign(dir)*(originUV+vec2f(0.,.039)))/max(vec2f(.0001),abs(dir));
+    let depth=clamp(min(limit.x,limit.y),.243,3.58);
+    let st=clamp((originUV+dir*depth)/(vec2f(4.013,1.605)*max(2.13,depth))+.5,vec2f(.002),vec2f(.998));
+    return mix(room,textureSample(mainMap,mainSampler,st).rgb*.78,1.-smoothstep(29.,49.,distanceToEye));
   }
-  const axis=vec2(n.z,n.x.negate()),facing=n.dot(eye).abs(),distance=cameraPosition.sub(positionWorld).length();
-  const pos=vec2(positionWorld.xz.sub(plane.xz).dot(axis),positionWorld.y.sub(plane.y));
-  const service=k.greaterThan(0),shirts=k.equal(-3),cookies=k.equal(-2),bar=useSide.greaterThan(.5);
-  const slope=vec2(eye.xz.dot(axis),eye.y).negate().div(facing.max(service.select(float(.142),float(.153))));
-  const hit=pos.add(slope.mul(plane.w));
-  const index=pos.x.add(4.3).div(8.6).floor();
-  const rack=hit.x.sub(index.mul(8.6)).mul(index.mul(.09).add(.84)).add(index.mul(1.18));
-  const displayX=shirts.select(index.greaterThan(.5).select(rack.negate(),rack),hit.x.mul(cookies.select(float(.988),float(.782))));
-  const st=vec2(service.select(hit.x,displayX),hit.y).div(vec2(8.5,3.4)).add(vec2(.5,0));
-  const offset=positionWorld.sub(vec3(-104.405,9.47,39.47));
-  const library=id.equal(-1).and(bay.equal(plates.library)).and(live(u.libraryReady).greaterThanEqual(.5))
-    .and(offset.x.abs().lessThanEqual(4.778)).and(offset.z.abs().lessThanEqual(.14))
-    .and(offset.y.greaterThanEqual(.055)).and(offset.y.lessThanEqual(3.279)).and(n.z.greaterThanEqual(.986));
-  const from=vec2(offset.xz.dot(axis),offset.y.sub(1.65));
-  const dir=vec2(eye.xz.dot(axis),eye.y).negate().div(facing.max(.128));
-  const limit=vec2(4.75,1.611).sub(dir.sign().mul(from.add(vec2(0,.039)))).div(dir.abs().max(.0001));
-  const depth=limit.x.min(limit.y).clamp(.243,3.58);
-  const at=from.add(dir.mul(depth)).div(vec2(4.013,1.605).mul(depth.max(2.13))).add(.5).clamp(.002,.998);
-  // Share the library and retail slot, including when the two images
-  // are still streaming. The full material uses 16 sampled textures.
-  const plate=(slot,coord)=>{
-    const image=texture(slot.value,coord).onRenderUpdate(()=>slot.value);
+  if(k<0&&id!=-14.&&id!=-1.){return room;}
+  var plane=vec4f(0.);
+  var side=false;
+  switch k {
+${shopCases}
+    default: {return room;}
+  }
+  let pos=vec2f(dot(p.xz-plane.xz,axis),p.y-plane.y);
+  let slope=slope0/max(select(.153,.142,k>0),facing);
+  var hit=pos+slope*plane.w;
+  if(k==-3){
+    let index=floor((pos.x+4.3)/8.6);
+    hit.x=(hit.x-index*8.6)*(.84+.09*index)+1.18*index;
+    if(index>.5){hit.x=-hit.x;}
+  }else if(k<0){hit.x*=select(.782,.988,k==-2);}
+  let st=hit/vec2f(8.5,3.4)+vec2f(.5,0.);
+  var pic:vec3f;
+  if(side){pic=textureSample(sideMap,sideSampler,st).rgb;}
+  else{pic=textureSample(mainMap,mainSampler,st).rgb;}
+  if(k<0){
+    pic=mix(pic,vec3f(.31,.274,.247),smoothstep(3.33,3.42,hit.y));
+    pic=mix(vec3f(.15,.133,.121),pic,smoothstep(0.,.12,hit.y));
+    let fade=(1.-smoothstep(24.,select(48.,36.,k==-3),distanceToEye))*smoothstep(.08,.32,facing);
+    return mix(room,pic*select(select(.849,.906,k==-2),.92,k==-3),fade);
+  }
+  let ceiling=smoothstep(3.36,3.465,hit.y);
+  let h=(3.4-pos.y)/max(.002,slope.y);
+  let grid=vec2f(pos.x+h*slope.x,h)/vec2f(1.47,1.75);
+  let glow=(1.-smoothstep(.042,.092,length(fract(grid)-.5)))*ceiling;
+  let paint=select(vec3f(.328,.297,.256),vec3f(.209,.129,.076),side)+vec3f(.86,.714,.468)*glow;
+  let wall=mix(vec3f(.124,.103,.098),mix(pic,paint,ceiling),smoothstep(-.05,.046,hit.y));
+  let front=pos+slope*select(2.98,2.44,side);
+  let timber=select(vec3f(.178,.088,.052),vec3f(.086,.056,.041),fract(front.x*2.271)>=.94);
+  let counter=mix(vec3f(.388,.246,.139),timber,smoothstep(.008,.058,abs(front.y-1.03)));
+  let interior=mix(counter,wall,smoothstep(1.04,1.081,front.y))*select(.761,.834,side);
+  return mix(room,interior,1.-smoothstep(22.,46.,distanceToEye));
+}`);
+
+function shopInterior(room,u,n,eye,distance){
+  if(!u.bayMap||!u.sideMap)return room;
+  const plate=slot=>{
+    const image=texture(slot.value).onRenderUpdate(()=>slot.value);
     image.mergeable=false;
-    return image.rgb
+    return [image,sampler(image)]
   };
-  const main=plate(u.bayMap,library.select(at,st));
-  const picture=bar.select(plate(u.sideMap,st),main);
-  const doorway=mix(room,main.mul(.78),distance.smoothstep(29,49).oneMinus());
-  const display=mix(vec3(.15,.133,.121),mix(picture,vec3(.31,.274,.247),hit.y.smoothstep(3.33,3.42)),hit.y.smoothstep(0,.12));
-  const ceiling=hit.y.smoothstep(3.36,3.465),height=float(3.4).sub(pos.y).div(slope.y.max(.002));
-  const grid=vec2(pos.x.add(height.mul(slope.x)),height).div(vec2(1.47,1.75));
-  const lamp=grid.fract().sub(.5).length().smoothstep(.042,.092).oneMinus().mul(ceiling);
-  const paint=bar.select(vec3(.209,.129,.076),vec3(.328,.297,.256)).add(vec3(.86,.714,.468).mul(lamp));
-  const wall=mix(vec3(.124,.103,.098),mix(picture,paint,ceiling),hit.y.smoothstep(-.05,.046));
-  const front=pos.add(slope.mul(bar.select(float(2.44),float(2.98))));
-  const timber=front.x.mul(2.271).fract().greaterThanEqual(.94).select(vec3(.086,.056,.041),vec3(.178,.088,.052));
-  const counter=mix(vec3(.388,.246,.139),timber,front.y.sub(1.03).abs().smoothstep(.008,.058));
-  const interior=mix(counter,wall,front.y.smoothstep(1.04,1.081)).mul(bar.select(float(.834),float(.761)));
-  const goods=display.mul(shirts.select(float(.92),cookies.select(float(.906),float(.849))));
-  const fade=service.select(distance.smoothstep(22,46).oneMinus(),
-    distance.smoothstep(24,shirts.select(float(36),float(48))).oneMinus().mul(facing.smoothstep(.08,.32)));
-  const isShop=enabled.greaterThan(.5).and(id.lessThan(0))
-    .and(service.or(id.equal(-14)).or(id.equal(-1)));
-  return library.select(doorway,mix(room,service.select(interior,goods),isShop.select(fade,float(0))))
+  const ready=names.map(name=>live(u[name+'Ready']));
+  return windowDisplay(room,attribute('tile','float'),n,eye,positionWorld,distance,live(u.bayPlate),
+    live(u.bakery),vec4(...ready.slice(0,4)),vec3(...ready.slice(4)),...plate(u.bayMap),...plate(u.sideMap))
 }
 
 function litRoom(seed){
@@ -315,12 +338,29 @@ function nearWindows(mesh,u,id,base,n,V,shade,sky){
   const wave=texture(u.palette.value,xz.mul(vec2(.517,1.24)).add(vec2(.012,.037).mul(t))).depth(31).rg
     .add(texture(u.palette.value,xz.yx.mul(vec2(1.4,.448)).sub(vec2(.025,.008).mul(t))).depth(31).gb).sub(1);
   const normal=pond.select(vec3(wave.x.mul(.073),1,wave.y.mul(.119)).normalize(),glass.normal);
-  const outside=reflected(u,normal,V,detail,shade,sky,glass.mask.and(id.notEqual(-15)));
-  const facing=n.dot(V).abs().saturate(),slope=vec2(V.xz.dot(axis),V.y).div(facing.max(.122));
-  const back=mix(vec3(.077,.088,.088),vec3(.155,.138,.111),seed).mul(pane.y.smoothstep(.012,.31).mul(.185).add(.834));
-  const office=behindGlass(n,V,positionWorld,back,seed,pane,height,lowSun(u));
-  const room=mix(back,shopInterior(office,u,id,n,V),n.y.abs().lessThan(.267).select(detail.smoothstep(.147,.654).mul(.887),float(0)));
-  const field=glazing(room,outside,pane,seed,height,blinds,facing,slope,positionWorld.y,smudge,lowSun(u));
+  const enabled=isPane(id).or(id.greaterThanEqual(100))
+    .or(id.greaterThanEqual(16).and(id.lessThanEqual(19)).and(distance.lessThan(103))).and(glass.inside);
+  // Preserve the GLSL branch boundary. Build reflection and office once
+  // for a transparent pane and share RGBA between all sash types and the
+  // night pass. Opaque joints and masonry never need these texture reads.
+  const field=Fn(()=>{
+    const result=vec4(0).toVar();
+    If(enabled.and(glass.mask).and(id.notEqual(-15)),()=>{
+      const outside=reflected(u,normal,V,detail,shade,sky,glass.mask).toVar();
+      If(pond,()=>{
+        const bottom=litAt(u,base,n,shade),grazing=V.dot(normal).saturate().oneMinus().pow(3);
+        result.assign(vec4(mix(bottom,outside.mul(vec3(.78,.854,.754)),grazing.mul(.754).add(.141)),0))
+      }).Else(()=>{
+        const facing=n.dot(V).abs().saturate(),slope=vec2(V.xz.dot(axis),V.y).div(facing.max(.122));
+        const back=mix(vec3(.077,.088,.088),vec3(.155,.138,.111),seed).mul(pane.y.smoothstep(.012,.31).mul(.185).add(.834));
+        const office=behindGlass(n,V,positionWorld,back,seed,pane,height,lowSun(u));
+        const room=n.y.abs().lessThan(.267).and(detail.greaterThan(.147)).select(
+          mix(back,shopInterior(office,u,n,V,distance),detail.smoothstep(.147,.654).mul(.887)),back);
+        result.assign(glazing(room,outside,pane,seed,height,blinds,facing,slope,positionWorld.y,smudge,lowSun(u)))
+      })
+    });
+    return result
+  })().toVar();
   const frameShade=frame.w.lessThan(0).select(frame.w.negate(),frameLight(u,n,glass.bar,frame.w));
   const joinery=litAt(u,paint.rgb,frame.xyz,frameShade).mul(paint.a);
   const positive=mix(field.rgb.mul(glass.shade),joinery,glass.bar);
@@ -330,11 +370,7 @@ function nearWindows(mesh,u,id,base,n,V,shade,sky){
   const milk=litAt(u,block,n,float(.89)).add(vec3(.056,.086,.11).mul(grain.g.smoothstep(.09,.27)));
   const tinted=field.rgb.mul(base);
   const negative=id.equal(-1).select(tinted,sash.apply(id.equal(-15).select(milk,tinted)));
-  const bottom=litAt(u,base,n,shade),grazing=V.dot(normal).saturate().oneMinus().pow(3);
-  const pool=mix(bottom,outside.mul(vec3(.78,.854,.754)),grazing.mul(.754).add(.141));
-  const color=pond.select(pool,id.greaterThanEqual(0).select(positive,negative));
-  const enabled=isPane(id).or(id.greaterThanEqual(100))
-    .or(id.greaterThanEqual(16).and(id.lessThanEqual(19)).and(distance.lessThan(103))).and(glass.inside);
+  const color=pond.select(field.rgb,id.greaterThanEqual(0).select(positive,negative));
   const glow=glass.mask.and(id.notEqual(-15)).and(pond.not()).select(litRoom(seed).mul(field.a),vec3(0));
   return {enabled,color,glow}
 }
@@ -412,13 +448,14 @@ export function architecture(mesh,src,m,u,id,base,sky){
   const n=normalWorldGeometry,V=cameraPosition.sub(positionWorld).normalize(),ray=V.negate().reflect(n);
   const near=!!u.canopyAtlas,distant=!near&&src.vertexShader.includes('vOpening');
   const wall=wallFinish(u,id,n,base,near?'near':distant?'distant':'solid');
-  const shadow=distant?outsideShadow(u,n):undefined;
+  const shadow=distant?outsideShadow(u,n).toVar():undefined;
   const late=distant?lateReflection(u,ray,n,shadow):null;
   const bays=distant?distantBays(u,id,wall.color,n,V,ray,late):
     near?{color:wall.color,glass:float(0),glow:vec3(0)}:solidBays(u,id,wall.color,n,V,ray,sky);
   m.alphaTest=0;m.opacityNode=null;m.maskNode=wall.mask;
   const signs=u.letterMask?.value?inscriptions(m,u,id,base,wall,V,n,near):null;
   m.setupLightingModel=()=>new SurfaceLighting(u,n,(_,shade)=>{
+    shade=shade.toVar();
     const c=bays.color;
     const lit=distant?distantLight(u,c,n,shade,bays.glass):
       surfaceLight(u,c,wall.normal,shade,wall.roughness,wall.cavity,wall.gloss)

@@ -2,15 +2,14 @@
 // texture fields from foliage.js. Hinged shoots collapse into their own
 // leader as the projected leaves take over. Keep all distances in metres.
 import {attribute,cameraPosition,cameraProjectionMatrix,float,instanceColor,mat4,mix,output,
-  positionGeometry,referenceAttribute,sampler,texture,uniform,uv,varying,
+  positionGeometry,referenceAttribute,sampler,texture,uv,varying,
   vec2,vec3,vec4,wgslFn} from 'three/tsl';
 import {DataArrayTexture,DataTexture,DoubleSide,LinearFilter} from 'three/webgpu';
 import {shootSlope} from '../shoot.js';
 import {fogged,snowed} from './campus-climate.js';
 import {litAt,probe} from './campus-daylight.js';
 import {marineLight,noise} from './game-lake.js';
-
-const live=w=>uniform(w.value).onRenderUpdate(()=>w.value);
+import {live} from './campus-uniforms.js';
 
 // leaf-range.js. The paired branch and its projection use the same radius.
 const radius=wgslFn(`

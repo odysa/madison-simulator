@@ -27,10 +27,12 @@ export class Optics{
   }
   updateShadow(scene,pos,dirty){updateShadow(scene,this.light,pos,dirty)}
   targets(width,height,q,inside){
-    const history=q>0||!!this.autoAA||!!this.lens||inside&&this.capturing;
+    const history=q>0||!!this.autoAA||!!this.lens||inside&&!!this.capturing;
     // WebGPU only supports one or four samples for render attachments.
     const samples=this.software||this.compact||q<2?0:4;
-    const wide=!this.compact&&q>0&&width*height<=(samples?5.2e6:4.45e6);
+    // As in Optics.renderInterior, q0 with AA, a lens or capture uses the
+    // same indoor target precision as Balanced.
+    const wide=!this.compact&&(q>0||inside&&history)&&width*height<=(samples?5.2e6:4.45e6);
     if(this.image?.width===width&&this.image.height===height&&this.q===q&&
       this.history===history&&this.inside===inside)return;
     Object.assign(this,{q,history,samples,wide,inside});
@@ -39,6 +41,7 @@ export class Optics{
       samples,type:wide?T.HalfFloatType:T.UnsignedByteType,storeMultisampledDepthBuffer:true,
       depthTexture:new T.DepthTexture(width,height,T.UnsignedIntType)});
     this.image.texture.userData.campusColor=true;
+    this.image.texture.userData.campusRoomDirect=inside&&!history;
     const factor=this.software?.42:q===0?.45:q===2?.75:.57;
     this.post.setup(width,height,q,history,!this.compact&&q>0&&!inside,factor,inside)
   }
@@ -58,8 +61,10 @@ export class Optics{
     const {renderer:r,light,temporal:t,post,u,key,sunUV,eyeToLight}=this;
     const device=r.backend.device,{width,height}=r.domElement;
     this.targets(width,height,q,inside);
-    if(this.sun.parent!==scene){
-      scene.add(this.sun,this.sun.target,this.fill);
+    if(this.activeScene!==scene){
+      // Rooms have authored lights. Keep outdoor lights on the campus scene.
+      this.activeScene=scene;
+      if(!inside&&this.sun.parent!==scene)scene.add(this.sun,this.sun.target,this.fill);
       t.reset()
     }
     const weather=light.u.keyLight.value;

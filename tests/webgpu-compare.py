@@ -50,10 +50,13 @@ def main():
     ref, current = [data for _,_,data in pair]
     for field in ('width','height','quality','light','browser'):
         assert ref[field] == current[field], field
+    assert ref.get('rt','auto') == current.get('rt','auto'), 'rt'
     results = {}
     for now in current['stops']:
         key = now['id']
         before = next(s for s in ref['stops'] if s['id'] == key)
+        for name in ('shops','season','weather','light'):
+            assert before.get(name)==now.get(name), (key,name,before.get(name),now.get(name))
         for name in ('eye','orientation','fov','drawingBuffer','time','quality',
                      'exposure','summerPiers','sun','pending','mirror','rays','software'):
             assert np.allclose(before[name],now[name],rtol=0,atol=1e-6), (key,name,before[name],now[name])

@@ -16,7 +16,7 @@ try{
     const path=new URL(r.request().url()).pathname;
     if(path==='/')return r.fulfill({body:`<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/webgpu":"/node_modules/three/build/three.webgpu.js","three/tsl":"/node_modules/three/build/three.tsl.js"}}</script>`,
       contentType:'text/html'});
-    if(path==='/world/visitors.gz'||/^\/art-source\/visitors\/f09(-surface)?\.webp$/.test(path)){
+    if(path==='/world/visitors.gz'||/^\/art-source\/visitors\/(f09|m11)(-surface)?\.webp$/.test(path)){
       return r.fulfill({path:path.endsWith('gz')?'./public'+path:'.'+path,
         contentType:path.endsWith('gz')?'application/octet-stream':'image/webp'})
     }
@@ -27,7 +27,7 @@ try{
   await page.goto('http://localhost/');
   const values=await page.evaluate(async()=>{
     const T=await import('three/webgpu');
-    const {actorMaterial}=await import('/src/webgpu/game-actors.js');
+    const {actorMaterial,isolatedVehicleMaterial}=await import('/src/webgpu/game-actors.js');
     const adapter=await navigator.gpu.requestAdapter(),device=await adapter.requestDevice();
     device.pushErrorScope('validation');
     // All models have different instruments, badges and stripes. Validate
@@ -41,6 +41,7 @@ try{
     }
     const renderer=new T.WebGPURenderer({device});
     await renderer.init();
+    if(!renderer.backend.isWebGPUBackend)throw Error('Native WebGPU unavailable');
     const target=new T.RenderTarget(32,32);
     renderer.setRenderTarget(target);
     const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.1,30);
@@ -96,9 +97,16 @@ try{
     const src=new T.ShaderMaterial({uniforms:u,side:T.DoubleSide});
     place(g,src);
     await pixel('body');
+    // Replacing a complete pose or a scalar uniform must remain visible
+    // across draws even when multiple materials share the same wrapper.
+    const original=u.skin.value;
+    u.skin.value=original.map(m=>m.clone());
     u.skin.value[1].makeTranslation(1.3,0,0);
     await pixel('moved');
-    u.skin.value[1].identity();
+    u.skin.value=original;
+    u.alpha.value=0;
+    await pixel('invisible');
+    u.alpha.value=1;
     u.jacket={value:[v3(0,.86,0),v3(.1,.1,.1),v3(.9,.9,.9)]};
     await pixel('jacket');
     delete u.jacket;
@@ -469,22 +477,28 @@ try{
     const compressed=await fetch('/world/visitors.gz');
     const archive=await new Response(compressed.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     const visitors=decodeVisitors(archive),model=visitors.get('f09');
-    const art=async suffix=>{
+    const art=async (id,suffix)=>{
       const image=new Image();
-      image.src='/art-source/visitors/f09'+suffix+'.webp';
+      image.src='/art-source/visitors/'+id+suffix+'.webp';
       await image.decode();
       const map=new T.Texture(image);
       map.needsUpdate=true;
       return map
     };
-    model.map=await art('');
-    model.detail=await art('-surface');
+    for(const id of ['f09','m11']){
+      const visitor=visitors.get(id);
+      [visitor.map,visitor.detail]=await Promise.all([art(id,''),art(id,'-surface')])
+    }
     const world={walls:[],street:{near:()=>[]},collide:()=>false,floor:()=>0,terraceSeats:[]};
-    const campus=new T.Scene(),shared={solid:src,u:{...uniforms({...motoLight,skyField:tex([192,192,192,0]),
+    const {Light}=await import('/src/light.js');
+    const solid=new Light(renderer,palette,0).solid;
+    const campus=new T.Scene(),shared={solid,u:{...uniforms({...motoLight,skyField:tex([192,192,192,0]),
       probeRect:v4(),lampMap:tex([0,0,0,0]),foliageYear:v4()}),...cascade},visitors,sun:light.sun};
     shared.u.shadeOn.value=0;
-    const team=new Company({world,scene:campus,light:shared,life:{people:new People(campus,world,shared)},
-      outdoorChairs:{id:0,grid:{get:()=>[]},floorAt:world.floor}},1);
+    Object.assign(solid.uniforms,shared.u,uniforms({closeTex:palette,reliefMap:palette}));
+    const game={world,scene:campus,light:shared,life:{people:new People(campus,world,shared)},
+      outdoorChairs:{id:0,grid:{get:()=>[]},floorAt:world.floor}};
+    const team=new Company(game,1);
     const peer={id:1,name:'Guest',seat:1,character:'f09',snack:{kind:'beer',bite:0}};
     const state={x:0,y:0,z:0,mode:'walk',interior:0,yaw:180,forward:0,side:0};
     const draw=(time,since=Infinity)=>{
@@ -500,25 +514,40 @@ try{
     const screen=new T.RenderTarget(wide,wide);
     renderer.setRenderTarget(screen);
     const translate=gameMaterials();
-    const avatar=draw(1),person=avatar.actor.mesh,glass=avatar.snack.mesh;
+    const avatar=draw(1),person=avatar.actor.mesh;
     stage.add(person);
-    // Three's WebGPU backend widens integer attributes (including joint IDs)
-    // in place. Keep the original packed source for the WebGL reference.
-    const geometry=person.geometry.clone();
-    const view=async held=>{
-      const borrowed=[];
-      glass.visible=held;
-      person.traverseVisible(o=>{
-        if(!o.isMesh)return;
-        const m=o.material;
-        m.onBeforeRender(renderer,stage,eye,o.geometry,o);
-        borrowed.push([o,m]);
-        o.material=translate(o,m,true)
-      });
-      renderer.render(stage,eye);
-      for(const [o,m] of borrowed)o.material=m;
-      glass.visible=true;
+    // Keep the original packed source for the WebGL reference before
+    // WebGPU adapts strides and wraps static integer attributes.
+    const jointBytes=model.geometry.attributes.jointIds.array;
+    const packed=new WeakMap();
+    // Production Optics adds the key and sky to WebGPU's outdoor
+    // draw. Legacy outdoor shaders receive daylight through uniforms only.
+    const key=new T.DirectionalLight(0xffefd4,2.15);
+    key.position.copy(shared.sun);
+    const sky=new T.HemisphereLight(0xeaf4ff,0xe5c292,1.2);
+    const drawObject=renderer.renderObject.bind(renderer);
+    renderer.renderObject=(object,scene,camera,geometry,source,group,lights,clip,id)=>{
+      if(!packed.has(geometry)&&Object.values(geometry.attributes).some(a=>!(a.array instanceof Float32Array))){
+        packed.set(geometry,geometry.clone())
+      }
+      if(source.isShaderMaterial)source.onBeforeRender(renderer,scene,camera,geometry,object,group);
+      const material=source.isMeshStandardMaterial&&source.userData.campusLights===false?
+        isolatedVehicleMaterial(source):translate(object,source,renderer.getRenderTarget()?.texture.userData.campusColor);
+      drawObject(object,scene,camera,geometry,material,group,lights,clip,id)
+    };
+    const nativeFrame=async (scene,camera,display)=>{
+      screen.texture.userData.campusColor=display;
+      if(display)scene.add(key,key.target,sky);
+      renderer.render(scene,camera);
+      if(display)scene.remove(key,key.target,sky);
       return renderer.readRenderTargetPixelsAsync(screen,0,0,wide,wide)
+    };
+    const view=async held=>{
+      const glass=avatar.snack.mesh;
+      glass.visible=held;
+      const pixels=await nativeFrame(stage,eye,true);
+      glass.visible=true;
+      return pixels
     };
     const change=(a,b)=>{
       let count=0,x=0,y=0;
@@ -532,29 +561,43 @@ try{
     // identical pose, camera, art and light. Readbacks use opposite Y.
     const GL=await import('three');
     const legacy=new GL.WebGLRenderer();
+    if(!(legacy.getContext() instanceof WebGL2RenderingContext))throw Error('WebGL2 unavailable');
     const glTarget=new GL.WebGLRenderTarget(wide,wide);
-    const glEye=new GL.OrthographicCamera(-.92,.92,1,-1,.1,7);
-    glEye.position.copy(eye.position);
     const glDepth=new GL.DepthTexture(32,32,GL.UnsignedIntType);
     glDepth.minFilter=glDepth.magFilter=GL.LinearFilter;
     glDepth.compareFunction=GL.LessEqualCompare;
     legacy.setRenderTarget(new GL.WebGLRenderTarget(32,32,{depthTexture:glDepth}));
     legacy.clear();
     legacy.setRenderTarget(glTarget);
-    const paired=async name=>{
-      const native=await view(true);
+    const paired=async (name,scene=stage,camera=eye,display=true,onLegacy=null)=>{
+      const native=await nativeFrame(scene,camera,display);
+      const glEye=camera.clone();
+      glEye.coordinateSystem=GL.WebGLCoordinateSystem;
+      glEye.updateProjectionMatrix();
       shared.u.shadows.value=shared.u.outsideMap.value=glDepth;
-      const widened=person.geometry;
-      person.geometry=geometry;
-      legacy.render(stage,glEye);
-      if(legacy.getContext().getError())throw Error('Failed to draw reference visitor');
-      person.geometry=widened;
+      const widened=[];
+      scene.traverseVisible(o=>{
+        if(!packed.has(o.geometry))return;
+        widened.push([o,o.geometry]);
+        o.geometry=packed.get(o.geometry)
+      });
+      onLegacy?.();
+      legacy.render(scene,glEye);
+      if(legacy.getContext().getError())throw Error('Failed reference draw for '+name);
+      for(const [o,g] of widened)o.geometry=g;
       shared.u.shadows.value=shared.u.outsideMap.value=depth;
       const pixels=new Uint8Array(wide*wide*4);
       legacy.readRenderTargetPixels(glTarget,0,0,wide,wide,pixels);
+      compare(name,native,pixels,wide,wide);
+      return native
+    };
+    // Compare foreground coverage separately from color. A missing
+    // triangle must count against IoU even if its neighbors are perfect.
+    // Color is the mean absolute error per shared RGB channel, in bytes.
+    const compare=(name,native,pixels,width,height)=>{
       let coverage=0,error=0,both=0,union=0;
       for(let i=0;i<native.length;i+=4){
-        const j=(wide-1-Math.floor(i/(4*wide)))*4*wide+i%(4*wide);
+        const j=(height-1-Math.floor(i/(4*width)))*4*width+i%(4*width);
         const hasNative=native[i]+native[i+1]+native[i+2]>12;
         const hasGl=pixels[j]+pixels[j+1]+pixels[j+2]>12;
         if(hasNative||hasGl)union++;
@@ -566,7 +609,33 @@ try{
       }
       result[name]=[coverage,Number((both/union).toFixed(4)),Number((error/(both*3)).toFixed(3))]
     };
+    // Build the same first-person sleeves, shoes and trousers from the
+    // pristine packed archive before either backend uploads that asset.
+    const [{Bicycle},{Recumbent}]=await Promise.all([import('/src/bicycle.js'),import('/src/recumbent.js')]);
+    const bikes={bike:new Bicycle(shared),recumbent:new Recumbent(shared)};
+    for(const cycle of Object.values(bikes))cycle.wear('f09');
+    const [{Motorcycles},{MotorcycleCockpit},{MotorcycleMirrors},{bikeOf}]=await Promise.all([
+      import('/src/motorcycle.js'),import('/src/motorcycle-cockpit.js'),import('/src/motorcycle-mirrors.js'),
+      import('/src/motorcycle-garage.js')
+    ]);
+    const sport=bikeOf('sport'),artwork=await sport.load(),mirrors=new MotorcycleMirrors(undefined,sport.mirrorsOnBars);
+    const seatView=new MotorcycleCockpit(shared,{rpm:4180,gear:2,load:.4},sport,artwork,mirrors);
+    seatView.wear('f09');
     await paired('standingPair');
+    const jointView=model.geometry.attributes.jointIds;
+    const gpuJoints=renderer.backend.get(renderer.backend.getBufferAttribute(jointView)).buffer;
+    if(jointView.array!==jointBytes||gpuJoints.size!==jointBytes.byteLength)throw Error('Joint IDs widened on upload');
+    result.jointBytes=[gpuJoints.size,jointView.count];
+    person.geometry=model.distant;
+    eye.position.z=11;
+    eye.far=15;eye.updateProjectionMatrix();
+    await paired('distantPair');
+    if(person.geometry.attributes.jointIds!==jointView)throw Error('Joint IDs duplicated for distant actor');
+    person.material.uniforms.alpha.value=.57;
+    await paired('fadingPair');
+    person.material.uniforms.alpha.value=1;
+    person.geometry=model.geometry;
+    eye.position.z=3;
     const rest=await view(false);
     result.avatar=change(rest,new Uint8Array(rest.length));
     result.drinkDown=change(rest,await view(true));
@@ -576,10 +645,220 @@ try{
     await paired('sipPair');
     draw(3.5,.68);
     result.wave=change(rest,await view(false));
+    await paired('wavePair');
     state.side=1.2;
     for(let i=1;i<=14;i++){state.x=i*.02;draw(4+i/60)}
     result.walk=change(rest,await view(false));
     await paired('walkingPair');
+    state.x=state.side=0;
+    for(const [i,kind] of ['cone','tender'].entries()){
+      const t=5+2*i,hand=()=>avatar.snack.mesh;
+      const prior=hand();
+      peer.snack={kind,bite:0};
+      draw(t);
+      if(prior.parent||hand().name!=='Held '+kind)throw Error('Held serving did not change');
+      result[kind+'Down']=change(await view(false),await view(true));
+      peer.snack.bite=1;draw(t+.07);draw(t+.68);
+      result[kind+'Up']=change(await view(false),await view(true));
+      await paired(kind+'Pair')
+    }
+    delete peer.snack;
+    // Nearby gestures come from the public room token. Freeze the pose for
+    // both draws rather than ticking the dance separately on slow devices.
+    draw(10);
+    const neutral=await nativeFrame(stage,eye,true);
+    peer.dance={kind:'groove',started:performance.now()-760};
+    draw(10.76);
+    result.dance=change(neutral,await nativeFrame(stage,eye,true));
+    await paired('dancePair');
+    delete peer.dance;
+    draw(12.1);
+    const face=new T.OrthographicCamera(-.17,.17,.17,-.17,.1,7);
+    const head=avatar.actor.visitor.pose[2];
+    face.position.copy(person.material.uniforms.eye.value).applyMatrix4(head);
+    face.position.x=0;face.position.y-=.03;face.position.z=1.2;
+    const expression=avatar.actor.u.expression.value;
+    expression.set(0,0);
+    const beforeSmile=await nativeFrame(stage,face,true);
+    expression.set(1,.9);
+    result.smile=change(beforeSmile,await nativeFrame(stage,face,true));
+    await paired('facePair',stage,face);
+    // Exercise both ordinary wire modes and the seat override used for
+    // a remote driver (the car travels on its own replication channel).
+    const {sample,pose:peerPose,validSample}=await import('/src/room-wire.js');
+    const {beside,seatOf}=await import('/src/car-shape.js');
+    const carPose={seed:6,x:0,z:0,dx:0,dz:1,steer:.24};
+    const bodyCam=new T.OrthographicCamera(-1.14,1.14,1.14,-1.14,.1,9);
+    bodyCam.position.set(3.8,1.75,1.81);
+    bodyCam.lookAt(0,.88,0);
+    for(const [i,mode] of ['bike','recumbent','kayak','car'].entries()){
+      const packet=sample(i+1,{...state,mode},{forward:2.61,side:0},0,0,false,false);
+      if(!validSample(packet))throw Error('Invalid '+mode+' sample');
+      Object.assign(state,peerPose(packet));
+      if(mode==='car'){
+        const seat=seatOf(carPose);
+        Object.assign(state,beside(carPose,seat.left,seat.ahead),{mode,car:carPose})
+      }
+      draw(13+i);state.z+=.05;
+      const moving=draw(13+i+.02);
+      stage.clear();
+      stage.add(moving.actor.mesh,moving.parts.root);
+      await paired('remote'+mode+'Pair',stage,bodyCam)
+    }
+    // Profile changes replace the rig, material and atlas. The driver's
+    // chair also changes the hand contacts and seat compression.
+    const {coaches,seatsOf}=await import('/src/bus-coach.js');
+    seatsOf(coaches.long);
+    const {foot,cushion,wheel}=coaches.long.driver;
+    const chair={x:0,z:0,foot:0,y:cushion-foot,yaw:180,wheel};
+    Object.assign(state,{mode:'walk',chair,x:0,z:0,side:0,forward:0});
+    peer.character='m11';
+    const occupant=draw(18);
+    if(occupant.actor.source.id!==peer.character)throw Error('Failed profile change');
+    stage.clear();
+    stage.add(occupant.actor.mesh);
+    await paired('driverPair',stage,bodyCam);
+    // Direct indoor entry has no outdoor depth or environment maps.
+    // Hide the backpack and attach a spoon using the indoor lighting.
+    const room={id:1,scene:new T.Scene(),floor:0,seats:[]};
+    const interior={...shared,u:uniforms({sun:light.sun})};
+    const guests=new Company({...game,light:interior,interior:room,
+      life:{people:new People(room.scene,world,interior)}},1);
+    const visitor={...peer,snack:{kind:'bowl',bite:0}};
+    const visit=time=>{
+      guests.begin();
+      guests.draw(visitor,{...state,chair:null,interior:1},Infinity,time,1/60,3,2);
+      guests.end()
+    };
+    visit(18.4);
+    visitor.snack.bite=1;
+    visit(18.6);visit(19.5);
+    if(!guests.records.get(visitor.id).snack.tool?.visible)throw Error('Missing spoon');
+    const guestScene=new T.Scene();
+    guestScene.add(guests.records.get(visitor.id).actor.mesh);
+    await paired('roomPair',guestScene);
+    // Exercise the actual cockpit transforms, steering, rolling and
+    // character-specific skinning. Both APIs draw the same frozen pose.
+    const observer=new T.PerspectiveCamera(62,1,.02,36);
+    observer.position.set(0,1.74,0);
+    for(const [mode,cycle] of Object.entries(bikes)){
+      const rider={state:{mode,yaw:37,pitch:-12},speed:5,distance:1.51,turn:.38,keys:new Set(['Space'])};
+      cycle.render({render(){},clearDepth(){}},observer,rider,.33,false,false);
+      await paired(mode+'Pair',cycle.scene,cycle.cam,false)
+    }
+    const driver={state:{mode:'moto',yaw:29,pitch:-13},speed:11,distance:10,turn:.49};
+    seatView.render({render(){},clearDepth(){}},observer,driver,.49,false,false);
+    const painted=await paired('seatPair',seatView.scene,seatView.cam,false);
+    // The curved glass crops its own asymmetric projection. Draw a
+    // tilted, two-tone card into each mirror; compare both raw views,
+    // then sample those views through the actual cockpit shader.
+    const rear=new T.Scene();
+    const board=new T.PlaneGeometry(1.5,.88);
+    put(board,'tile',[-4]);put(board,'tint',[.22,.8,.31]);
+    for(let i=0;i<2;i++)board.attributes.tint.setXYZ(i,.91,.27,.08);
+    const card=new T.Mesh(board,solid);
+    rear.add(card,key,key.target,sky);
+    mirrors.game={...game,scene:rear,settings:{quality:'high'},q:2,optics:{image:screen}};
+    shared.u.rayHeader={value:v4()};
+    Object.assign(driver.state,{x:0,z:0,foot:0});
+    mirrors.update(seatView,renderer,observer,driver,.02,false);
+    const frames=[];
+    for(const shot of mirrors.shots){
+      const glView=mirrors.frame(seatView,observer,shot.side,GL.WebGLCoordinateSystem);
+      const center=v3(-shot.side*.12,.03,-5).applyMatrix4(glView.matrixWorld);
+      card.position.copy(center);card.quaternion.copy(glView.quaternion);card.rotateZ(.24*shot.side);
+      rear.updateMatrixWorld();
+      const expected=new T.Matrix4().set(1,0,0,0, 0,1,0,0, 0,0,.5,.5, 0,0,0,1)
+        .multiply(glView.projectionMatrix);
+      mirrors.take(shot,seatView,renderer,observer,driver.state);
+      if(!shot.done||mirrors.failed||renderer.getRenderTarget()!==screen)throw Error('Mirror render failed');
+      const target=mirrors.targets[shot.i],view=mirrors.eye;
+      if(view.coordinateSystem!==T.WebGPUCoordinateSystem||!target.texture.userData.campusColor||
+          expected.elements.some((v,i)=>Math.abs(v-view.projectionMatrix.elements[i])>1e-6)){
+        throw Error('Mirror frustum lost')
+      }
+      const {width,height}=target;
+      const native=await renderer.readRenderTargetPixelsAsync(target,0,0,width,height);
+      const reference=new GL.WebGLRenderTarget(width,height);
+      legacy.setRenderTarget(reference);
+      shared.u.shadows.value=shared.u.outsideMap.value=glDepth;
+      legacy.render(rear,mirrors.frame(seatView,observer,shot.side,GL.WebGLCoordinateSystem));
+      shared.u.shadows.value=shared.u.outsideMap.value=depth;
+      const pixels=new Uint8Array(width*height*4);
+      legacy.readRenderTargetPixels(reference,0,0,width,height,pixels);
+      legacy.setRenderTarget(glTarget);
+      compare(shot.name+'Pair',native,pixels,width,height);
+      frames.push(reference)
+    }
+    mirrors.update(seatView,renderer,observer,driver,.3,false);
+    if(mirrors.u.rearShown.value.x!==1||mirrors.u.rearShown.value.y!==1)throw Error('Mirror still hidden');
+    const liveView=await paired('mirrorsPair',seatView.scene,seatView.cam,false,()=>{
+      for(const shot of mirrors.shots)mirrors.u[shot.name].value=frames[shot.i].texture
+    });
+    result.rearChange=change(painted,liveView);
+    mirrors.rest();
+    for(const target of frames)target.dispose();
+    const shop=new Motorcycles(shared,sport,artwork),moto=shop.create(2);
+    moto.pose(1.57,{steer:.17,dive:.031,stop:.71});
+    const court=new T.Scene(),side=new T.PerspectiveCamera(49,1,.02,45);
+    court.add(moto.root);
+    side.position.set(-2.1,1.17,1.41);
+    side.lookAt(0,.58,0);
+    await paired('motoPair',court,side);
+    const [{motorGeometry},{trafficFinish},{coachGeometry},{coachFinish},{SignSheet}]=await Promise.all([
+      import('/src/life-traffic-model.js'),import('/src/life-traffic-surface.js'),
+      import('/src/bus-coach.js'),import('/src/bus-paint.js'),import('/src/bus-signs.js')
+    ]);
+    const sheet=new SignSheet();
+    const route=sheet.strip({label:'80',text:'LANGDON ST'});
+    for(const bus of [false,true]){
+      const material={...shared.u,...uniforms({ride:v4(.58,.72,1,bus?.82:0),shape:v4(bus?.48:.331,1,0,+bus),
+        bodyColor:bus?[1,1,1]:[.54,.097,.087],wisconsin:tex([225,226,239,255]),signs:sheet.uniform.value,
+        wallGrid:null,treeGrid:null,canopyAtlas:null,rayReflection:null,rayHeader:v4(),rayViewport:v4()})};
+      if(bus)Object.assign(material,uniforms({coach:v4(route,7013,.2,1),bend:v4(.39,.008,.18,-.03)}));
+      const carBody=bus?coachFinish(material):trafficFinish(material);
+      if(bus)carBody.push(coachFinish(material)[0]);
+      const shape=bus?coachGeometry('long',true):motorGeometry(0,true);
+      const streetScene=new T.Scene(),vehicle=new T.Mesh(shape,carBody);
+      streetScene.add(vehicle);
+      const camera=new T.PerspectiveCamera(55,1,.02,64);
+      camera.position.set(...(bus?[-16,5.2,8]:[-3.4,1.98,4.7]));
+      camera.lookAt(0,bus?1.7:.79,bus?-4.4:0);
+      await paired(bus?'busPair':'carPair',streetScene,camera)
+    }
+    // The shared van owns its driver and passengers, not Company. The
+    // server pose selects the driver and each client's motion interpolates
+    // that peer. A first-person passenger must not see their own body.
+    const {HotdogVehicle}=await import('/src/hotdog-vehicle.js');
+    const vanScene=new T.Scene(),van=new HotdogVehicle(vanScene,world,shared);
+    const screenGlass=van.windshield.material;
+    if(screenGlass.userData.campusLights!==false)throw Error('Synthetic lighting on vehicle glass');
+    const packet=sample(1,{...state,mode:'hotdog',x:0,z:0,yaw:0},{forward:4,side:0},0,0,false,false);
+    const poseVan=peerPose(packet),passengers=['driver','guest'].map(id=>({id,
+      motion:{samples:[poseVan],read:()=>({...poseVan,x:.09})}}));
+    const server=['driver',0,0,0,0];
+    van.update({state:{mode:'walk'}},1/60,false,passengers,server);
+    if(!van.riders[0].visible||!van.riders[1].visible||van.group.position.x!==.09)throw Error('Missing occupants');
+    const cabEye=new T.PerspectiveCamera(51,1,.02,16);
+    cabEye.position.set(-2.5,1.77,-5.5);cabEye.lookAt(0,1.13,-.5);
+    await paired('vanPair',vanScene,cabEye);
+    van.toggleDoor();
+    van.update({state:{mode:'hotdog'},hotdogSeat:1,hotdogView:'first'},.2,false,[passengers[0]],server);
+    if(!van.riders[0].visible||van.riders[1].visible||!van.interior?.visible)throw Error('Invalid passenger view');
+    cabEye.position.set(.45,1.72,-1.04);cabEye.lookAt(-.4,1.53,-1.6);
+    await paired('cabPair',vanScene,cabEye);
+    // Verify the glass tint against a white card. This catches both a
+    // double transparency pass and synthetic scene lights leaking into it.
+    for(const o of van.group.children)o.visible=o===van.windshield;
+    vanScene.background=new T.Color(0xffffff);
+    cabEye.position.set(.09,1.65,-3.04);cabEye.lookAt(.09,1.65,0);
+    await paired('windshieldPair',vanScene,cabEye);
+    const glassMaterial=isolatedVehicleMaterial(screenGlass);
+    if(glassMaterial!==isolatedVehicleMaterial(screenGlass))throw Error('Glass duplicated');
+    let releases=0;
+    glassMaterial.addEventListener('dispose',()=>releases++);
+    screenGlass.dispose();
+    if(releases!==1)throw Error('Glass lifetime mismatch');
     legacy.dispose();
     const error=await device.popErrorScope();
     renderer.dispose();
@@ -593,7 +872,7 @@ try{
   for(const name of ['body','distant','indoor','sleeve','outdoorSleeve'])dominant(name,0);
   for(const name of ['head','jacket'])dominant(name,1);
   dominant('hair',2);
-  for(const name of ['cutout','moved'])assert.deepEqual(values[name],[0,0,0]);
+  for(const name of ['cutout','moved','invisible'])assert.deepEqual(values[name],[0,0,0]);
   assert.notDeepEqual(values.sleeve,values.outdoorSleeve);
   for(const name of ['foot','cup','underCar','underBus'])assert.ok(values[name][0]<195,name);
   assert.deepEqual(values.hiddenBike,[255,255,255]);
@@ -619,14 +898,26 @@ try{
   for(const key of ['contactDay','contactWheel'])assert.ok(values[key][0]<195,key);
   assert.ok(values.picket[0]<60&&values.gap[0]===255);
   for(const name of ['steel','tie','ballast'])assert.ok(values[name][0]>3,name);
-  for(const name of ['standingPair','sipPair','walkingPair']){
+  // Each fixture needs a substantial silhouette, 99.5% overlap and
+  // less than two bytes of average error. Exact driver equality is not
+  // required at subpixel edges or between filtered texture samples.
+  for(const name of ['standingPair','distantPair','fadingPair','sipPair','wavePair','walkingPair','dancePair','facePair',
+    'remotebikePair','remoterecumbentPair','remotekayakPair','remotecarPair','driverPair','roomPair',
+    'bikePair','recumbentPair','carPair','busPair','conePair','tenderPair','motoPair','seatPair',
+    'rearLeftPair','rearRightPair','mirrorsPair','vanPair','cabPair','windshieldPair']){
     const [coverage,iou,mean]=values[name];
-    assert.ok(coverage>700&&iou>.995&&mean<2,name)
+    assert.ok(coverage>700&&iou>.995&&mean<2,name+' '+JSON.stringify(values[name]))
   }
+  assert.equal(values.jointBytes[0],4*values.jointBytes[1]);
+  assert.ok(values.rearChange[0]>5,'No live rear view drawn in the cockpit');
   assert.ok(values.avatar[0]>700);
-  assert.ok(values.drinkDown[0]>6&&values.drinkUp[0]>6);
-  assert.ok(values.drinkDown[2]-values.drinkUp[2]>8);
+  for(const kind of ['drink','cone','tender']){
+    const down=values[kind+'Down'],up=values[kind+'Up'];
+    assert.ok(down[0]>6&&up[0]>6,kind);
+    assert.ok(down[2]-up[2]>8,kind)
+  }
   assert.ok(values.wave[0]>70&&values.walk[0]>500);
+  assert.ok(values.dance[0]>500&&values.smile[0]>50);
   dominant('redCar',0);
   assert.deepEqual(values.plateStart,[0,0,0]);
   dominant('plate',1);

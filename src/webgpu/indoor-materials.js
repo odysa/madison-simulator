@@ -1,108 +1,105 @@
-// Room geometry already carries the light chart and authored material IDs.
-// Return linear radiance to the campus compositor (the GLSL versions output
-// directly to an sRGB canvas). Never re-light a baked surface with the sun.
-import {MeshBasicNodeMaterial} from 'three/webgpu';
-import {asin,atan,attribute,cameraPosition,float,fwidth,mix,normalWorldGeometry,
-  positionGeometry,positionWorld,texture,uniform,uv,vec2,vec3} from 'three/tsl';
+// Keep interior and exterior shading separate. Room transport, the light
+// atlas, probes and signs are all authored in the room's own coordinates.
+import {MeshBasicNodeMaterial,MeshStandardNodeMaterial} from 'three/webgpu';
+import {attribute,cameraProjectionMatrix,highpModelViewMatrix,positionGeometry,output,sRGBTransferOETF,texture,
+  uv,varying,vec2,vec4,wgslFn} from 'three/tsl';
+import {live,pair,roomMaterial} from './indoor-shared.js';
+import {outlook} from './indoor-outlook.js';
+import {unionSurface} from './indoor-union.js';
+import {armorySurface} from './indoor-armory.js';
+import {librarySurface} from './indoor-library.js';
 
-const square=x=>x.mul(x);
-function film(c){
-  const knee=.615;
-  return c.max(0).min(knee).add(c.sub(knee).max(0).div(knee-1).exp().oneMinus().mul(1-knee))
-}
-
-function chairMask(){
-  const tall=uv().x.greaterThanEqual(1.5);
-  const s=uv().sub(vec2(tall.select(float(2),float(0)),0));
-  const size=tall.select(vec2(.45,.545),vec2(.47,.4));
-  const p=s.sub(.5).mul(size),q=p.div(vec2(.0196,.017));
-  const aa=fwidth(q),fade=aa.x.max(aa.y).smoothstep(.34,.72);
-  const frame=p.abs().sub(size.mul(.5)).add(.045).max(0).length().sub(.045);
-  const hole=q.add(vec2(q.y.floor().mod(2).mul(.5),0)).fract().sub(.5).mul(vec2(1,.87)).length();
-  const cut=s.y.greaterThan(tall.select(float(.47),float(.2))).and(frame.lessThan(-.016))
-    .and(hole.lessThan(fade.oneMinus().mul(.315)));
-  return frame.lessThanEqual(0).and(cut.not())
-}
-
-// Each room probe atlas has six equirectangular cells.
-function probeCell(union,armory,upper){
-  const {x,y,z}=positionGeometry;
-  const a=vec2(0),b=vec2(1,0),c=vec2(2,0),d=vec2(0,1),e=vec2(1),f=vec2(2,1);
-  if(union)return x.greaterThan(14.23).and(z.lessThan(-1.73)).select(z.lessThan(-14.99).select(c,f),
-    x.lessThan(-9.02).select(b,z.lessThan(0).select(d,x.greaterThan(8.65).select(e,a))));
-  if(armory)return z.lessThan(-7.778).and(y.greaterThan(4.03)).select(
-    x.greaterThan(3.38).and(z.greaterThan(-27.828)).and(z.lessThan(-17.96)).select(e,z.greaterThan(-18.056).select(d,f)),
-    x.greaterThan(.994).select(b,y.greaterThan(4.693).select(c,a)));
-  if(upper)return x.greaterThan(-24.25).and(z.greaterThan(16.43)).select(f,
-    x.lessThan(-42.42).select(z.lessThan(12.2).select(e,d),z.greaterThan(19).select(z.greaterThan(34).select(c,b),a)));
-  return x.greaterThan(19.54).select(z.lessThan(15.79).select(c,f),
-    x.lessThan(-19.56).select(z.lessThan(16.47).select(e,d),z.lessThan(11.811).select(b,a)))
-}
-
-function panes(m,u,cell){
-  const view=cameraPosition.sub(positionWorld).normalize(),n=normalWorldGeometry;
-  const grazing=n.dot(view).abs().clamp(0,1).oneMinus().pow(4);
-  const ray=view.negate().reflect(n);
-  const basis=uniform(u.basis.value);
-  const local=vec3(ray.xz.dot(basis),ray.y,ray.xz.dot(vec2(basis.y.negate(),basis.x)));
-  const st=vec2(atan(local.x,local.z),asin(local.y.clamp(-1,1)).mul(2)).div(Math.PI*2).add(.5);
-  const coord=st.clamp(.012,.988).add(cell).div(vec2(3,2));
-  const probe=texture(u.probes.value,coord).level(1.17).rgb;
-  m.colorNode=film(square(probe).mul(8*1.31).add(vec3(.01,.02,.038)));
-  m.opacityNode=grazing.mul(.306).add(.133)
-}
-
-function finish(u,id,base,union,armory){
-  const st=uv();
-  const wood=id.equal(1).or(id.equal(2)).or(id.equal(11)).or(id.equal(12)).or(id.equal(30));
-  const q=wood.select(st.mul(vec2(.71,1.42)),positionGeometry.xz.mul(1.327));
-  const cell=wood.select(vec2(0),id.equal(4).select(vec2(3,0),vec2(1,0)));
-  const at=cell.add(.0078125).add(q.fract().mul(.984375)).mul(vec2(.25,.5));
-  const sample=texture(u.specimens.value,at).rgb;
-  const textured=base.mul(mix(vec3(1),sample.mul(1.68874),wood.select(float(.68),float(.173))));
-  const art=texture((u.paintings??u.prints).value,union?st.div(2048):st);
-  if(union){
-    const floor=mix(vec3(.639,.636,.533),sample,.843).mul(vec3(1.089,1.293,1.308));
-    const material=id.equal(4).select(floor,textured);
-    const printed=id.equal(20).or(id.equal(27)).or(id.equal(29));
-    return mix(material,art.rgb,printed.select(art.a,float(0)))
+// The q0 indoor path writes straight to the WebGL canvas. Only Three's
+// standard materials (the restaurant and its steam) apply the screen sRGB
+// transfer, and do so *before* blending. Other presets render them into a
+// linear target. Leave the originals untouched for a return to Balanced.
+const screenMaterials=new WeakMap();
+export function screenRoomMaterial(src){
+  let m=screenMaterials.get(src);
+  if(m)return m;
+  if(src.isMeshStandardMaterial)m=new MeshStandardNodeMaterial();
+  else if(src.isMeshBasicMaterial)m=new MeshBasicNodeMaterial();
+  else return src;
+  m.copy(src);
+  m.outputNode=vec4(sRGBTransferOETF(output.rgb),output.a);
+  screenMaterials.set(src,m);
+  function release(){
+    src.removeEventListener('dispose',release);
+    screenMaterials.delete(src);
+    m.dispose()
   }
-  const printed=id.equal(14).or(id.equal(27)).or(armory?id.equal(20):id.equal(25).or(id.equal(26)));
-  return printed.select(art.rgb,textured)
+  src.addEventListener('dispose',release);
+  return m
+}
+
+const hearth=wgslFn(`
+fn firelight(xy:vec2f,phase:f32,seconds:f32,specimens:texture_2d<f32>,sheet:sampler)->vec4f{
+  let t=seconds+phase;
+  let h=xy.y;
+  let p=vec2f(2.*xy.x-1.,h);
+  let v=3.5*h-2.67*t;
+  var x=p.x+.081*sin(4.6*t-5.1*h)*h-.028*cos(7.12*p.x+v*3.);
+  let curl=soot(vec2f(.774*x,.472*h-.541*t),specimens,sheet);
+  x+=curl*(.461+h*.754);
+  let y=.71*h+1.501*soot(vec2f(.284*x,1.402*h-t*.628),specimens,sheet);
+  let tip=cos(12.51*x-.47*t)+.41*sin(29.*x+.29*v);
+  let band=.48+.149*tip+.114*sin(t*7.59+x*14.)-.48*x*x;
+  let e=band-y-.119*x*x;
+  let body=smoothstep(-.054,.124,e);
+  let core=smoothstep(.07,.362,e);
+  let stream=smoothstep(.002,.033,h)*(1.-smoothstep(.54,.998,h));
+  let fire=(.79*body+.186*smoothstep(-.014,.4,e+.347))*stream;
+  let base=(1.-smoothstep(.02,.124,h))*smoothstep(-.029,.018,h);
+  var hue=mix(vec3f(1.,.231,.039),vec3f(1.,.879,.397),core);
+  hue=mix(hue,vec3f(1.,.958,.745),smoothstep(.322,.55,e));
+  let glow=(.53+.27*sin(37.*x+t*3.161))*base;
+  return vec4f(hue,clamp(fire+glow,0.,1.)*(1.-smoothstep(.55,1.,abs(p.x))));
+}
+fn soot(u:vec2f,specimens:texture_2d<f32>,sheet:sampler)->f32{
+  let q=(vec2f(1.008,.008)+fract(u)*.984)*vec2f(.25,.5);
+  return textureSampleLevel(specimens,sheet,q,1.42).g-.588;
+}`);
+
+function bloom(src,opal){
+  const m=roomMaterial(src),disc=opal?uv():uv().mul(2).sub(1);
+  const axis=attribute('axis','vec2');
+  const size=opal?axis.x:attribute('radius','float');
+  const p=highpModelViewMatrix.mul(vec4(positionGeometry,1));
+  const offset=opal?size.mul(.204):size.mul(.14).min(.115);
+  const xy=p.xy.add(disc.mul(size).mul(opal?1:.5));
+  m.vertexNode=cameraProjectionMatrix.mul(vec4(xy,p.z.add(offset),1));
+  const d=disc.dot(disc);
+  if(opal){
+    const tint=varying(attribute('color','vec3').mul(axis.y));
+    m.fragmentNode=vec4(tint.mul(d.mul(-7).exp2().sub(.008).max(0)),1)
+  }else{
+    const energy=attribute('energy','vec4');
+    const glow=d.mul(-27).exp2().mul(.55).add(d.mul(-5.93).exp2().mul(.47));
+    const alpha=energy.a.mul(glow).mul(d.smoothstep(.53,1).oneMinus());
+    m.fragmentNode=vec4(energy.rgb,alpha)
+  }
+  return m
 }
 
 export function indoorMaterial(mesh,src){
-  const u=src.uniforms,attrs=mesh.geometry.attributes;
-  const union=src.name==='Union interior'||src.name==='Union glass';
-  const armory=src.name==='Armory finishes'||src.name==='Armory glass';
-  const library=src.name.startsWith('College Library · ');
-  if(!(union||armory||library)||!attrs.coat||!attrs.sampleAt||!u.chartScale)return null;
-  const m=new MeshBasicNodeMaterial({name:src.name,side:src.side,transparent:src.transparent,
-    depthWrite:src.depthWrite,forceSinglePass:true,toneMapped:false,fog:false});
-  if(src.transparent){
-    panes(m,u,probeCell(union,armory,src.defines?.HCW_UPPER));
-    return m
+  const u=src.uniforms;
+  if(mesh.name==='Opal light')return bloom(src,true);
+  if(src.name==='Lamp glow')return bloom(src,false);
+  let color;
+  switch(src.name){
+    case 'Union interior':
+    case 'Union glass':color=unionSurface(src);break;
+    case 'Armory finishes':
+    case 'Armory glass':color=armorySurface(src);break;
+    case 'College Library · interior finishes':
+    case 'College Library · chair backs':
+    case 'College Library · glazing':color=librarySurface(src);break;
+    case 'College Library · directory':
+      color=vec4(texture(u.map.value,vec2(uv().x,uv().y.oneMinus())).rgb.mul(.93),1);break;
+    case 'Hearths':color=hearth(uv(),attribute('seed','float'),live(u.seconds),...pair(u.specimens));break;
+    default:return outlook(src)
   }
-  if(src.defines?.HCW_PIERCED)m.maskNode=chairMask();
-  const coat=attribute('coat','vec4'),id=coat.a.mul(255).round();
-  const chart=attribute('sampleAt','vec2').add(.5).mul(uniform(u.chartScale.value));
-  const ambient=square(texture((u.baked??u.illumination).value,chart).rgb).mul(6.5);
-  const daylight=square(texture((u.glazing??u.sunlight).value,chart).rgb);
-  const late=uniform(u.late.value).onRenderUpdate(()=>u.late.value);
-  const glass=daylight.b.mul(library?2.42:armory?2.727:2.69).clamp(0,1);
-  const solar=mix(daylight.r,daylight.g,late);
-  const sun=library?mix(vec3(5.48,5.17,4.42),vec3(5.04,3.61,2.04),late):
-    armory?mix(vec3(4.78,4.45,3.82),vec3(4.546,3.115,1.847),late):
-    mix(vec3(4.83,4.506,3.87),vec3(4.933,3.289,1.767),late);
-  const fill=library?mix(vec3(.955,1.008,1.099),vec3(.974,1.019,1.044),glass):
-    mix(vec3(.896,1.015,1.216),vec3(.978,1.018,1.091),glass);
-  const white=fill.mul(mix(vec3(1),library?vec3(.867,.755,.643):vec3(.794,.704,.58),glass.mul(late)));
-  const exposure=library?late.mul(-.075).add(.925):late.mul(-.048).add(.978);
-  const light=ambient.mul(white).add(solar.mul(sun)).mul(exposure);
-  const base=finish(u,id,coat.rgb,union,armory);
-  const pigment=square(base).mul(mix(vec3(1),base,library?.143:.136));
-  const emissive=id.greaterThanEqual(23).and(id.lessThanEqual(27));
-  const power=id.equal(23).select(float(library?1.81:4.1),id.equal(27).select(float(1.276),float(2.49)));
-  m.colorNode=film(emissive.select(square(base).mul(power),pigment.mul(light.max(.011))));
+  const m=roomMaterial(src);
+  m.fragmentNode=color;
   return m
 }

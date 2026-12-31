@@ -1,21 +1,47 @@
 // Render the original meadow.js and leaf-fall.js instance data. The TSL
 // material adapter linearizes each display-space albedo on the way in.
-import {attribute,cameraPosition,cameraViewMatrix,dFdx,dFdy,float,instanceColor,ivec2,
-  mix,normalGeometry,output,positionGeometry,positionLocal,positionWorld,referenceAttribute,texture,
-  textureLoad,uniform,uniformArray,uv,varying,vec2,vec3,vec4,wgslFn} from 'three/tsl';
+import {attribute,cameraPosition,cameraViewMatrix,dFdx,dFdy,float,instanceColor,
+  mix,normalGeometry,output,positionGeometry,positionLocal,positionWorld,referenceAttribute,sampler,texture,
+  textureLoad,uniform,uv,varying,vec2,vec3,vec4,wgslFn} from 'three/tsl';
 import {SurfaceLighting,probe,surfaceLight} from './campus-daylight.js';
 import {climateLit,fogged} from './campus-climate.js';
+import {live,liveArray} from './campus-uniforms.js';
 
-const live=w=>uniform(w.value).onRenderUpdate(()=>w.value);
+// Keep the swatch projection and blade height in one vertex evaluation.
+// Each live vertex reads the four heights of its 2 m triangle pair once.
+// Swatches outside the fade stop before the wind and terrain lookup.
+const meadowPoint=wgslFn(`
+fn meadowPoint(pose:mat4x4f,pos:vec3f,tip:f32,strip:bool,life:f32,time:f32,snow:f32,
+    corner:vec2f,heights:texture_2d<f32>)->vec4f{
+  if(life<.063){return vec4f(pose[3].xyz,0.);}
+  let p=pose*vec4f(pos,1.);
+  let phase=time*1.78+p.x*1.62+p.z*2.28;
+  let air=sin(phase)+.36*sin(phase*2.613);
+  let growth=life*pose[1].y*(1.-.93*smoothstep(.25,.8,snow));
+  let point=p.xz+vec2f(.009,.004)*air*tip*tip*growth;
+  let t=(point-corner)*.5;
+  let f=fract(t);
+  let h=textureLoad(heights,vec2i(floor(t)),0);
+  let a=1.-f.x-f.y;
+  let ground=select(dot(vec3f(1.-f.y,1.-f.x,-a),h.yzw),dot(vec3f(a,f),h.xyz),a>=0.);
+  let foot=select(-.012,-.026,strip);
+  let height=foot+(pos.y-foot)*growth*smoothstep(.21,.59,ground);
+  return vec4f(point.x,ground+height,point.y,height);
+}`);
 
-// The 48 m field stores four terrain elevations per texel. Interpolate
-// each of the two triangles with the same diagonal as lawn-ground.js.
-function sod(u,p){
-  const t=p.sub(live(u.sodCorner)).mul(.5),f=t.fract();
-  const h=textureLoad(u.sodHeights.value,ivec2(t.floor()));
-  const a=float(1).sub(f.x).sub(f.y);
-  return a.greaterThanEqual(0).select(vec3(a,f).dot(h.xyz),vec3(f.yx.oneMinus(),a.negate()).dot(h.yzw))
-}
+// Only fescue cards use the atlas. Real triangular stems and the part
+// of each card buried by the terrain exit before fetching any samples.
+const fescue=wgslFn(`
+fn meadowFiber(blade:vec4f,life:f32,swatch:texture_2d<f32>,filterMap:sampler)->vec4f{
+  let dx=dpdx(blade.xy);
+  let dy=dpdy(blade.xy);
+  if(blade.w<=.5){return vec4f(1.);}
+  if(blade.z< -.003){return vec4f(0.);}
+  let tuft=textureSampleGrad(swatch,filterMap,blade.xy,dx,dy);
+  if(tuft.a<.533+.061*life){return vec4f(0.);}
+  let fiber=mix(vec3f(.366,.468,.193),tuft.rgb/tuft.a,smoothstep(.288,.741,tuft.a));
+  return vec4f(fiber,1.);
+}`);
 
 export function turf(m,u){
   const pose=referenceAttribute('instanceMatrix','mat4');
@@ -23,21 +49,14 @@ export function turf(m,u){
   const d=center.sub(cameraPosition).length();
   const reach=live(u.highQuality).mul(1.54).add(6.27).add(strip.select(float(1.17),float(0)));
   const life=d.smoothstep(reach.mul(.393),reach).oneMinus();
-  const p=pose.mul(vec4(positionGeometry,1)).xyz;
-  const phase=live(u.time).mul(1.78).add(p.x.mul(1.62)).add(p.z.mul(2.28));
-  const air=phase.sin().add(phase.mul(2.613).sin().mul(.36));
   const snow=live(u.climate).z;
-  const growth=life.mul(pose.element(1).y).mul(snow.smoothstep(.25,.8).mul(.93).oneMinus());
-  const point=p.xz.add(vec2(.009,.004).mul(air).mul(uv().y.pow(2)).mul(growth));
-  const ground=sod(u,point);
-  const foot=strip.select(float(-.026),float(-.012));
-  const height=foot.add(positionGeometry.y.sub(foot).mul(growth).mul(ground.smoothstep(.21,.59)));
-  const vertex=vec3(point.x,ground.add(height),point.y);
+  const point=meadowPoint(pose,positionGeometry,uv().y,strip,life,live(u.time),snow,
+    live(u.sodCorner),textureLoad(u.sodHeights.value)).toVar();
   // Pose includes shear, vertical growth and translation. Apply it only
   // once. Instance tint belongs before the season and snow transforms.
   const tint=varying(attribute('tint','vec3').mul(referenceAttribute('instanceColor','vec3')));
   m.setupPosition=()=>{
-    positionLocal.assign(life.lessThan(.063).select(center,vertex));
+    positionLocal.assign(point.xyz);
     instanceColor.assign(vec3(1));
     return positionLocal
   };
@@ -45,12 +64,11 @@ export function turf(m,u){
   const axis=z.cross(x).normalize();
   const lean=x.xz.mul(normalGeometry.x).add(z.xz.mul(normalGeometry.z)).mul(life.mul(.57));
   const n=varying(axis.add(vec3(lean.x,0,lean.y)).normalize()).normalize();
-  const lifeAt=varying(life);
-  const atlas=vec2(uv().x,uv().y.mul(.887).add(4.054).sub(id).mul(.25));
-  const sample=texture(u.tufts.value,atlas);
-  m.maskNode=strip.not().or(varying(height).greaterThanEqual(-.003).and(sample.a.greaterThanEqual(lifeAt.mul(.061).add(.533))));
-  const fiber=mix(vec3(.366,.468,.193),sample.rgb.div(sample.a.max(.1)),sample.a.smoothstep(.288,.741));
-  let color=tint.mul(strip.select(fiber,vec3(1)));
+  const state=varying(vec2(uv().y,life)),lifeAt=state.y;
+  const blade=varying(vec4(uv().x,uv().y.mul(.887).add(.054).add(4).sub(id).mul(.25),point.w,id));
+  const atlas=texture(u.tufts.value),fiber=fescue(blade,lifeAt,atlas,sampler(atlas)).toVar();
+  m.maskNode=fiber.w.greaterThan(.5);
+  let color=tint.mul(fiber.rgb);
   const year=live(u.foliageYear),value=color.dot(vec3(.33,.56,.11));
   const lush=mix(vec3(.62,1.12,.36),vec3(.7,1.19,.37),year.z).mul(value);
   color=mix(mix(color,lush,year.y.mul(.62)),vec3(1.12,1,.7).mul(value),year.x.mul(.85));
@@ -62,7 +80,7 @@ export function turf(m,u){
     const sky=vec3(.347,.416,.539).mul(mix(vec3(1),vec3(.809,.818,.879),late));
     const lux=mix(vec3(1.47,1.274,.989),vec3(1.887,1.143,.54),late);
     const ambient=sky.mul(probe(u,n)).mul(.941).add(vec3(.055,.038,.022).mul(nl));
-    const tip=uv().y.smoothstep(.139,.888);
+    const tip=state.x.smoothstep(.139,.888);
     const bright=mix(float(1.184),tip.mul(.114).add(1.02).mul(1.105),lifeAt);
     const lit=base.mul(ambient.add(lux.mul(nl).mul(shade)).sqrt()).mul(bright);
     const glow=vec3(.058,.057,.023).mul(shade).mul(transmission.pow(2)).mul(tip.mul(.92).add(.6)).mul(lifeAt);
@@ -180,7 +198,7 @@ fn restHeight(p:vec2f,root:vec4f,slope:vec2f,corner:vec2f,field:texture_2d<f32>)
 export function litter(m,u,shadow){
   const root=attribute('leafOrigin','vec4'),form=attribute('form','vec4');
   const axis=attribute('axis','vec4'),tint=attribute('leafColor','vec4');
-  const wake=uniformArray(u.leafWake.value);
+  const wake=liveArray(u.leafWake);
   const folded=foldLeaf(positionGeometry.xy,root,form,axis,tint.w,cameraPosition,live(u.sun),
     live(u.sodCorner),textureLoad(u.sodHeights.value),live(u.foliageYear).w,live(u.time),
     float(shadow?1:0),live(u.leafVel),...Array.from({length:6},(_,i)=>wake.element(i))).toVar();
@@ -202,11 +220,13 @@ export function litter(m,u,shadow){
     });
     return vec3(1)
   }
-  const leaf=texture(u.palette.value,st).depth(layer);
+  // Avoid materializing the palette fetch in each coverage branch and
+  // again after discard. AA and plain cutout use the same texture value.
+  const leaf=texture(u.palette.value,st).depth(layer).toVar();
   const cut=float(.418).sub(d.smoothstep(5,25).mul(.106));
   const aa=uniform(0).onRenderUpdate(({renderer})=>renderer.getRenderTarget()?.samples>1?1:0);
   const w=dFdx(leaf.a).abs().add(dFdy(leaf.a).abs()).mul(.461).clamp(.055,.32);
-  const cover=aa.greaterThan(.5).select(leaf.a.smoothstep(cut.sub(w).max(.018),cut.add(w)),leaf.a.step(cut));
+  const cover=mix(leaf.a.step(cut),leaf.a.smoothstep(cut.sub(w).max(.018),cut.add(w)),aa);
   m.maskNode=cover.greaterThanEqual(.018);
   m.alphaToCoverage=true;
   m.outputNode=vec4(output.rgb,cover);

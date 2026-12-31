@@ -1,10 +1,10 @@
 // Shared display-space weather for the campus. Equations and thresholds are
 // from climate-shader.js, lamp-field.js and light.js. Keep linear conversion
 // at the material boundary, after fog and practical lights.
+import {live,liveArray} from './campus-uniforms.js';
 import {DataTexture,LinearFilter} from 'three/webgpu';
-import {Fn,If,Loop,cameraPosition,float,mix,positionWorld,texture,uniform,uniformArray,vec2,vec3,wgslFn} from 'three/tsl';
+import {Fn,If,Loop,cameraPosition,float,mix,positionWorld,texture,vec2,vec3,wgslFn} from 'three/tsl';
 
-const live=w=>uniform(w.value).onRenderUpdate(()=>w.value);
 const empty=new DataTexture(new Uint8Array(4),1,1);
 empty.minFilter=empty.magFilter=LinearFilter;
 empty.needsUpdate=true;
@@ -30,7 +30,7 @@ function lampLight(u,n,p){
 }
 function beamLight(u,n,p){
   if(!u.beamAt?.value?.length||!u.beamTo?.value)return vec3(0);
-  const at=uniformArray(u.beamAt.value),to=uniformArray(u.beamTo.value);
+  const at=liveArray(u.beamAt),to=liveArray(u.beamTo);
   const sum=float(0).toVar();
   If(at.element(0).w.greaterThan(0),()=>{
     Loop(u.beamAt.value.length,({i})=>{

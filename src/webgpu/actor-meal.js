@@ -2,8 +2,8 @@
 // serving includes the hands, a liquid surface, bite cuts and a local
 // shadow camera. Keep the same packed portion/pose IDs as snack-geometry.
 import {Fn,If,attribute,cameraProjectionMatrix,float,frontFacing,mix,positionGeometry,
-  sampler,samplerComparison,texture,uniformArray,uv,varying,vec3,vec4,wgslFn} from 'three/tsl';
-import {actorSurface,atlas,live} from './actor-lighting.js';
+  sampler,samplerComparison,texture,uv,varying,vec3,vec4,wgslFn} from 'three/tsl';
+import {actorSurface,liveArray,atlas,live} from './actor-lighting.js';
 import {actorNormal,reflectionHash} from './actor-reflections.js';
 import {cloth} from './actor-fabric.js';
 import {climateLit} from './campus-climate.js';
@@ -621,8 +621,8 @@ function contact(u,n,p,lamp,quality){
 }
 
 export function mealMaterial(src){
-  const u=src.uniforms,m=actorSurface(src),poses=uniformArray(u.poses.value,'mat4');
-  const joints=uniformArray(u.joints.value,'mat4');
+  const u=src.uniforms,m=actorSurface(src),poses=liveArray(u.poses,'mat4');
+  const joints=liveArray(u.joints,'mat4');
   const axis=attribute('normal','vec3'),tile=attribute('tile','float');
   const liquid=live(u.liquid),drained=live(u.drained);
   const geometry=bite(tile,positionGeometry,axis,uv(),live(u.dressed),live(u.portions),live(u.loaded),
@@ -650,7 +650,7 @@ export function mealMaterial(src){
     return m
   }
   const palette=texture(u.palette.value),swatch=texture(u.swatch.value);
-  const hands=uniformArray(u.holdPoints.value,'vec4'),enclosure=attribute('enclosure','float');
+  const hands=liveArray(u.holdPoints,'vec4'),enclosure=attribute('enclosure','float');
   const quality=live(u.highQuality);
   const course=food(id,normal,p,positionGeometry,axis,st,frame.w,attribute('tint','vec3'),enclosure,
     frontFacing,quality,lamp,liquid,fridge,drained,live(u.served),live(u.variant),live(u.cuisine),

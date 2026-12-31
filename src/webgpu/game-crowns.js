@@ -3,12 +3,11 @@
 // of rotating a single image about the trunk. All fitting runs per vertex.
 import {MeshBasicNodeMaterial,Vector2,Vector3,Vector4} from 'three/webgpu';
 import {attribute,cameraPosition,float,mix,output,positionGeometry,positionWorld,
-  sampler,texture,uniform,uniformArray,uv,varying,vec2,vec3,vec4,wgslFn} from 'three/tsl';
+  sampler,texture,uniformArray,uv,varying,vec2,vec3,vec4,wgslFn} from 'three/tsl';
 import {fogged} from './campus-climate.js';
 import {probe} from './campus-daylight.js';
 import {marineLight,noise} from './game-lake.js';
-
-const live=w=>uniform(w.value).onRenderUpdate(()=>w.value);
+import {live} from './campus-uniforms.js';
 
 const fit=wgslFn(`
 fn crownRegistration(p:vec3f,front:vec2f,spin:f32,normal:vec3f,tile:f32,flanks:vec4f,span:vec4f,

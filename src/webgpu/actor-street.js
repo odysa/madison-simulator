@@ -1,6 +1,6 @@
 // Roadside scenery is batched with parked cars. Tile values denote its
 // enamel finishes, crosswalk clock, signs and the food vendors' print atlas.
-import {atan,attribute,cameraPosition,float,frontFacing,mix,modelWorldMatrix,positionGeometry,
+import {Fn,If,atan,attribute,cameraPosition,dFdx,dFdy,float,frontFacing,mix,modelWorldMatrix,positionGeometry,
   positionWorld,sampler,texture,uv,varying,vec2,vec3,vec4,wgslFn} from 'three/tsl';
 import {actorSurface,atlas,linear,litActor,lit,live,lowSun} from './actor-lighting.js';
 import {litAt} from './campus-daylight.js';
@@ -227,10 +227,7 @@ function flagMotion(m,u,tile){
   m.positionNode=positionGeometry.add(tile.sub(21).abs().lessThan(.2).select(sway,vec3(0)))
 }
 
-function reflection(u,ray,sh){
-  const theta=atan(ray.z,ray.x).mul(.63662);
-  const st=vec2(theta,ray.y).mul(.784).add(positionWorld.xz.mul(.014));
-  const leaves=texture(u.palette.value,st).depth(31).rgb;
+function reflection(u,ray,sh,theta,leaves){
   const canopy=leaves.g.sub(.53).mul(.53).add(theta.mul(14).sin().mul(.087)).add(.17);
   const soil=mix(vec3(.13,.114,.096),vec3(.532,.541,.522),leaves.r.mul(.35).add(.36));
   const base=mix(soil,vec3(.135,.129,.121),ray.y.smoothstep(-.343,-.038));
@@ -239,6 +236,13 @@ function reflection(u,ray,sh){
   return mix(land,sky,ray.y.sub(canopy).smoothstep(-.093,.069))
 }
 function pair(map){return [map,sampler(map)]}
+const print=wgslFn(`
+fn roadsidePrint(id:f32,st:vec2f,tiles:texture_2d_array<f32>,s:sampler)->vec4f{
+  let dx=dpdx(st);
+  let dy=dpdy(st);
+  if(id>=0.){return vec4f(1.);}
+  return textureSampleGrad(tiles,s,st,i32(clamp(-id,0.,75.)),dx,dy);
+}`);
 
 export function streetMaterial(src){
   const u=src.uniforms,m=actorSurface(src),tile=attribute('tile','float'),id=tile.negate().round();
@@ -249,22 +253,37 @@ export function streetMaterial(src){
   const dir=cameraPosition.sub(positionWorld),view=dir.normalize(),ray=view.negate().reflect(n);
   const glint=ray.dot(live(u.sun)).max(0),late=lowSun(u);
   const map=texture(u.palette.value);
-  const stamp=map.sample(uv()).depth(id.negate().clamp(0,75).toInt());
+  const stamp=print(id,uv(),...pair(map)).toVar();
   m.maskNode=id.greaterThanEqual(0).or(stamp.a.greaterThanEqual(.41));
   m.maskShadowNode=m.maskNode;
   const stop=atlas(u,'stopPlate'),cart=atlas(u,'cartPrint'),plate=atlas(u,'wisconsin');
-  const display=signal(id,uv(),live(u.campusSignals)).toVar();
   const lens=id.greaterThanEqual(20).and(id.lessThanEqual(25));
-  const glow=display.mul(display.r.max(display.g).smoothstep(.6,.95)).mul(display.r.min(display.g).lessThan(.5).select(float(.7),float(0)));
-  return litActor(m,u,n,sh=>{
-    const layers=enamel(id,uv(),positionWorld,n,view,dir.length(),base,sh,glint,frontFacing,
-      stamp.rgb,...pair(map),...pair(stop),...pair(cart),...pair(plate)).toVar();
-    const rgb=layers.element(0),surface=layers.element(1),params=layers.element(2);
-    const diffuse=mix(litAt(u,rgb,surface,sh),rgb,params.z);
-    const coated=mix(diffuse,reflection(u,ray,sh),params.x);
-    const paint=coated.add(mix(vec3(1,.932,.82),vec3(1.077,.827,.587),late).mul(params.y));
-    return linear(fogged(u,lens.select(display,paint),lens.select(vec3(0),surface),glow))
-  })
+  return litActor(m,u,n,sh=>Fn(()=>{
+    // Resolve each kind once before the shared night-light and fog
+    // operations. A signal face is emissive regardless of the sunlight.
+    const color=vec3(0).toVar(),surface=vec3(0).toVar(),glow=vec3(0).toVar();
+    If(lens,()=>{
+      const face=signal(id,uv(),live(u.campusSignals)).toVar();
+      color.assign(face);
+      const intensity=face.r.max(face.g).smoothstep(.6,.95);
+      glow.assign(face.mul(intensity).mul(face.r.min(face.g).lessThan(.5).select(float(.7),float(0))))
+    }).Else(()=>{
+      const layers=enamel(id,uv(),positionWorld,n,view,dir.length(),base,sh,glint,frontFacing,
+        stamp.rgb,...pair(map),...pair(stop),...pair(cart),...pair(plate)).toVar();
+      const rgb=layers.element(0),params=layers.element(2);
+      surface.assign(layers.element(1));
+      color.assign(mix(litAt(u,rgb,surface,sh),rgb,params.z));
+      const theta=atan(ray.z,ray.x).mul(.63662);
+      const st=vec2(theta,ray.y).mul(.784).add(positionWorld.xz.mul(.014));
+      const dx=dFdx(st).toVar(),dy=dFdy(st).toVar();
+      If(params.x.greaterThan(0),()=>{
+        const leaves=map.sample(st).depth(31).grad(dx,dy).rgb;
+        color.assign(mix(color,reflection(u,ray,sh,theta,leaves),params.x))
+      });
+      color.addAssign(mix(vec3(1,.932,.82),vec3(1.077,.827,.587),late).mul(params.y))
+    });
+    return linear(fogged(u,color,surface,glow))
+  })())
 }
 
 export function streetSign(src,bus){

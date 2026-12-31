@@ -5,7 +5,7 @@
 // when the kayak's different projection clears the hardware depth buffer.
 import * as T from 'three/webgpu';
 import {attribute,cameraPosition,cameraProjectionMatrix,cameraViewMatrix,float,modelWorldMatrix,positionView,positionWorld,texture,
-  uniform,vec2,vec4,varying} from 'three/tsl';
+  vec2,vec4,varying} from 'three/tsl';
 import {prepareGeometry} from './game-materials.js';
 import {rayKernel} from './game-rays.js';
 import {surveyWGSL} from './campus-shadow.js';
@@ -13,8 +13,8 @@ import {waterFacet} from './game-lake.js';
 import {rayPane} from './game-pane.js';
 import {stamp,emboss} from './game-terrace.js';
 import {trafficPose} from './actor-traffic.js';
+import {live} from './campus-uniforms.js';
 
-const live=w=>uniform(w.value).onRenderUpdate(()=>w.value);
 const kinds={water:1,glass:2,enamel:3,traffic:4,gear:5};
 function any(id,...values){
   return values.map(n=>id.equal(n)).reduce((a,b)=>a.or(b))

@@ -1,5 +1,6 @@
 // Compare WebGPU terrain, streetwork, grass, leaf litter, Terrace flowers
 // and enamel to their WebGL shaders. Use --scans for photographic maps.
+// Use --display to exercise live material translation and output encoding.
 // Use --props-only for night light sprites, lawn ornaments and contacts.
 // Use --infrastructure-only for landmark sculpture, bridges and menus.
 // Use --quay-only for Terrace tree grates, wet steps, coping and rails.
@@ -50,6 +51,7 @@ garden.grow({add:mesh=>{
   programs.garden=shaders(mesh.material);
   programs.gardenShadow=shaders(mesh.userData.depth)
 }},{u:{}}).next();
+programs.display=process.argv.includes('--display');
 programs.terraceOnly=process.argv.includes('--terrace-only');
 programs.propsOnly=process.argv.includes('--props-only');
 if(programs.propsOnly){
@@ -126,6 +128,18 @@ try{
     const {turf,litter}=await import('/src/webgpu/game-meadow.js');
     const {terraceMaterial}=await import('/src/webgpu/game-terrace.js');
     const GL=await import('three');
+    const translate=programs.display?(await import('/src/webgpu/game-materials.js')).gameMaterials():null;
+    function display(mesh,shader,inputs,defines={},name=''){
+      // Isolate fixtures exactly as live mesh producers do. Sharing the
+      // test atlas with every input would route roads through the lawn.
+      const uniforms={...inputs};
+      if(shader!==programs.terrain)delete uniforms.groundMap;
+      if(shader!==programs.grass)delete uniforms.tufts;
+      const source=new GL.ShaderMaterial({...shader,defines,uniforms,name,side:GL.DoubleSide});
+      const material=translate(mesh,source,true);
+      if(!material.campusDisplay)throw Error('Display shader inactive for '+(mesh.name||name||'surface'));
+      return material
+    }
     const gl=new GL.WebGLRenderer({alpha:true});
     const webglTarget=new GL.WebGLRenderTarget(16,16,{type:GL.HalfFloatType});
     gl.setRenderTarget(webglTarget);
@@ -135,8 +149,8 @@ try{
     const compile=device.createShaderModule.bind(device);
     const repeats=[];
     device.createShaderModule=opts=>{
-      const count=(opts.code.match(/(campusGround|campusStreet|foldLeaf|botany|nearWall|distantWall|solidWall|treeGrate|gardenStone|shorePaving|teminBridge|bronze)\s*\(/g)||[]).length;
-      if(count>2)repeats.push([count,opts.code.match(/campusGround|campusStreet|foldLeaf|botany|nearWall|distantWall|solidWall|treeGrate|gardenStone|shorePaving|teminBridge|bronze/)[0]]);
+      const count=(opts.code.match(/(campusGround|campusStreet|foldLeaf|meadowPoint|meadowFiber|botany|nearWall|distantWall|solidWall|treeGrate|gardenStone|shorePaving|teminBridge|bronze)\s*\(/g)||[]).length;
+      if(count>2)repeats.push([count,opts.code.match(/campusGround|campusStreet|foldLeaf|meadowPoint|meadowFiber|botany|nearWall|distantWall|solidWall|treeGrate|gardenStone|shorePaving|teminBridge|bronze/)[0]]);
       return compile(opts)
     };
     const renderer=new T.WebGPURenderer({device});
@@ -179,13 +193,13 @@ try{
     light.position.copy(inputs.sun);
     scene.add(light);
     const out={};
-    async function compare(name,mesh,x,z,program,defines,shadow=false){
+    async function compare(name,mesh,x,z,program,defines,shadow=false,height=2){
       scene.add(mesh);
-      camera.position.set(x,6,z);
+      camera.position.set(x,4+height,z);
       camera.lookAt(x,4,z);
       renderer.render(scene,camera);
       const pixel=await renderer.readRenderTargetPixelsAsync(target,8,8,1,1);
-      const gpu=Array.from(pixel).slice(0,4).map((n,i)=>Math.round(255*Math.pow(T.DataUtils.fromHalfFloat(n),i===3?1:1/2.2)));
+      const gpu=Array.from(pixel).slice(0,4).map((n,i)=>Math.round(255*Math.pow(T.DataUtils.fromHalfFloat(n),i===3||mesh.material.campusDisplay?1:1/2.2)));
       mesh.material.dispose();
       mesh.material=new GL.ShaderMaterial({...program,
         uniforms:reference,defines,side:GL.DoubleSide});
@@ -202,7 +216,7 @@ try{
       mesh.geometry.dispose();
       mesh.material.dispose()
     }
-    async function probe(name,x,z,mask,defs){
+    async function probe(name,x,z,mask,defs,height){
       inputs.groundMap.image.data.set(mask);
       inputs.groundMap.needsUpdate=true;
       const isStreet=typeof defs==='number';
@@ -215,16 +229,21 @@ try{
         const uv=mesh.geometry.attributes.uv;
         for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)-.5,uv.getY(i)-.5)
       }
-      await compare(name,mesh,x,z,isStreet?programs.street:programs.terrain,isStreet?{}:defs)
+      const shader=isStreet?programs.street:programs.terrain,defines=isStreet?{}:defs;
+      if(translate){
+        if(isStreet)mesh.name='Madison curbs and streetwork';
+        mesh.material=display(mesh,shader,u,defines)
+      }
+      await compare(name,mesh,x,z,shader,defines,false,height)
     }
-    async function vegetation(name,id=0){
+    async function vegetation(name,id=0,height=.085){
       const grass=name==='grass',contact=name==='contact';
       const m=new T.MeshStandardNodeMaterial({side:T.DoubleSide});
       m.colorNode=(grass?turf(m,u):litter(m,u,contact)).max(0).pow(2.2);
       const g=new T.PlaneGeometry(1,1,4,4);
       let mesh;
       if(grass){
-        g.rotateX(-Math.PI/2).translate(0,.085,0);
+        g.rotateX(-Math.PI/2).translate(0,height,0);
         g.setAttribute('tile',new T.Float32BufferAttribute(Array(25).fill(id),1));
         g.setAttribute('tint',new T.Float32BufferAttribute(Array(75).fill(.68),3));
         mesh=new T.InstancedMesh(g,m,1);
@@ -238,7 +257,9 @@ try{
         mesh=new T.Mesh(g,m)
       }
       mesh.frustumCulled=false;
-      await compare(name+id,mesh,165,68,programs[name],contact?{LEAF_CONTACT:1}:{})
+      const defines=contact?{LEAF_CONTACT:1}:{};
+      if(translate)mesh.material=display(mesh,programs[name],u,defines);
+      await compare(name+id,mesh,165,68,programs[name],defines)
     }
     async function terrace(name,tag,id,kind,offset=0,shadow=false){
       const g=new T.PlaneGeometry(1,1,4,4).rotateX(-Math.PI/2).translate(0,.085,0);
@@ -369,6 +390,11 @@ try{
           let gpu;
           if(programs.features){
             gpu=infrastructureMaterial({name:mode,geometry:g},{...programs[mode],side:T.DoubleSide,uniforms:maps})
+          }else if(translate){
+            const mesh=new T.Mesh(g);
+            mesh.name={treeWell:'Terrace tree wells and cast iron grates',planter:'Limestone coping and mulched beds',
+              granite:'Granite seating steps and level promenades'}[mode];
+            gpu=display(mesh,programs[mode],maps)
           }else{
             gpu=new T.MeshStandardNodeMaterial({side:T.DoubleSide});
             const id=attribute('tile','float').round(),base=attribute('tint','vec3');
@@ -399,7 +425,7 @@ try{
             const offset=(r*16+col)*4;
             return Array.from(buffer.slice(offset,offset+4),(v,k)=>Math.round(255*Math.pow(T.DataUtils.fromHalfFloat(v),k===3?1:gamma)))
           };
-          out[tag+i]={gpu:read(pixels,15-row,1/2.2),gl:read(rgba,row,1)}
+          out[tag+i]={gpu:read(pixels,15-row,gpu.campusDisplay?1:1/2.2),gl:read(rgba,row,1)}
         }
         scene.remove(mesh);g.dispose()
       }
@@ -474,7 +500,7 @@ try{
         const uniforms={...u};
         if(mode==='near'||mode==='distant')uniforms.letterMask=reference.letterMask;
         const pair=materials.get(mode);
-        const mat=pair?.gpu??new T.MeshStandardNodeMaterial({side:T.DoubleSide});
+        let mat=pair?.gpu??new T.MeshStandardNodeMaterial({side:T.DoubleSide});
         const n=normalWorldGeometry,id=attribute('tile','float').add(.5).floor(),base=attribute('tint','vec3');
         const pos=[],tile=[],tint=[],st=[],normal=[],opening=[];
         const half=programs.windowsOnly?.913:.115;
@@ -501,7 +527,7 @@ try{
           ['opening',opening,4]])geom.setAttribute(k,new T.Float32BufferAttribute(values,size));
         const mesh=new T.Mesh(geom,mat);
         if(!pair){
-          if(programs.windowsOnly){
+          if(programs.windowsOnly||translate){
             // WebGL owns its own empty comparison target. Let the TSL
             // lighting path use no shadow, matching shadeOn=0 in GLSL.
             for(const key of ['skyDome','skyTurn','dusk','rayReflection','rayHeader','rayViewport','haze',
@@ -509,14 +535,17 @@ try{
             if(mode==='near'){
               for(const key of ['wallGrid','treeGrid','canopyAtlas','sideMap','bayMap','bakery','bayPlate',
                 'tavernReady','cookiesReady','creamReady','outfitterReady','kitchenReady','galleyReady','libraryReady'])
-                uniforms[key]=reference[key]
+                if(programs.windowsOnly||['wallGrid','treeGrid','canopyAtlas'].includes(key))uniforms[key]=reference[key]
             }
             const source={...programs[mode],uniforms,name:mode==='plain'?'Distant masonry':mode==='distant'?'Distant landmarks':''};
-            mat.colorNode=architecture(mesh,source,mat,uniforms,id,base,skybox).max(0).pow(2.2);
-            // Match game-materials.js. Alpha-covered glyphs use display-space
-            // blending, not a gamma transform applied after compositing.
-            const value=mat.outputNode??output;
-            mat.outputNode=vec4(value.rgb.max(0).pow(1/2.2),value.a)
+            if(translate){
+              mesh.material=mat=display(mesh,programs[mode],uniforms,{},source.name)
+            }else{
+              mat.colorNode=architecture(mesh,source,mat,uniforms,id,base,skybox).max(0).pow(2.2);
+              // Alpha-covered glyphs use display-space blending.
+              const value=mat.outputNode??output;
+              mat.outputNode=vec4(value.rgb.max(0).pow(1/2.2),value.a)
+            }
           }else{
             const wall=wallFinish(uniforms,id,n,base,distant?'distant':mode);
             mat.colorNode=wall.color.max(0).pow(2.2);
@@ -530,7 +559,7 @@ try{
             });
           }
           const glMat=new GL.ShaderMaterial({...programs[mode],uniforms:reference,side:GL.DoubleSide});
-          if(programs.windowsOnly&&uniforms.letterMask){
+          if((programs.windowsOnly||translate)&&uniforms.letterMask){
             glMat.blending=GL.CustomBlending;
             glMat.blendSrcAlpha=GL.OneFactor
           }
@@ -557,7 +586,7 @@ try{
             const j=(r*16+col)*4;
             return Array.from(pixels.slice(j,j+4),(v,k)=>Math.round(255*Math.pow(T.DataUtils.fromHalfFloat(v),k===3?1:gamma)))
           };
-          out[tag+ids[i]]={gpu:read(gpu,15-row,programs.windowsOnly?1:1/2.2),gl:read(glPixels,row,1)}
+          out[tag+ids[i]]={gpu:read(gpu,15-row,programs.windowsOnly||translate?1:1/2.2),gl:read(glPixels,row,1)}
         }
         geom.dispose();scene.remove(mesh)
       }
@@ -676,6 +705,11 @@ try{
     device.pushErrorScope('validation');
     await vegetation('grass',0);
     await vegetation('grass',2);
+    await vegetation('grass',4,-.01);
+    inputs.tufts.image.data[3]=140;inputs.tufts.needsUpdate=true;
+    await vegetation('grass',3);
+    inputs.tufts.image.data[3]=152;inputs.tufts.needsUpdate=true;
+    await vegetation('grass',1);
     await vegetation('blade');
     await vegetation('contact');
     inputs.leafWake[0].set(165.1,68,.8,1.3);
@@ -727,6 +761,27 @@ try{
     await probe('texturedTrail',165,68,[0,0,255,255],{});
     await probe('texturedWoods',165,68,[0,255,255,182],{});
     await probe('texturedBrick',165,68,[255,0,255,255],{});
+    // A sub-centimetre footprint reaches the broom finish. Walkway UV,
+    // cross cuts, wet grit and smoothed borders own different masks.
+    inputs.walkField.image.data.set([151,128,255,163]);
+    inputs.walkField.needsUpdate=true;
+    camera.zoom=16;camera.updateProjectionMatrix();
+    await probe('walkEdge',165,68,[128,0,0,255],{WALK_FIELD:1});
+    await probe('walkJoint',165,68,[255,0,0,255],{WALK_FIELD:1});
+    await probe('walkAsphalt',165,68,[0,255,0,255],{WALK_FIELD:1});
+    await probe('walkFade',165,68,[128,0,0,255],{WALK_FIELD:1},17);
+    await probe('walkGone',165,68,[128,0,0,255],{WALK_FIELD:1},23);
+    await probe('walkAbsent',165,68,[128,0,0,255],{},23);
+    camera.zoom=1;camera.updateProjectionMatrix();
+    await probe('autumnPiles',165,68,[0,0,0,173],{});
+    inputs.foliageYear.w=1;
+    await probe('summerPiles',165,68,[0,0,0,173],{});
+    inputs.foliageYear.w=0;
+    await probe('distantWoods',165,68,[0,255,255,182],{},32);
+    for(const field of [0,1,126,255]){
+      inputs.shoulders.image.data[0]=field;inputs.shoulders.needsUpdate=true;
+      await probe('shoulder'+field,165,68,[0,0,0,255],{TEMIN:1})
+    }
     await probe('university',100,414,[0,255,0,255],{});
     await probe('park',-51,275,[0,255,0,255],{});
     await probe('langdon',120,129,[0,255,0,255],{});
@@ -818,6 +873,15 @@ try{
     if(!programs.terraceOnly){
       assert.equal(values.out.lawn.gpu[3],59);
       assert.equal(values.out.grass0.gpu[3],53);
+      assert.equal(values.out.grass1.gpu[3],53);
+      assert.deepEqual(values.out.shoulder0.gpu,values.out.texturedGrass.gpu);
+      assert.deepEqual(values.out.shoulder1.gpu,values.out.texturedGrass.gpu);
+      assert.notDeepEqual(values.out.shoulder255.gpu,values.out.texturedGrass.gpu);
+      assert.deepEqual(values.out.grass3.gpu,[0,0,0,0]);
+      assert.deepEqual(values.out.grass4.gpu,[0,0,0,0]);
+      assert.deepEqual(values.out.walkGone.gpu,values.out.walkAbsent.gpu);
+      assert.notDeepEqual(values.out.walkFade.gpu,values.out.walkGone.gpu);
+      assert.notDeepEqual(values.out.autumnPiles.gpu,values.out.summerPiles.gpu);
       assert.notDeepEqual(values.out.blade0.gpu,values.out.blade1.gpu);
       assert.notDeepEqual(values.out.grass0.gpu,values.out.grass2.gpu);
       assert.ok(values.out.contact0.gpu[0]>0&&values.out.contact0.gpu[0]<255);

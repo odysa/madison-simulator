@@ -2,13 +2,12 @@
 // terrace-botany-stone.js and quay.js. The tree well tint is a vector of
 // two radii and an age, never a colour. The tile indices are local too.
 import {cameraPosition,cameraViewMatrix,float,mix,normalWorldGeometry,positionWorld,
-  sampler,texture,uniform,uv,vec2,vec3,wgslFn} from 'three/tsl';
+  sampler,texture,uv,vec2,vec3,wgslFn} from 'three/tsl';
 import {SurfaceLighting,surfaceLight} from './campus-daylight.js';
 import {fogged} from './campus-climate.js';
 import {reflectionSky} from './game-lake.js';
-import {scannedRelief} from './game-relief.js';
-
-const live=w=>uniform(w.value).onRenderUpdate(()=>w.value);
+import {reliefNormal,scannedRelief} from './game-relief.js';
+import {live} from './campus-uniforms.js';
 const axis=normalWorldGeometry;
 function pair(map){
   const tex=texture(map.value);
@@ -28,8 +27,7 @@ fn quayHash(p:vec2f)->f32{
 }
 fn quayFinish(base:vec3f,n:vec3f,rough:f32,cavity:f32,gloss:f32,wet:f32)->mat4x4f{
   return mat4x4f(vec4f(base,0.),vec4f(n,0.),vec4f(rough,cavity,gloss,wet),vec4f(0.));
-}
-${scannedRelief}`;
+}`;
 
 // Keep direct visibility on the original casting, even as near detail
 // turns individual facets away from the light.
@@ -57,7 +55,10 @@ fn treeGrate(pos:vec3f,n:vec3f,eye:vec3f,p:vec2f,sizes:vec3f,${inputs})->mat4x4f
   let closeBy=1.-smoothstep(8.,26.,length(pos-eye));
   let mapUV=pos.xz*1.28;
   let soil=textureSample(scan,filters,mapUV,4);
-  let pebble=textureSample(relief,surface,mapUV,20);
+  let dx=dpdx(pos);
+  let dy=dpdy(pos);
+  let mapX=dpdx(mapUV);
+  let mapY=dpdy(mapUV);
   let grain=textureSample(palette,tiles,pos.xz*1.961+pos.y*.458,31).rgb;
   let rust=smoothstep(.17,.86,grain.r*.64+soil.a*.38+sizes.z*.34);
   let patina=mix(vec3f(.267,.245,.212),vec3f(.514,.328,.217),rust);
@@ -89,17 +90,23 @@ fn treeGrate(pos:vec3f,n:vec3f,eye:vec3f,p:vec2f,sizes:vec3f,${inputs})->mat4x4f
   let dirt=filled(cut,px);
   let ao=(.614+.386*smoothstep(.306,root,r))*(.536+.464*smoothstep(0.,.059,-cut));
   albedo=mix(albedo,soil.rgb*vec3f(.868,.761,.656)*ao,dirt);
+  // The iron uses its own bevels and AO. Keep the dirt sample on the
+  // antialiased transition and every exposed soil pixel.
+  var pebble=vec4f(.5,.5,0.,0.);
+  if(dirt>0.){pebble=textureSampleGrad(relief,surface,mapUV,20,mapX,mapY);}
   let cavity=mix(.93*(1.-shadow*.697),.39+.524*pebble.a,dirt);
   let rough=mix(.591+rust*.247-.217*wear,.96,dirt);
   let gloss=mix(.721*(1.-shadow),.162,dirt);
-  let bump=tangentMap(n,dpdx(pos),dpdy(pos),dpdx(mapUV),dpdy(mapUV),pebble.rg,dirt*closeBy*.926);
-  let raisedN=raised(bump,dpdx(pos),dpdy(pos),mix(fine,soil.a,dirt),.0078*closeBy);
+  var bump=n;
+  if(dirt*closeBy>0.){bump=tangentMap(n,dx,dy,mapX,mapY,pebble.rg,dirt*closeBy*.926);}
+  let raisedN=raised(bump,dx,dy,mix(fine,soil.a,dirt),.0078*closeBy);
   return quayFinish(albedo,raisedN,rough,cavity,gloss,0.);
 }
 fn filled(d:f32,px:f32)->f32{
   return 1.-smoothstep(-px,px,d);
 }
-${common}`);
+${common}
+${reliefNormal}`);
 export function treeWell(m,u,sizes){
   return finish(m,u,iron(positionWorld,axis,cameraPosition,uv(),sizes,...maps(u)))
 }
@@ -162,7 +169,8 @@ fn gardenStone(pos:vec3f,n:vec3f,eye:vec3f,st:vec2f,id:f32,tint:vec3f,${inputs})
   }
   return quayFinish(tint*mineral,normal,fitted.b,cavity*(.593+.426*fitted.a),.317,0.);
 }
-${common}`);
+${common}
+${reliefNormal}`);
 
 export function planter(m,u,id,base){
   const data=stone(positionWorld,axis,cameraPosition,uv(),id,base,...maps(u));
@@ -172,8 +180,11 @@ export function planter(m,u,id,base){
     const reflection=mix(vec3(.489,.411,.308),sky,env.y.smoothstep(-.47,.268));
     const weight=view.dot(n).abs().oneMinus().max(0).pow(5).mul(.294).add(.231);
     const glint=env.dot(live(u.sun)).max(0).pow(72).mul(shade);
-    const steel=mix(lit,reflection,weight).add(vec3(.49,.443,.314).mul(glint));
-    return id.equal(5).select(steel,lit)
+    // Materialize the common finish before the steel-only branch so
+    // visibility, snow and irradiance do not expand into both branches.
+    const paint=lit.toVar();
+    const steel=mix(paint,reflection,weight).add(vec3(.49,.443,.314).mul(glint));
+    return id.equal(5).select(steel,paint)
   })
 }
 
@@ -249,7 +260,8 @@ fn slabJoint(grid:vec2f,width:f32)->f32{
   let coverage=1.-smoothstep(width-span,width+span,abs(fract(grid-.5)-.5));
   return max(coverage.x,coverage.y);
 }
-${common}`);
+${common}
+${scannedRelief}`);
 
 export function granite(m,u,id,base){
   const settings=vec2(live(u.highQuality),u.microContrast?live(u.microContrast):float(1));

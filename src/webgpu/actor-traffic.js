@@ -1,7 +1,7 @@
 // City traffic uses the original per-vehicle controls, route textures,
 // geometry groups and projection grids from life-traffic-surface / bus-paint.
 import {Vector3} from 'three/webgpu';
-import {atan,attribute,cameraPosition,mix,modelWorldMatrix,positionGeometry,positionWorld,
+import {Fn,If,atan,attribute,cameraPosition,dFdx,dFdy,mix,modelWorldMatrix,positionGeometry,positionWorld,
   sampler,texture,uniform,uv,varying,vec2,vec3,vec4,wgslFn} from 'three/tsl';
 import {vehicles} from '../bus-chassis.js';
 import {reflectionMap} from '../landmark-reflections.js';
@@ -162,8 +162,11 @@ fn roadReflection(base:vec3f,soil:vec3f,sky:vec3f,p:vec3f,ray:vec3f,shape:vec4f,
 // runs once even for bodywork using all reflection and weather channels.
 const finish=wgslFn(`
 fn roadFinish(id:f32,uv:vec2f,base:vec3f,n:vec3f,v:vec3f,glint:f32,visibility:f32,
-  ride:vec4f,shape:vec4f,body:vec3f,isCoach:bool,livery:vec3f,label:vec3f,plate:vec3f,
-  grain:f32,late:f32,sun:vec3f,field:vec3f)->mat3x3f{
+  ride:vec4f,shape:vec4f,body:vec3f,isCoach:bool,livery:vec3f,label:vec3f,
+  plate:texture_2d<f32>,ps:sampler,signs:texture_2d<f32>,ss:sampler,
+  palette:texture_2d_array<f32>,tiles:sampler,late:f32,sun:vec3f,field:vec3f)->mat3x3f{
+  let dx=dpdx(uv);
+  let dy=dpdy(uv);
   var sh=visibility;
   var b=base;
   let F=pow(1.-saturate(abs(dot(n,v))),3.);
@@ -271,12 +274,13 @@ fn roadFinish(id:f32,uv:vec2f,base:vec3f,n:vec3f,v:vec3f,glint:f32,visibility:f3
     emission=.33+.566*brake;
     spec=.489;
   }else if(id==7.){
-    b*=plate;
+    b*=textureSampleGrad(plate,ps,uv,dx,dy).rgb;
     spec=.167;
   }else if(id==22.){
     spec=.2;
   }else if(id==11.||id==18.||id==23.){
-    b=select(b*label,label,isCoach);
+    if(isCoach){b=label;}
+    else{b*=textureSampleGrad(signs,ss,uv,dx,dy).rgb;}
     if(id==11.||isCoach){
       emission=.958;
       spec=.058;
@@ -289,7 +293,7 @@ fn roadFinish(id:f32,uv:vec2f,base:vec3f,n:vec3f,v:vec3f,glint:f32,visibility:f3
     b*=select(.76,select(select(.43,1.4,shape.w>1.5),.83,b.r>.7&&b.b<.3),isCoach);
     spec=.029;
   }else{
-    b*=.918+.13*grain;
+    b*=.918+.13*textureSampleGrad(palette,tiles,uv,31,dx,dy).r;
   }
   let face=dot(n,sun);
   let fill=mix(vec3f(.505,.554,.64),vec3f(.481,.518,.578),late)*(.91+.131*n.y+.061*face);
@@ -304,8 +308,7 @@ fn roadFinish(id:f32,uv:vec2f,base:vec3f,n:vec3f,v:vec3f,glint:f32,visibility:f3
 }`);
 
 const around=wgslFn(`
-fn roadBackdrop(ray:vec3f,p:vec3f,sky:vec3f,sh:f32,leaves:vec3f)->mat3x3f{
-  let a=atan2(ray.z,ray.x)*.63662;
+fn roadBackdrop(ray:vec3f,a:f32,sky:vec3f,sh:f32,leaves:vec3f)->mat3x3f{
   let skyLine=.18+(leaves.g-.51)*.58+.083*sin(14.*a);
   let soil=mix(vec3f(.126,.115,.105),vec3f(.536,.538,.507),.376+leaves.r*.316);
   let trees=vec3f(.117,.121,.115)+vec3f(.179,.131,.05)*leaves.b;
@@ -328,37 +331,42 @@ export function trafficMaterial(src){
   const sun=live(u.sun),glint=ray.dot(sun).max(0);
   const late=sun.y.smoothstep(.275637,.601815).oneMinus().mul(live(u.keyLight).z.oneMinus());
   const id=attribute('tile','float').negate().round(),base=attribute('tint','vec3');
-  const signs=atlas(u,'signs',uv()),plate=atlas(u,'wisconsin',uv());
-  const label=coach?lettering(signs,sampler(signs),uv(),id,settings).toVar():signs.rgb;
+  const palette=texture(u.palette.value),signs=atlas(u,'signs'),plate=atlas(u,'wisconsin');
+  const label=coach?lettering(signs,sampler(signs),uv(),id,settings).toVar():vec3(0);
   const livery=coach?paint(uv(),settings.w.greaterThan(.5)):vec3(0);
   const tint=new Vector3(),body=uniform(tint).onRenderUpdate(()=>tint.fromArray(u.bodyColor.value));
-  const grain=texture(u.palette.value,uv()).depth(31).r;
-  const noise=texture(u.palette.value,vec2(atan(ray.z,ray.x).mul(.63662),ray.y).mul(.88)
-    .add(positionWorld.xz.mul(.0189))).depth(31).rgb;
-  const sky=reflectionSky(u,ray);
+  const angle=atan(ray.z,ray.x).mul(.63662);
+  const st=vec2(angle,ray.y).mul(.88).add(positionWorld.xz.mul(.0189));
   const fade=visible(ride.z,true);
   m.maskNode=coach?fade.and(id.notEqual(22).or(label.r.greaterThanEqual(.5))):fade;
   const mapped=u.wallGrid?.value&&u.treeGrid?.value;
   const canopy=mapped&&atlas(u,'canopyAtlas');
-  return litActor(m,u,n,sh=>{
+  return litActor(m,u,n,sh=>Fn(()=>{
     const surface=finish(id,uv(),base,n,view,glint,sh,ride,shape,body,coach,livery,label,
-      plate.rgb,grain,late,sun,probe(u,n)).toVar();
-    const params=surface.element(2),ref=around(ray,positionWorld,sky,sh,noise).toVar();
-    let env=ref.element(0);
-    if(mapped){
-      env=nearby(env,ref.element(1),ref.element(2),positionWorld,ray,shape,params.x,
-        sun,late,live(u.highQuality),live(u.foliageYear),climateTone(u),
-        texture(u.wallGrid.value),texture(u.treeGrid.value),canopy,sampler(canopy))
-    }
-    if(u.rayReflection?.value){
-      const radius=positionWorld.sub(cameraPosition).length().smoothstep(12,20).oneMinus();
-      const amount=rayInfluence(u,positionWorld,1).mul(radius).mul(params.x.smoothstep(.038,.211))
-        .mul(shape.y.greaterThan(.5).select(1,0));
-      const facing=n.dot(view).greaterThan(0).select(n,n.negate());
-      env=traceReflection(u,env,positionWorld,facing,ray,amount)
-    }
-    const color=mix(surface.element(0),env,params.x)
-      .add(mix(vec3(1,.932,.82),vec3(1.077,.827,.587),late).mul(params.y));
+      plate,sampler(plate),signs,sampler(signs),palette,sampler(palette),late,sun,probe(u,n)).toVar();
+    const params=surface.element(2),color=surface.element(0).toVar();
+    // Wheels and cabin fabrics never consult the sky or the surveyed
+    // reflection grids. Compute gradients before the divergent branch.
+    const dx=dFdx(st).toVar(),dy=dFdy(st).toVar();
+    If(params.x.greaterThan(.001),()=>{
+      const noise=palette.sample(st).depth(31).grad(dx,dy).rgb;
+      const ref=around(ray,angle,reflectionSky(u,ray),sh,noise).toVar();
+      let env=ref.element(0);
+      if(mapped){
+        env=nearby(env,ref.element(1),ref.element(2),positionWorld,ray,shape,params.x,
+          sun,late,live(u.highQuality),live(u.foliageYear),climateTone(u),
+          texture(u.wallGrid.value),texture(u.treeGrid.value),canopy,sampler(canopy))
+      }
+      if(u.rayReflection?.value){
+        const radius=positionWorld.sub(cameraPosition).length().smoothstep(12,20).oneMinus();
+        const amount=rayInfluence(u,positionWorld,1).mul(radius).mul(params.x.smoothstep(.038,.211))
+          .mul(shape.y.greaterThan(.5).select(1,0));
+        const facing=n.dot(view).greaterThan(0).select(n,n.negate());
+        env=traceReflection(u,env,positionWorld,facing,ray,amount)
+      }
+      color.assign(mix(color,env,params.x))
+    });
+    color.addAssign(mix(vec3(1,.932,.82),vec3(1.077,.827,.587),late).mul(params.y));
     return vec4(linear(fogged(u,color,n,surface.element(1))),params.z)
-  },true)
+  })(),true)
 }

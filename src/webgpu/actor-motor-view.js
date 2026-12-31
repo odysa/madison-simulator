@@ -1,8 +1,8 @@
 // Motorcycle first-person pass. The overlay is local to the seat. It
 // samples the world's sky, daylight and cascades in the rider's heading.
 import {Fn,If,attribute,bool,dFdx,dFdy,frontFacing,mix,modelNormalMatrix,positionGeometry,positionWorld,
-  sampler,texture,uniformArray,uv,varying,vec3,vec4,wgslFn} from 'three/tsl';
-import {actorSurface,atlas,litActor,live,lowSun} from './actor-lighting.js';
+  sampler,texture,uv,varying,vec3,vec4,wgslFn} from 'three/tsl';
+import {actorSurface,liveArray,atlas,litActor,live,lowSun} from './actor-lighting.js';
 import {chrome} from './actor-motor.js';
 import {decor,liveries,gauges} from './actor-motor-paint.js';
 import {orient,reflectionFill,softSky} from './actor-cycles.js';
@@ -227,8 +227,7 @@ fn rearView(ray:vec3f,left:bool,l:mat4x4f,r:mat4x4f,meter:f32,late:f32,
   var c=vec3f(0.);
   if(left){c=textureSampleLevel(leftImage,leftSampler,at,0.).rgb;}
   else{c=textureSampleLevel(rightImage,rightSampler,at,0.).rgb;}
-  // Untagged render targets store linear scene energy.
-  c=pow(max(c,vec3f(0.)),vec3f(1./2.2));
+  // Mirrors use the same display-referred target as the main scene.
   c*=1.+(meter-1.)*(1.-.938*smoothstep(vec3f(.43),vec3f(.986),c));
   let y=dot(c,vec3f(.25,.67,.08));
   var s=mix(vec3f(y),c,.905);
@@ -287,7 +286,7 @@ fn rearLimb(c:vec3f,o:vec3f,d:vec3f,a:vec4f,b:vec4f,dye:vec3f,side:f32,sh:f32,di
 function street(u,pos,at,sh,r,d,late,palette,onBars){
   const left=at.x.greaterThan(0),shown=live(u.rearShown);
   const real=left.select(shown.x,shown.y);
-  const eyes=uniformArray(u.rearView.value,'mat4'),limbs=uniformArray(u.limbs.value,'vec4');
+  const eyes=liveArray(u.rearView,'mat4'),limbs=liveArray(u.limbs,'vec4');
   const tone=climateTone(u),picture=vec3(0).toVar();
   const rearL=atlas(u,'rearLeft'),rearR=atlas(u,'rearRight');
   If(real.lessThan(1),()=>{

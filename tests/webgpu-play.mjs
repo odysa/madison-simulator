@@ -11,10 +11,15 @@ mkdirSync(out,{recursive:true});
 const games=process.env.GAMES?.split(',').filter(Boolean)??campusGames.map(g=>g.id);
 const local=u=>['localhost','127.0.0.1','[::1]'].includes(u.hostname);
 assert(local(root),'Use a local test build');
-root.search=new URLSearchParams({renderer:'webgpu',benchmark:1,start:'bascom',mode:'walk',quality:'auto'});
+// Use PEER=webgl to exercise a mixed room, or RENDERER=webgl to run
+// the full reference path. Confirm the actual device after each game.
+const backend=process.env.RENDERER||'webgpu',peer=process.env.PEER||backend;
+for(const name of [backend,peer])assert(['webgl','webgpu'].includes(name));
+const software=process.env.SOFTWARE==='1';
+root.search=new URLSearchParams({benchmark:1,start:'bascom',mode:'walk',quality:'auto'});
 const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',
-  args:['--disable-background-timer-throttling','--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding',
-    ...process.env.SOFTWARE==='1'?['--enable-features=Vulkan','--use-vulkan=swiftshader','--enable-unsafe-webgpu','--use-angle=swiftshader','--enable-unsafe-swiftshader']:[]]});
+  args:['--disable-dev-shm-usage','--disable-background-timer-throttling','--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding',
+    ...software?['--enable-features=Vulkan','--use-vulkan=swiftshader','--enable-unsafe-webgpu','--use-angle=swiftshader','--enable-unsafe-swiftshader']:[]]});
 const errors=[];
 const wait=(page,fn,arg)=>page.waitForFunction(fn,arg,{polling:200});
 const click=(page,q)=>page.locator(q).first().click();
@@ -24,9 +29,21 @@ const trigger=async(page,q)=>{
   await page.waitForSelector(q,{state:'visible'});
   await page.locator(q).first().evaluate(button=>button.click())
 };
-async function start(name,online){
+async function verifyBackend(page,requested){
+  const actual=await page.evaluate(async()=>{
+    const r=tour.game.renderer;
+    if(r.backend?.isWebGPUBackend){
+      await r.backend.device.queue.onSubmittedWorkDone();
+      return 'webgpu'
+    }
+    if(r.isWebGLRenderer){r.getContext().finish();return 'webgl'}
+    return 'unsupported'
+  });
+  assert.equal(actual,requested,'Unexpected renderer fallback')
+}
+async function start(name,online,renderer=backend){
   const page=await browser.newPage({viewport:{width:640,height:360}});
-  page.setDefaultTimeout(240000);
+  page.setDefaultTimeout(software?420000:240000);
   await page.route(u=>!local(u)&&/^https?:/.test(u.protocol),r=>r.abort());
   await page.routeWebSocket(u=>!local(u),socket=>socket.close());
   page.on('pageerror',e=>{errors.push(e.message);console.error(name,e.stack?.slice(0,500))});
@@ -34,7 +51,9 @@ async function start(name,online){
     if(m.type()==='error')errors.push(m.text());
     if(['error','warning'].includes(m.type()))console.log(name,m.text().slice(0,320))
   });
-  await page.goto(root.href);
+  const url=new URL(root);
+  url.searchParams.set('renderer',renderer);
+  await page.goto(url.href);
   await page.waitForSelector('#where svg');
   if(online){
     await click(page,'#play-online');
@@ -42,14 +61,14 @@ async function start(name,online){
     await click(page,'[data-do=join-world]')
   }else await click(page,'#play');
   console.log(name,'loading');
-  await wait(page,()=>window.tour?.view()==='game'&&window.__madverseRenderer?.ready);
-  assert(await page.evaluate(()=>tour.game.renderer.backend.isWebGPUBackend));
-  console.log(name,'ready');
+  await wait(page,()=>window.tour?.view()==='game'&&document.querySelector('#loading').hidden);
+  await verifyBackend(page,renderer);
+  console.log(name,'ready',renderer);
   return page
 }
 try{
   const online=process.env.SOLO!=='1';
-  const [a,b]=await Promise.all(online?[start('Maple',true),start('Oak',true)]:[start('Maple',false)]);
+  const [a,b]=await Promise.all(online?[start('Maple',true),start('Oak',true,peer)]:[start('Maple',false)]);
   if(online){
     await Promise.all([a,b].map(p=>wait(p,()=>tour.friends.room?.status==='live'&&tour.friends.room.peers.size===1)));
     await Promise.all([[a,'Oak'],[b,'Maple']].map(([p,name])=>
@@ -64,12 +83,22 @@ try{
     console.log('Bidirectional chat delivered');
     await a.keyboard.press('Escape');
     await b.keyboard.press('Escape');
+    for(const [from,to] of [[a,b],[b,a]]){
+      const greeting=()=>[...tour.friends.room.peers.values()][0]?.motion.samples.at(-1)?.greeting;
+      await wait(to,()=>[...tour.friends.room.peers.values()][0]?.motion.samples.length>0);
+      const before=await to.evaluate(greeting);
+      assert(Number.isInteger(before));
+      await from.evaluate(()=>tour.friends.gestures.play('wave'));
+      await wait(to,last=>[...tour.friends.room.peers.values()][0]?.motion.samples.at(-1)?.greeting===(last+1)%256,before)
+    }
+    console.log('Bidirectional avatar greetings synchronized');
     try{
       await hunt(a,b)
     }catch(e){
       console.error('Prop Hunt',e.message);
       errors.push(e.message)
     }
+    await Promise.all([verifyBackend(a,backend),verifyBackend(b,peer)]);
     await b.close();
     await a.screenshot({path:out+'/campus.png'});
     await wait(a,()=>tour.friends.room?.peers.size===0)
@@ -110,8 +139,7 @@ async function exercise(page){
       await page.keyboard.press('w');
       await wait(page,()=>tour.game.regatta.elapsed>0)
     }
-    await page.evaluate(()=>tour.game.renderer.backend.device.queue.onSubmittedWorkDone());
-    assert(await page.evaluate(()=>tour.game.renderer.backend.isWebGPUBackend));
+    await verifyBackend(page,backend);
     await page.screenshot({path:out+'/'+id+'.png'});
     console.log('Rendered',id);
     if(inputs[id]){

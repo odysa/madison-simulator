@@ -1,9 +1,9 @@
 // Shared by the visible pass and the reflected-ray classification pass.
 // Keep the parallax projection, silhouette and mullion coverage together.
-import {attribute,float,fwidth,positionWorld,texture,uniform,uv,vec2,vec3,vec4,wgslFn} from 'three/tsl';
+import {live} from './campus-uniforms.js';
+import {attribute,float,fwidth,positionWorld,texture,uv,vec2,vec3,vec4,wgslFn} from 'three/tsl';
 import {reflectionHash} from './actor-reflections.js';
 
-const live=s=>uniform(s.value).onRenderUpdate(()=>s.value);
 const aperture=wgslFn(`
 fn campusOpening(tile:f32,st:vec2f,opening:vec4f,n:vec3f,V:vec3f,p:vec3f,sun:vec3f,pixel:vec2f,worldPixel:vec2f)->mat4x4f{
   let id=floor(tile+.5);

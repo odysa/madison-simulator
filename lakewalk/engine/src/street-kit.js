@@ -4,6 +4,7 @@
  * The same zones, colors and window positions are used at all three levels
  * of detail. Only the relief (reveals, blinds, railings) is dropped. */
 import {bbox,inPolygon,closest,random} from './geo.js';
+import {buriedSill} from './slope-windows.js';
 import {shade} from './mesh.js';
 import {capitals,ENAMEL,CUT_STONE,PAINTED_SASH,IRON_SASH,DENTIL,PICKETS,PANELS,STREET_BRICK,FAR_BRICK,FAR_WALL,FAR_STRIP} from './landmark-surfaces.js';
 import {face,shelf,doors} from './landmark-corridor-kit.js';
@@ -186,7 +187,7 @@ function lunette(m,x,y,r,z,trim){
 }
 /** The same bays without relief: one wall behind, and the openings on it. */
 function farWindows(m,wall,zone,y0,y1,blind,rand,from,to){
-  const [tile,tint]=zone.wall,far=m.buildingLod===2;
+  const [tile,tint]=zone.wall,far=m.buildingLod===2&&!zone.grade;
   const floors=zone.n||Math.max(1,Math.round((y1-y0)/(zone.floor||3.1))),H=(y1-y0)/floors;
   const bays=rhythm(to-from,zone.bays,zone.margin??.55);
   const open=Math.max(0,Math.ceil((blind-y0)/H-.3)),ya=y0+open*H;
@@ -209,7 +210,7 @@ function farWindows(m,wall,zone,y0,y1,blind,rand,from,to){
     }else if(strip)face(m,cx-ww,cx+ww,y0,y1,strip[1],strip[0],.03);
     for(let k=0;k<floors;k++){
       const a=y0+k*H+Math.min(bay.y,H*.4),b=Math.min(a+bay.h,y0+(k+1)*H-.13);
-      if(k===0&&zone.solid||a<blind)continue;
+      if(k===0&&zone.solid||a<blind||buriedSill(zone.grade,cx,ww,a))continue;
       if(!far){
         const g=bay.glass??zone.glass??0xd6dde3;
         m.panel(cx,(a+b)/2,.06,2*ww,b-a,shade(g,.8+.32*rand()),bay.sash||zone.sash||IRON_SASH,bay.c||2,bay.r||1);
@@ -249,7 +250,7 @@ function windows(m,wall,zone,y0,y1,blind,rand,from,to){
     for(let k=0;k<floors;k++){
       let a=y0+k*H+Math.min(bay.y,H*.4),b=Math.min(a+bay.h,y0+(k+1)*H-.13);
       if(bay.full){a=y0+k*H+.12;b=y0+(k+1)*H-.12}
-      if(k===0&&zone.solid||a<blind)continue;
+      if(k===0&&zone.solid||a<blind||buriedSill(zone.grade,cx,ww,a))continue;
       open=true;
       face(m,L,R,done,a,scol,stile,skin);
       done=b;
@@ -544,7 +545,8 @@ export function streetBuilding(m,b,w,lod,spec){
         for(const [a,c] of [[0,glass[0]],[len-glass[1],len]])if(c>a&&i>0){
           m.panel((a+c)/2,(y+y1)/2,0,c-a,y1-y,spec.cornerGlass??0x7f98a3,IRON_SASH,Math.max(1,Math.round((c-a)/1.4)),Math.max(1,Math.round((y1-y)/1.6)))
         }
-        if(zone.bays)windows(m,e,zone,y,y1,blind,rand,i?glass[0]:0,i?len-glass[1]:len);
+        // Casa Blanca's first floor meets the bank halfway along two walls.
+        if(zone.bays)windows(m,e,b[0]===366245391&&!i?{...zone,grade:level}:zone,y,y1,blind,rand,i?glass[0]:0,i?len-glass[1]:len);
         else face(m,0,len,y,y1,tint,tile)
       }
       y=y1

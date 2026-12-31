@@ -15,6 +15,8 @@ if [[ "$(git rev-parse "$base:${prefix}engine" 2>/dev/null || true)" != "$expect
   exit 1
 fi
 node tools/regression/verify-gpu-fixture.mjs
+node tools/regression/verify-pigments.mjs
+node tools/console/verify-landings.mjs
 mkdir -p "$tmp/original"
 git -C "$(git rev-parse --show-toplevel)" archive "$expected" src package.json | tar -xf - -C "$tmp/original"
 ln -s "$root/engine" "$tmp/candidate"

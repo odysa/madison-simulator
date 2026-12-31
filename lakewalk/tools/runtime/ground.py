@@ -19,8 +19,36 @@ def homes(s):
  # the building only after leaving that block.
  crown='e.flat([i],o,b,13,4)}'
  return one(s,crown,crown+'if(t[0]===439630183&&!v&&!_){e.at(d.x,0,d.z,d.angle);e.box(d.w*.17,a+x*.62+.77,d.d*.2,.72,2.46,.72,0x8a5a49,-54,0,true)}')
+def grade_windows(s):
+ # Share the slope calculation and material layout across engine and all V22 entries.
+ code=(P(__file__).resolve().parents[2]/'engine/src/slope-windows.js').read_text().replace('export function ','function ')
+ band,=re.findall(r'&&m>5\.31\?([\w$]+)\(e,n,r,',s)
+ k='function '+band+'(e,t,n,r,i,a,o,s,c){e.quad('
+ s=one(s,k,code+'\n'+k)
+ k='if(b||m<2.22||a.length>96&&m<3.2||i===37751417'
+ foot,=re.findall(r'D-([\w$]+)>4\.1&&m>5\.31',s)
+ s=one(s,k,'const gradeWorld=slopeSurvey(i)?n:null,gradeFar=gradeWorld&&O&&a.length>96,gradeCompact=gradeFar&&D-'+foot+'<=4.1;'+k.replace('if(b||','if(gradeFar&&m<4.62||b||'))
+ panel,=re.findall(r'([\w$]+\('+foot+r',D,[\w$]+,9,3\.15\))',s)
+ s=one(s,panel,'gradeCompact?null:'+panel)
+ # The anchor points n and r shadow the world and LOD inside this block.
+ for pattern in [r'[\w$]+,D,[\w$]+\([\w$]+,\.76\),100\+_\*4,t,Math.max\(1,Math.round\(\(D-[\w$]+\)/3\.89\)\)',r'D,[\w$]+,[\w$]+,c,t,w']:
+  args,=re.findall(re.escape(band)+r'\(e,n,r,('+pattern+r')\)',s)
+  k=band+'(e,n,r,'+args+')'
+  tail=',0,null,null,gradeCompact?'+foot+':D' if args.startswith('D,') else ''
+  s=one(s,k,'(gradeWorld?slopeWindowBand(e,gradeWorld,n,r,'+args+tail+'):'+k+')')
+ reveal,top,tint,rows=re.findall(r'([\w$]+)\(e,l,d,Math.atan2\(g,h\),m,D,([\w$]+),([\w$]+),_,v===3\?0:v,t,w,(Math.min\(w,Math.max\(n,[\w$]+&&\(j\|\|b\|\|m>17\)\?2:1\)\)),O\|\|b\)',s)[0]
+ k=reveal+'(e,l,d,Math.atan2(g,h),m,D,'+top+','+tint+',_,v===3?0:v,t,w,'+rows+',O||b)'
+ s=one(s,k,'gradeWorld?slopeWindowBand(e,gradeWorld,[l,d],[f,p],D,'+top+','+tint+',c,t,w,'+rows+',O||b,'+reveal+'):'+k)
+ # Casa Blanca uses the explicit street kit. Use its mid-distance ground
+ # floor at LOD2 to keep the remaining openings in the same bays.
+ k='e.at(s.x,o,s.z,s.angle);let g='
+ s=one(s,k,'const gradeCasa=t[0]===366245391;'+k)
+ s=one(s,'(e,s,n,v,o,u,l,t?p[0]:0,t?c-p[1]:c)','(e,s,gradeCasa&&!t?{...n,grade:g}:n,v,o,u,l,t?p[0]:0,t?c-p[1]:c)')
+ s=one(s,'d=e.buildingLod===2,f=n.n||','d=e.buildingLod===2&&!n.grade,f=n.n||')
+ s=one(s,'i===0&&n.solid||s<a)continue','i===0&&n.solid||s<a||buriedSill(n.grade,h,y,s))continue')
+ return one(s,'i===0&&n.solid||s<a)){','i===0&&n.solid||s<a||buriedSill(n.grade,u,m,s))){')
 def ground(s):
- s=homes(s)
+ s=grade_windows(homes(s))
  s=one(s,'_=d.fill>.7,v=u===','_=d.fill>.7&&r!==439630183,v=u===')
  rail,shade=re.findall(r'([\w$]+)\(e,d,t\?f:S,n\+\.02,c-\.08,0,`picket`,([\w$]+)\)',s)[0]
  s=one(s,'function '+rail+'(e,t,n,r,i,a,o,s){','function '+rail+'(e,t,n,r,i,a,o,s,right=n){')

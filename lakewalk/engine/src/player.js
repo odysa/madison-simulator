@@ -76,7 +76,9 @@ export class Player {
     }
     if(w.collide(x,z,.34)||bridgeBlocked(x,z,.34,place.foot)){
       // Find a clear approach if a tree or a piece of furniture is on the pin.
-      find: for(let r=.38;r<11;r+=.36)for(let a=0;a<TAU;a+=.4){
+      // Previously valid pins reach 15.8 m under the south end of the bowl.
+      const reach=w.stadiumWall?.(x,z)?18:11;
+      find: for(let r=.38;r<reach;r+=.36)for(let a=0;a<TAU;a+=.4){
         let X=x+r*Math.cos(a),Z=z+r*Math.sin(a);
         if(!w.collide(X,Z,.46)&&!bridgeBlocked(X,Z,.46,place.foot)){x=X;z=Z;break find}
       }
@@ -189,6 +191,8 @@ export class Player {
   tick(dt){
     if(this.state.mode==='sail')return this.sail.tick(dt);
     const s=this.state,w=this.world,bike=s.mode==='bike',recumbent=s.mode==='recumbent',kayak=s.mode==='kayak',steerMode=bike||recumbent||kayak,keys=this.keys;
+    // A restored position can bypass relocate(). Move it back onto the field.
+    if(!this.inside&&!kayak&&w.stadiumWall?.(s.x,s.z,recumbent?.33:bike?.302:.219))this.relocate(s);
     const held=(...str)=>str.some(v=>keys.has(v))?1:0;
     let front=held('KeyW','ArrowUp')-held('KeyS','ArrowDown')+this.pad[1];
     let side=held('KeyD')-held('KeyA')+this.pad[0];

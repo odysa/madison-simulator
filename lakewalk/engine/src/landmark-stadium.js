@@ -184,6 +184,9 @@ function field(m,lod){
     const a=TAU*i/n,b=TAU*(i+1)/n;
     const p=(t,f)=>[Math.sin(t)*(34.271+43.78*f),1.081+19.858*f,Math.cos(t)*(68.8+49.8*f)];
     m.quad(p(a,1),p(b,1),p(b,0),p(a,0),i%3?0xa04b45:0xb3574f);
+    // Close the front of the sloped seating all the way to the turf.
+    const u=p(a,0),v=p(b,0);
+    m.quad(u,v,[v[0],-.94,v[2]],[u[0],-.94,u[2]],0x813b35);
     if(lod===0)m.quad(p(a,1),p(a+.009,1),p(a+.017,0),p(a,0),stone)
   }
   if(lod!==0)return;

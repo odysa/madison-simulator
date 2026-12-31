@@ -36,6 +36,7 @@ import {chadbourne,sellery} from './landmark-residence.js';
 import {universitySquare} from './landmark-university-square.js';
 
 import {streetBuilding as dressed} from './street-kit.js';
+import {slopeSurvey,slopeWindowBand} from './slope-windows.js';
 import {streetSpec} from './street-specs.js';
 import {libraryId} from './library-site.js';
 import {ovation} from './landmark-ovation.js';
@@ -204,6 +205,7 @@ function buildShell(m,b,w,lod){
   const [h,n,offset,unit]=profile[id]||[rise?.[0]??defaultH,rise?.[1]??defaultN,.28,style.unit];
   const top=y+h,base=y+offset,simple=lod===2,near=lod===0;
   const modern=window===2,decorated=historic||hasLandmark(id);
+  const graded=slopeSurvey(id);
   const baseTint=tile===7?0xd7bc9c:0xcac1b1;
   const roofColor=home?0x9a9289:0xc6bdb3;
   if(id===37965574)pyleRoof(m,b);
@@ -232,12 +234,16 @@ function buildShell(m,b,w,lod){
         m.quad([u,lo,v],[U,lo,V],[U,hi,V],[u,hi,v],co,mt,a/rep,(hi-lo)/rep)
       };
       let trimStart=m.pos.length;
-      if(small||a<2.22||(id===37751417&&midZ>98.9)){
+      if(small||a<2.22||simple&&graded&&p.length>96&&a<4.62||(id===37751417&&midZ>98.9)){
         wall(floor,top,tint,tile,tile===7?2.22:3.4);
       }else{
         const count=Math.max(1,Math.round(a/unit)),A=[x,z],B=[X,Z];
         const material=100+tile*4+window;
-        if(simple&&!decorated&&p.length<=96){
+        if(graded&&simple&&p.length>96&&base-floor<=4.1){
+          slopeWindowBand(m,w,A,B,base,top,tint,material,count,n,0,null,null,floor);
+          continue;
+        }
+        if(!graded&&simple&&!decorated&&p.length<=96){
           // Keep the sill line and all window centres fixed at distance.
           wall(floor,base,baseTint,9,3.15);
           windowBand(m,A,B,base,top,tint,material,count,n);
@@ -245,12 +251,14 @@ function buildShell(m,b,w,lod){
         }
         // Split the base only on moderate perimeters. Large hospital
         // complexes use a single far quad per wing within the LOD2 budget.
-        if(simple&&!decorated){
+        if(!graded&&simple&&!decorated){
           windowBand(m,A,B,floor,top,tint,material,count,n);
           continue;
         }
         if(base-floor>4.1&&a>5.31){
-          windowBand(m,A,B,floor,base,shade(tint,.76),100+tile*4,count,Math.max(1,Math.round((base-floor)/3.89)));
+          const lower=Math.max(1,Math.round((base-floor)/3.89));
+          if(graded)slopeWindowBand(m,w,A,B,floor,base,shade(tint,.76),100+tile*4,count,lower);
+          else windowBand(m,A,B,floor,base,shade(tint,.76),100+tile*4,count,lower);
         }else wall(floor,base,baseTint,9,3.15);
         const entry=p===rings[0]&&frontage?.entry===i;
         const cut=entry&&entryCut;
@@ -261,8 +269,10 @@ function buildShell(m,b,w,lod){
         if(inset||cut){
           const clear=cut?Math.ceil((cut.y+3.48)*n/(top-base)):0;
           const rows=Math.min(n,Math.max(clear,academic&&(byStreet||entry||a>17)?2:1));
-          streetWindows(m,x,z,Math.atan2(dz,dx),a,base,top,tint,tile,window===3?0:window,count,n,rows,cut||entry)
-        }else if(redBrick.has(id)&&n>1&&window===3){
+          if(graded)slopeWindowBand(m,w,A,B,base,top,tint,material,count,n,rows,cut||entry,streetWindows);
+          else streetWindows(m,x,z,Math.atan2(dz,dx),a,base,top,tint,tile,window===3?0:window,count,n,rows,cut||entry)
+        }else if(graded)slopeWindowBand(m,w,A,B,base,top,tint,material,count,n);
+        else if(redBrick.has(id)&&n>1&&window===3){
           const div=top-(top-base)/n;
           windowBand(m,A,B,base,div,tint,128,count,n-1);
           windowBand(m,A,B,div,top,tint,131,count,1)

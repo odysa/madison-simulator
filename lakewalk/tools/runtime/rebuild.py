@@ -2,7 +2,9 @@
 from pathlib import Path as P
 from hashlib import sha256
 from tempfile import TemporaryDirectory
-import json, os, subprocess
+import argparse, json, os, re, subprocess
+from stadium import stadium
+from shore import shore
 from ground import one
 from roofs import roofs
 from bloom import bloom
@@ -15,14 +17,43 @@ def part(s,a,b):
  start=s.index(a)
  return s[start:s.index(b,start)]
 def digest(s):return sha256(s.encode()).hexdigest()
+args=argparse.ArgumentParser(description=__doc__)
+args.add_argument('--write',action='store_true',help='Refresh the V22 candidate assets and entry points')
+write=args.parse_args().write
+built={}
 def check(name,src,tmp):
- assert digest(src)[:12] in name,(name,digest(src))
- out=tmp/name
+ stem=name.rsplit('-',1)[0]
+ target=stem+'-'+digest(src)[:12]+'.js'
+ out=tmp/target
  out.write_text(src)
  subprocess.run(['node','--check',out],check=True)
- assert out.read_bytes()==(assets/name).read_bytes(),name
- print(name,digest(src))
+ if not write:
+  assert target==name and out.read_bytes()==(assets/name).read_bytes(),name
+ built[name]=out
+ print(target,digest(src))
+ return target
+def publish_local():
+ # Commit pointers only after the worker and both entries have passed
+ # syntax checks. Keep the historical game and its dependencies intact.
+ pointers={}
+ for name,page in [(game,'test-v22.html'),(lab,'lighting-lab.html')]:
+  path=root/'dist'/page
+  pointers[path]=one(path.read_text(),name,built[name].name)
+ pointers[console/'active.json']=json.dumps([built[k].name for k in (game,lab,worker)],separators=(',',':'))+'\n'
+ code=built[lab].read_text()
+ marker='// Development entry only. Reuse the live campus, streaming queues and renderer.'
+ pointers[console/'core.sha256']=digest(code[:code.rindex(marker)])+'\n'
+ for old,out in built.items():
+  dest=assets/out.name
+  if dest.exists() and dest.read_bytes()!=out.read_bytes():raise ValueError(dest)
+ for out in built.values():(assets/out.name).write_bytes(out.read_bytes())
+ for path,data in pointers.items():path.write_text(data)
+ for old,out in built.items():
+  if old!=out.name:(assets/old).unlink()
 game,lab,worker=json.loads((console/'active.json').read_text())
+for tag,name in [('index',game),('lab',lab),('district-worker',worker)]:
+ if not re.fullmatch(tag+r'-[a-f0-9]{12}\.js',name) or digest((assets/name).read_text())[:12] not in name:
+  raise ValueError('Unexpected or modified active asset: '+name)
 w0='district-worker-Duxa0Z-x.js'
 deck=part((source/'quay.js').read_text(),'// At the west end','\nexport function shorePaving')
 n=(source/'native-surface.js').read_text()
@@ -33,7 +64,7 @@ extension=part(n,stone,'\n      }')+'\n      }'
 rail='    if(id== -50&&fwidth(uv.x)<.4&&uv.y>.055&&uv.y<.945&&abs(fract(uv.x)-.5)>.15+.26*fwidth(uv.x)){discard;return vec4f(0.);}'
 with TemporaryDirectory() as temp:
  tmp=P(temp)
- check(worker,roofs(awnings((assets/w0).read_text())),tmp)
+ active_worker=check(worker,shore(stadium(roofs(awnings((assets/w0).read_text())))),tmp)
  for kind,prefix,name in [('release','index',game),('lab','lab',lab)]:
   subprocess.run(['node',root/'tools/runtime/adapter/build.mjs',root/'dist',tmp,kind],check=True,env=dict(os.environ,MADISON_BRANCH_CULL='0'))
   file,=(tmp/'assets').glob(prefix+'-*.js')
@@ -42,9 +73,14 @@ with TemporaryDirectory() as temp:
   js=one(js,'uT(r,t,Pr.edge,dr(Pr.edge),9)',bridge)
   key='  }else if(k==19&&id<0){'
   js=one(js,key,crossing+'\n'+key)
+  # The distributed shader decodes fog from sRGB. sky() emits the square
+  # of weatherTint, so encode that radiance before its linearRGB call.
+  air=part(n,'  let clearAir=', '\n  let blade=')
+  air=one(air,'clearAir,stormAir,','clearAir,encodeRGB(stormAir*stormAir),')
+  js=one(js,'  let skyTint=mix(vec3f(.75,.83,.91),vec3f(.104,.153,.248),night);',air)
   js=one(js,rail+'\n',bars)
   js=one(js,stone,extension)
-  js=roofs(one(js,w0,worker))
+  js=shore(stadium(roofs(one(js,w0,active_worker))))
   if kind=='release':
    js=one(js,'uCe=`v21`','uCe=`v22 rc`')
    hook='O(l$,AQ,i$),y(l$,AQ,i$)'
@@ -81,3 +117,4 @@ with TemporaryDirectory() as temp:
   key='for(let[t,n,r,,i]of s)e.includes(t)&&r!==4&&(t===1||t===2)&&l(i,n+.55,`#eb1500`);'
   js=one(js,key,'const clipped=e[0]===1&&('+lip+')(a,o,t,n);'+key+'if(clipped)a.restore();')
   check(name,bloom(js),tmp)
+ if write:publish_local()

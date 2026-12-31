@@ -23,7 +23,11 @@ try{
           g.relocate(target)
         }
         const old=layers.map(p=>p.value),cam=[state.x,state.z,state.yaw,state.pitch];
-        await g.setAfternoon(mode===1);
+        // Match changeSunlight in main.js. updateAtmosphere reads the
+        // fixed clock preference on every frame, including the return trip.
+        settings.clock='fixed';
+        settings.afternoon=mode===1;
+        await g.setAfternoon(settings.afternoon);
         const changed=old.map((t,i)=>t!==layers[i].value);
         if(mode===0)window.baseline=layers.map(p=>p.value);
         const resets=[g.optics.temporal.frames,l.last];

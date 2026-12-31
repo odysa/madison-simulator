@@ -34,6 +34,8 @@ export function classify(material,geometry,object){
   if(kind===1&&fade&&u.morphDirection?.value){
     const t=Math.abs(fade)-1;
     x=u.morphDirection.value>0?1-t:t
+  }else if(kind===5){
+    x=u.bounds.value.x
   }else if(kind===7){
     x=u.steering?.value||0;y=u.rolling?.value||0;z=u.braking?.value||0
     const heading=u.direction?.value
@@ -444,7 +446,15 @@ fn surface(i:Vary,front:bool)->vec4f {
   let day=1.-night;
   let time=frame.eyeTime.w;
   let brightness=1.-.56*cloud-.32*max(rain,snow);
-  let skyTint=mix(vec3f(.75,.83,.91),vec3f(.104,.153,.248),night);
+  // Match skyModel at y=0 and weatherTint. The distant shore approaches
+  // this value even when rain or snow completely obscures its material.
+  let clearAir=mix(vec3f(.75,.83,.91),vec3f(.104,.153,.248),night);
+  let deckAir=sqrt((vec3f(.4,.455,.53)+vec3f(.185*snow-.184*rain+.078))*
+    mix(vec3f(1.),vec3f(.02,.042,.099),night));
+  let grayAir=dot(deckAir,vec3f(.299,.587,.114))*.87;
+  let airDusk=saturate((1.-frame.light.b)/.55);
+  let stormAir=mix(deckAir,vec3f(grayAir),.53*cloud)*mix(vec3f(1.),vec3f(1.04,.81,.65),airDusk);
+  let skyTint=mix(clearAir,stormAir,smoothstep(.25,.95,cloud));
   let blade=k==2||k==3||k==4||k==20||k==21||(k==5&&id==2);
   let cockpit=k==7;
   let wallId=select(id,(id-100)/4,id>=100);
@@ -480,9 +490,17 @@ fn surface(i:Vary,front:bool)->vec4f {
     let p=point.xz;
     let grain=paletteAt(37,p*1.61).rgb;
     color*=.769+.35*grain;
+    if(id== -3){
+      let peak=max(color.r,max(color.g,color.b));
+      let excess=max(0.,peak-.88);
+      color*=1.-excess*excess/((.076+excess)*max(.001,peak));
+    }
     if(id== -1||id== -2){
       let wear=paletteAt(45,p*1.934).r;
       color*=.71+.422*wear;
+      let peak=max(color.r,max(color.g,color.b));
+      let excess=max(0.,peak-.88);
+      color*=1.-excess*excess/((.076+excess)*max(.001,peak));
       rough=.69;
     }else if((id<= -6&&id>= -9)||id== -13){
       if(id== -9&&length(uv)>.97){discard;return vec4f(0.);}
@@ -498,7 +516,7 @@ fn surface(i:Vary,front:bool)->vec4f {
     let soil=terrainAt(i,dist);
     color=soil.rgb;rough=soil.a;
     uv=point.xz/1.94;map=2;
-  }else if(k==5&&(point.y<0.||length(delta.xz)<select(830.,1050.,id>2))){discard;return vec4f(0.);}
+  }else if(k==5&&(point.y<0.||((id>2||point.x>obj.extra.x)&&length(delta.xz)<select(830.,1050.,id>2)))){discard;return vec4f(0.);}
   else if(blade){
     let leaf=foliageColor(i,k,id);
     var cut=.42-.135*smoothstep(15.,78.,dist);
@@ -542,6 +560,11 @@ fn surface(i:Vary,front:bool)->vec4f {
     if(k==4){color*=1.37;n=normalize(view+vec3f(0.,1.,0.));}
     if(k==2){n=normalize(.4*n+vec3f(0.,1.,0.));color*=vec3f(.928,.814,.919);}
     color=mix(color,vec3f(dot(color,vec3f(.25,.65,.1))),.17);
+    if(k==3||k==4||k==21){
+      let peak=max(color.r,max(color.g,color.b));
+      let excess=max(0.,peak-.818);
+      color*=1.-(excess*excess)/((.148+excess)*max(.001,peak));
+    }
   }else if(k==5){
     n=vec3f(0.,1.,0.);
   }else if(id== -55){

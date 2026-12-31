@@ -68,7 +68,10 @@ fn folded(a:LeafInput,shade:bool)->Leaf{
   let pigment=leaf.rgb*i.tint.rgb/max(.167,leaf.a);
   let dry=vec3f(1.113,.787,.492)*dot(pigment,vec3f(.314,.584,.102));
   let n=normalize(i.normal);
-  let dye=mix(pigment,dry,.344*fract(i.tint.w))*(1.-.183*frame.climate.y);
+  let dryDye=mix(pigment,dry,.344*fract(i.tint.w));
+  let dyePeak=max(dryDye.r,max(dryDye.g,dryDye.b));
+  let dyeExcess=max(0.,dyePeak-.818);
+  let dye=dryDye*(1.-dyeExcess*dyeExcess/((.148+dyeExcess)*max(.001,dyePeak)))*(1.-.183*frame.climate.y);
   let c=mix(dye,vec3f(.889,.913,.95),.71*frame.climate.z*smoothstep(.5,.93,n.y));
   let sh=visibility(i.world,n);
   let light=dot(n,frame.dir.xyz);

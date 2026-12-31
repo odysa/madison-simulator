@@ -182,6 +182,7 @@ export class Campus {
       const [x,z,X,Z]=bbox(b[6][0]);
       b.x=(x+X)/2;b.z=(z+Z)/2;b.r=Math.hypot(X-x,Z-z)*.5;
       this.solid.extent({type:'building',rings:b.groundRings??porticoRings(b),b},b[6][0],.6);
+      if(b[0]===-21128419&&b[6][1])this.setStadium(b[6][1]);
       if(b[0]===libraryId&&b.groundRings)registerArcade(this,b);
     }
     yield;
@@ -275,7 +276,23 @@ export class Campus {
   circle(x,z,r,type='object'){
     const v=r+.46;this.solid.insert({x,z,r,type},x-v,z-v,x+v,z+v)
   }
+  setStadium(field){
+    // The mapped opening extends underneath the first rows of seats.
+    // Match the 48 straight edges drawn by field() in landmark-stadium.
+    const rim=[];
+    for(let i=0;i<48;i++){
+      const a=2*Math.PI*i/48;
+      rim.push(-1032+34.271*Math.sin(a),778+68.8*Math.cos(a))
+    }
+    this.stadiumSeats=[field,rim]
+  }
+  stadiumWall(x,z,r=0){
+    if(!this.stadiumSeats||x< -1071-r||x> -996+r||z<708-r||z>847+r)return false;
+    return inPolygon(this.stadiumSeats,x,z)||
+      r>0&&closest(this.stadiumSeats[1],x,z,true).dist<r
+  }
   collide(x,z,r=.26){
+    if(this.stadiumWall(x,z,r))return 'building';
     if(x>=-3025-r&&x<=-3017+r&&z>=719-r&&z<=721+r&&this.chamberlainWall(x,z,r))return 'wall';
     if(x<this.minX||z<this.minZ||z>this.maxZ)return 'boundary';
     if(x>this.maxX&&(!this.east||z<this.east.north||z>this.east.south||x>this.east.east))return 'boundary';

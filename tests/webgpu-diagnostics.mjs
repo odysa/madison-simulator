@@ -49,8 +49,20 @@ export function installDiagnostics(){
   });
   window.routeDiagnostics={
     events,
-    segment(backend){
-      const create=backend.createRenderPipeline,first=events.length;
+    segment(renderer){
+      const backend=renderer.backend,create=backend.createRenderPipeline,first=events.length;
+      const object=renderer.renderObject;
+      renderer.renderObject=function(mesh,scene,camera,geometry,material,...args){
+        const main=renderer.getRenderTarget()?.texture?.userData?.campusColor;
+        if(frame?.index===0&&main&&!camera.userData.campusSun){
+          frame.draws.push({name:mesh.name||mesh.parent?.name,id:mesh.id,
+            material:material.id,shader:material.name||material.type,
+            geometry:geometry.id,transparent:material.transparent,instanced:!!mesh.isInstancedMesh,
+            vertices:geometry.attributes.position?.count,indices:geometry.index?.count,
+            attributes:Object.keys(geometry.attributes).join(',')})
+        }
+        return object.call(this,mesh,scene,camera,geometry,material,...args)
+      };
       frames.length=0;
       backend.createRenderPipeline=function(renderObject,...rest){
         const {object,material,geometry}=renderObject;
@@ -60,12 +72,13 @@ export function installDiagnostics(){
       };
       return {
         begin(index){
-          frame={index,writes:{}};
+          frame={index,writes:{},draws:[]};
           frames.push(frame)
         },
         end(){frame=null},
         finish(){
           backend.createRenderPipeline=create;
+          renderer.renderObject=object;
           frame=null;
           return {events:events.slice(first),frames:frames.slice()}
         }

@@ -1,0 +1,92 @@
+{
+  "terrace": {
+    "ssim": 0.996135,
+    "mae": 0.619,
+    "rmse": 2.8928,
+    "psnr": 38.904,
+    "p95_max": 3.0,
+    "over16_pct": 0.414,
+    "mean_luma_delta": 0.281
+  },
+  "lakeshore": {
+    "ssim": 0.994423,
+    "mae": 0.504,
+    "rmse": 2.629,
+    "psnr": 39.735,
+    "p95_max": 2.0,
+    "over16_pct": 0.501,
+    "mean_luma_delta": 0.12
+  },
+  "bascom": {
+    "ssim": 0.995148,
+    "mae": 0.7713,
+    "rmse": 3.6496,
+    "psnr": 36.886,
+    "p95_max": 3.0,
+    "over16_pct": 0.488,
+    "mean_luma_delta": 0.366
+  },
+  "state-street": {
+    "ssim": 0.996765,
+    "mae": 0.3296,
+    "rmse": 1.5784,
+    "psnr": 44.167,
+    "p95_max": 2.0,
+    "over16_pct": 0.262,
+    "mean_luma_delta": 0.115
+  },
+  "mendota": {
+    "ssim": 0.996136,
+    "mae": 0.4732,
+    "rmse": 2.466,
+    "psnr": 40.291,
+    "p95_max": 3.0,
+    "over16_pct": 0.327,
+    "mean_luma_delta": 0.097
+  },
+  "brats-sign": {
+    "ssim": 0.998585,
+    "mae": 0.1932,
+    "rmse": 1.0622,
+    "psnr": 47.607,
+    "p95_max": 2.0,
+    "over16_pct": 0.154,
+    "mean_luma_delta": 0.077
+  },
+  "brats-front": {
+    "ssim": 0.999368,
+    "mae": 0.0937,
+    "rmse": 0.6559,
+    "psnr": 51.794,
+    "p95_max": 1.0,
+    "over16_pct": 0.019,
+    "mean_luma_delta": 0.043
+  },
+  "outfitter": {
+    "ssim": 0.999243,
+    "mae": 0.1696,
+    "rmse": 0.5416,
+    "psnr": 53.457,
+    "p95_max": 2.0,
+    "over16_pct": 0.013,
+    "mean_luma_delta": 0.091
+  },
+  "library-door": {
+    "ssim": 0.998212,
+    "mae": 0.3257,
+    "rmse": 0.8093,
+    "psnr": 49.969,
+    "p95_max": 2.0,
+    "over16_pct": 0.024,
+    "mean_luma_delta": 0.208
+  },
+  "gilman": {
+    "ssim": 0.99925,
+    "mae": 0.1678,
+    "rmse": 0.6875,
+    "psnr": 51.385,
+    "p95_max": 2.0,
+    "over16_pct": 0.04,
+    "mean_luma_delta": 0.056
+  }
+}

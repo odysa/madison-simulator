@@ -59,7 +59,7 @@ def main():
     for now in current['stops']:
         key = now['id']
         before = next(s for s in ref['stops'] if s['id'] == key)
-        for name in ('shops','season','weather','light','samples','wide'):
+        for name in ('shops','season','weather','light','samples','wide','tiles'):
             assert before.get(name)==now.get(name), (key,name,before.get(name),now.get(name))
         for name in ('eye','orientation','fov','drawingBuffer','time','quality',
                      'exposure','summerPiers','sun','pending','mirror','rays','software'):

@@ -51,7 +51,7 @@ async function sample({place,frames,warm,fixedStep,settled,timeoutMs}){
   const device=r.backend?.device;
   // Keep initial streaming and fully loaded turns separate in the data.
   // In a settled run the first warm-up (never sampled) drains pending tiles.
-  const trace=device&&window.routeDiagnostics?.segment(r.backend);
+  const trace=device&&window.routeDiagnostics?.segment(r);
   const meter=device?window.routeMeter(device,frames):null;
   const pendingFrames=[],submitStages=[],bundled=[],bundles=[],occluded=[],offscreen=[];
   const measuredPipelines={};
@@ -130,7 +130,7 @@ async function sample({place,frames,warm,fixedStep,settled,timeoutMs}){
       });
       const meta={arrivalMs,diagnostics,pendingFrames,submitStages,bundled,bundles,occluded,offscreen,
         pipelines:{beforeTravel,onArrival,beforeMeasure,end:measuredPipelines},
-        bundleStats:window.__madverseRenderer?.bundles,tiles:g.stream.active.size,
+        bundleStats:window.__madverseRenderer?.bundles,unmatched:window.__madverseRenderer?.unmatched,tiles:g.stream.active.size,
         climate:[g.settings.time,g.settings.weather,g.settings.season],
         lens:[g.camera.fov,g.camera.near,g.camera.far],
         camera:[...g.camera.position.toArray(),...g.camera.quaternion.toArray()],
@@ -211,7 +211,7 @@ async function sample({place,frames,warm,fixedStep,settled,timeoutMs}){
 }
 
 for(const requested of modes){
-  const run={requested,errors:[],routes:[]};report.runs.push(run);
+  const run={requested,revision:env[requested.toUpperCase()+'_REV'],errors:[],routes:[]};report.runs.push(run);
   const browser=await chromium.launch({
     executablePath:env.CHROME||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),
     args:['--enable-precise-memory-info','--enable-unsafe-swiftshader','--disable-dev-shm-usage',
@@ -281,7 +281,7 @@ for(const requested of modes){
       if(settled&&pendingFrames.some(n=>n!==0))throw Error('Streaming during settled test');
       if(!meta.summerPiers)throw Error('Missing summer piers');
       if(quality!=='auto'&&meta.quality!==['performance','balanced','high'].indexOf(quality))throw Error('Quality mismatch');
-      if(rt==='on'&&!meta.rays)throw Error('Rays did not become active');
+      if(rt!=='auto'&&meta.rays!==(rt==='on'))throw Error('Ray setting mismatch');
       await page.screenshot({path:join(out,screenshot)});
       const breakdown=rows=>Object.fromEntries([...new Set(rows.flatMap(row=>Object.keys(row)))].map(key=>
         [key,stats(rows.map(row=>row[key]??0))]));
@@ -295,6 +295,7 @@ for(const requested of modes){
         raw:{pendingFrames,renderWallMs:cpuMs.map(rounded),threeRenderMs:submitMs.map(rounded),
           gpuMs:gpuMs.map(rounded),gpuActiveMs:gpuActiveMs.map(rounded),calls,triangles,dispatches,bundled,bundles,occluded,offscreen}};
       run.routes.push(line);save();
+      if(!report.instrumented&&meta.unmatched?.length)throw Error('Unported draws at '+place.id+' '+meta.unmatched.map(m=>m.mesh||m.material));
       console.log(requested,line.id,line.fps,'fps',line.frameMs.p95,'ms p95',screenshot)
     }
     if(run.errors.length)process.exitCode=1

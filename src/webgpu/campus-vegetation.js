@@ -2,9 +2,9 @@
 // texture fields from foliage.js. Hinged shoots collapse into their own
 // leader as the projected leaves take over. Keep all distances in metres.
 import {attribute,cameraPosition,cameraProjectionMatrix,cameraViewMatrix,float,instanceColor,mat4,mix,output,
-  positionGeometry,positionLocal,referenceAttribute,sampler,texture,uv,varying,
+  positionGeometry,positionLocal,positionWorld,referenceAttribute,sampler,texture,uv,varying,
   vec2,vec3,vec4,wgslFn} from 'three/tsl';
-import {DataArrayTexture,DataTexture,DoubleSide,LinearFilter} from 'three/webgpu';
+import {DataArrayTexture,DataTexture,DoubleSide,LinearFilter,MeshBasicNodeMaterial} from 'three/webgpu';
 import {shootSlope} from '../shoot.js';
 import {fogged,snowOn} from './campus-climate.js';
 import {litAt,probe} from './campus-daylight.js';
@@ -384,4 +384,74 @@ export function leafSurface(m,u,base,hinged=false){
     return fogged(u,stem.select(litAt(u,plant.rgb,n,shade),light),stem.select(n,vec3(0)))
   });
   return vec3(1)
+}
+
+// Drift in foliage.js gives all nine vertices of an airborne leaf the
+// same rest position. Its normal packs fall height, radius and rate.
+// Rebuild the curling blade and its two-sided normal after the wind step.
+const driftPose=wgslFn(`
+fn fallingBlade(root:vec3f,info:vec3f,st:vec2f,eye:vec3f,clock:f32)->mat3x3f{
+  let phase=root.z*1.41+root.x*2.45;
+  let t=clock*(.73+info.z*.25);
+  let f=fract(phase*.19+t/info.x);
+  let g1=sin(dot(root.xz,vec2f(.048,.033))-clock*.95);
+  let g2=sin(dot(root.xz,vec2f(-.027,.061))-clock*.58+1.7);
+  let gust=smoothstep(-.4,.85,g1*.65+g2*.35);
+  var p=root;
+  p.x+=sin(t*2.1+phase)*(.572+.35*gust)+f*info.x*(.28+.24*gust);
+  p.z+=cos(t*1.57+phase)*(.36+.25*gust)+f*info.x*(.125+.16*gust);
+  p.y+=info.x*(1.-f)+sin(t*3.+phase)*(.12+.06*gust);
+  let a=phase+t*(2.73+1.4*gust);
+  let b=sin(t*3.8+phase)*1.318+.46;
+  let d=distance(eye,p);
+  let size=info.y*smoothstep(.67,1.48,d)*(1.-smoothstep(16.,24.,d))*
+    smoothstep(0.,.077,f)*(1.-smoothstep(.922,1.,f));
+  let u=vec3f(cos(a),0.,sin(a));
+  let v=vec3f(-sin(a)*sin(b),cos(b),cos(a)*sin(b));
+  let w=cross(u,v);
+  let bend=.312+.128*sin(phase+5.41*t);
+  let twist=.347*cos(phase-2.653*t);
+  let curl=st.x*st.x*bend-st.y*st.y*.184+st.x*st.y*twist;
+  p+=size*(u*st.x+v*st.y+w*curl);
+  let face=normalize(w-u*(2.*bend*st.x+twist*st.y)-v*(twist*st.x-.368*st.y));
+  return mat3x3f(p,face,vec3f(0.));
+}`);
+
+const driftLight=wgslFn(`
+fn airborneLight(leaf:vec4f,tint:vec3f,normal:vec3f,view:vec3f,sun:vec3f,late:f32,sh:f32)->vec3f{
+  let face=normalize(normal);
+  let n=select(-face,face,dot(view,face)>0.);
+  let nl=dot(n,sun);
+  let fwd=max(0.,-dot(view,sun));
+  let c=leaf.rgb*tint/max(.15,leaf.a);
+  let sky=vec3f(.559,.611,.686)*(.889+.15*abs(n.y));
+  var forward=vec3f(.867,.715,.528)*(.35+.65*abs(nl));
+  forward+=vec3f(.385,.279,.141)*pow(fwd,3.)*max(0.,-nl);
+  var lit=c*(sky*(1.-.117*late)+forward*sh*mix(vec3f(1.),vec3f(1.102,.921,.656),late));
+  lit+=pow(max(0.,dot(normalize(view+sun),n)),26.)*sh*vec3f(.173,.152,.129);
+  let glow=mix(c*c,c,.55)*vec3f(1.36,1.02,.42)*sh*(.14+.62*pow(fwd,2.1))*(.45+.55*max(0.,-nl));
+  let fres=pow(1.-saturate(dot(view,n)),3.);
+  return sqrt(max(vec3f(0.),lit*lit+glow))+sky*(.09*fres);
+}`);
+
+export function driftMaterial(src){
+  const u=src.uniforms;
+  if(!u.coverageOn||!src.vertexShader.includes('vId=tile;vPos=p;'))return null;
+  const m=new MeshBasicNodeMaterial({side:src.side,fog:false,alphaToCoverage:true});
+  const st=uv(),tile=attribute('tile','float'),tint=attribute('tint','vec3');
+  const pose=driftPose(positionGeometry,attribute('normal','vec3'),st.sub(.5),cameraPosition,live(u.time));
+  m.positionNode=pose.element(0);
+  m.vertexNode=cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(positionLocal,1));
+  const face=varying(pose.element(1)),cut=float(.396);
+  const leaf=texture(u.palette.value,st).depth(tile.round().toInt()).toVar();
+  const w=leaf.a.fwidth().mul(.461).clamp(.055,.32);
+  // The source updates coverage to exactly 0 or 1 per render target.
+  // Keep the one palette lookup shared by coverage and transmitted color.
+  const alpha=mix(leaf.a.step(cut),leaf.a.smoothstep(cut.sub(w).max(.018),cut.add(w)),live(u.coverageOn));
+  m.maskNode=alpha.greaterThanEqual(.018);
+  m.outputNode=vec4(output.rgb,alpha);
+  const sun=live(u.sun),view=cameraPosition.sub(positionWorld).normalize();
+  const late=sun.y.smoothstep(.275637,.601815).oneMinus().mul(live(u.keyLight).z.oneMinus());
+  marineLight(m,u,vec3(0,1,0),shade=>fogged(u,driftLight(leaf,tint,face,view,sun,late,shade),vec3(0)));
+  return m
 }

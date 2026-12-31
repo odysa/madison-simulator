@@ -9,7 +9,7 @@ import {litter,turf} from './game-meadow.js';
 import {wildlifeMaterial} from './game-wildlife.js';
 import {terraceMaterial} from './game-terrace.js';
 import {crownMaterial} from './game-crowns.js';
-import {leafSurface} from './campus-vegetation.js';
+import {driftMaterial,leafSurface} from './campus-vegetation.js';
 import {architecture,hasFlag} from './game-facades.js';
 // Adapt the runtime's shared light uniforms and surveyed geometry directly.
 // Keep the GLSL materials alive as owners of simulation state and textures.
@@ -76,7 +76,7 @@ function surface(mesh,src,m,unmatched){
 }
 
 function translate(mesh,src,display=false,unmatched){
-  const room=minigameMaterial(mesh,src)??indoorMaterial(mesh,src)??infrastructureMaterial(mesh,src)??actorMaterial(mesh,src)??marineMaterial(mesh,src)??kayakMaterial(mesh,src)??wildlifeMaterial(mesh,src)??crownMaterial(mesh,src)??terraceMaterial(mesh,src);
+  const room=minigameMaterial(mesh,src)??indoorMaterial(mesh,src)??infrastructureMaterial(mesh,src)??actorMaterial(mesh,src)??marineMaterial(mesh,src)??kayakMaterial(mesh,src)??wildlifeMaterial(mesh,src)??crownMaterial(mesh,src)??terraceMaterial(mesh,src)??driftMaterial(src);
   if(room)return room;
   const u=src.uniforms,skyOnly=src.vertexShader.includes('p.xyww')&&u.skyDome?.value;
   if(mesh.geometry.attributes.blockN)return horizon(u,src);

@@ -28,11 +28,12 @@ try{
     const T=await import('/node_modules/three/build/three.webgpu.js');
     const GL=await import('three');
     const {Light,loadPalette}=await import('/src/light.js');
-    const {identity,plantDetails,plantMaterials}=await import('/src/foliage.js');
+    const {Drift,identity,plantDetails,plantMaterials}=await import('/src/foliage.js');
     const {loadCrowns,distantStand}=await import('/src/treeline.js');
     const {crownMaterial}=await import('/src/webgpu/game-crowns.js');
     const {leafSurface}=await import('/src/webgpu/campus-vegetation.js');
     const {shadowMaterials}=await import('/src/webgpu/campus-shadow.js');
+    const {gameMaterials}=await import('/src/webgpu/game-materials.js');
     const {attribute}=await import('three/tsl');
     const profiles=await fetch('/src/tree-far.json').then(r=>r.json());
     const adapter=await navigator.gpu.requestAdapter();
@@ -76,7 +77,9 @@ try{
         const luma=new Float32Array(width*height);
         for(let y=0;y<height;y++)for(let x=0;x<width;x++){
           const k=(x+(gpu?y:height-y-1)*width)*4;
-          const channel=i=>gpu?255*Math.max(0,T.DataUtils.fromHalfFloat(pixels[k+i]))**(1/2.2):pixels[k+i];
+          // The WebGL target is UNORM8. Clip both at display white,
+          // including the warm transmitted highlights of airborne leaves.
+          const channel=i=>gpu?255*Math.min(1,Math.max(0,T.DataUtils.fromHalfFloat(pixels[k+i])))**(1/2.2):pixels[k+i];
           const v=shadow?(gpu?255*T.DataUtils.fromHalfFloat(pixels[k]):pixels[k]):
             .213*channel(0)+.715*channel(1)+.072*channel(2);
           luma[x+width*y]=v;
@@ -206,6 +209,23 @@ try{
         u.foliageYear.value.set(cover,0,0,cover);
         frames.push(await frame(false,eye))
       }
+      scene.remove(pine);
+      // Actual falling-leaf emitters have coincident rest positions. A
+      // generic palette material makes every triangle disappear. Exercise
+      // the same material selection as gameplay with the live gust clock.
+      const grove=Array.from({length:256},(_,i)=>Object.assign([(i%32)*.28-5,Math.floor(i/32)-3,4,0],{id:i}));
+      const drift=new Drift(scene,{treesGrid:{near:()=>grove},floor:()=>0},light);
+      drift.update(0,0,false);
+      if(gpu)drift.node.material=gameMaterials()(drift.node,drift.mat,false);
+      cam.far=60;cam.updateProjectionMatrix();
+      cam.position.set(0,1.42,11);cam.lookAt(0,1.42,0);
+      u.foliageYear.value.set(0,0,0,0);
+      for(const [t,night] of [[12.4,0],[13.1,0],[13.1,.87]]){
+        u.time.value=t;
+        u.climate.value.set(.08,night,0,0);
+        u.keyLight.value.set(.84*night,0,night,0);
+        frames.push(await frame())
+      }
       r.setRenderTarget(null);rt.dispose();light.target.dispose();r.dispose();
       return frames
     }
@@ -227,6 +247,8 @@ try{
     assert.ok(Math.abs(luma[1]-luma[0])<2,'branch light '+index);
     assert.ok(rms<(index<4?2:5),'branch RMS '+index)
   }
+  assert.notEqual(frames[13].cover[1],frames[14].cover[1],'airborne leaves move');
+  assert.ok(frames[15].luma[1]<frames[14].luma[1]*.75,'airborne leaves darken at night');
   for(const [summer,winter] of [[0,1],[2,3],[4,8],[9,10]]){
     assert.ok(frames[winter].cover[1]<frames[summer].cover[1]*.8,'winter thinning')
   }

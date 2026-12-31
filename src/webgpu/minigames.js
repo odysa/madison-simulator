@@ -1,16 +1,18 @@
 // Table games and first-person overlays target the canvas in display space.
 // Sailing and regatta markers join the campus scene in linear space.
 import {waterGameMaterial} from './minigame-water.js';
+import {bagsMaterial} from './bags-materials.js';
+import {bowlingMaterial} from './bowling-materials.js';
 import {fieldGoalMaterial} from './minigame-field.js';
 import {MeshBasicNodeMaterial} from 'three/webgpu';
-import {atan,attribute,buffer,cameraProjectionMatrix,instanceIndex,instancedDynamicBufferAttribute,
-  modelViewMatrix,modelWorldMatrix,uniformArray,varying,cameraPosition,cameraFar,float,mix,
-  normalWorldGeometry,positionGeometry,positionWorld,texture,uniform,uv,vec2,vec3,vec4} from 'three/tsl';
+import {buffer,cameraProjectionMatrix,instanceIndex,instancedDynamicBufferAttribute,
+  modelViewMatrix,varying,float,mix,
+  positionGeometry,texture,uniform,uv,vec2,vec3,vec4} from 'three/tsl';
 
 const live=u=>uniform(u.value).onRenderUpdate(()=>u.value);
 export function minigameMaterial(mesh,src){
   const u=src.uniforms;
-  const p=positionWorld,n=normalWorldGeometry,st=uv();
+  const st=uv();
   const make=()=>new MeshBasicNodeMaterial({transparent:src.transparent,depthTest:src.depthTest,
     depthWrite:src.depthWrite,side:src.side,fog:false});
   const marine=waterGameMaterial(mesh,src);
@@ -53,56 +55,7 @@ export function minigameMaterial(mesh,src){
     m.colorNode=tap(q).mul(.30).add(pair(a.mul(vec2(.87,.41))).add(pair(a.mul(vec2(.41,-.87)))).mul(.175));
     return m
   }
-  if(u.warm&&u.load&&u.count&&!src.defines.WALK_UP){
-    const m=make();
-    const light=n.dot(live(u.sun)).max(0).mul(.41).add(.59);
-    if(u.face){
-      const y=p.y.sub(.0762).mul(.1875).sub(p.z.mul(.982265));
-      const edge=p.x.abs().negate().add(.3048).min(y.min(y.negate().add(1.2192)));
-      const yard=y.sub(.0196).mul(10);
-      const lines=yard.add(.5).fract().sub(.5).abs().smoothstep(.025,.05).oneMinus();
-      const wood=vec3(.865,.694,.464).add(p.x.mul(264).add(y.mul(8).sin()).sin().mul(.028));
-      const paint=mix(vec3(.075,.608,.445),vec3(.763,.083,.137),y.smoothstep(1.117,1.121));
-      const marked=mix(paint,vec3(.967,.946,.837),lines.mul(.7));
-      m.colorNode=(u.face.value?mix(wood,marked,edge.smoothstep(.015,.02)):wood).mul(light)
-    }else if(u.team){
-      m.colorNode=mix(vec3(.889,.074,.123),vec3(.042,.336,.483),live(u.team)).mul(light)
-    }else{
-      m.colorNode=vec3(.046,.041,.037);
-      const d=p.xz.add(vec2(0,.599)).abs().sub(vec2(.298,.598));
-      m.opacityNode=d.x.max(d.y).smoothstep(-.09,.104).oneMinus().mul(.66)
-    }
-    return m
-  }
-  if(u.mirrored){
-    const m=make();
-    if(u.boards){
-      const wood=texture(u.boards.value,vec2(st.x,p.z.mul(.202).add(st.y.mul(.379)))).rgb;
-      const reflected=live(u.mirrorProjection).mul(vec4(p,1));
-      const q=reflected.xy.div(reflected.w).mul(.5).add(.5);
-      const grazing=cameraPosition.sub(p).normalize().y.oneMinus().saturate();
-      m.colorNode=mix(wood.mul(.94),texture(u.reflectionMap.value,q).rgb,grazing.pow(3).mul(.46).add(.12))
-    }else if(u.signs){
-      const finish=attribute('finish','float'),base=attribute('tint','vec3');
-      const signs=texture(u.signs.value,st).rgb;
-      const place=float(10).pow(finish.negate().sub(.5).floor().max(0));
-      const digit=live(u.score).div(place).floor().mod(10);
-      const coords=vec2(digit.mul(150).add(4).add(st.x.mul(142)),st.y.mul(184).add(4)).div(vec2(1536,960));
-      const ink=texture(u.signs.value,coords).r;
-      m.maskNode=finish.greaterThanEqual(-.5).or(ink.greaterThan(.13));
-      m.colorNode=finish.lessThan(-.5).select(vec3(.96,.98,1).mul(ink),
-        finish.sub(3).abs().lessThan(.5).select(signs,base.mul(n.y.mul(.12).add(.84))))
-    }else if(u.flecks){
-      const y=positionGeometry.y.add(.145);
-      const stripes=y.sub(.229).abs().min(y.sub(.264).abs()).smoothstep(.009,.011).oneMinus();
-      const lacquer=src.defines.TEN_PIN?mix(vec3(.988,.981,.957),vec3(.75,.046,.111),stripes):vec3(.77,.048,.135);
-      m.colorNode=lacquer.mul(n.y.mul(.24).add(.76))
-    }else{
-      const x=st.mul(2).sub(1),d=x.dot(x);
-      m.colorNode=vec3(.084,.041,.033);
-      m.opacityNode=d.mul(-6).exp().mul(.75).add(d.smoothstep(.04,1).oneMinus().mul(.25))
-    }
-    return m
-  }
+  if(u.warm&&u.load&&u.count)return bagsMaterial(mesh,src);
+  if(u.mirrored)return bowlingMaterial(mesh,src);
   if((u.dome&&u.late)||(u.markings&&u.hideMap&&u.frontRows))return fieldGoalMaterial(mesh,src)
 }

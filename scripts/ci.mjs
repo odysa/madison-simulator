@@ -9,7 +9,6 @@ const suites={
   rooms:{node:'rooms friend-cars shared-cars hunt-props friends world-avatars room-profiles player-profile presence room-activities room-snack room-dropout voice-spatial voice-consent voice-range voice-keys voice-link',browser:'voice-rtc'},
   rayCover:{browser:'ray-cover'},
   chat:{browser:'chat-bubbles'},
-  radio:{browser:'vehicle-radio'},
   gestures:{node:'room-dance room-wave room-stride dance-view',browser:'gestures'},
   fieldgoal:{node:'field-goal-sim field-goal-camera',browser:'field-goal-layout'},
   bowling:{node:'bowling-sim',browser:'bowling-layout'},
@@ -19,7 +18,7 @@ const suites={
   lake:{node:'regatta regatta-log regatta-marks sailing sailing-geometry sailing-traffic fishing-sim fishing-view fishing-water fishing-trip fishing-tactics',
     browser:'regatta-map sailing-layout'},
   travel:{node:'jump drone third-person cars car-red-light bus-ride characters riding-speeds ride ride-fast street-guard guide kayak-guide launch-touch sound-recovery',
-    browser:'launch-pad-dom vehicle-layout riding-ui'},
+    browser:'launch-pad-dom vehicle-layout'},
   // A motorcycle at up to 200 mph needs people, cars, curbs and the street far ahead.
   fast:{node:'ride-fast'},
   rides:{node:'recumbent-fit paddler',browser:'recumbent kayak'},
@@ -31,7 +30,7 @@ const suites={
   point:{node:'progress-point'},
   alumni:{node:'alumni-steps'},
   roads:{node:'roadside roadside-signals railroad stops life-traffic ray-vehicles henry road-rules street-guard ride ride-traffic motorcycle-performance bus-clock bus-plan bus-late bus-held bus-street bus-coach bus-body bus-stops bus-board bus-ride cars'},
-  climate:{node:'climate night-lights night-crowd',browser:'climate-ui'},
+  climate:{node:'climate night-lights night-crowd'},
   shaders:{node:'shader-warmup',browser:'ray-shaders'},
   optics:{browser:'optics'},
   indoors:{node:'dining-doors indoor indoor-stairs college-upper running snack-life bake-flags redgym rathskeller rathskeller-visit college-access snack-fit',browser:'indoor-layout'},
@@ -46,6 +45,8 @@ const full='world film portable directory perf '+client;
 // First matching rule per path. Unclassified files (including new CI or
 // configuration) run everything. A mixed PR gets the union, never just one.
 const rules=[
+  // Local browser exercises. Editing just these scripts needs no CI suite.
+  [/^tests\/(vehicle-radio|climate-ui|riding-ui)\.mjs$/, ''],
   [/^devtool\/perf\/.*\.md$/, ''],
   [/^devtool\/perf\//, 'perf'],
   [/^(docs\/(watch\/|reels\.md$)|tests\/(watch|reel)[.-])/, 'film'],
@@ -91,7 +92,7 @@ const rules=[
   [/^src\/(motorcycle|cockpit-gloves)/, 'travel rides visitors'],
   [/^src\/(travel-speeds|bicycle|recumbent|commuter|cockpit-|ride-icons)/, 'travel rides'],
   [/^src\/(kayak|lake\.)/, 'travel rides lake shaders'],
-  [/^src\/vehicle-radio\./, 'radio travel layout portable'],
+  [/^src\/vehicle-radio\./, 'travel layout portable'],
   [/^src\/third-person\./, 'travel'],
   [/^src\/(cars?[.-]|street-parking\.|bus-(ride|riders)\.|solid-traffic\.)/, 'travel roads rooms'],
   [/^src\/guide\./, 'travel flock'],

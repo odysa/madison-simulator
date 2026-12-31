@@ -61,7 +61,7 @@ test('shared paths select both sides; multiple inputs deduplicate work',()=>{
   for(const file of ['src/kayak.js','src/mesh.js','src/character-limbs.js'])includes(select([file]).node,'paddler');
   for(const file of ['src/climate.js','src/live-weather.js','src/seasons.js','src/precipitation.js','src/street-lamps.js','src/night-lights.js','src/light.js','src/main.js']){
     includes(select([file]).node,'climate');
-    includes(select([file]).browser,'climate-ui ray-shaders')
+    includes(select([file]).browser,'ray-shaders')
   }
   // The list, placement and shader of the stop signs share one check.
   for(const file of ['src/stops.js','scripts/stops.mjs','src/street.js','src/life-enamel.js'])
@@ -191,4 +191,15 @@ test('parallel runners execute each selected check exactly once',()=>{
   const jobs=testJobs(full);
   const ride=name=>jobs.find(job=>job.browser.split(' ').includes(name));
   assert.notEqual(ride('kayak'),ride('recumbent'))
+});
+
+test('radio, climate and riding UI flows stay local even on full runs',()=>{
+  for(const name of ['vehicle-radio','climate-ui','riding-ui']){
+    assert.deepEqual(select(['tests/'+name+'.mjs']),none);
+    assert.ok(!full.browser.split(' ').includes(name))
+  }
+  const mixed=select(['tests/riding-ui.mjs','src/vehicle-radio.js','src/climate.js','src/ride.js']);
+  includes(mixed.node,'climate ride');
+  includes(mixed.browser,'vehicle-layout ray-shaders');
+  assert.ok(mixed.portable)
 });

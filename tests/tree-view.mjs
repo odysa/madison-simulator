@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import * as T from 'three';
-import {Campus} from '../src/geo.js';
+import {Campus,random} from '../src/geo.js';
 import {WorldStream} from '../src/stream.js';
 import {PLACES} from '../src/places.js';
 import {districtPacket} from '../src/district-packets.js';
@@ -28,6 +28,50 @@ stream.walk.update=()=>{};
 const m4=new T.Matrix4(),vertex=new T.Vector3(),eye=new T.Vector3(),origin=new T.Vector3();
 const count={instances:0,rejected:0,triangles:0};
 const fr=new T.Frustum();
+
+// A whole-patch decision must produce exactly the same draw, compacted
+// buffers and pending uploads as testing every origin, including a return
+// from a partial draw to empty and back to full.
+{
+  const r=random(314159),view=new GroundView(),cam=new T.PerspectiveCamera();
+  const exact={sees:view.sees.bind(view)},empty=new Map();
+  for(const q of [0,1,2])for(const kind of [1,2,3]){
+    const lawn=kind===2,n=64,offset=lawn?12:0;
+    const source=new Float32Array(16*n),tint=new Float32Array(3*n);
+    for(let i=0;i<n;i++){
+      source.set([r()*4-2,r()*1.6+.2,r()*3-1.5],16*i+offset);
+      tint[3*i]=i
+    }
+    function build(){
+      const Layout=lawn?T.InstancedBufferAttribute:T.InstancedInterleavedBuffer;
+      const data=new Layout(source.slice(),16);
+      const color=new T.InstancedBufferAttribute(tint.slice(),3);
+      const g={instanceCount:n,attributes:{leafOrigin:{data}}};
+      const mesh={count:n,instanceMatrix:data,instanceColor:color,children:[{geometry:g}]};
+      return {patch:patchView(mesh,kind,q),size:()=>lawn?mesh.count:g.instanceCount,buffers:lawn?[data,color]:[data]}
+    }
+    const a=build(),b=build();
+    for(let i=0;i<96;i++){
+      const fixed=i%8<3;
+      cam.position.set(fixed?0:r()*20-10,fixed?1:r()*9-3,fixed?4:r()*20-10);
+      cam.rotation.set(fixed?0:r()*2-1,fixed?[Math.PI/2,Math.PI,0][i%8]:r()*6.28,fixed?0:r()-.5,'YXZ');
+      cam.fov=fixed?75:12+r()*97;cam.aspect=fixed?1.7:.4+r()*2;
+      cam.updateProjectionMatrix();cam.updateMatrixWorld();
+      view.render(empty,cam,!!(i&1));
+      a.patch.apply(view);b.patch.apply(exact);
+      assert.equal(a.size(),b.size());
+      if(i===0)assert(a.size()>0&&a.size()<n);
+      if(i===1)assert.equal(a.size(),0);
+      if(i===2)assert.equal(a.size(),n);
+      for(let j=0;j<a.buffers.length;j++){
+        const u=a.buffers[j],v=b.buffers[j];
+        assert.deepEqual(u.array,v.array);
+        assert.deepEqual(u.updateRanges,v.updateRanges);
+        if(i%3===0){u.clearUpdateRanges();v.clearUpdateRanges()}
+      }
+    }
+  }
+}
 
 // A stationary camera can expose more ground on resize or roll. Retain
 // compacted buffers across small steps, but include both ends of a turn.

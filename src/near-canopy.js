@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {uploadInstances} from './foliage-upload.js';
 import {trimTips} from './tree-view.js';
 import {insertion} from './petiole.js';
 import {twigRadius} from './leaf-range.js';
@@ -162,15 +163,18 @@ export function registerTree(group,tree,species,tips,light){
   const variants=Array.from({length:tips.some(t=>t.variant>=6)?15:tips.some(t=>t.root)?6:3},()=>[]);
   for(const t of tips)variants[t.variant].push(t);
   const active=[];
-  function apply(range,mirror,view,pairedRange,shortRange){
+  function apply(range,mirror,view,pairedRange,shortRange,gap=0){
     if(range===0){
       for(const m of active)if(m){group.remove(m);m.dispose()}
       active.length=0;return
     }
     for(let v=0;v<variants.length;v++){
       const sources=variants[v],limit=v<3?range:short(v)?shortRange:pairedRange;
-      let m=active[v],n=0,dirty=false;
-      for(let i=0;i<sources.length;i++){
+      let m=active[v],n=0,first=sources.length,end=0;
+      // The short and paired shoots have smaller ranges than the tree.
+      // Still clear a previously visible mesh when the whole family leaves.
+      const length=gap>limit+.001?0:sources.length;
+      for(let i=0;i<length;i++){
         const t=sources[i];
         if(!inside(t,limit*limit,mirror,view,group.userData.folds))continue;
         if(!m){
@@ -185,16 +189,20 @@ export function registerTree(group,tree,species,tips,light){
           m.setMatrixAt(n,basis(group,t));
           m.setColorAt(n,tint.fromArray(t.shade));
           m.userData.ids[n]=i;
-          dirty=true
+          if(n<first)first=n;
+          end=n+1
         }
         n++
       }
       if(m){
         m.visible=n>0;
-        if(dirty||n!==m.count){
+        if(end||n!==m.count){
+          // Shortening or reusing a matching prefix changes no bytes.
+          if(end){
+            uploadInstances(m.instanceMatrix,first,end);
+            uploadInstances(m.instanceColor,first,end)
+          }
           m.count=n;
-          m.instanceMatrix.needsUpdate=true;
-          m.instanceColor.needsUpdate=true;
           if(n)m.computeBoundingSphere()
         }
       }
@@ -217,11 +225,14 @@ export function updateCanopy(stands,x,z,q,cam){
     frustum.setFromProjectionMatrix(pv.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
   }else eye.set(x,2,z);
   const reflect=!!cam&&q>0&&eye.y<15&&z<135;
+  // Sway and third-person views can offset the eye from the stream center.
+  const offset=Math.hypot(eye.x-x,eye.z-z);
   for(const {node,lod} of stands.values()){
     if(lod!==0||!node?.userData.detail)continue;
     for(const tree of node.userData.detail){
-      const nearby=Math.hypot(x-tree.x,z-tree.z)<Math.max(range,paired,small)+tree.extent;
-      tree.apply(nearby?range:0,reflect,cam,paired,small)
+      const d=Math.hypot(x-tree.x,z-tree.z);
+      const nearby=d<Math.max(range,paired,small)+tree.extent;
+      tree.apply(nearby?range:0,reflect,cam,paired,small,d-tree.extent-offset)
     }
   }
 }

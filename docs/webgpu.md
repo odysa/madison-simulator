@@ -97,3 +97,26 @@ Chromium 156.0.8078.79, Google SwiftShader, 640 × 360, scale 1. Two runs in opp
 The enhanced path took longer in both runs. The small sample and software adapter do not establish a hardware regression or isolate which pass is responsible. The two new binary assets total 669,188 bytes. The WebGL game has no dependency on them.
 
 [Original 720p](webgpu/original.png) · [Autumn 720p](webgpu/autumn.png) · [Raw results in run order](webgpu-look-results.json)
+
+## Paired switch replay at a1fcb83
+
+Run the following against the dual preview above. Add SOFTWARE=1 only for software diagnostics.
+
+```sh
+LOOKS=autumn MATRIX=1 SAMPLES=10 node tests/webgpu-look.mjs
+LOOKS=autumn,autumn-ez,autumn-pbr,autumn-ao,autumn-grade,original node tests/webgpu-look.mjs
+```
+
+Chromium 156 SwiftShader at 640 × 360, scale 1. Each of ten poses sees all five settings in rotated order, reversed for the second block. Two warmup poses precede sampling. Each variant has its own temporal history. The replay holds the shadow map fixed, excluding shadow generation and asset loads. EZ off uses the regular grove. PBR off tests the original surface shaders. Positive paired differences mean disabling that effect saved time at the same pose. P95 and P99 both equal the maximum at n=10.
+
+| Disabled | Mean ms | Median ms | P95 / P99 ms | Median submission ms | Median paired saving ms | Faster / 10 |
+|---|---:|---:|---:|---:|---:|---:|
+| None | 2059.0 | 1866.9 | 3221.4 | 9.2 | 0.0 | — |
+| ez | 2006.6 | 1928.1 | 2632.8 | 9.1 | 70.4 | 6 |
+| pbr | 1524.2 | 1529.6 | 2111.9 | 13.8 | 398.4 | 8 |
+| ao | 1707.9 | 1710.8 | 2509.5 | 8.7 | 565.1 | 6 |
+| grade | 2105.8 | 2039.6 | 3073.1 | 7.2 | 51.0 | 5 |
+
+[Raw runs](webgpu-switches.json) include the separate-process pre-change toggles. Those runs varied substantially with host load. The post-change screenshot run overlapped other jobs, so its latency is excluded from comparisons. The all-on 341° capture had zero different pixels versus d7f9b27. This does not establish equality at other views or parity with the full WebGL game. Software results cannot predict hardware FPS.
+
+PBR is the most consistent suspect in this sample (8/10 faster when disabled, largest mean difference). AO has the largest paired median but only 6/10 faster. The noisy results do not reliably order these two on real GPUs. All four effects remain enabled. The 341° EZ-Tree range check submits 20,652 of 79,482 local triangles in four indirect commands instead of two full batches. Shadow views retain the full range.

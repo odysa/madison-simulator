@@ -2,6 +2,8 @@
 
 Follow [#398](https://github.com/odysa/madverse/issues/398). The experimental build compiles the same main.js, Runtime, player, world, indoor visits, simulation, UI and multiplayer client for two backends. The default build and default selection remain WebGL2. No server changes. WebGPU is opt-in and **does not have visual or gameplay parity yet**.
 
+[Five-location WebGL2 and WebGPU comparison](webgpu/compare/README.md) · [Reproduce the run](webgpu-routes.md)
+
 ## Run locally
 
 Use the repository's Node toolchain and Chromium on localhost or HTTPS.
@@ -26,7 +28,20 @@ The selector chooses a single game module before loading Three. When WebGPU is m
 
 The campus path shares the main scene graph, survey and player streaming. It translates game-owned ShaderMaterials for each draw and restores the originals for simulation. A per-mesh cache avoids repeating material classification. Static shadows use the main caster layer and quality sizes. Compute AO processes the full depth target at 12 taps per pixel, followed by temporal reconstruction and presentation. The water tracer reads the static part of the gameplay worker field when available. The small pool canvas shares the game device with separate WGSL pipelines.
 
-TSL coverage is partial. Architectural openings and inscriptions, vegetation motion, actor shading, specialty overlays, sky and water, indirect lighting, reflections, night lights and interiors can differ from WebGL. The full game still uses its own tree placements and LOD system. The study's indirect GPU-driven batches, EZ-Tree substitutions and look switches remain isolated. Photo lens effects, moving ray geometry, multiplayer sessions, all activities, mobile and hardware GPU compatibility have not been validated. Do not treat successful startup or static images as a parity test.
+TSL coverage is partial. Architectural openings and inscriptions, vegetation motion, actor shading, specialty overlays, sky and water, indirect lighting, reflections, night lights and interiors can differ from WebGL. The full game still uses its own tree placements and LOD system. The study's indirect GPU-driven batches, EZ-Tree substitutions and look switches remain isolated. Photo lens effects, moving ray geometry, sustained multiplayer play, full activity completion, mobile and hardware GPU compatibility still need validation. Do not treat successful startup or static images as a parity test.
+
+### Material and activity pass
+
+The campus build uses the existing opening attributes, shop plate assignments and letter atlas, surveyed grass fields, plant cutouts in shadow maps, wave and bathymetry textures, sky panorama and a display-space finish. Water receives reflected scenery when the main quality tier enables the mirror. The Auto software run selects tier 0 and does not exercise that mirror. The standalone lake test uses synthetic inputs for reflection, night lighting and wake coverage.
+
+The 8 Games menu entries opened on a local WebGPU build. The smoke test exercises throwing, kicking or shooting in four activities and checks the journal, trip and both race starts. It does not complete each event. The first run exposed an inverted cornhole backdrop, missing kick guides and a misplaced fishing rod. Keep the screenshots under review even when the UI assertions pass.
+
+```sh
+node tests/webgpu-lake.mjs
+URL=http://127.0.0.1:4173/ SOLO=1 node tests/webgpu-play.mjs
+```
+
+For the two-player check, build with VITE_WORLD_URL pointing to a local world service, serve the preview at an origin accepted by that service and omit SOLO. Use GAMES='' to run only the two-player portion. The harness refuses external origins. No backend change is required.
 
 ### Campus checks
 
@@ -152,6 +167,8 @@ Chromium 156 SwiftShader at 640 × 360, scale 1. Each of ten poses sees all five
 PBR is the most consistent suspect in this sample (8/10 faster when disabled, largest mean difference). AO has the largest paired median but only 6/10 faster. The noisy results do not reliably order these two on real GPUs. All four effects remain enabled. The 341° EZ-Tree range check submits 20,652 of 79,482 local triangles in four indirect commands instead of two full batches. Shadow views retain the full range.
 
 ## Campus screenshots
+
+Historical captures from the first integration. See the [new comparison](webgpu/compare/README.md) for the current material pass.
 
 Chromium SwiftShader, 640 × 360 viewport, Auto, fall morning. Main 11196e2 starts at each location. The experimental 7a9d9fb game starts at Bascom and travels by map. The Lakeshore image comes from a separate direct start after restoring the trail mask. Clock, streaming progress, traffic and NPCs vary. These are unedited browser screenshots for visual review. They cannot establish equal rendering cost or pixel parity.
 

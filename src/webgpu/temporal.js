@@ -9,6 +9,7 @@ struct Frame {
   previousFromCurrent:mat4x4f,
   weight:f32,
   threshold:f32,
+  movementFalloff:f32,
 }
 @group(0) @binding(0) var<uniform> frame:Frame;
 @group(0) @binding(1) var scene:texture_2d<f32>;
@@ -91,7 +92,9 @@ fn resolve(@builtin(global_invocation_id) gid:vec3u){
     }
   }
   let inv=1./max(accepted,1e-6);
-  let weight=frame.weight*accepted;
+  // Match the reduced history contribution during camera turns in temporal.js.
+  let moving=smoothstep(1.,11.,length(delta*vec2f(outSize)));
+  let weight=frame.weight*accepted*(1.-frame.movementFalloff*moving);
   textureStore(outputColor,pixel,mix(current,clamp(old*inv,low,high),weight));
   textureStore(outputDepth,pixel,vec4f(z));
   textureStore(motion,pixel,vec4f(delta,expected,accepted));
@@ -141,7 +144,7 @@ export class TemporalUpscaler{
     return this.pipelines.get(key)
   }
   encode(encoder,{color,depth,width=color.width,height=color.height,reprojection=identity,
-    reflections=null,objectMotion=null,historyWeight=.9,depthThreshold=.002,reset=false}){
+    reflections=null,objectMotion=null,historyWeight=.9,movementFalloff=0,depthThreshold=.002,reset=false}){
     const device=this.device;
     const reflect=!!reflections;
     for(const t of [depth,reflections,objectMotion]){
@@ -166,6 +169,7 @@ export class TemporalUpscaler{
     this.params.set(reprojection.elements??reprojection);
     this.params[16]=reset||!this.valid||changed?0:Math.min(.98,Math.max(0,historyWeight));
     this.params[17]=Math.max(0,depthThreshold);
+    this.params[18]=Math.min(1,Math.max(0,movementFalloff));
     device.queue.writeBuffer(this.uniform,0,this.params);
     const pipeline=this.pipeline(depth.format.startsWith('depth'),reflect,!!objectMotion);
     // Cache one binding set for each direction of the history swap.

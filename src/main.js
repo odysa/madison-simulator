@@ -504,7 +504,7 @@ async function prepare(startsInside=!!initialVisit){
       });
       enablePad($('#stick'),player,activity);
       rayOptions();
-      if(import.meta.env.DEV||(import.meta.env.MODE==='campus'&&new URLSearchParams(location.search).has('benchmark')))window.tour={game,state,player,atlas,guide,race,flock,friends,counters,indoors,enter,travel,settings,audio,view:()=>view};
+      if(import.meta.env.DEV||((import.meta.env.MODE==='campus'||import.meta.env.VITE_RENDER_BENCH==='1')&&link.has('benchmark')))window.tour={game,state,player,atlas,guide,race,flock,friends,counters,indoors,enter,travel,settings,audio,view:()=>view};
     }catch(err){problem=err;console.error(err)}
   })();
   return booting

@@ -1,16 +1,17 @@
 # Comparing the campus renderers
 
-**Both requests on the normal Vite development server use WebGL.** For the opt-in campus build use [the campus test](webgpu.md#campus-checks). The historical harness below does not compare WebGPU against WebGL.
-
-Use a local Vite development build. The player, campus and render loop must be the same in both runs. The separate GPU lab renders different content and cannot serve as the gameplay baseline.
+Build both production entries together with the benchmark flag. This exposes the test handle only when the benchmark query is present in the WebGL build. Ordinary Vite development serves WebGL for both URLs.
 
 ```sh
-npm run dev -- --host 127.0.0.1 --port 5174 --strictPort
+VITE_RENDER_BENCH=1 npm run build:gpu
+npm run preview -- --host 127.0.0.1 --port 4173 --strictPort
 # In another terminal
-URL=http://127.0.0.1:5174/ OUT=../renderer-samples node tests/webgpu-routes.mjs
+URL=http://127.0.0.1:4173/ OUT=../renderer-samples node tests/webgpu-routes.mjs
 ```
 
-Set `CHROME` to the executable of the browser you want to test. Keep the browser version, viewport, device and power settings fixed. The default run uses 1280 × 720, device scale 1, Auto quality, 30 warm-up frames and 300 measured intervals per stop. For a quick wiring check use `SMOKE=1` (400 × 240, one warm-up frame and three intervals). This small sample cannot establish performance or visual parity. Override `WIDTH`, `HEIGHT`, `FRAMES`, `WARMUP` and `QUALITY` as needed. Set `MODES=webgpu,webgl` to reverse order on a second run. Use different output folders for repeated runs.
+Set SOFTWARE=1 to request Chromium SwiftShader on a CPU host. The benchmark requires matching viewport and drawing buffer sizes. Use a fixed quality setting if dynamic resolution or automatic supersampling would change the size. Only compare runs with the same effective quality and no fallback. For a subset, specify STOPS=terrace,bascom or add brats-sign for a storefront angle.
+
+Keep the browser version, viewport, device and power settings fixed. The default run uses 1280 × 720, device scale 1, Auto quality, 30 warm-up frames and 300 measured intervals per stop. For a quick wiring check use `SMOKE=1` (400 × 240, one warm-up frame and three intervals). This small sample cannot establish performance or visual parity. Override `WIDTH`, `HEIGHT`, `FRAMES`, `WARMUP` and `QUALITY` as needed. Set `MODES=webgpu,webgl` to reverse order on a second run. Use different output folders for repeated runs.
 
 Each requested mode starts a fresh Chromium process. The script clicks Play and uses the game's travel function to load the Terrace, Howard Temin Lakeshore Path, Bascom Hill, State Street near State Street Brats and Goodspeed Family Pier on Lake Mendota. Coordinates come from the game's place pins and the surveyed storefront in `tests/street-doors.mjs`. Starting from each resolved location, the script advances the camera 0.8 m and turns 22° right over a fixed number of submitted frames. This measures rendering during a short approach, not keyboard handling or the cost of walking between neighborhoods. Moving traffic, wind, streaming and shader warm-up can vary. Each PNG is taken after sampling.
 

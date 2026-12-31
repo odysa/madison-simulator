@@ -1,12 +1,13 @@
-// Run against the Vite development server. See docs/webgpu-routes.md.
+// Run against the opt-in dual production benchmark build. See docs/webgpu-routes.md.
 import {chromium} from 'playwright';
 import {existsSync,mkdirSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {PLACES} from '../src/places.js';
 
 const env=process.env;
-const places=['terrace','lakeshore','bascom','state-street','mendota'].map(id=>
-  PLACES.find(p=>p.id===id)??{id,name:'State Street',x:324.8,z:241.8,yaw:81,pitch:-2});
+const places=(env.STOPS||'terrace,lakeshore,bascom,state-street,mendota').split(',').map(id=>
+  PLACES.find(p=>p.id===id)??({'state-street':{id,name:'State Street',x:324.8,z:241.8,yaw:81,pitch:-2},'brats-sign':{id,name:'Brats',x:326.15,z:234.1,yaw:180,pitch:16}})[id]);
+if(places.some(p=>!p))throw Error('Unknown stop');
 const smoke=env.SMOKE==='1';
 const number=(key,fallback)=>{
   const n=Number(env[key]??fallback);
@@ -52,10 +53,11 @@ async function sample({place,frames,warm}){
     }
   }
   return new Promise((resolve,reject)=>{
-    const timeout=setTimeout(()=>finish(Error('No progress at '+place.id)),240000);
+    const timeout=setTimeout(()=>finish(Error('No progress at '+place.id)),420000);
     function finish(error){
       clearTimeout(timeout);
       g.render=render;
+      g.handling=0;
       if(error){reject(error);return}
       poll();
       for(const q of pending)gl.deleteQuery(q);
@@ -124,10 +126,11 @@ for(const requested of modes){
   try{
     const page=await browser.newPage({viewport,deviceScaleFactor:1});
     run.browser=browser.version();
-    page.setDefaultTimeout(240000);
+    page.setDefaultTimeout(420000);
+    page.on('console',m=>{if(m.type()==='error'){run.errors.push(m.text().slice(0,750));console.warn(run.errors.at(-1))}});
     page.on('pageerror',e=>run.errors.push(e.message));
     await page.routeWebSocket(u=>['127.0.0.1','localhost'].includes(u.hostname),()=>{});
-    const url=new URL(env.URL||'http://127.0.0.1:5174/');
+    const url=new URL(env.URL||'http://127.0.0.1:4173/');
     url.search=new URLSearchParams({renderer:requested,benchmark:1,quality,start:'terrace',mode:'walk'});
     console.log('Opening',url.href);
     await page.goto(url.href);
@@ -146,11 +149,13 @@ for(const requested of modes){
     run.fallback=run.active!==requested;
     console.log('Loaded',requested,run.active,run.adapter,run.reason);
     save();
+    if(run.fallback)throw Error('Requested '+requested+' but loaded '+run.active);
     for(const place of places){
       const raw=await page.evaluate(sample,{place,warm,frames});
       const {times,cpuMs,calls,triangles,gpuMs,...meta}=raw;
       const intervals=times.slice(1).map((v,i)=>v-times[i]);
       const screenshot=requested+'-'+place.id+'.png';
+      if(meta.drawingBuffer.join()!==[viewport.width,viewport.height].join())throw Error('Unexpected buffer size '+meta.drawingBuffer);
       await page.screenshot({path:join(out,screenshot)});
       const line={id:place.id,screenshot,...meta,fps:rounded(frames*1000/(times.at(-1)-times[0])),
         over50ms:intervals.filter(ms=>ms>50).length,

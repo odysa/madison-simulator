@@ -31,7 +31,7 @@ export async function openCampus(canvas){
     // when a cockpit clears depth and loads the existing color.
     renderer.outputColorSpace=T.LinearSRGBColorSpace;
     const overlays=new WeakSet();
-    renderer.campusPresent=await presenter(device,false);
+    renderer.campusPresent=await presenter(device,false,true);
     addEventListener('pagehide',e=>{if(!e.persisted){closing=true;device.destroy()}},{once:true});
     const translate=gameMaterials(),render=renderer.render.bind(renderer);
     // The game owns its materials. Simulation and streaming must keep seeing

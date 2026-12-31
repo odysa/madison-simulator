@@ -10,8 +10,8 @@ const turn=new T.Quaternion().setFromEuler(new T.Euler(COURT.tilt,-yaw,COURT.ban
 const ease=u=>{u=clamp(u,0,1);return u*u*(3-2*u)};
 const mix=(a,b,k)=>a+(b-a)*k;
 
-function backdrop(plate){
-  const m=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+function backdropMaterial(plate){
+  return new T.ShaderMaterial({
     depthTest:false,depthWrite:false,
     uniforms:{image:{value:plate},windowRect:{value:new T.Vector4()},pixel:{value:new T.Vector2()}},
     vertexShader:`
@@ -34,7 +34,10 @@ function backdrop(plate){
           texture2D(image,q+a*vec2(.41,-.87)).rgb+texture2D(image,q-a*vec2(.41,-.87)).rgb);
         gl_FragColor=vec4(s,1.);
       }`
-  }));
+  })
+}
+function backdrop(plate){
+  const m=new T.Mesh(new T.PlaneGeometry(2,2),backdropMaterial(plate));
   m.frustumCulled=false;m.renderOrder=-100;
   return m
 }
@@ -49,6 +52,7 @@ export class BagsView{
     this.original=this.renderer.getSize(new T.Vector2());
     this.scene=new T.Scene();
     this.cam=new T.PerspectiveCamera(viewAngle,1,.05,21);
+    if(this.renderer.backend?.isWebGPUBackend)this.cam.coordinateSystem=T.WebGPUCoordinateSystem;
     this.cam.position.set(0,eye,distance);
     this.cam.updateMatrixWorld();
     const world=new T.Matrix4().makeRotationFromQuaternion(turn).setPosition(COURT.x,COURT.y,COURT.z);
@@ -88,8 +92,15 @@ export class BagsView{
     this.plate=new T.FramebufferTexture(W,H);
     // Runtime's opaque WebGL2 back buffer is RGB. WebGL rejects copying
     // from this framebuffer to the four-channel default on some drivers.
-    this.plate.format=T.RGBFormat;this.plate.internalFormat='RGB8';
+    if(!renderer.backend?.isWebGPUBackend){this.plate.format=T.RGBFormat;this.plate.internalFormat='RGB8'}
     this.plate.minFilter=this.plate.magFilter=T.LinearFilter;
+    if(renderer.backend?.isWebGPUBackend){
+      // The adapter caches translated materials. A resized canvas owns a
+      // new plate, so retire its old bindings with the old material.
+      const old=this.back.material;
+      this.back.material=backdropMaterial(this.plate);
+      old.dispose()
+    }
     const u=this.back.material.uniforms;
     u.image.value=this.plate;u.pixel.value.set(1/W,1/H);
     optics.temporal.reset();optics.rays.reset();
@@ -97,7 +108,15 @@ export class BagsView{
       game.landscape.view.render(game.landscape.cells,cam,q>0);
       game.weather.reflect(renderer,scene,cam,time,q,true);
       optics.render(scene,cam,time,q);
-      renderer.copyFramebufferToTexture(this.plate)
+      if(renderer.backend?.isWebGPUBackend){
+        // The compute presenter writes the swap chain directly. There is no
+        // active Three render pass for copyFramebufferToTexture here.
+        renderer.initTexture(this.plate);
+        const {device}=renderer.backend,encoder=device.createCommandEncoder();
+        encoder.copyTextureToTexture({texture:renderer.getContext().getCurrentTexture()},
+          {texture:renderer.backend.get(this.plate).texture},[W,H]);
+        device.queue.submit([encoder.finish()])
+      }else renderer.copyFramebufferToTexture(this.plate)
     }finally{
       renderer.setRenderTarget(null);
       optics.temporal.reset();optics.rays.reset();

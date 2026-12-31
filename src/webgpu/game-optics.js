@@ -20,6 +20,8 @@ export class Optics{
     renderer.shadowMap.enabled=true;
     this.sun.castShadow=true;
     this.sun.shadow.autoUpdate=false;
+    this.sun.shadow.camera.layers.set(1);
+    renderer.shadowMap.type=T.PCFShadowMap;
     this.sun.shadow.normalBias=.046;
     this.sun.shadow.bias=-.00015;
     this.fill=new T.HemisphereLight(0xeaf4ff,0xe5c292,1.2);
@@ -76,8 +78,8 @@ export class Optics{
     const reflections=!inside&&header?.x>0&&this.tracer.atlas?this.tracer.encode(encoder,
       {depth,inverseViewProjection:this.inv,cameraPosition:camera.position,waterHeight:0}):null;
     const shaded=this.ao.encode(encoder,{camera,color,depth});
-    const frame=this.temporal.encode(encoder,{color:shaded,depth,width,height,reprojection:this.motion.elements,reflections});
-    r.campusPresent(encoder,this.screen.getCurrentTexture(),frame);
+    const frame=this.temporal.encode(encoder,{color:shaded,depth,width,height,reprojection:this.motion.elements,historyWeight:.844,movementFalloff:.287,reflections});
+    r.campusPresent(encoder,this.screen.getCurrentTexture(),frame,this.u.exposure.value,light.afternoon?1-light.u.keyLight.value.z:0);
     if(this.capture){
       const row=Math.ceil(width/64)*256;
       const read=device.createBuffer({size:row*height,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST});

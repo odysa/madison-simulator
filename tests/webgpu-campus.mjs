@@ -31,7 +31,11 @@ try{
   await page.waitForFunction(()=>window.tour?.view()==='game'||location.search.includes('renderer=webgl'));
   assert(!page.url().includes('renderer=webgl'),'WebGL fallback');
   for(const id of (process.env.STOPS??'bascom,state-street,lakeshore,mendota,terrace').split(',').filter(Boolean)){
-    const place=PLACES.find(p=>p.id===id)??{id,name:'State Street',x:324.8,z:241.8,yaw:81,pitch:-2};
+    const place=PLACES.find(p=>p.id===id)??{
+      'state-street':{id,name:'State Street',x:324.8,z:241.8,yaw:81,pitch:-2},
+      'brats-sign':{id,name:'State Street Brats',x:326.15,z:234.1,yaw:180,pitch:16}
+    }[id];
+    assert(place,'Unknown stop '+id);
     const n=await page.evaluate(async p=>{
       if(p.id!=='bascom')await tour.travel(p,'walk');
       if(!tour.game.renderer.backend.isWebGPUBackend)throw Error('Wrong renderer');

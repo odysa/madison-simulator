@@ -1,5 +1,9 @@
+import {sky,water} from './game-lake.js';
+import {lawnProfile,leafSurface} from './campus-vegetation.js';
+import {architecture,sash} from './game-facades.js';
 // Adapt the runtime's shared light uniforms and surveyed geometry directly.
 // Keep the GLSL materials alive as owners of simulation state and textures.
+import {minigameMaterial} from './minigames.js';
 import {indoorMaterial} from './indoor-materials.js';
 import * as T from 'three/webgpu';
 import {attribute,atan,cameraFar,cameraPosition,cameraViewMatrix,dFdx,dFdy,float,fwidth,mix,normalWorldGeometry,
@@ -8,40 +12,6 @@ import {attribute,atan,cameraFar,cameraPosition,cameraViewMatrix,dFdx,dFdy,float
 const live=wrapper=>uniform(wrapper.value).onRenderUpdate(()=>wrapper.value);
 const linear=rgb=>rgb.max(0).pow(2.2);
 const world=positionWorld.xz;
-
-function sky(u,ray){
-  const sun=live(u.sun),turn=live(u.skyTurn),weather=live(u.climate);
-  const drift=live(u.time).mul(.0048).sin().mul(.0043).mul(ray.dot(sun).smoothstep(.48,.941).oneMinus());
-  const a=atan(ray.x,ray.z.negate()).mul(.1591549431).add(turn.x).add(drift);
-  const b=atan(ray.y.max(0).mul(turn.y),ray.xz.length().max(.000001)).mul(.63661977);
-  const sample=texture(u.skyDome.value,vec2(a,b)).level(.02).rgb;
-  const day=sample.mul(mix(vec3(1,1.013,1),vec3(.879,1.014,1.058),sample.r.smoothstep(.54,.89).oneMinus()));
-  const clear=mix(day,vec3(.812,.864,.916),b.smoothstep(0,.14).oneMinus().mul(.327));
-  const cloud=mix(clear,vec3(.702,.735,.768),weather.x);
-  return linear(mix(cloud,mix(vec3(.082,.094,.158),vec3(.212,.19,.178),weather.x),weather.y))
-}
-
-function water(u){
-  const p=world,t=live(u.time),sun=live(u.sun);
-  const slope=coord=>texture(u.slopes.value,coord).rg.sub(.5);
-  const wind=slope(p.mul(.0116).add(t.mul(vec2(-.006,.003))));
-  const wave=slope(p.mul(.047).sub(t.mul(vec2(.013,.016))).add(wind.mul(.014)));
-  const rotated=vec2(p.dot(vec2(.743,-.669)),p.dot(vec2(.669,.743)));
-  const cross=slope(rotated.mul(.132).sub(t.mul(vec2(.009,.052))).add(wave.mul(.022)));
-  const ripple=slope(p.mul(.337).add(t.mul(vec2(.053,-.081))).add(cross.mul(.026))).yx;
-  const twist=vec2(cross.dot(vec2(.743,.669)),cross.dot(vec2(-.669,.743)));
-  const micro=wind.mul(.16).add(wave.mul(.69)).add(twist.mul(.54)).add(ripple.mul(.36)).mul(.418);
-  const n=vec3(micro.x,1,micro.y).normalize(),eye=cameraPosition.sub(positionWorld).normalize();
-  const ray=eye.negate().reflect(n);
-  const fresnel=n.dot(eye).abs().oneMinus().pow(5);
-  const projection=live(u.mirrorVP).mul(vec4(positionWorld,1));
-  const st=projection.xy.div(projection.w.max(.01)).mul(vec2(.5,-.5)).add(.5).add(micro.mul(.014));
-  const edge=st.min(st.oneMinus());
-  const valid=edge.x.min(edge.y).smoothstep(0,.035).mul(live(u.hasMirror)).mul(projection.w.smoothstep(.01,.5));
-  const env=mix(sky(u,ray),texture(u.reflection.value,st).rgb,valid);
-  return mix(vec3(.018,.098,.129),env,fresnel.mul(.65).add(.125))
-    .add(ray.dot(sun).max(0).pow(520).mul(2))
-}
 
 // One RGBA array lookup supplies the tangent normal, roughness and
 // occlusion. Derive the tangent frame in world metres, as in surface.js.
@@ -90,15 +60,15 @@ function terrain(m,u,defines){
     const growth=texture(u.grassMap.value,vec2(a,b)).sub(.5);
     const fine=vec2(p.dot(vec2(.147231,.085612)),p.dot(vec2(-.085612,.147231)));
     const fescue=texture(u.grassMap.value,fine.add(growth.rg.mul(.107))).sub(.5);
-    const laid=p.add(growth.rg.mul(.174)).add(fescue.rg.mul(.023));
+    const laid=p.add(layer(31,1/.026).yx.sub(.5).mul(.137)).add(growth.rg.mul(.174)).add(fescue.rg.mul(.023));
     const stems=vec2(laid.dot(vec2(.833,-.553)),laid.dot(vec2(.553,.833)));
     const short=texture(u.palette.value,stems.div(2.27)).depth(36).rgb.sub(vec3(.322,.379,.1));
     const lawn=short.mul(.671).add(layer(1,2.863).sub(vec3(.514,.529,.238)).mul(.43));
     const stress=growth.rgb.dot(vec3(.765,.478,.227)).add(fescue.r.mul(.413)).add(positionWorld.y.smoothstep(2,14).mul(.052)).sub(.039);
     const straw=growth.g.mul(.134).add(fescue.g.mul(.497)).add(fescue.b.mul(.911));
     const faded=stress.smoothstep(-.165,.374).mul(.639).add(straw.smoothstep(.013,.29).mul(.27)).add(.091);
-    const rough=growth.gba.dot(vec3(.018,.069,.082)).add(fescue.dot(vec4(.064,.148,.197,.238)));
-    grass=mix(vec3(.248,.418,.162),vec3(.477,.48,.293),faded).add(lawn).max(.023).mul(rough.add(1))
+    const tone=mix(vec3(.248,.418,.162),vec3(.477,.48,.293),faded);
+    grass=lawnProfile(tone.add(lawn).max(.023),p,mask,growth,fescue,faded,u.grassMap.value)
   }
   const concrete=mix(layer(2,4.31),layer(37,1.94),.81).mul(vec3(1.027,1.032,1.064));
   const road=mix(layer(3,3.62),layer(45,1.93),.471).mul(vec3(.954,.966,.981));
@@ -185,13 +155,20 @@ function turf(m,u){
   const p=positionLocal,delta=p.sub(cameraPosition).length();
   const reach=live(u.highQuality).mul(1.54).add(6.27).add(strip.select(float(1.17),float(0)));
   const life=delta.smoothstep(reach.mul(.393),reach).oneMinus();
-  const ground=sod(u,p.xz);
+  const phase=live(u.time).mul(1.78).add(p.x.mul(1.62)).add(p.z.mul(2.28));
+  const air=phase.sin().add(phase.mul(2.613).sin().mul(.36));
+  const growth=life.mul(live(u.climate).z.smoothstep(.25,.8).mul(.93).oneMinus());
+  const point=p.xz.add(vec2(.009,.004).mul(air).mul(uv().y.pow(2)).mul(growth));
+  const ground=sod(u,point);
   const foot=strip.select(float(-.026),float(-.012));
-  const height=foot.add(positionGeometry.y.sub(foot).mul(life).mul(ground.smoothstep(.21,.59)));
-  m.positionNode=vec3(p.x,ground.add(height),p.z);
+  const height=foot.add(positionGeometry.y.sub(foot).mul(growth).mul(ground.smoothstep(.21,.59)));
+  m.positionNode=vec3(point.x,ground.add(height),point.y);
   const sample=texture(u.tufts.value,vec2(uv().x,uv().y.mul(.887).add(4.054).sub(id).mul(.25)));
-  m.maskNode=varying(life).greaterThan(.063).and(strip.not().or(sample.a.greaterThan(.56)));
-  return attribute('tint','vec3').mul(strip.select(sample.rgb.div(sample.a.max(.1)),vec3(1)))
+  m.maskNode=varying(life).greaterThan(.063).and(strip.not().or(varying(height).greaterThanEqual(-.003).and(sample.a.greaterThanEqual(varying(life).mul(.061).add(.533)))));
+  const fiber=mix(vec3(.366,.468,.193),sample.rgb.div(sample.a.max(.1)),sample.a.smoothstep(.288,.741));
+  const tip=uv().y.smoothstep(.139,.888);
+  const bright=mix(float(1.184),tip.mul(.114).add(1.02).mul(1.105),varying(life));
+  return attribute('tint','vec3').mul(strip.select(fiber,vec3(1))).mul(bright)
 }
 
 function surface(mesh,src,m){
@@ -248,6 +225,7 @@ function surface(mesh,src,m){
     m.maskNode=positionWorld.y.greaterThan(0);
     return snow.select(vec3(.8,.82,.85),vec3(.66,.71,.76))
   }
+  if(u.trees&&u.palette?.value&&attrs.tile&&attrs.uv)return leafSurface(m,u,base);
   if(attrs.leafOrigin)return litter(m,u,!!src.defines?.LEAF_CONTACT);
   if(u.tufts?.value)return turf(m,u);
   if(attrs.blockN){
@@ -326,18 +304,7 @@ function surface(mesh,src,m){
     m.opacityNode=alpha.mul(id.greaterThan(47).and(id.lessThan(70)).select(live(u.foliageYear).x.oneMinus(),float(1)))
   }
   let tinted=base.mul(use.select(color,vec3(1)));
-  if(u.letterMask?.value){
-    const letter=id.equal(-12),mark=id.lessThanEqual(-16).and(id.greaterThanEqual(-29)).and(id.notEqual(-26));
-    const cell=id.lessThanEqual(-27).select(vec2(id.negate().sub(23),0),
-      id.lessThanEqual(-22).select(vec2(id.negate().sub(22),0),vec2(id.negate().sub(14),1)));
-    const atlas=cell.add(uv().fract().mul(.966)).add(.017).mul(vec2(.125,.2));
-    const sign=texture(u.letterMask.value,letter.select(uv(),atlas));
-    m.opacityNode=mark.or(letter).select(sign.a,alpha);
-    const glass=id.equal(-56).or(id.equal(-1)).or(id.equal(-26)).or(id.lessThanEqual(-13).and(id.greaterThanEqual(-15)));
-    const ray=positionWorld.sub(cameraPosition).normalize().reflect(normalWorldGeometry);
-    const glazing=mix(base.mul(.35),sky(u,ray).max(.0001).pow(1/2.2),.38);
-    tinted=glass.select(glazing,mark.select(base.mul(sign.r.mul(.98).add(.196)),tinted))
-  }
+  if(u.letterMask?.value)tinted=architecture(mesh,m,u,id,base,tinted,sky);
   if(!u.shoots&&mesh.geometry.attributes.normal&&src.vertexShader.includes('vTile=tile;')){
     const facade=id.greaterThanEqual(100),wall=id.sub(100).div(4).floor();
     const n=normalWorldGeometry;
@@ -348,13 +315,13 @@ function surface(mesh,src,m){
     const win=texture(u.palette.value,uv()).depth(id.sub(100).mod(4).add(16).toInt());
     const strength=facade.select(win.a.oneMinus(),id.greaterThan(0).and(id.lessThan(16)).select(float(1),float(0)));
     relief(m,u,layer,facade.select(st,uv()),strength.mul(.864));
-    return facade.select(mix(masonry.mul(base),win.rgb,win.a),tinted)
+    return facade.select(mix(masonry.mul(base),src.vertexShader.includes("vOpening")?sash(win,n):win.rgb,win.a),tinted)
   }
   return tinted
 }
 
 function translate(mesh,src){
-  const room=indoorMaterial(mesh,src);
+  const room=minigameMaterial(mesh,src)??indoorMaterial(mesh,src);
   if(room)return room;
   const u=src.uniforms,skyOnly=src.vertexShader.includes('p.xyww')&&u.skyDome?.value;
   const basic=skyOnly||u.slopes?.value||u.crowns?.value||!mesh.geometry.attributes.normal;
@@ -366,7 +333,7 @@ function translate(mesh,src){
   if(skyOnly){
     m.positionNode=positionGeometry.mul(cameraFar.mul(.8)).add(cameraPosition);
     m.colorNode=sky(u,positionGeometry.normalize());m.fog=false
-  }else if(u.slopes?.value&&u.skyDome?.value)m.colorNode=water(u);
+  }else if(u.slopes?.value&&u.skyDome?.value)m.colorNode=water(u,m);
   else if(u.crowns?.value)m.colorNode=crowns(m,u);
   else m.colorNode=linear(surface(mesh,src,m));
   return m
@@ -398,12 +365,13 @@ export function gameMaterials(){
     }
     const u=src.uniforms;
     const sky=u.skyDome?.value,palette=u.palette?.value,crown=u.crowns?.value,detail=u.reliefMap?.value;
+    const plants=u.trees?.value,shoots=u.shoots?.value;
     const last=signatures.get(mesh);
-    if(last&&last.src===src&&last.g===g&&last.sky===sky&&last.palette===palette&&last.crown===crown&&last.detail===detail)return last.material;
-    const key=[Object.keys(g.attributes).join(','),mesh.name==='Granite seating steps and level promenades',sky?.id,palette?.id,crown?.id,detail?.id].join('|');
+    if(last&&last.plants===plants&&last.shoots===shoots&&last.src===src&&last.g===g&&last.sky===sky&&last.palette===palette&&last.crown===crown&&last.detail===detail)return last.material;
+    const key=[Object.keys(g.attributes).join(','),mesh.name==='Granite seating steps and level promenades',sky?.id,palette?.id,crown?.id,detail?.id,plants?.id,shoots?.id].join('|');
     if(!entries.has(key))entries.set(key,translate(mesh,src));
     const material=entries.get(key);
-    signatures.set(mesh,{src,g,sky,palette,crown,detail,material});
+    signatures.set(mesh,{src,g,plants,shoots,sky,palette,crown,detail,material});
     return material
   }
 }

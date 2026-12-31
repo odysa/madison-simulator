@@ -5,6 +5,11 @@ import {existsSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {PerspectiveCamera,WebGPUCoordinateSystem} from 'three';
 
+// Optional exact comparison against a prior standalone AO implementation.
+// git show feb118f:src/webgpu/ao.js > /tmp/ao-reference.js
+// Add AO_BENCH=1 for paired timings.
+// AO_REFERENCE=/tmp/ao-reference.js node tests/webgpu-ao.mjs
+const reference=process.env.AO_REFERENCE;
 const camera=new PerspectiveCamera(65,1,.065,11200);
 camera.coordinateSystem=WebGPUCoordinateSystem;
 camera.updateProjectionMatrix();
@@ -14,17 +19,19 @@ const browser=await chromium.launch({
 });
 try{
   const page=await browser.newPage();
-  await page.route('http://localhost/**',r=>r.request().url().endsWith('/ao.js')?
+  await page.route('http://localhost/**',r=>r.request().url().endsWith('/ref.js')?
+    r.fulfill({path:reference,contentType:'text/javascript'}):r.request().url().endsWith('/ao.js')?
     r.fulfill({path:'src/webgpu/ao.js',contentType:'text/javascript'}):
     r.fulfill({body:'<main></main>',contentType:'text/html'}));
   await page.goto('http://localhost/');
-  const results=await page.evaluate(async elements=>{
+  const results=await page.evaluate(async ({elements,compare,benchmark})=>{
     const {AmbientOcclusion}=await import('/ao.js');
     const adapter=await navigator.gpu.requestAdapter();
     if(!adapter)throw Error('Missing WebGPU adapter');
     const d=await adapter.requestDevice();
     d.pushErrorScope('validation');
-    const ao=new AmbientOcclusion(d);
+    const Ref=compare?(await import('/ref.js')).AmbientOcclusion:null;
+    const ao=new AmbientOcclusion(d),ref=Ref&&new Ref(d);
     const camera={projectionMatrix:{elements}};
     // Draw a nearer left half into the cleared background.
     const module=d.createShaderModule({code:`
@@ -37,6 +44,7 @@ try{
       fragment:{module,entryPoint:'fragment',targets:[]},
       depthStencil:{format:'depth32float',depthWriteEnabled:true,depthCompare:'always'}});
     const usage=GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING;
+    const runs=[];
     let previous;
     async function sample(distance,size=97){
       const depth=d.createTexture({format:'depth32float',size:[size,size],usage});
@@ -53,26 +61,55 @@ try{
       const output=ao.encode(encoder,{camera,color,depth});
       if(previous&&((output===previous)!==(previous.width===size)))throw Error('AO resize or reuse failure');
       previous=output;
-      const dst=d.createBuffer({size:256,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ});
-      encoder.copyTextureToBuffer({texture:output,origin:[Math.floor(size/2),Math.floor(size/2)]},
-        {buffer:dst,bytesPerRow:256},[1,1]);
+      const old=ref?.encode(encoder,{camera,color,depth});
+      const pitch=Math.ceil(size*8/256)*256;
+      const bytes=size*pitch;
+      const dst=d.createBuffer({size:bytes*(compare?2:1),usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ});
+      encoder.copyTextureToBuffer({texture:output},{buffer:dst,bytesPerRow:pitch},[size,size]);
+      if(compare)encoder.copyTextureToBuffer({texture:old},{buffer:dst,bytesPerRow:pitch,offset:bytes},[size,size]);
       d.queue.submit([encoder.finish()]);
       const err=await d.popErrorScope();
       if(err)throw Error(err.message);
       d.pushErrorScope('validation');
       await dst.mapAsync(GPUMapMode.READ);
       const view=new DataView(dst.getMappedRange());
-      const values=[0,2,4,6].map(i=>view.getFloat16(i,true));
+      if(compare){
+        for(let y=0;y<size;y++)for(let x=0;x<size*8;x+=2){
+          const i=y*pitch+x;
+          if(view.getUint16(i,true)!==view.getUint16(i+bytes,true)){
+            throw Error('AO mismatch at '+[size,distance,Math.floor(x/8),y,(x%8)/2])
+          }
+        }
+      }
+      const values=[0,2,4,6].map(i=>view.getFloat16(Math.floor(size/2)*(pitch+8)+i,true));
+      if(benchmark&&size===513){
+        // ABBA order. Three encodes per sample, including submission and
+        // queue completion. These timings are not hardware GPU timestamps.
+        for(let i=0;i<24;i++){
+          const which=(i%4===0||i%4===3)?ref:ao;
+          const start=performance.now();
+          const cmd=d.createCommandEncoder();
+          for(let j=0;j<3;j++)which.encode(cmd,{camera,color,depth});
+          d.queue.submit([cmd.finish()]);
+          await d.queue.onSubmittedWorkDone();
+          runs.push([which===ref?'ref':'ao',(performance.now()-start)/3]);
+        }
+      }
       dst.unmap();dst.destroy();depth.destroy();color.destroy();
       return values
     }
     const values={flat:await sample(2),contact:await sample(2.12),gap:await sample(4),
       sky:await sample(Infinity),oddResize:await sample(2.12,71),tiny:await sample(2.12,1)};
-    ao.dispose();
+    if(compare){
+      // A larger image also exercises the 44-pixel radius cap.
+      await sample(2.12,513);
+      if(benchmark)values.runs=runs
+    }
+    ao.dispose();ref?.dispose();
     const err=await d.popErrorScope();
     if(err)throw Error(err.message);
     d.destroy();return values
-  },camera.projectionMatrix.elements);
+  },{elements:camera.projectionMatrix.elements,compare:!!reference,benchmark:process.env.AO_BENCH==='1'});
   for(const name of ['flat','sky','gap','tiny'])assert.deepEqual(results[name],[1,.5,.25,.75]);
   for(const name of ['contact','oddResize']){
     const [r,g,b,a]=results[name];

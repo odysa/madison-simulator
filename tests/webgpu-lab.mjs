@@ -13,7 +13,7 @@ try{
   page.on('response',r=>{if(r.status()>=400)console.log(r.status(),r.url())});
   const scripts=[];
   page.on('request',r=>{if(r.resourceType()==='script')scripts.push(r.url())});
-  await page.goto(base+'?renderer=webgpu&capture',{waitUntil:'commit'});
+  await page.goto(base+'?renderer=webgpu&study=1&capture',{waitUntil:'commit'});
   await page.waitForURL(u=>u.pathname.endsWith('/gpu.html'),{waitUntil:'commit'});
   await page.waitForFunction(()=>window.__madverseRenderer?.ready||!location.pathname.endsWith('gpu.html'),null,{timeout:110000});
   assert(page.url().includes('gpu.html'),'Unexpected WebGL fallback');
@@ -31,7 +31,7 @@ try{
   assert.deepEqual(errors,[]);
   if(process.env.WALK){
     await page.setViewportSize({width:400,height:240});
-    await page.goto(base+'?renderer=webgpu&scale=0.75',{waitUntil:'commit'});
+    await page.goto(base+'?renderer=webgpu&study=1&scale=0.75',{waitUntil:'commit'});
     await page.waitForURL(u=>u.pathname.endsWith('/gpu.html')&&u.searchParams.has('scale'),{waitUntil:'commit'});
     await page.waitForFunction(()=>window.__madverseRenderer?.ready,null,{timeout:110000});
     const advance=async()=>{

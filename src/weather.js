@@ -397,8 +397,9 @@ export class Weather{
     const corner=this.point.set((Math.sign(n.x)+m[8])/m[0],(Math.sign(n.y)+m[9])/m[5],-1,(1+m[10])/m[14]);
     const dot=plane.dot(corner);
     if(dot<.001){this.waterUniforms.hasMirror.value=0;return}
-    plane.multiplyScalar(2/dot);
-    m[2]=plane.x;m[6]=plane.y;m[10]=plane.z+1;m[14]=plane.w;
+    const webgpu=mirror.coordinateSystem===T.WebGPUCoordinateSystem;
+    plane.multiplyScalar((webgpu?1:2)/dot);
+    m[2]=plane.x;m[6]=plane.y;m[10]=plane.z+(webgpu?0:1);m[14]=plane.w;
     mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert();
     this.waterUniforms.hasMirror.value=0;
     const previous=renderer.getRenderTarget();

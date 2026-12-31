@@ -155,7 +155,7 @@ export class MotorcycleMirrors{
   // A real picture is worth it only where the game itself runs well.
   wanted(renderer){
     const {game}=this;
-    if(!game||this.failed||game.software||!(game.q>0)||renderer.getContext().isContextLost())return false;
+    if(!game||this.failed||game.software||!(game.q>0)||renderer.getContext().isContextLost?.())return false;
     const pace=game.settings.quality==='auto'?game.average:0;
     this.slow=pace>1/(this.slow?42:30);
     return !this.slow
@@ -258,7 +258,7 @@ export class MotorcycleMirrors{
       // Sending a photograph takes long. The main view does it when it needs one.
       for(const u of this.pictures){
         const {value:t}=u,{image}=t??{};
-        if(image&&!image.data&&!image.getContext&&renderer.properties.get(t).__version!==t.version)lend(u,'value',blank)
+        if(renderer.properties&&image&&!image.data&&!image.getContext&&renderer.properties.get(t).__version!==t.version)lend(u,'value',blank)
       }
       renderer.render(this.stage,eye);
       // The first one has to be complete. Later a new piece may be a moment late.
@@ -284,7 +284,7 @@ export class MotorcycleMirrors{
       if(o.frustumCulled&&!frustum.intersectsObject(o))return;
       if(!sent.has(o)){
         const materials=[].concat(o.material),programs=()=>materials.map(m=>properties.get(m).currentProgram);
-        if(!programs().every(p=>this.met.has(p))){
+        if(properties&&!programs().every(p=>this.met.has(p))){
           ready=false;
           if(programs().includes(undefined)&&fresh++<3)this.prepare(o,renderer,eye);
           for(const p of programs())if(p)this.ask(p);

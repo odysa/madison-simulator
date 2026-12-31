@@ -1,6 +1,6 @@
-# Browser WebGPU study
+# Browser WebGPU campus preview
 
-Follow [#398](https://github.com/odysa/madverse/issues/398). This branch contains a walkable rendering experiment at Memorial Union Terrace. The default game, offline build and multiplayer use WebGL2. The experimental page has no room connection, NPCs, activities, traffic or interiors. Do not use it to measure full-game gains.
+Follow [#398](https://github.com/odysa/madverse/issues/398). The experimental build compiles the same main.js, Runtime, player, world, indoor visits, simulation, UI and multiplayer client for two backends. The default build and default selection remain WebGL2. No server changes. WebGPU is opt-in and **does not have visual or gameplay parity yet**.
 
 ## Run locally
 
@@ -12,9 +12,39 @@ npm run build:gpu
 npm run preview
 ```
 
-Open the preview root with `?renderer=webgpu`. Walk with WASD, drag to turn, hold Shift to run, press R to return. Optional `&scale=0.75` tests reconstruction at lower internal resolution. Default scale is 1. Choose Full game or `?renderer=webgl` to play. The selector runs only in the dual build. Vite dev and the normal production build serve the full game and record a fallback for WebGPU requests.
+Open the preview root with one of these query strings.
 
-The experimental build emits two independent entries. It selects a module before loading Three. A missing API, missing adapter, initialization error or lost device leads to the full game. Diagnostics appear in `window.__madverseRenderer`. A fatal error after loading the GPU module necessarily incurs a second load. No native runtime or new server messages are required.
+| Query | Entry |
+| --- | --- |
+| No query or `?renderer=webgl` | Full game on WebGL2 |
+| `?renderer=webgpu&start=bascom&mode=walk` | Full game runtime on Three WebGPURenderer |
+| `?renderer=webgpu&study=1` | Separate Terrace study with EZ-Tree, indirect batches and look switches |
+
+The selector chooses a single game module before loading Three. When WebGPU is missing, it loads the WebGL game directly. An adapter failure or device loss after startup reloads the WebGL URL, preserving the other query parameters and hash. Unsaved game state and active connections cannot survive reload. Vite dev and the ordinary production build still use WebGL.
+
+### Campus rendering status
+
+The campus path shares the main scene graph, survey and player streaming. It translates game-owned ShaderMaterials for each draw and restores the originals for simulation. A per-mesh cache avoids repeating material classification. Static shadows use the main caster layer and quality sizes. Compute AO processes the full depth target at 12 taps per pixel, followed by temporal reconstruction and presentation. The water tracer reads the static part of the gameplay worker field when available. The small pool canvas shares the game device with separate WGSL pipelines.
+
+TSL coverage is partial. Architectural openings and inscriptions, vegetation motion, actor shading, specialty overlays, sky and water, indirect lighting, reflections, night lights and interiors can differ from WebGL. The full game still uses its own tree placements and LOD system. The study's indirect GPU-driven batches, EZ-Tree substitutions and look switches remain isolated. Photo lens effects, moving ray geometry, multiplayer sessions, all activities, mobile and hardware GPU compatibility have not been validated. Do not treat successful startup or static images as a parity test.
+
+### Campus checks
+
+Run against the preview from above. Set URL to the printed address. The diagnostic query `benchmark=1` exposes the game test handle on the campus entry.
+
+```sh
+URL=http://127.0.0.1:4173/ node tests/webgpu-selection.mjs
+URL=http://127.0.0.1:4173/ SOFTWARE=1 node tests/webgpu-campus.mjs
+URL=http://127.0.0.1:4173/ SOFTWARE=1 STOPS=bascom VISIT=union BIKE=1 node tests/webgpu-campus.mjs
+```
+
+Omit SOFTWARE on a GPU host. The campus test checks Three's actual backend and captures both the submitted texture and composed HUD. The five outdoor views cover Bascom Hill, State Street, Lakeshore Path, Lake Mendota and Memorial Union Terrace. These are functional checks only. For SwiftShader, keep the Vulkan surface enabled for browser screenshots.
+
+The AO microbenchmark compares the new shader with feb118f. The 12 paired samples per shader (three dispatches per sample, 513 × 513 synthetic depth step, Chromium SwiftShader) had median synchronized time 233.23 ms before and 196.15 ms after. Seven synthetic fixtures had identical RGBA16F readback. See [raw samples](webgpu-ao-samples.json). The PBR test counts texture reads in four generated study shaders, from 7/4/2/4 to 6/2/1/2. Static counts cannot establish execution time. Neither measurement establishes full-campus FPS.
+
+## Terrace study only
+
+Use WASD to walk, drag to turn, hold Shift to run and press R to return in the study. Optional `&scale=0.75` tests reconstruction. The remaining lab measurements below predate the campus entry.
 
 ## Pipeline and limits
 
@@ -46,7 +76,7 @@ URL=http://localhost:4173/ OUT=. node tests/webgpu-lab.mjs
 
 See [route methodology](webgpu-routes.md). A software smoke run on the full game covered five locations at 400 × 240 Auto, with only three intervals per stop. Both requests ran WebGL2. Each pair of PNGs matched byte for byte. Hardware timings, VRAM, full gameplay visual comparisons and Arc, NVIDIA, M3 and mobile testing remain open.
 
-The default build matches main at 11196e2. Of 143 output files, 141 matched byte for byte. The game bundle differed only by the injected Git revision, and index.html referenced its corresponding content hash. The experimental canopy replay remains a correctness check. The earlier WebGL allocation and voice experiments are no longer applied. The lab carries its own crown atlas and metadata.
+Before the campus integration, the default build at feb118f matched main at 11196e2. Of 143 output files, 141 matched byte for byte. The game bundle differed only by the injected Git revision, and index.html referenced its corresponding content hash. The experimental canopy replay remains a correctness check. The earlier WebGL allocation and voice experiments are no longer applied. The lab carries its own crown atlas and metadata.
 
 ## Design references
 
@@ -56,7 +86,7 @@ The default build matches main at 11196e2. Of 143 output files, 141 matched byte
 
 ## Terrace autumn look
 
-In the dual build, open `?renderer=webgpu&look=autumn` (default WebGPU look) or `?renderer=webgpu&look=original` (the c04ac8c look). Add any of `&ez=0`, `&pbr=0`, `&ao=0` or `&grade=0` to isolate a pass. Use 1 to enable a single change on the original look. These switches do not change the default WebGL2 game.
+In the dual build, open `?renderer=webgpu&study=1&look=autumn` (default WebGPU look) or `?renderer=webgpu&look=original` (the c04ac8c look). Add any of `&ez=0`, `&pbr=0`, `&ao=0` or `&grade=0` to isolate a pass. Use 1 to enable a single change on the original look. These switches do not change the default WebGL2 game.
 
 - [EZ-Tree](https://github.com/dgreenheck/ez-tree) 1.1.0, MIT, Daniel Greenheck. See src/webgpu/ez-tree-LICENSE.txt and scripts/ez-grove.mjs for the offline build. Four seeded oak and ash forms are estimates. The placement, spread, height, leaf and bark textures come from Madverse. All 13 nearby deciduous trees occupy two material batches with 79,482 triangles total. The other trees retain the existing indirect path.
 - PBR reuses the close-up [CC0 concrete scan](https://polyhaven.com/a/concrete_floor_02) as a second KTX2 texture for normals, roughness and cavity detail. Extraction commands are in src/webgpu/pbr.js. This switch also enables garden cutouts, wooden pier and painted table surfaces, calibrated shadow bias and a shared, shadow-only chair proxy. The shadow proxy omits the armrests and perforations.

@@ -9,7 +9,7 @@ export async function presenter(device,grade=false){
     }
     @fragment fn frag(@builtin(position) p:vec4f)->@location(0) vec4f{
       let uv=vec2i(p.xy);
-      let ray=textureLoad(reflection,uv,0);
+      let ray=textureLoad(reflection,min(uv,vec2i(textureDimensions(reflection))-1),0);
       let base=textureLoad(image,uv,0).rgb;
       // Most pixels are dry land or sky. Misses have no reflection
       // contribution, so skip decoding all three channels there.
@@ -37,7 +37,9 @@ export async function presenter(device,grade=false){
   const pipeline=await device.createRenderPipelineAsync({layout:'auto',vertex:{module,entryPoint:'vert'},
     fragment:{module,entryPoint:'frag',targets:[{format:navigator.gpu.getPreferredCanvasFormat()}]}});
   const cache=new WeakMap();
+  let empty;
   return (encoder,output,{color,reflections})=>{
+    reflections??=empty??=device.createTexture({size:[1,1],format:"rgba16float",usage:GPUTextureUsage.TEXTURE_BINDING});
     let group=cache.get(color);
     if(!group){
       group=device.createBindGroup({layout:pipeline.getBindGroupLayout(0),

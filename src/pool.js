@@ -162,7 +162,7 @@ export class PoolSession{
     this.events?.abort();this.observer?.disconnect();
     cancelAnimationFrame(this.frame);this.frame=0;
     this.view?.dispose();
-    this.view?.renderer.forceContextLoss();
+    if(import.meta.env?.MODE!=='campus')this.view?.renderer.forceContextLoss();
     this.view=null;
     root.close();root.remove();
     this.btn=this.canvas=this.input=this.output=this.shade=this.feedback=this.tip=this.stats=null;

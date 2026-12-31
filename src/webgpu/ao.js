@@ -59,12 +59,17 @@ fn main(@builtin(global_invocation_id) id:vec3u){
     for(var i=0;i<4;i++){
       let q=p+offset;
       offset=vec2i(-offset.y,offset.x);
-      if(any(q<vec2i(0))||any(q>end)){continue;}
+      // Negative pixel coordinates wrap above size in unsigned space.
+      if(any(vec2u(q)>=size)){continue;}
       let delta=metric(q)-pos;
+      // A sample in or behind the tangent plane always contributes zero.
+      // Reject it before computing the distance, falloff and inverse root.
+      let elevation=dot(n,delta);
+      if(elevation<=0.){continue;}
       let d2=dot(delta,delta);
       let falloff=max(0.,1.-d2/radius2);
       if(falloff==0.){continue;}
-      let horizon=max(0.,dot(n,delta)*inverseSqrt(max(1e-7,d2))-.075);
+      let horizon=max(0.,elevation*inverseSqrt(max(1e-7,d2))-.075);
       sum+=horizon*falloff*falloff;
     }
     dir=vec2f(dir.x-dir.y,dir.x+dir.y)*.70710678;

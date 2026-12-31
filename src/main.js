@@ -426,6 +426,11 @@ async function prepare(startsInside=!!initialVisit){
   booting=(async()=>{
     try{
       followMadison();
+      if(import.meta.env.MODE==='campus'){
+        const {openCampus}=await import('./webgpu/game-renderer.js');
+        canvas.campusBackend=await openCampus(canvas);
+        if(!canvas.campusBackend)return
+      }
       const runtime=new Runtime(canvas,state,settings,audio,toast);
       runtime.outlook=climate.read();
       game=await runtime.prepare(startsInside);
@@ -498,7 +503,7 @@ async function prepare(startsInside=!!initialVisit){
       });
       enablePad($('#stick'),player,activity);
       rayOptions();
-      if(import.meta.env.DEV)window.tour={game,state,player,atlas,guide,race,flock,friends,counters,indoors,enter,travel,settings,audio,view:()=>view};
+      if(import.meta.env.DEV||(import.meta.env.MODE==='campus'&&new URLSearchParams(location.search).has('benchmark')))window.tour={game,state,player,atlas,guide,race,flock,friends,counters,indoors,enter,travel,settings,audio,view:()=>view};
     }catch(err){problem=err;console.error(err)}
   })();
   return booting

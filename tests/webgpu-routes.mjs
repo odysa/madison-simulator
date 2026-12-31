@@ -101,7 +101,8 @@ async function sample({place,frames,warm}){
         if(index>=0&&index<frames){
           cpuMs.push(after-before);
           const info=r.info?.render;
-          if(Number.isFinite(info?.calls))calls.push(info.calls);
+          const draws=info?.drawCalls??info?.calls;
+          if(Number.isFinite(draws))calls.push(draws);
           if(Number.isFinite(info?.triangles))triangles.push(info.triangles)
         }
         if(index++===frames)finish();
@@ -117,7 +118,8 @@ for(const requested of modes){
   const run={requested,errors:[],routes:[]};report.runs.push(run);
   const browser=await chromium.launch({
     executablePath:env.CHROME||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),
-    args:['--enable-precise-memory-info','--enable-unsafe-swiftshader','--disable-dev-shm-usage']
+    args:['--enable-precise-memory-info','--enable-unsafe-swiftshader','--disable-dev-shm-usage',
+      ...(env.SOFTWARE==='1'?['--enable-features=Vulkan','--use-vulkan=swiftshader','--enable-unsafe-webgpu','--use-angle=swiftshader']:[])]
   });
   try{
     const page=await browser.newPage({viewport,deviceScaleFactor:1});
@@ -126,7 +128,7 @@ for(const requested of modes){
     page.on('pageerror',e=>run.errors.push(e.message));
     await page.routeWebSocket(u=>['127.0.0.1','localhost'].includes(u.hostname),()=>{});
     const url=new URL(env.URL||'http://127.0.0.1:5174/');
-    url.search=new URLSearchParams({renderer:requested,quality,start:'terrace',mode:'walk'});
+    url.search=new URLSearchParams({renderer:requested,benchmark:1,quality,start:'terrace',mode:'walk'});
     console.log('Opening',url.href);
     await page.goto(url.href);
     await page.waitForSelector('#where svg');
@@ -136,7 +138,7 @@ for(const requested of modes){
     Object.assign(run,await page.evaluate(click=>{
       const g=tour.game,r=g.renderer,gl=r.getContext?.(),d=gl?.getExtension?.('WEBGL_debug_renderer_info');
       const info=window.__madverseRenderer,now=performance.now();
-      const active=info?.active??(r.isWebGLRenderer?'webgl':'unknown');
+      const active=r.backend?.isWebGPUBackend?'webgpu':r.isWebGLRenderer?'webgl':'unknown';
       return {active,reason:info?.reason??null,accelerator:info?.accelerator??null,
         software:g.software,adapter:d?gl.getParameter(d.UNMASKED_RENDERER_WEBGL):null,
         navigationToGameMs:now,playToGameMs:now-click}

@@ -6,7 +6,7 @@
 // basisu -ktx2 -uastc -linear -mipmap -file pbr-concrete.png
 // Place pbr-concrete.ktx2 here. CC0 concrete_floor_02, see public/credits.txt.
 import {attribute,cameraPosition,cameraViewMatrix,float,fwidth,mix,normalWorldGeometry,
-  positionWorld,texture,uv,vec2,vec3} from 'three/tsl';
+  positionWorld,texture,uv,vec2,vec3,vec4} from 'three/tsl';
 
 // Estimate coverage of the narrow expansion joint in screen space.
 // Swallowing the joint when subpixel would cause flicker while walking.
@@ -41,8 +41,11 @@ export function terraceSurfaces({stone,paint,solid,map,detail,palette,grid,pigme
   const stoneTone=mix(grain,sandLinear,.49).mul(mix(vec3(.96,.944,.93),vec3(.38,.46,.31),wet));
   const end=uv().x.min(uv().x.oneMinus()).smoothstep(.001,.008);
   const edge=end.mul(.24).add(.76).mul(uv().y.smoothstep(0,.072).mul(.16).add(.84));
-  stone.colorNode=pigment.mul(slab.select(paving,stoneTone.mul(edge)));
-  stone.roughnessNode=mix(scan.b.mul(.8).add(.21).clamp(.37,.93),.31,wet);
+  // TSL emits separate WGSL branches for independent selects, duplicating
+  // texture reads. Carry the wetness into roughness with the colour result.
+  const pavingSample=slab.select(vec4(paving,0),vec4(stoneTone.mul(edge),wet));
+  stone.colorNode=pigment.mul(pavingSample.rgb);
+  stone.roughnessNode=mix(scan.b.mul(.8).add(.21).clamp(.37,.93),.31,pavingSample.a);
   stone.aoNode=scan.a.mul(.58).add(.42);
 
   // The world-space projection is independent from the mesh UVs used for
@@ -64,10 +67,12 @@ export function terraceSurfaces({stone,paint,solid,map,detail,palette,grid,pigme
   const dust=texture(palette,mark).depth(37).r;
   const roughness=dust.mul(.146).add(.367),coat=vec3(dust.mul(.105).add(.935));
   paint.metalness=0;
-  paint.roughnessNode=leaf.select(float(.73),roughness);
-  paint.colorNode=pigment.mul(leaf.select(leafTex.rgb.div(leafTex.a.max(.1)).pow(2.2),
-    coat));
-  paint.opacityNode=leaf.select(leafTex.a,float(1));
+  // The alpha test still reads actual leaf coverage, never roughness.
+  const paintSample=leaf.select(vec4(leafTex.rgb.div(leafTex.a.max(.1)).pow(2.2),leafTex.a),
+    vec4(coat,roughness));
+  paint.roughnessNode=leaf.select(float(.73),paintSample.a);
+  paint.colorNode=pigment.mul(paintSample.rgb);
+  paint.opacityNode=leaf.select(paintSample.a,float(1));
   paint.alphaTest=.42;
 
   // Marine material IDs are defined in lake.js. Keep plain geometry
@@ -76,9 +81,11 @@ export function terraceSurfaces({stone,paint,solid,map,detail,palette,grid,pigme
   const steel=id.equal(-5).or(id.equal(-11));
   const cedar=texture(palette,uv().mul(vec2(1,.082))).depth(44).rgb;
   const gap=joints(uv())(.009);
-  solid.colorNode=pigment.mul(wood.select(cedar.pow(2.2).mul(gap.mul(.57).oneMinus()),vec3(1)));
+  const plank=wood.select(vec4(cedar.pow(2.2).mul(gap.mul(.57).oneMinus()),cedar.g.mul(.25).add(.48)),
+    vec4(1,1,1,.76));
+  solid.colorNode=pigment.mul(plank.rgb);
   solid.metalnessNode=steel.select(float(.68),float(0));
-  solid.roughnessNode=steel.select(float(.34),wood.select(cedar.g.mul(.25).add(.48),float(.76)));
+  solid.roughnessNode=steel.select(float(.34),plank.a);
 
   // Keep a single shared shader for each feature set. These aliases share
   // the exact same shading nodes as the mixed batches above.
@@ -102,11 +109,13 @@ export function gardenSurface(material,palette,florets,{flowers=true,leaves=true
     .mul(pattern.r.mul(.94).add(.128));
   const natural=pigment.mul(cutout.rgb.div(cutout.a.max(.147)));
   const leaf=id.greaterThanEqual(40);
-  const base=leaves?leaf.select(natural,pigment):pigment;
-  material.colorNode=(flowers?petal.select(flower,base):base).max(0).pow(2.2);
+  const tint=vec4(pigment,1);
+  const base=leaves?leaf.select(vec4(natural,cutout.a),tint):tint;
   const circle=uv().sub(.5).length().smoothstep(.384,.501).oneMinus();
-  const opacity=leaves?leaf.select(cutout.a,float(1)):float(1);
-  material.opacityNode=flowers?petal.select(pattern.a.mul(id.equal(73).select(circle,float(1))),opacity):opacity;
+  const bloom=vec4(flower,pattern.a.mul(id.equal(73).select(circle,float(1))));
+  const sample=flowers?petal.select(bloom,base):base;
+  material.colorNode=sample.rgb.max(0).pow(2.2);
+  material.opacityNode=sample.a;
   material.alphaTest=.35;
   return material
 }

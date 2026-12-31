@@ -27,10 +27,17 @@ try{
   const values=await page.evaluate(async()=>{
     const T=await import('/node_modules/three/build/three.webgpu.js');
     const {vec3,positionWorld}=await import('three/tsl');
-    const {terraceSurfaces}=await import('/src/webgpu/pbr.js');
+    const {terraceSurfaces,gardenSurface}=await import('/src/webgpu/pbr.js');
     const adapter=await navigator.gpu.requestAdapter();
     const device=await adapter.requestDevice();
     device.pushErrorScope('validation');
+    // Count emitted texture reads, not GPU time. Three can duplicate a
+    // conditional sample across node outputs despite common JS references.
+    const reads=[],create=device.createShaderModule.bind(device);
+    device.createShaderModule=opts=>{
+      if(opts.code.includes('@fragment'))reads.push((opts.code.match(/textureLoad\(/g)||[]).length);
+      return create(opts)
+    };
     const renderer=new T.WebGPURenderer({device});
     await renderer.init();
     const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.1,10);
@@ -46,6 +53,8 @@ try{
     terraceSurfaces({stone,paint,solid,map:color,detail,palette,grid:positionWorld.xz.div(1.817),pigment:vec3(1)});
     const geometry=new T.PlaneGeometry(2,2).rotateX(-Math.PI/2);
     geometry.setAttribute('tile',new T.Float32BufferAttribute([3,3,3,3],1));
+    geometry.setAttribute('tint',new T.Float32BufferAttribute(new Array(12).fill(.8),3));
+    const garden=gardenSurface(new T.MeshStandardNodeMaterial(),palette,palette);
     const mesh=new T.Mesh(geometry,stone);
     scene.add(mesh);
     const rt=new T.RenderTarget(64,64);
@@ -56,14 +65,25 @@ try{
       return (await renderer.readRenderTargetPixelsAsync(rt,12,12,1,1))[0]
     }
     const base=await render(),tilt=await render(193),rough=await render(128,255),cavity=await render(128,128,40);
-    for(const m of [paint,solid]){mesh.material=m;await render()}
+    const samples=[];
+    for(const [material,tags] of [[stone,[1,4]],[paint,[1,48]],[solid,[-9,-11,0]],[garden,[0,41,72,73]]]){
+      mesh.material=material;
+      for(const tag of tags){
+        geometry.attributes.tile.array.fill(tag);
+        geometry.attributes.tile.needsUpdate=true;
+        samples.push(await render())
+      }
+    }
     const error=await device.popErrorScope();
     if(error)throw Error(error.message);
     renderer.dispose();device.destroy();
-    return {base,tilt,rough,cavity}
+    return {base,tilt,rough,cavity,samples,reads}
   });
   assert(values.base>0&&values.cavity<values.base);
   assert.notEqual(values.tilt,values.base);
   assert.notEqual(values.rough,values.base);
+  assert.equal(values.samples.length,11);
+  assert(values.samples.every(value=>value>0));
+  assert.deepEqual(values.reads,[6,2,1,2]);
   console.log('PBR red-channel samples',values)
 }finally{await browser.close()}

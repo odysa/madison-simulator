@@ -70,14 +70,19 @@ const SUN_JUMP=.0027;
 export class Runtime{
   constructor(canvas,state,settings,audio,toast){
     Object.assign(this,{canvas,state,settings,audio,toast});
-    this.software=softwareRasterizer();
-    const ctx=canvas.getContext('webgl2',{antialias:false,powerPreference:'high-performance',alpha:false});
-    if(!ctx)throw new Error('This browser needs WebGL 2. Try enabling hardware acceleration or using a current version of Chrome, Firefox, Edge or Safari.');
-    this.software=this.software||/swiftshader|llvmpipe|software rasterizer|basic render/i.test(label(ctx));
-    this.frames=this.software?new FrameGate(ctx):null;
-    this.renderer=new T.WebGLRenderer({canvas,context:ctx});
+    if(import.meta.env?.MODE==='campus'){
+      Object.assign(this,canvas.campusBackend)
+    }else{
+      this.software=softwareRasterizer();
+      const ctx=canvas.getContext('webgl2',{antialias:false,powerPreference:'high-performance',alpha:false});
+      if(!ctx)throw new Error('This browser needs WebGL 2. Try enabling hardware acceleration or using a current version of Chrome, Firefox, Edge or Safari.');
+      this.software=this.software||/swiftshader|llvmpipe|software rasterizer|basic render/i.test(label(ctx));
+      this.frames=this.software?new FrameGate(ctx):null;
+      this.renderer=new T.WebGLRenderer({canvas,context:ctx});
+    }
     this.renderer.info.autoReset=false;
     this.scene=new T.Scene();this.camera=new T.PerspectiveCamera(64,innerWidth/innerHeight,.065,11200);
+    if(import.meta.env?.MODE==='campus')this.camera.coordinateSystem=T.WebGPUCoordinateSystem;
     this.shadowEye=new T.Vector3();
     this.scale=1;this.time=12;this.frame=0;this.average=0;this.handling=0;
     this.q=this.quality();
@@ -209,10 +214,10 @@ export class Runtime{
     this.landscape=new Landscape(scene,world,light);
     this.woodland=new Woodland(scene,world,light,florets);
     await breathe();
-    await prepareFacades(light,world,this.camera);
+    if(import.meta.env?.MODE!=='campus')await prepareFacades(light,world,this.camera);
     this.stream=new WorldStream(scene,world,light,this.q,this.districts);
     this.outdoors=true;
-    warmupShaders(this)
+    if(import.meta.env?.MODE!=='campus')warmupShaders(this)
   }
   async prepareOutside(){
     if(this.outdoors)return;
@@ -474,7 +479,9 @@ export class Runtime{
     const shaded=flying?this.shadowEye.set(x,drone.ground(x,z),z):
       this.state.mode==='hotdog'?this.shadowEye.set(x,this.state.foot??0,z):camera.position;
     perf?.beginPass('shadow');
-    light.updateShadow(scene,shaded,force||changed||tables||street||planted||signs||curbs||bridge);
+    const dirty=force||changed||tables||street||planted||signs||curbs||bridge;
+    if(import.meta.env?.MODE==='campus')this.optics.updateShadow(shaded,dirty,q);
+    else light.updateShadow(scene,shaded,dirty);
     perf?.endPass('shadow');
     const reflections=save&&!this.software?Math.max(1,q):q;
     perf?.beginPass('reflect');

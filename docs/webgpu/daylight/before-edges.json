@@ -1,0 +1,376 @@
+{
+  "date": "2026-12-31T16:18:57.524Z",
+  "viewport": {
+    "width": 480,
+    "height": 270
+  },
+  "quality": "auto",
+  "frames": 5,
+  "warm": 2,
+  "smoke": true,
+  "runs": [
+    {
+      "requested": "webgpu",
+      "errors": [],
+      "routes": [
+        {
+          "id": "terrace",
+          "screenshot": "webgpu-terrace.png",
+          "arrivalMs": 0,
+          "origin": {
+            "x": 41.15,
+            "z": 30.75
+          },
+          "end": {
+            "x": 41.13603807485017,
+            "z": 29.950121843874886,
+            "yaw": 21
+          },
+          "gpuTimer": "unavailable",
+          "drawingBuffer": [
+            480,
+            270
+          ],
+          "quality": 0,
+          "heapBytes": 331906752,
+          "geometryBufferBytes": 69472011,
+          "geometries": 174,
+          "textures": 51,
+          "fps": 0.62,
+          "over50ms": 5,
+          "frameMs": {
+            "count": 5,
+            "mean": 1610.44,
+            "p95": 2455.9,
+            "p99": 2455.9
+          },
+          "renderWallMs": {
+            "count": 5,
+            "mean": 75.28,
+            "p95": 127.4,
+            "p99": 127.4
+          },
+          "gpuMs": null,
+          "calls": {
+            "count": 5,
+            "mean": 108.6,
+            "p95": 111,
+            "p99": 111
+          },
+          "triangles": {
+            "count": 5,
+            "mean": 353362.2,
+            "p95": 362136,
+            "p99": 362136
+          },
+          "intervalsMs": [
+            1744.1,
+            1257.6,
+            2455.9,
+            1638.9,
+            955.7
+          ]
+        },
+        {
+          "id": "lakeshore",
+          "screenshot": "webgpu-lakeshore.png",
+          "arrivalMs": 7245.199999988079,
+          "origin": {
+            "x": -697,
+            "z": -100.7
+          },
+          "end": {
+            "x": -697.7564148604795,
+            "z": -100.96045452356573,
+            "yaw": 311
+          },
+          "gpuTimer": "unavailable",
+          "drawingBuffer": [
+            480,
+            270
+          ],
+          "quality": 0,
+          "heapBytes": 366356266,
+          "geometryBufferBytes": 58562001,
+          "geometries": 228,
+          "textures": 70,
+          "fps": 0.43,
+          "over50ms": 5,
+          "frameMs": {
+            "count": 5,
+            "mean": 2347.06,
+            "p95": 3902.8,
+            "p99": 3902.8
+          },
+          "renderWallMs": {
+            "count": 5,
+            "mean": 86.02,
+            "p95": 111.2,
+            "p99": 111.2
+          },
+          "gpuMs": null,
+          "calls": {
+            "count": 5,
+            "mean": 154,
+            "p95": 203,
+            "p99": 203
+          },
+          "triangles": {
+            "count": 5,
+            "mean": 329593.2,
+            "p95": 532068,
+            "p99": 532068
+          },
+          "intervalsMs": [
+            1380.7,
+            2090.2,
+            2383,
+            1978.6,
+            3902.8
+          ]
+        },
+        {
+          "id": "bascom",
+          "screenshot": "webgpu-bascom.png",
+          "arrivalMs": 8846.900000035763,
+          "origin": {
+            "x": -226,
+            "z": 198
+          },
+          "end": {
+            "x": -226.79221445499326,
+            "z": 197.88866151923196,
+            "yaw": 300
+          },
+          "gpuTimer": "unavailable",
+          "drawingBuffer": [
+            480,
+            270
+          ],
+          "quality": 0,
+          "heapBytes": 411918143,
+          "geometryBufferBytes": 65649115,
+          "geometries": 296,
+          "textures": 76,
+          "fps": 0.56,
+          "over50ms": 5,
+          "frameMs": {
+            "count": 5,
+            "mean": 1785.86,
+            "p95": 2286.3,
+            "p99": 2286.3
+          },
+          "renderWallMs": {
+            "count": 5,
+            "mean": 107.5,
+            "p95": 169.1,
+            "p99": 169.1
+          },
+          "gpuMs": null,
+          "calls": {
+            "count": 5,
+            "mean": 137,
+            "p95": 145,
+            "p99": 145
+          },
+          "triangles": {
+            "count": 5,
+            "mean": 291680.4,
+            "p95": 305136,
+            "p99": 305136
+          },
+          "intervalsMs": [
+            2111.9,
+            1629.9,
+            2286.3,
+            1817.9,
+            1083.3
+          ]
+        },
+        {
+          "id": "state-street",
+          "screenshot": "webgpu-state-street.png",
+          "arrivalMs": 9510.800000011921,
+          "origin": {
+            "x": 324.8,
+            "z": 241.8
+          },
+          "end": {
+            "x": 325.5901506724761,
+            "z": 241.67485242796783,
+            "yaw": 103
+          },
+          "gpuTimer": "unavailable",
+          "drawingBuffer": [
+            480,
+            270
+          ],
+          "quality": 0,
+          "heapBytes": 427341842,
+          "geometryBufferBytes": 85091387,
+          "geometries": 354,
+          "textures": 78,
+          "fps": 0.17,
+          "over50ms": 5,
+          "frameMs": {
+            "count": 5,
+            "mean": 5907.5,
+            "p95": 7847.7,
+            "p99": 7847.7
+          },
+          "renderWallMs": {
+            "count": 5,
+            "mean": 102.52,
+            "p95": 180.1,
+            "p99": 180.1
+          },
+          "gpuMs": null,
+          "calls": {
+            "count": 5,
+            "mean": 181.6,
+            "p95": 185,
+            "p99": 185
+          },
+          "triangles": {
+            "count": 5,
+            "mean": 491810.2,
+            "p95": 495251,
+            "p99": 495251
+          },
+          "intervalsMs": [
+            7847.7,
+            5463.6,
+            4928.2,
+            6104.9,
+            5193.1
+          ]
+        },
+        {
+          "id": "mendota",
+          "screenshot": "webgpu-mendota.png",
+          "arrivalMs": 6944.699999988079,
+          "origin": {
+            "x": 147.8,
+            "z": -36.8
+          },
+          "end": {
+            "x": 147.07495377037068,
+            "z": -36.461905390607434,
+            "yaw": 267
+          },
+          "gpuTimer": "unavailable",
+          "drawingBuffer": [
+            480,
+            270
+          ],
+          "quality": 0,
+          "heapBytes": 446251765,
+          "geometryBufferBytes": 66814424,
+          "geometries": 341,
+          "textures": 81,
+          "fps": 0.41,
+          "over50ms": 5,
+          "frameMs": {
+            "count": 5,
+            "mean": 2416.12,
+            "p95": 4136.4,
+            "p99": 4136.4
+          },
+          "renderWallMs": {
+            "count": 5,
+            "mean": 55.9,
+            "p95": 149,
+            "p99": 149
+          },
+          "gpuMs": null,
+          "calls": {
+            "count": 5,
+            "mean": 160.6,
+            "p95": 169,
+            "p99": 169
+          },
+          "triangles": {
+            "count": 5,
+            "mean": 341901.2,
+            "p95": 370895,
+            "p99": 370895
+          },
+          "intervalsMs": [
+            4136.4,
+            3452.6,
+            1973.2,
+            1447.4,
+            1071
+          ]
+        },
+        {
+          "id": "brats-sign",
+          "screenshot": "webgpu-brats-sign.png",
+          "arrivalMs": 7858.100000023842,
+          "origin": {
+            "x": 326.15,
+            "z": 234.1
+          },
+          "end": {
+            "x": 326.15,
+            "z": 234.9,
+            "yaw": 202
+          },
+          "gpuTimer": "unavailable",
+          "drawingBuffer": [
+            480,
+            270
+          ],
+          "quality": 0,
+          "heapBytes": 477059687,
+          "geometryBufferBytes": 81897886,
+          "geometries": 374,
+          "textures": 91,
+          "fps": 0.24,
+          "over50ms": 5,
+          "frameMs": {
+            "count": 5,
+            "mean": 4209.4,
+            "p95": 5850.2,
+            "p99": 5850.2
+          },
+          "renderWallMs": {
+            "count": 5,
+            "mean": 146.9,
+            "p95": 499.6,
+            "p99": 499.6
+          },
+          "gpuMs": null,
+          "calls": {
+            "count": 5,
+            "mean": 138.4,
+            "p95": 140,
+            "p99": 140
+          },
+          "triangles": {
+            "count": 5,
+            "mean": 296171.4,
+            "p95": 308998,
+            "p99": 308998
+          },
+          "intervalsMs": [
+            5850.2,
+            3605.6,
+            3076.8,
+            3635.2,
+            4879.2
+          ]
+        }
+      ],
+      "browser": "156.0.8078.79",
+      "active": "webgpu",
+      "reason": null,
+      "accelerator": "google swiftshader ",
+      "software": true,
+      "adapter": null,
+      "navigationToGameMs": 37122.5,
+      "playToGameMs": 34172.69999998808,
+      "fallback": false
+    }
+  ]
+}

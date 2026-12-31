@@ -2,7 +2,7 @@
 
 Follow [#398](https://github.com/odysa/madverse/issues/398). The experimental build compiles the same main.js, Runtime, player, world, indoor visits, simulation, UI and multiplayer client for two backends. The default build and default selection remain WebGL2. No server changes. WebGPU is opt-in and **does not have visual or gameplay parity yet**.
 
-[Five-location WebGL2 and WebGPU comparison](webgpu/compare/README.md) · [Reproduce the run](webgpu-routes.md)
+[Daylight comparison](webgpu/daylight/README.md) · [Previous comparison](webgpu/compare/README.md) · [Reproduce the run](webgpu-routes.md)
 
 ## Run locally
 
@@ -29,6 +29,12 @@ The selector chooses a single game module before loading Three. When WebGPU is m
 The campus path shares the main scene graph, survey and player streaming. It translates game-owned ShaderMaterials for each draw and restores the originals for simulation. A per-mesh cache avoids repeating material classification. Static shadows use the main caster layer and quality sizes. Compute AO processes the full depth target at 12 taps per pixel, followed by temporal reconstruction and presentation. The water tracer reads the static part of the gameplay worker field when available. The small pool canvas shares the game device with separate WGSL pipelines.
 
 TSL coverage is partial. Architectural openings and inscriptions, vegetation motion, actor shading, specialty overlays, sky and water, indirect lighting, reflections, night lights and interiors can differ from WebGL. The full game still uses its own tree placements and LOD system. The study's indirect GPU-driven batches, EZ-Tree substitutions and look switches remain isolated. Photo lens effects, moving ray geometry, sustained multiplayer play, full activity completion, mobile and hardware GPU compatibility still need validation. Do not treat successful startup or static images as a parity test.
+
+### Campus daylight and shadows
+
+The WebGPU path now draws the surveyed distant roof and tree silhouettes from DistantShadow. The far cache follows 40 m cells. Near shadows use the game caster layer, a bilinear comparison on tier zero and Three PCF above it. The high-tier foliage penumbra search still differs. The lighting model uses the existing two-height sky field. The lake regression reads pixels with and without a blocker in the near and far maps, then replaces the far depth texture and changes quality.
+
+Terrace tree wells, granite steps and planters interpret their own tile and tint attributes. Nearby windows use the existing wall and tree grids when available. The full runtime still needs hardware and high-tier comparisons, especially for BVH glass reflections, water mirrors and moving foliage.
 
 ### Material and activity pass
 

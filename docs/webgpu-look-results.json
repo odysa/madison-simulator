@@ -1,0 +1,474 @@
+[
+  {
+    "requested": "webgpu",
+    "active": "webgpu",
+    "reason": null,
+    "look": "original",
+    "features": {
+      "pbr": false,
+      "ao": false,
+      "grade": false,
+      "ez": false
+    },
+    "ezTrees": 0,
+    "grove": 13,
+    "treeCount": 1145,
+    "compressed": true,
+    "district": {
+      "chunks": 44,
+      "buildings": 36,
+      "streets": 8,
+      "bytes": 1441200,
+      "done": true
+    },
+    "frames": 16,
+    "firstFrameMs": 13578.699999988079,
+    "adapter": "google swiftshader  ",
+    "timings": [
+      {
+        "submission": 11.700000047683716,
+        "latency": 1518.5
+      },
+      {
+        "submission": 63.80000001192093,
+        "latency": 2021.199999988079
+      },
+      {
+        "submission": 145.0999999642372,
+        "latency": 1521.5
+      },
+      {
+        "submission": 11.599999964237213,
+        "latency": 1502.5999999642372
+      },
+      {
+        "submission": 16.600000023841858,
+        "latency": 1293.800000011921
+      },
+      {
+        "submission": 7,
+        "latency": 1391
+      },
+      {
+        "submission": 20.899999976158142,
+        "latency": 910.7999999523163
+      },
+      {
+        "submission": 2.699999988079071,
+        "latency": 1477.3999999761581
+      },
+      {
+        "submission": 4.100000023841858,
+        "latency": 1092.2000000476837
+      },
+      {
+        "submission": 3.199999988079071,
+        "latency": 1133.7999999523163
+      },
+      {
+        "submission": 7.700000047683716,
+        "latency": 1449.6000000238419
+      },
+      {
+        "submission": 72.19999998807907,
+        "latency": 957.1000000238419
+      }
+    ],
+    "chairs": {
+      "total": 284,
+      "near": 21,
+      "far": 74,
+      "culled": 189
+    },
+    "ground": [
+      {
+        "name": "grass",
+        "total": 163,
+        "near": 0,
+        "far": 0,
+        "culled": 163
+      },
+      {
+        "name": "litter",
+        "total": 4425,
+        "near": 110,
+        "far": 260,
+        "culled": 4055
+      }
+    ],
+    "ready": true,
+    "width": 640,
+    "height": 360,
+    "browser": "156.0.8078.79",
+    "softwareRequested": true,
+    "latency": {
+      "mean": 1355.7916666616995,
+      "p50": 1391,
+      "p95": 2021.199999988079,
+      "p99": 2021.199999988079,
+      "over50": 12
+    },
+    "submission": {
+      "mean": 30.55000000198682,
+      "p50": 11.599999964237213,
+      "p95": 145.0999999642372,
+      "p99": 145.0999999642372,
+      "over50": 3
+    },
+    "serialFramesPerSecond": 0.7375764467281701
+  },
+  {
+    "requested": "webgpu",
+    "active": "webgpu",
+    "reason": null,
+    "look": "autumn",
+    "features": {
+      "pbr": true,
+      "ao": true,
+      "grade": true,
+      "ez": true
+    },
+    "ezTrees": 13,
+    "grove": 13,
+    "treeCount": 1145,
+    "compressed": true,
+    "district": {
+      "chunks": 44,
+      "buildings": 36,
+      "streets": 8,
+      "bytes": 1441200,
+      "done": true
+    },
+    "frames": 16,
+    "firstFrameMs": 21562.19999998808,
+    "adapter": "google swiftshader  ",
+    "timings": [
+      {
+        "submission": 55.5,
+        "latency": 1410.3999999761581
+      },
+      {
+        "submission": 15.599999964237213,
+        "latency": 1307.8999999761581
+      },
+      {
+        "submission": 18,
+        "latency": 1331.5
+      },
+      {
+        "submission": 399.7000000476837,
+        "latency": 2929.2000000476837
+      },
+      {
+        "submission": 70.60000002384186,
+        "latency": 2062.2000000476837
+      },
+      {
+        "submission": 38.69999998807907,
+        "latency": 2509.5
+      },
+      {
+        "submission": 49.5,
+        "latency": 1574.800000011921
+      },
+      {
+        "submission": 3.300000011920929,
+        "latency": 1744.300000011921
+      },
+      {
+        "submission": 20.30000001192093,
+        "latency": 1671.8999999761581
+      },
+      {
+        "submission": 25.599999964237213,
+        "latency": 1407.300000011921
+      },
+      {
+        "submission": 8.399999976158142,
+        "latency": 1664.3999999761581
+      },
+      {
+        "submission": 16.600000023841858,
+        "latency": 1983.199999988079
+      }
+    ],
+    "chairs": {
+      "total": 284,
+      "near": 21,
+      "far": 76,
+      "culled": 187
+    },
+    "ground": [
+      {
+        "name": "grass",
+        "total": 163,
+        "near": 0,
+        "far": 0,
+        "culled": 163
+      },
+      {
+        "name": "litter",
+        "total": 4425,
+        "near": 110,
+        "far": 260,
+        "culled": 4055
+      }
+    ],
+    "ready": true,
+    "width": 640,
+    "height": 360,
+    "browser": "156.0.8078.79",
+    "softwareRequested": true,
+    "latency": {
+      "mean": 1799.7166666686535,
+      "p50": 1664.3999999761581,
+      "p95": 2929.2000000476837,
+      "p99": 2929.2000000476837,
+      "over50": 12
+    },
+    "submission": {
+      "mean": 60.15000000099341,
+      "p50": 20.30000001192093,
+      "p95": 399.7000000476837,
+      "p99": 399.7000000476837,
+      "over50": 3
+    },
+    "serialFramesPerSecond": 0.555643017881831
+  },
+  {
+    "requested": "webgpu",
+    "active": "webgpu",
+    "reason": null,
+    "look": "autumn",
+    "features": {
+      "pbr": true,
+      "ao": true,
+      "grade": true,
+      "ez": true
+    },
+    "ezTrees": 13,
+    "grove": 13,
+    "treeCount": 1145,
+    "compressed": true,
+    "district": {
+      "chunks": 44,
+      "buildings": 36,
+      "streets": 8,
+      "bytes": 1441200,
+      "done": true
+    },
+    "frames": 16,
+    "firstFrameMs": 21705.5,
+    "adapter": "google swiftshader  ",
+    "timings": [
+      {
+        "submission": 51.69999998807907,
+        "latency": 1452.699999988079
+      },
+      {
+        "submission": 27,
+        "latency": 1514.6000000238419
+      },
+      {
+        "submission": 25.599999964237213,
+        "latency": 2659.2999999523163
+      },
+      {
+        "submission": 10.400000035762787,
+        "latency": 3030.900000035763
+      },
+      {
+        "submission": 101.09999996423721,
+        "latency": 1984.7999999523163
+      },
+      {
+        "submission": 14.399999976158142,
+        "latency": 2388
+      },
+      {
+        "submission": 34.59999996423721,
+        "latency": 2448.599999964237
+      },
+      {
+        "submission": 12.399999976158142,
+        "latency": 1427.699999988079
+      },
+      {
+        "submission": 10,
+        "latency": 1924.9000000357628
+      },
+      {
+        "submission": 14.699999988079071,
+        "latency": 2642
+      },
+      {
+        "submission": 63.5,
+        "latency": 2223.399999976158
+      },
+      {
+        "submission": 27.19999998807907,
+        "latency": 1311.3999999761581
+      }
+    ],
+    "chairs": {
+      "total": 284,
+      "near": 21,
+      "far": 76,
+      "culled": 187
+    },
+    "ground": [
+      {
+        "name": "grass",
+        "total": 163,
+        "near": 0,
+        "far": 0,
+        "culled": 163
+      },
+      {
+        "name": "litter",
+        "total": 4425,
+        "near": 110,
+        "far": 260,
+        "culled": 4055
+      }
+    ],
+    "ready": true,
+    "width": 640,
+    "height": 360,
+    "browser": "156.0.8078.79",
+    "softwareRequested": true,
+    "latency": {
+      "mean": 2084.0249999910593,
+      "p50": 1984.7999999523163,
+      "p95": 3030.900000035763,
+      "p99": 3030.900000035763,
+      "over50": 12
+    },
+    "submission": {
+      "mean": 32.71666665375233,
+      "p50": 25.599999964237213,
+      "p95": 101.09999996423721,
+      "p99": 101.09999996423721,
+      "over50": 3
+    },
+    "serialFramesPerSecond": 0.4798406928920191
+  },
+  {
+    "requested": "webgpu",
+    "active": "webgpu",
+    "reason": null,
+    "look": "original",
+    "features": {
+      "pbr": false,
+      "ao": false,
+      "grade": false,
+      "ez": false
+    },
+    "ezTrees": 0,
+    "grove": 13,
+    "treeCount": 1145,
+    "compressed": true,
+    "district": {
+      "chunks": 44,
+      "buildings": 36,
+      "streets": 8,
+      "bytes": 1441200,
+      "done": true
+    },
+    "frames": 16,
+    "firstFrameMs": 17750.30000001192,
+    "adapter": "google swiftshader  ",
+    "timings": [
+      {
+        "submission": 9.699999988079071,
+        "latency": 868.1999999880791
+      },
+      {
+        "submission": 6.5,
+        "latency": 876.5
+      },
+      {
+        "submission": 51.30000001192093,
+        "latency": 1003.8000000119209
+      },
+      {
+        "submission": 13.599999964237213,
+        "latency": 1354.0999999642372
+      },
+      {
+        "submission": 88.80000001192093,
+        "latency": 1690.0999999642372
+      },
+      {
+        "submission": 10,
+        "latency": 1752.1000000238419
+      },
+      {
+        "submission": 15.299999952316284,
+        "latency": 1745.7999999523163
+      },
+      {
+        "submission": 57,
+        "latency": 1105.6000000238419
+      },
+      {
+        "submission": 2.399999976158142,
+        "latency": 914.5999999642372
+      },
+      {
+        "submission": 24.899999976158142,
+        "latency": 850.5
+      },
+      {
+        "submission": 8.099999964237213,
+        "latency": 1068.5
+      },
+      {
+        "submission": 13.199999988079071,
+        "latency": 1108.9000000357628
+      }
+    ],
+    "chairs": {
+      "total": 284,
+      "near": 21,
+      "far": 74,
+      "culled": 189
+    },
+    "ground": [
+      {
+        "name": "grass",
+        "total": 163,
+        "near": 0,
+        "far": 0,
+        "culled": 163
+      },
+      {
+        "name": "litter",
+        "total": 4425,
+        "near": 110,
+        "far": 260,
+        "culled": 4055
+      }
+    ],
+    "ready": true,
+    "width": 640,
+    "height": 360,
+    "browser": "156.0.8078.79",
+    "softwareRequested": true,
+    "latency": {
+      "mean": 1194.8916666607063,
+      "p50": 1068.5,
+      "p95": 1752.1000000238419,
+      "p99": 1752.1000000238419,
+      "over50": 12
+    },
+    "submission": {
+      "mean": 25.066666652758915,
+      "p50": 13.199999988079071,
+      "p95": 88.80000001192093,
+      "p99": 88.80000001192093,
+      "over50": 3
+    },
+    "serialFramesPerSecond": 0.836895952914829
+  }
+]

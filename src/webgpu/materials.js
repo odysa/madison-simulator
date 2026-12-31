@@ -2,20 +2,29 @@ import * as T from 'three/webgpu';
 import {slopes} from '../ripples.js';
 import {attribute,atan,float,mix,positionLocal,uniform,uv,positionGeometry,vec4,positionWorld,texture,vec2,vec3,cameraPosition} from 'three/tsl';
 import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js';
+import {terraceSurfaces} from './pbr.js';
+import detailURL from './pbr-concrete.ktx2?url';
 import tileURL from './paving.ktx2?url';
 
 // Extracted from the same 1024 px close-up layer used by quay.js.
-export async function paving(renderer){
+export async function paving(renderer,enhanced=false){
   const loader=new KTX2Loader().detectSupport(renderer);
   try{
-    const map=await loader.loadAsync(tileURL);
+    const [map,detail]=await Promise.all([loader.loadAsync(tileURL),enhanced&&loader.loadAsync(detailURL)]);
+    if(detail){
+      detail.wrapS=detail.wrapT=T.RepeatWrapping;
+      detail.colorSpace=T.NoColorSpace;
+      detail.anisotropy=4;
+      map.userData.relief=detail;
+      map.addEventListener('dispose',()=>detail.dispose())
+    }
     map.wrapS=map.wrapT=T.RepeatWrapping;
     map.colorSpace=T.SRGBColorSpace;
     map.anisotropy=4;
     return map
   }finally{loader.dispose()}
 }
-export function materials(map,sky,palette){
+export function materials(map,sky,palette,enhanced=false){
   sky.wrapS=T.RepeatWrapping;
   const clock=uniform(12);
   const sun=vec3(.654203,.601815,.458079);
@@ -76,10 +85,10 @@ export function materials(map,sky,palette){
     .and(p.y.greaterThanEqual(-20)).and(p.y.lessThan(end));
   terrain.opacityNode=cut.or(positionWorld.y.lessThan(.001)).select(float(0),float(1));
   terrain.alphaTest=.5;
+  const stoneMaterial=surface(stone,.77),paint=surface(pigment,.35,.22),solid=surface(pigment,.76);
+  if(enhanced)terraceSurfaces({stone:stoneMaterial,paint,solid,map,detail:map.userData.relief,palette,grid,pigment});
   return {
-    stone:surface(stone,.77),
-    paint:surface(pigment,.35,.22),
-    solid:surface(pigment,.76),
+    stone:stoneMaterial,paint,solid,
     dome,lake,clock,terrain,waves,leaves,textured
   }
 }

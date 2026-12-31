@@ -1,3 +1,5 @@
+import {gardenSurface} from './pbr.js';
+import {AmbientOcclusion} from './ao.js';
 import {loadPalette} from '../light.js';
 import {districtBatch} from './district.js';
 import {groundBatches} from './ground-batches.js';
@@ -19,6 +21,11 @@ import {presenter} from './present.js';
 // Isolated browser lab. Keep the production Runtime out of this dependency
 // graph until its custom passes have matching node materials.
 export async function start({state,adapter,status,fallback}){
+  const options=new URLSearchParams(location.search);
+  const enhanced=options.get('look')!=='original';
+  state.look=enhanced?'autumn':'original';
+  const enabled=name=>options.has(name)?options.get(name)==='1':enhanced;
+  const features=state.features={pbr:enabled('pbr'),ao:enabled('ao'),grade:enabled('grade'),ez:enabled('ez')};
   const canvas=document.querySelector('canvas');
   const requiredFeatures=['texture-compression-bc','texture-compression-etc2','texture-compression-astc','float32-filterable']
     .filter(f=>adapter.features.has(f));
@@ -31,7 +38,7 @@ export async function start({state,adapter,status,fallback}){
   if(!renderer.backend.isWebGPUBackend)throw Error('WebGPU backend unavailable');
   device.addEventListener('uncapturederror',e=>fallback(e.error.message));
   status.textContent="Reading campus and materials";
-  const [w,map,present,palette]=await Promise.all([readCampus(),paving(renderer),presenter(device),
+  const [w,map,present,palette]=await Promise.all([readCampus(),paving(renderer,features.pbr),presenter(device,features.grade),
     loadPalette(false,false,null,true)]);
   w.setPiers(true);w.texturedShore=true;
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(64,1,.065,11200);
@@ -41,7 +48,8 @@ export async function start({state,adapter,status,fallback}){
   const light={solid:new T.ShaderMaterial(),plants:new T.ShaderMaterial(),u:{}};
   status.textContent="Building Terrace";
   const terrace=new Terrace(scene,w,light);
-  const chairs=createCullingBatch(device,{...terraceChairBatch(w.terraceSeats),
+  const seating=terraceChairBatch(w.terraceSeats);
+  const chairs=createCullingBatch(device,{...seating,
     format:'rgba16float',depthFormat:'depth32float'});
   // Table geometry still comes from the game. The indirect pass owns seats.
   for(const set of w.terraceSeats)set.seats=[];
@@ -49,14 +57,26 @@ export async function start({state,adapter,status,fallback}){
   const lake=new Lake(scene,w,light);
   reset();player.camera(camera,true);lake.update(12,camera);
   const sky=palette.userData.skies;
-  const shaders=materials(map,sky,palette),opaque=[];
+  const shaders=materials(map,sky,palette,features.pbr),opaque=[];
+  let garden;
   scene.traverse(o=>{
     if(!o.isMesh)return;
     if(!o.geometry.attributes.tint||/contacts|shadows/i.test(o.name)){
       o.visible=false;
       return
     }
-    o.material=o.material===light.plants?shaders.leaves:o.material===terrace.paint?shaders.paint:
+    // WebGPU vertex formats cannot bind a single packed half float.
+    // PBR reads the garden tile tag that the original solid shader ignored.
+    const tag=o.geometry.attributes.tile;
+    if(features.pbr&&tag&&!(tag.array instanceof Float32Array)){
+      const values=new Float32Array(tag.count);
+      for(let i=0;i<values.length;i++)values[i]=tag.getX(i);
+      o.geometry.setAttribute('tile',new T.BufferAttribute(values,1))
+    }
+    const florets=o.material.uniforms?.florets?.value;
+    if(features.pbr&&florets&&!garden)garden=gardenSurface(
+      new T.MeshStandardNodeMaterial({side:T.DoubleSide,roughness:.78}),palette,florets);
+    o.material=features.pbr&&florets?garden:o.material===light.plants?shaders.leaves:o.material===terrace.paint?shaders.paint:
       o.name==='Granite seating steps and level promenades'?shaders.stone:shaders.solid;
     o.onBeforeRender=o.onAfterRender=()=>{};
     o.castShadow=o.receiveShadow=true;
@@ -64,7 +84,9 @@ export async function start({state,adapter,status,fallback}){
   });
   site(scene,w,shaders);
   const nearby=w.trees.filter(([x,z])=>(x-41)**2+(z-30)**2<42**2);
-  scene.add(grove(w,nearby,shaders));
+  const localTrees=features.ez?await (await import('./ez-grove.js')).ezGrove(w,nearby,shaders):grove(w,nearby,shaders);
+  scene.add(localTrees);
+  state.ezTrees=localTrees.userData.ezTrees??0;
   const trees=await forest(w,null,nearby);
   prepareForest(trees);scene.add(trees);
   state.grove=nearby.length;state.treeCount=trees.userData.treeCount+nearby.length;
@@ -86,9 +108,19 @@ export async function start({state,adapter,status,fallback}){
   Object.assign(sun.shadow.camera,{left:-48,right:48,bottom:-48,top:48,near:1,far:200});
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.mapSize.set(2048,2048);sun.shadow.normalBias=.015;
+  if(features.pbr){
+    // A single cached instanced shadow draw. The camera still sees only
+    // the GPU-selected armrest, cutout and detail variants.
+    const caster=new T.InstancedMesh(seating.far,new T.MeshBasicMaterial(),seating.matrices.length/16);
+    caster.instanceMatrix.array.set(seating.matrices);
+    caster.castShadow=true;caster.layers.set(2);scene.add(caster);
+    sun.shadow.camera.layers.enable(2);
+    sun.shadow.normalBias=.048;sun.shadow.bias=-.00012
+  }
   sun.shadow.autoUpdate=false;sun.shadow.needsUpdate=true;
   renderer.shadowMap.enabled=true;
   scene.add(sun,sun.target,new T.HemisphereLight(0xeaf4ff,0xe5c292,1.2));
+  const ao=features.ao?new AmbientOcclusion(device):null;
   const tracer=new ReflectionTracer(device),temporal=new TemporalUpscaler(device);
   scene.updateMatrixWorld(true);
   tracer.setMeshes(opaque,camera.position);
@@ -113,13 +145,14 @@ export async function start({state,adapter,status,fallback}){
   const vp=new T.Matrix4(),inv=new T.Matrix4(),previous=new T.Matrix4(),reproject=new T.Matrix4();
   // Capture the actual presented GPU texture in a deterministic smoke run.
   // Regular rendering never waits on a mapped buffer or reads pixels back.
-  const capture=new URLSearchParams(location.search).has('capture');
+  const capture=options.has('capture');
+  const samples=capture?Math.min(300,Math.max(0,parseInt(options.get('samples'),10)||0)):0;
   let canopy,last,raf,readback,row;
 
   state.frames=0;
   function draw(t){
     if(state.fallingBack)return;
-    if(last!==undefined)player.tick(Math.min(.1,(t-last)/1000));
+    if(last!==undefined&&last!==t)player.tick(Math.min(.1,(t-last)/1000));
     last=t;player.camera(camera,true);
     dome.position.copy(camera.position);
     if(!capture)shaders.clock.value=t*.001;
@@ -141,7 +174,8 @@ export async function start({state,adapter,status,fallback}){
     vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     inv.copy(vp).invert();reproject.multiplyMatrices(previous,inv);previous.copy(vp);
     const reflections=tracer.encode(encoder,{depth,inverseViewProjection:inv,cameraPosition:camera.position,waterHeight:0});
-    const frame=temporal.encode(encoder,{color,depth,width,height,reprojection:reproject.elements,reset:cut,reflections});
+    const shaded=ao?ao.encode(encoder,view):color;
+    const frame=temporal.encode(encoder,{color:shaded,depth,width,height,reprojection:reproject.elements,reset:cut,reflections});
     const output=context.getCurrentTexture();
     present(encoder,output,frame);
     if(capture&&state.frames===1){
@@ -172,7 +206,7 @@ export async function start({state,adapter,status,fallback}){
     closing=true;
     canopy?.dispose();district.dispose();
     for(const batch of patches)batch.dispose();
-    cancelAnimationFrame(raf);chairs.dispose();temporal.dispose();tracer.dispose();
+    cancelAnimationFrame(raf);chairs.dispose();temporal.dispose();tracer.dispose();ao?.dispose();
     splats.dispose();palette.dispose();sky.dispose();shaders.waves.dispose();
     rt.dispose();map.dispose();renderer.dispose();device.destroy()
   },{once:true});
@@ -185,6 +219,10 @@ export async function start({state,adapter,status,fallback}){
   await device.queue.onSubmittedWorkDone();
   status.textContent="Compute ready";
   if(capture){
+    state.firstFrameMs=performance.now();
+    const info=adapter.info;
+    state.adapter=info&&[info.vendor,info.architecture,info.device,info.description].join(' ');
+    state.timings=[];
     state.chairs=await chairs.stats();
     state.ground=await Promise.all(patches.map(async b=>({name:b.name,...await b.stats()})));
     draw(performance.now());
@@ -200,7 +238,17 @@ export async function start({state,adapter,status,fallback}){
     const snapshot=document.createElement('canvas');
     snapshot.width=width;snapshot.height=height;
     snapshot.getContext('2d').putImageData(image,0,0);
-    state.capture=snapshot.toDataURL()
+    state.capture=snapshot.toDataURL();
+    // Capture remains at the original pose. Replay a fixed 24-degree pan
+    // after two unmeasured settling frames, waiting for each submission.
+    for(let i=-2;samples&&i<samples;i++){
+      s.yaw=341+24*Math.max(0,i)/Math.max(1,samples-1);
+      const start=performance.now();
+      draw(last);
+      const submission=performance.now()-start;
+      await device.queue.onSubmittedWorkDone();
+      if(i>=0)state.timings.push({submission,latency:performance.now()-start})
+    }
   }else raf=requestAnimationFrame(loop);
   state.ready=true;
 

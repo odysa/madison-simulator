@@ -18,7 +18,7 @@ The experimental build emits two independent entries. It selects a module before
 
 ## Pipeline and limits
 
-- Three WebGPURenderer compiles a TSL scene into a half-float color and float depth target. The sky, stone, wind ripples and foliage port selected calculations from the existing GLSL. Appearance, lighting, antialiasing and material coverage still differ. Sun shadows are cached for the static Three geometry. Indirect district and furniture draws do not yet contribute to that map. The WebGL change skips invalidations for painted roadside decals. It does not implement tiled shadow redraw.
+- Three WebGPURenderer compiles a TSL scene into a half-float color and float depth target. The sky, stone, wind ripples and foliage port selected calculations from the existing GLSL. Appearance, lighting, antialiasing and material coverage still differ. Sun shadows are cached for the static Three geometry. Indirect district draws do not yet contribute to that map. The autumn look adds chair shadow proxies. The WebGL change skips invalidations for painted roadside decals. It does not implement tiled shadow redraw.
 - A fixed Terrace neighborhood streams building and roadside packets into a 4 MiB arena. Compute tests bounds and sets indexed indirect counts. The soft time budget is checked between packets. A single large mesh can exceed it. LOD for buildings is chosen at construction.
 - The far forest uses frustum-tested compacted quad indices in Three storage buffers. Chairs, grass and litter share a conservative maximum-depth pyramid built after the district draw. Compute selects detail, compacts IDs and emits indirect counts. Grass and litter still need full material and silhouette matching. The static footprint does not follow long-distance travel.
 - The compute reflection pass uses the game's threaded triangle BVH with opaque local meshes. It traces water hits and filters reflection history alongside jittered color, with motion from camera reprojection, per-tap depth rejection and neighborhood clipping. Moving object vectors have an input slot only. The tracer still needs animated geometry, foliage transparency and district integration. This is a reconstruction experiment, not AMD FSR 2.
@@ -55,3 +55,47 @@ The earlier CPU far-forest replay at b2a4572 and on this branch sampled 278,621 
 - [ThreeRT temporal history](https://github.com/meshy-dev/ThreeRT/blob/6b9b2a06d031d0b867b167c63995a8ccb97bce3d/packages/three/src/hybrid/passes/history/temporal.ts) informed history validation. WebGPU compute traverses the existing Madverse BVH without native hardware tracing extensions.
 - [TokyoRT town](https://github.com/threert/TokyoRT/blob/main/src/town.ts) informed spatial batching and bounded work. [DeerRT instances](https://github.com/threert/DeerRT/blob/main/src/instances.ts) informed placement reuse. All placements here come from the existing Madverse campus.
 - [Wisconsin Union Terrace](https://union.wisc.edu/visit/terrace-at-the-memorial-union/) is the visual reference for the study.
+
+## Terrace autumn look
+
+In the dual build, open `?renderer=webgpu&look=autumn` (default WebGPU look) or `?renderer=webgpu&look=original` (the c04ac8c look). Add any of `&ez=0`, `&pbr=0`, `&ao=0` or `&grade=0` to isolate a pass. Use 1 to enable a single change on the original look. These switches do not change the default WebGL2 game.
+
+- [EZ-Tree](https://github.com/dgreenheck/ez-tree) 1.1.0, MIT, Daniel Greenheck. See src/webgpu/ez-tree-LICENSE.txt and scripts/ez-grove.mjs for the offline build. Four seeded oak and ash forms are estimates. The placement, spread, height, leaf and bark textures come from Madverse. All 13 nearby deciduous trees occupy two material batches with 79,482 triangles total. The other trees retain the existing indirect path.
+- PBR reuses the close-up [CC0 concrete scan](https://polyhaven.com/a/concrete_floor_02) as a second KTX2 texture for normals, roughness and cavity detail. Extraction commands are in src/webgpu/pbr.js. This switch also enables garden cutouts, wooden pier and painted table surfaces, calibrated shadow bias and a shared, shadow-only chair proxy. The shadow proxy omits the armrests and perforations.
+- AO runs after the indirect draws, before temporal accumulation. A depth-derived view-space normal, three sample rings, distance rejection and a capped darkening factor approximate ambient visibility. Screen-space AO cannot see occluders outside the image and also affects direct light in the composited color.
+- The display pass applies a luminance-weighted color adjustment to keep painted chairs and autumn reds from clipping, with cooler shade and warmer sunlight. No additional fullscreen pass.
+
+### Reproduce the paired run
+
+```sh
+npm run build:gpu
+npm run preview -- --host 127.0.0.1 --port 5694
+# In a second terminal
+node tests/webgpu-ez.mjs
+node tests/webgpu-pbr.mjs
+node tests/webgpu-ao.mjs
+OUT=test-results/ab node tests/webgpu-look.mjs
+OUT=test-results/ba LOOKS=autumn,original node tests/webgpu-look.mjs
+WIDTH=1280 HEIGHT=720 SAMPLES=0 OUT=test-results/hd node tests/webgpu-look.mjs
+```
+
+The paired test uses a new browser process for each look, requires actual WebGPU and fails if the browser reports a pipeline error. Use SOFTWARE=1 for a Chromium SwiftShader diagnostic. Check the returned adapter string even on a hardware machine. Capture uses a settled district and fixed clock at 41.15, 30.75, yaw 341°, pitch −7°. The benchmark adds two settling frames after readback and then pans through 24° with no resolution scaling. Each sample waits for queue completion. The reciprocal of mean latency describes serial throughput, not interactive FPS. Submission wall time includes the renderer, command encoding, browser scheduling and any driver stalls. It excludes the final queue wait. First-frame time includes navigation, compilation and synchronous district settlement in capture mode. No GPU timestamps or VRAM measurements are inferred.
+
+### Initial software observations
+
+Chromium 156.0.8078.79, Google SwiftShader, 640 × 360, scale 1. Two runs in opposite order, each with 12 measured frames per look. The 1280 × 720 screenshots are separate captures. Both variants had 1,145 trees, 36 building packets, eight street packets and 284 chairs.
+
+| Measurement | Original | Autumn |
+| --- | ---: | ---: |
+| Mean latency, first pair (ms) | 1355.79 | 1799.72 |
+| Mean latency, reverse pair (ms) | 1194.89 | 2084.02 |
+| Combined mean (ms) | 1275.34 | 1941.87 |
+| P95 / P99, nearest rank (ms) | 1752.1 / 2021.2 | 2929.2 / 3030.9 |
+| Average submission wall time (ms) | 27.81 | 46.43 |
+| Serial frames per second | 0.78 | 0.51 |
+| Frames over 50 ms | 24 / 24 | 24 / 24 |
+| Mean settled first frame (s) | 15.66 | 21.63 |
+
+The enhanced path took longer in both runs. The small sample and software adapter do not establish a hardware regression or isolate which pass is responsible. The two new binary assets total 669,188 bytes. The WebGL game has no dependency on them.
+
+[Original 720p](webgpu/original.png) · [Autumn 720p](webgpu/autumn.png) · [Raw results in run order](webgpu-look-results.json)

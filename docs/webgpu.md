@@ -34,7 +34,7 @@ TSL coverage is partial. Architectural openings and inscriptions, vegetation mot
 
 The campus build uses the existing opening attributes, shop plate assignments and letter atlas, surveyed grass fields, plant cutouts in shadow maps, wave and bathymetry textures, sky panorama and a display-space finish. Water receives reflected scenery when the main quality tier enables the mirror. The Auto software run selects tier 0 and does not exercise that mirror. The standalone lake test uses synthetic inputs for reflection, night lighting and wake coverage.
 
-The 8 Games menu entries opened on a local WebGPU build. The smoke test exercises throwing, kicking or shooting in four activities and checks the journal, trip and both race starts. It does not complete each event. The first run exposed an inverted cornhole backdrop, missing kick guides and a misplaced fishing rod. Keep the screenshots under review even when the UI assertions pass.
+The 8 Games menu entries opened on a local WebGPU build. The smoke test exercises throwing, kicking or shooting in four activities and checks the journal, trip and both race starts. It does not complete each event. The first run exposed an inverted cornhole backdrop, missing kick guides and a misplaced fishing rod. The follow-up run exercised all eight again, including casting and timed sailing. See [activity captures and multiplayer results](webgpu/activities/README.md).
 
 ```sh
 node tests/webgpu-lake.mjs

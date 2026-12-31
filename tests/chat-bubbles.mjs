@@ -85,7 +85,8 @@ async function exercise(touch){
     const fits=await page.evaluate(()=>{
       chat.mount();
       const r=chat.view.getBoundingClientRect(),stick=document.querySelector('#stick').getBoundingClientRect();
-      const fits=r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&
+      const modes=document.querySelector('#hud .modes').getBoundingClientRect();
+      const fits=r.bottom<=modes.top&&r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&
         (r.left>=stick.right||r.bottom<=stick.top)&&chat.view.scrollWidth<=chat.view.clientWidth+1;
       chat.close();
       return fits

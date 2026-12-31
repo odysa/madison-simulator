@@ -169,7 +169,7 @@ body:has(dialog[open],#photo:not([hidden])) :is(#chat-preview,#chat-bubbles){dis
   #world-chat{bottom:calc(var(--btm) + 132px);width:min(306px,100vw - 2 * var(--edge))}
 }
 @media(max-height:480px) and (orientation:landscape){
-  #world-chat{bottom:var(--btm);width:clamp(232px,40vw,306px)}
+  #world-chat{bottom:calc(var(--btm) + 56px);width:clamp(232px,40vw,306px)}
   #world-chat-log{max-height:36px}
 }
 @media(pointer:coarse) and (max-height:480px) and (orientation:landscape){

@@ -1,5 +1,7 @@
 import * as T from 'three/webgpu';
 import {shadowMaterials} from './campus-shadow.js';
+import {installBundles} from './game-bundles.js';
+import {CampusOcclusion} from './game-occlusion.js';
 import {gameMaterials} from './game-materials.js';
 import {screenRoomMaterial} from './indoor-materials.js';
 import {isolatedVehicleMaterial} from './game-actors.js';
@@ -50,6 +52,7 @@ export async function openCampus(canvas){
       if(!camera.userData.campusSun&&!camera.userData.campusWarmup&&source.isShaderMaterial&&!scene.overrideMaterial&&source.onBeforeRender!==T.Material.prototype.onBeforeRender){
         source.onBeforeRender(renderer,scene,camera,geometry,object,group)
       }
+      if(occlusion?.reject(object,scene,camera,geometry,source))return;
       let material;
       if(camera.userData.campusSun)material=caster(object,source);
       else{
@@ -70,6 +73,13 @@ export async function openCampus(canvas){
         render(scene,camera)
       }catch(error){fallback(error);throw error}
     };
+    // A bundle replay bypasses per-object visibility. Test each path in
+    // isolation until visibility can invalidate previously recorded draws.
+    const bundles=installBundles(renderer,status);
+    const occlusion=!bundles&&new URLSearchParams(location.search).get('occlusion')==='1'?
+      new CampusOcclusion():null;
+    renderer.campusOcclusion=occlusion;
+    status.occlusion=!!occlusion;
     let busy=false;
     const frames=software?{ready:()=>!busy,submit(){
       busy=true;

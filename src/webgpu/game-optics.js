@@ -94,7 +94,11 @@ export class Optics{
         this.rays.release()
       }
       r.setRenderTarget(image);
-      r.render(scene,camera);
+      const visibility=!inside&&r.campusOcclusion;
+      if(visibility){
+        visibility.begin(scene,camera,width,height);
+        try{r.render(scene,camera)}finally{visibility.end()}
+      }else r.render(scene,camera);
       r.setRenderTarget(null);
       const color=r.backend.get(image.texture).texture;
       const encoder=device.createCommandEncoder({label:'Campus optics'});

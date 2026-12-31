@@ -304,7 +304,7 @@ export class RayWorld{
     // The moving tail is refitted at publication, using the latest pose.
     let copied=false;
     if(this.active&&atlas.userData.ready&&renderer?.copyTextureToTexture&&
-      renderer.properties.has(atlas)&&!renderer.getContext().isContextLost()){
+      renderer.properties?.has(atlas)&&!renderer.getContext().isContextLost()){
       const row=pending.row;
       const end=flush?staticRows:Math.min(row+bandRows,staticRows);
       const image=this.band.image;

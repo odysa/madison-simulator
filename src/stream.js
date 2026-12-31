@@ -10,7 +10,8 @@ import {visitWindows} from './shop-windows.js';
 import {cityBlock} from './architecture.js';
 import {bindArmoryDepth} from './armory-shadow.js';
 import {updateCanopy} from './near-canopy.js';
-import {stand} from './foliage.js';
+import {identity,stand} from './foliage.js';
+import {StreamedStand} from './treeline.js';
 import {subdivide} from './partitions.js';
 import {drawDistrict,standGroups,groupStands} from './district-packets.js';
 
@@ -78,7 +79,7 @@ export class WorldStream{
       (!level||(this.lensDir.dot(forward)>.9978&&this.lensShape===camera.aspect)))return;
     this.level=level;this.lensDir=forward;this.lensShape=camera?.aspect;
     const cone=level?new T.Frustum().setFromProjectionMatrix(
-      new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)):null;
+      new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),camera.coordinateSystem,camera.reversedDepth):null;
     const center=new T.Vector3();
     this.lastX=px;this.lastZ=pz;
     const w=this.w,q=this.quality;
@@ -134,7 +135,7 @@ export class WorldStream{
   drop(id,entry){
     if(entry.node)release(entry.node);
     if(entry.forest){
-      entry.forest.tiles.delete(id);
+      entry.forest.remove(id);
       this.dirtyForests.add(entry.forest)
     }
     this.active.delete(id)
@@ -143,22 +144,22 @@ export class WorldStream{
     const key=Math.floor(x/144)+Math.floor(z/144)*65536;
     let forest=this.forests.get(key);
     if(!forest){
-      forest={key,tiles:new Map(),node:null};
+      forest=new StreamedStand(key,this.stands,x,z,this.light);
       this.forests.set(key,forest)
     }
-    forest.tiles.set(id,items);
+    forest.add(id,items,this.w,identity);
     this.dirtyForests.add(forest);
     this.active.set(id,{forest,lod:2,node:null})
   }
   flushCanopy(){
     for(const forest of this.dirtyForests){
-      if(forest.node)release(forest.node);
-      if(!forest.tiles.size){this.forests.delete(forest.key);continue}
-      const trees=[];
-      for(const tile of forest.tiles.values())trees.push(...tile);
-      const g=forest.node=stand(trees,this.w,this.light,2);
-      g.name='Tree line '+forest.key;
-      this.scene.add(g)
+      if(!forest.tiles.size){
+        release(forest.node);
+        this.forests.delete(forest.key);
+        continue
+      }
+      forest.flush();
+      if(!forest.node.parent)this.scene.add(forest.node)
     }
     this.dirtyForests.clear()
   }
@@ -193,7 +194,7 @@ export class WorldStream{
     this.eye=cam?.position;
     this.schedule(x,z,cam,true);
     const view=new T.Frustum().setFromProjectionMatrix(
-      new T.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)
+      new T.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse),cam.coordinateSystem,cam.reversedDepth
     );
     const center=new T.Vector3();
     const initial=[],later=[];
@@ -239,12 +240,16 @@ export class WorldStream{
       this.queued=true
     }
     const start=performance.now();
+    // Account for removals from schedule() and each 48 m canopy job
+    // before deciding if there is room for another job in this frame.
+    if(!sync&&this.dirtyForests.size)this.flushCanopy();
     let near=false;
     while(this.jobs.length&&(sync||performance.now()-start<4)){
       const job=this.queue&&!sync?this.queue.take(this.jobs):this.jobs.shift();
       if(!job)break;
       if(job.kind!=='g'&&job.d<99)near=true;
       this.build(job);
+      if(!sync&&this.dirtyForests.size)this.flushCanopy();
       if(profiling)this.lastBuilt?.push(`${job.id} L${job.lod}`)
     }
     this.flushCanopy();

@@ -14,6 +14,7 @@ import {PLACES} from './places.js';
 import {shoreName,waterModesVisible,WATER_MODE_RANGE} from './waterfront-place.js';
 import {dist,closest,clamp} from './geo.js';
 import {Friends} from './room-ui.js';
+import {WorldChat} from './world-chat.js';
 import {toggleMicKey} from './voice-keys.js';
 import {worldAvailable,worldEndpoint} from './world.js';
 import {invitation,invitedPiers} from './room-meet.js';
@@ -432,6 +433,11 @@ async function prepare(startsInside=!!initialVisit){
   booting=(async()=>{
     try{
       followMadison();
+      if(import.meta.env.MODE==='campus'){
+        const {openCampus}=await import('./webgpu/game-renderer.js');
+        canvas.campusBackend=await openCampus(canvas);
+        if(!canvas.campusBackend)return
+      }
       const runtime=new Runtime(canvas,state,settings,audio,toast);
       runtime.outlook=climate.read();
       game=await runtime.prepare(startsInside);
@@ -504,7 +510,7 @@ async function prepare(startsInside=!!initialVisit){
       });
       enablePad($('#stick'),player,activity);
       rayOptions();
-      if(import.meta.env.DEV)window.tour={game,state,player,atlas,guide,race,flock,friends,counters,indoors,enter,travel,settings,audio,view:()=>view};
+      if(import.meta.env.DEV||((import.meta.env.MODE==='campus'||import.meta.env.VITE_RENDER_BENCH==='1')&&link.has('benchmark')))window.tour={game,state,player,atlas,guide,race,flock,friends,counters,indoors,enter,travel,settings,audio,WorldChat,view:()=>view};
     }catch(err){problem=err;console.error(err)}
   })();
   return booting

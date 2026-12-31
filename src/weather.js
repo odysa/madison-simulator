@@ -305,7 +305,7 @@ class ReflectionArea{
     const p=cam.position,[x0,z0,x1,z1]=this.bounds;
     if(p.x<x0+165||p.x>x1-165||p.z<z0+165||p.z>z1-165)return true;
     const i=Math.floor((p.x-x0)/32),j=Math.floor((p.z-z0)/32);
-    this.frustum.setFromProjectionMatrix(this.vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
+    this.frustum.setFromProjectionMatrix(this.vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse),cam.coordinateSystem,cam.reversedDepth);
     for(let v=Math.max(0,j-6);v<=Math.min(this.rows-1,j+6);v++)
       for(let u=Math.max(0,i-6);u<=Math.min(this.cols-1,i+6);u++){
         const idx=v*this.cols+u,state=this.cells[idx];
@@ -340,6 +340,7 @@ export class Weather{
     this.horizon=buildHorizon(world,light,prepared?.geometry);
     if(this.horizon)scene.add(this.horizon);
     this.rt=new T.WebGLRenderTarget(576,320,{minFilter:T.LinearFilter,magFilter:T.LinearFilter});
+    if(import.meta.env?.MODE==='campus')this.rt.texture.userData.campusColor=true;
     this.mirrorCam=new T.PerspectiveCamera();
     const waves=slopes(prepared?.waves);
     this.wake=new PaddleWake();
@@ -397,8 +398,9 @@ export class Weather{
     const corner=this.point.set((Math.sign(n.x)+m[8])/m[0],(Math.sign(n.y)+m[9])/m[5],-1,(1+m[10])/m[14]);
     const dot=plane.dot(corner);
     if(dot<.001){this.waterUniforms.hasMirror.value=0;return}
-    plane.multiplyScalar(2/dot);
-    m[2]=plane.x;m[6]=plane.y;m[10]=plane.z+1;m[14]=plane.w;
+    const webgpu=mirror.coordinateSystem===T.WebGPUCoordinateSystem;
+    plane.multiplyScalar((webgpu?1:2)/dot);
+    m[2]=plane.x;m[6]=plane.y;m[10]=plane.z+(webgpu?0:1);m[14]=plane.w;
     mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert();
     this.waterUniforms.hasMirror.value=0;
     const previous=renderer.getRenderTarget();

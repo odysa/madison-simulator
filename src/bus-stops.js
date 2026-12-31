@@ -3,7 +3,7 @@
 // them are one mesh with one sheet of lettering, drawn here.
 import * as T from 'three';
 import {common,material} from './light.js';
-import {Batch} from './mesh.js';
+import {Batch,release} from './mesh.js';
 import {roomForSign} from './street.js';
 import {HALF} from './bus-chassis.js';
 
@@ -163,7 +163,7 @@ export class StopPoles{
     this.todo=next.length>1;
     const ready=list.filter(o=>o.sign),key=ready.map(o=>o.i).join();
     if(key===this.key)return;
-    this.key=key;this.mesh?.removeFromParent();this.mesh?.geometry.dispose();
+    this.key=key;if(this.mesh)release(this.mesh);
     this.mesh=null;if(!ready.length)return;
     const m=new Batch();
     for(const o of ready){
@@ -175,7 +175,7 @@ export class StopPoles{
     this.scene.add(this.mesh)
   }
   dispose(){
-    this.mesh?.removeFromParent();this.mesh?.geometry.dispose();
+    if(this.mesh)release(this.mesh);
     this.material.dispose();this.map?.dispose()
   }
 }

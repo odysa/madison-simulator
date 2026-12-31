@@ -10,7 +10,7 @@ import {leafOptics,leafModel} from './leaf-optics.js';
 import {physicallyBased} from './surface.js';
 import {conifer} from './twig-conifer.js';
 import {hardwood} from './botany.js';
-import { Batch,rgb,shade,unit,vec,plus,cross } from './mesh.js';
+import { Batch,release,rgb,shade,unit,vec,plus,cross } from './mesh.js';
 import { common,material,cutoutMaterial,getImage } from './light.js';
 import { TAU,clamp,random,closest } from './geo.js';
 
@@ -578,7 +578,7 @@ export class Drift{
       }
     }
     if(this.node){
-      this.node.removeFromParent();this.node.geometry.dispose();this.node=null;
+      release(this.node);this.node=null;
     }
     if(!b.idx.length)return;
     const node=this.node=b.mesh(this.mat,false);

@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {clamp} from './geo.js';
+import {release} from './mesh.js';
 import {Visitor,placeLimb as limb} from './life-visitor.js';
 import {bend,handRelease} from './sailing-rules.js';
 import {vestGeometry} from './sailing-vest.js';
@@ -186,9 +187,9 @@ export class SailingCrew{
     u.focus.value.set(.053*Math.sin(1.54*t)-.131*turn,-.046+.016*Math.cos(t),.11,0)
   }
   dispose(){
-    this.mesh?.removeFromParent();this.vest?.removeFromParent();
-    this.controller?.removeFromParent();this.controller?.geometry.dispose();
-    this.vest?.geometry.dispose();
+    this.mesh?.removeFromParent();
+    if(this.vest)release(this.vest);
+    if(this.controller)release(this.controller);
     this.visitor?.shader.dispose()
   }
 }

@@ -11,13 +11,29 @@ assert.doesNotMatch(embedded,/<|public\/sound/);
 assert.match(embedded,/data:audio\/mpeg;base64,/);
 
 const url=new URL('?start=library&mode=moto&quality=performance&rt=off',process.env.URL||'http://127.0.0.1:5174/');
+const backend=process.env.RENDERER;
+if(backend){
+  assert(['webgl','webgpu'].includes(backend));
+  url.searchParams.set('renderer',backend);
+  url.searchParams.set('benchmark','1')
+}
+const software=process.env.SOFTWARE==='1';
 const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',
-  args:['--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
+  args:['--enable-unsafe-swiftshader','--disable-dev-shm-usage',
+    ...(software?['--enable-features=Vulkan','--use-vulkan=swiftshader','--enable-unsafe-webgpu','--use-angle=swiftshader']:[])]});
 try{
   const page=await browser.newPage({viewport:{width:1080,height:680},hasTouch:true});
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
-  page.setDefaultTimeout(60000);
+  page.setDefaultTimeout(software?360000:60000);
+  const checkBackend=async()=>{
+    if(!backend)return;
+    const active=await page.evaluate(()=>{
+      const r=tour.game.renderer;
+      return r.backend?.isWebGPUBackend?'webgpu':r.isWebGLRenderer?'webgl':'unknown'
+    });
+    assert.equal(active,backend,'unexpected renderer fallback')
+  };
   const key=k=>page.keyboard.press(k);
   const mode=m=>page.waitForFunction(m=>tour.state.mode===m,m);
   const button=page.locator('#radio-button'),panel=page.locator('#radio-panel');
@@ -42,6 +58,7 @@ try{
   await page.goto(url.href);
   await page.click('#play');
   await page.waitForFunction(()=>window.tour?.view()==='game');
+  await checkBackend();
   await mode('moto');await button.waitFor();
   await key('t');assert(await panel.isHidden(),'T belongs to the microphone');
   await key('8');await panel.waitFor();
@@ -86,7 +103,7 @@ try{
 
   // Mount the local chat view without joining a room or sending any messages.
   await page.evaluate(async()=>{
-    const {WorldChat}=await import('/src/world-chat.js');
+    const {WorldChat}=tour.WorldChat?tour:await import('/src/world-chat.js');
     const chat=tour.friends.chat=new WorldChat({public:true,status:'live',seat:2,peers:new Map([[3,{}],[4,{}]])});
     chat.receive({from:3,chat:'Meet by the Terrace?',name:'Mei'});
     chat.receive({from:4,chat:'Cruising down Langdon right now!',name:'Sam'})
@@ -207,5 +224,6 @@ try{
   await page.waitForFunction(()=>document.querySelector('#radio-audio').currentTime>0);
   assert(await music.evaluate(a=>a.currentSrc.startsWith('data:audio/')));
   assert.deepEqual(errors,[]);
+  await checkBackend();
   console.log('Vehicle radio passed on motorcycle, parked car and hot dog truck.')
 }finally{await browser.close()}

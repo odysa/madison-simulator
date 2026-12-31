@@ -1,21 +1,28 @@
+import { PoolGPU } from './pool-gpu.js'
 import * as T from 'three'
 import { makeTable } from './pool-art-table.js'
 import { makeBalls } from './pool-art-balls.js'
 import { makeShot } from './pool-art-shot.js'
 
-// Lazily constructed by the Stiftskeller game. Uses a dedicated WebGL canvas
+// Lazily constructed by the Stiftskeller game. Uses a dedicated canvas
 // and CSS client coordinates, with +x towards the rack and +z across the bed.
 // In portrait the rack goes up, so touch, keyboard and mouse share one map.
 export class PoolView {
   constructor(canvas) {
     this.canvas=canvas
-    this.renderer=new T.WebGLRenderer({canvas,alpha:false,powerPreference:'low-power'})
+    this.renderer=import.meta.env?.MODE==='campus'?new PoolGPU(canvas):new T.WebGLRenderer({canvas,alpha:false,powerPreference:'low-power'})
     this.scene=new T.Scene()
     this.camera=new T.OrthographicCamera(-1,1,1,-1,.05,8)
     this.camera.position.set(0,4,0)
     this.table=makeTable()
     this.balls=makeBalls(this.scene)
     this.shot=makeShot(this.scene)
+    if(import.meta.env?.MODE==='campus'){
+      this.camera.coordinateSystem=T.WebGPUCoordinateSystem
+      this.animating=false
+      this.resize()
+      return
+    }
     this.plate=new T.FramebufferTexture()
     this.back=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
       depthTest:false,depthWrite:false,
@@ -56,6 +63,7 @@ export class PoolView {
     camera.updateProjectionMatrix()
     const x=Math.round(w*ratio), y=Math.round(h*ratio)
     this.renderer.setSize(x,y,false)
+    if(import.meta.env?.MODE==='campus'){this.dirty=true;return}
     // Cache just the colour attachment. Reuse the canvas depth buffer so
     // a full-size table never needs a second depth texture on mobile.
     this.plate.dispose()
@@ -86,7 +94,7 @@ export class PoolView {
     if(!this.w || !this.h) this.resize()
     if(!this.w || !this.h) return
     const {renderer,camera}=this
-    if(this.dirty) {
+    if(import.meta.env?.MODE!=='campus'&&this.dirty) {
       renderer.render(this.table.scene,camera)
       renderer.copyFramebufferToTexture(this.plate)
       this.dirty=false
@@ -95,7 +103,8 @@ export class PoolView {
     const dropping=this.balls.update(sim,dt,options.placing,this.portrait)
     const striking=this.shot.update(sim,options,dt,this.scale)
     this.animating=dropping||striking
-    renderer.render(this.scene,camera)
+    if(import.meta.env?.MODE==='campus')renderer.paint(this)
+    else renderer.render(this.scene,camera)
   }
 
   dispose() {
@@ -105,6 +114,7 @@ export class PoolView {
     this.shot.dispose()
     this.balls.dispose()
     this.table.dispose()
+    if(import.meta.env?.MODE==='campus'){this.renderer.dispose();return}
     this.back.geometry.dispose()
     this.back.material.dispose()
     this.plate.dispose()

@@ -1,4 +1,4 @@
-import {Batch} from './mesh.js';
+import {Batch,release} from './mesh.js';
 import {teminBridge,teminMaterial} from './temin-bridge.js';
 import {creekSpans,spanGrade} from './campus-surfaces.js';
 import {overpasses} from './overpasses.js';
@@ -136,8 +136,7 @@ export class SurfaceBridges{
         this.ashman=buildAshman(new Batch(),this.material);
         this.scene.add(this.ashman);
       }else{
-        this.ashman.removeFromParent();
-        this.ashman.geometry.dispose();
+        release(this.ashman);
         this.ashman=null;
       }
       changed=true;
@@ -150,8 +149,7 @@ export class SurfaceBridges{
       const fine=temin&&d2<([18,25,32][q]+(old?.userData.fine?6:0))**2;
       if(near===Boolean(old)&&(!near||fine===old.userData.fine))continue;
       if(old){
-        old.removeFromParent();
-        old.geometry.dispose();
+        release(old);
         this.active.delete(o);
       }
       if(near){

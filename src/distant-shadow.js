@@ -139,7 +139,9 @@ export class DistantShadow{
   }
   rebuild(x,z,sun,treetops){
     const w=this.world;
-    for(const m of this.scene.children)m.geometry.dispose();
+    // Retire each draw, including its per-pass bindings. Both shadow
+    // materials are shared by the replacement cell.
+    for(const m of this.scene.children){m.dispose();m.geometry.dispose()}
     this.scene.clear();
     if(!w)return;
     const blocks=new Batch(),wood=new Batch();

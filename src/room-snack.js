@@ -160,8 +160,11 @@ export function finishSnack({actor,snack}){
 }
 
 export function dropSnack(r){
-  r.snack.mesh.removeFromParent();
-  r.snack.tool?.removeFromParent();
+  // Geometry and paint are shared with other guests. Retire only this
+  // serving's draw bindings when it leaves the hand.
+  const {mesh,tool}=r.snack;
+  mesh.removeFromParent();mesh.dispose();
+  if(tool){tool.removeFromParent();tool.dispose()}
   r.snack=null
 }
 

@@ -289,6 +289,9 @@ export class Company{
     if(r.snack)dropSnack(r);
     r.actor.mesh.removeFromParent();
     r.parts.root.removeFromParent();
+    // The room keeps the vehicle geometry and campus paint, but this
+    // peer's meshes are recreated on the next ride.
+    for(const part of r.parts.root.children)part.dispose();
     r.actor.shader.dispose();r.actor.visitor?.shader.dispose();
     r.cast?.dispose();r.controller?.dispose();r.boat?.dispose();
     // With no peers the next frame skips the batch. Clear the last

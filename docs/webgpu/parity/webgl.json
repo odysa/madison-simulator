@@ -1,0 +1,633 @@
+{
+  "mode": "webgl",
+  "width": 480,
+  "height": 270,
+  "quality": "balanced",
+  "light": "morning",
+  "rt": "auto",
+  "browser": "156.0.8078.79",
+  "errors": [],
+  "stops": [
+    {
+      "id": "terrace",
+      "shops": {
+        "sideMap": [
+          "Street window · tavern",
+          0,
+          0
+        ],
+        "bayMap": [
+          "Street window · kitchen",
+          0,
+          0
+        ]
+      },
+      "samples": 0,
+      "wide": true,
+      "allocation": {
+        "buffers": 1332,
+        "textures": 69,
+        "bufferBytes": 50063344,
+        "textureBytes": 447860586,
+        "peakBytes": 497923930,
+        "unknownFormats": [],
+        "seen": 1406,
+        "totalBytes": 497923930
+      },
+      "season": "fall",
+      "weather": "clear",
+      "light": "morning",
+      "eye": [
+        41.15,
+        5.2620000000000005,
+        30.75
+      ],
+      "orientation": [
+        -0.051459585817926916,
+        -0.1819857780379785,
+        -0.009537470488066906,
+        0.9819073908857435
+      ],
+      "fov": 64,
+      "drawingBuffer": [
+        480,
+        270
+      ],
+      "time": 12,
+      "quality": 1,
+      "exposure": 1.198846127115884,
+      "summerPiers": true,
+      "sun": [
+        0.6542032519746086,
+        0.6018152317967039,
+        0.4580791764349548
+      ],
+      "pending": 0,
+      "tiles": 646,
+      "mirror": 0.91,
+      "rays": false,
+      "software": true,
+      "draws": 126,
+      "triangles": 391169
+    },
+    {
+      "id": "lakeshore",
+      "shops": {
+        "sideMap": [
+          "Street window · tavern",
+          0,
+          0
+        ],
+        "bayMap": [
+          "Street window · kitchen",
+          0,
+          0
+        ]
+      },
+      "samples": 0,
+      "wide": true,
+      "allocation": {
+        "buffers": 2152,
+        "textures": 83,
+        "bufferBytes": 65207006,
+        "textureBytes": 472949158,
+        "peakBytes": 538156164,
+        "unknownFormats": [],
+        "seen": 3037,
+        "totalBytes": 538156164
+      },
+      "season": "fall",
+      "weather": "clear",
+      "light": "morning",
+      "eye": [
+        -697,
+        4.13,
+        -100.7
+      ],
+      "orientation": [
+        0.015881013941524465,
+        -0.41463008286677083,
+        -0.007237395017631722,
+        -0.9098226793674923
+      ],
+      "fov": 64,
+      "drawingBuffer": [
+        480,
+        270
+      ],
+      "time": 12,
+      "quality": 1,
+      "exposure": 1.1425025455729165,
+      "summerPiers": true,
+      "sun": [
+        0.6542032519746086,
+        0.6018152317967039,
+        0.4580791764349548
+      ],
+      "pending": 0,
+      "tiles": 571,
+      "mirror": 0.91,
+      "rays": false,
+      "software": true,
+      "draws": 198,
+      "triangles": 526587
+    },
+    {
+      "id": "bascom",
+      "shops": {
+        "sideMap": [
+          "Street window · tavern",
+          0,
+          0
+        ],
+        "bayMap": [
+          "Street window · kitchen",
+          0,
+          0
+        ]
+      },
+      "samples": 0,
+      "wide": true,
+      "allocation": {
+        "buffers": 2524,
+        "textures": 106,
+        "bufferBytes": 60008938,
+        "textureBytes": 495762502,
+        "peakBytes": 555771440,
+        "unknownFormats": [],
+        "seen": 4463,
+        "totalBytes": 555771440
+      },
+      "season": "fall",
+      "weather": "clear",
+      "light": "morning",
+      "eye": [
+        -226,
+        26.19,
+        198
+      ],
+      "orientation": [
+        -0.03777549755589495,
+        -0.49952411079092884,
+        0.021809693682667997,
+        -0.8652011394955538
+      ],
+      "fov": 64,
+      "drawingBuffer": [
+        480,
+        270
+      ],
+      "time": 12,
+      "quality": 1,
+      "exposure": 1.025210625,
+      "summerPiers": true,
+      "sun": [
+        0.6542032519746086,
+        0.6018152317967039,
+        0.4580791764349548
+      ],
+      "pending": 0,
+      "tiles": 740,
+      "mirror": 0,
+      "rays": false,
+      "software": true,
+      "draws": 209,
+      "triangles": 467532
+    },
+    {
+      "id": "state-street",
+      "shops": {
+        "sideMap": [
+          "Street window · tavern",
+          1600,
+          640
+        ],
+        "bayMap": [
+          "Street window · galley",
+          1600,
+          640
+        ]
+      },
+      "samples": 0,
+      "wide": true,
+      "allocation": {
+        "buffers": 2771,
+        "textures": 98,
+        "bufferBytes": 79481236,
+        "textureBytes": 507478910,
+        "peakBytes": 586960146,
+        "unknownFormats": [],
+        "seen": 6019,
+        "totalBytes": 586960146
+      },
+      "season": "fall",
+      "weather": "clear",
+      "light": "morning",
+      "eye": [
+        324.8,
+        5.883999999999999,
+        241.8
+      ],
+      "orientation": [
+        -0.010864378451757598,
+        -0.7824889618394776,
+        -0.013658395634521652,
+        0.6224198246432423
+      ],
+      "fov": 64,
+      "drawingBuffer": [
+        480,
+        270
+      ],
+      "time": 12,
+      "quality": 1,
+      "exposure": 1.1853553958333296,
+      "summerPiers": true,
+      "sun": [
+        0.6542032519746086,
+        0.6018152317967039,
+        0.4580791764349548
+      ],
+      "pending": 0,
+      "tiles": 725,
+      "mirror": 0,
+      "rays": false,
+      "software": true,
+      "draws": 271,
+      "triangles": 608761
+    },
+    {
+      "id": "mendota",
+      "shops": {
+        "sideMap": [
+          "Street window · tavern",
+          1600,
+          640
+        ],
+        "bayMap": [
+          "Street window · galley",
+          1600,
+          640
+        ]
+      },
+      "samples": 0,
+      "wide": true,
+      "allocation": {
+        "buffers": 2533,
+        "textures": 112,
+        "bufferBytes": 51183177,
+        "textureBytes": 502778302,
+        "peakBytes": 586960146,
+        "unknownFormats": [],
+        "seen": 7049,
+        "totalBytes": 553961479
+      },
+      "season": "fall",
+      "weather": "clear",
+      "light": "morning",
+      "eye": [
+        147.8,
+        2.57,
+        -36.8
+      ],
+      "orientation": [
+        0.024023228244575614,
+        -0.7249324925444267,
+        -0.025315200469222053,
+        -0.6879352486849594
+      ],
+      "fov": 64,
+      "drawingBuffer": [
+        480,
+        270
+      ],
+      "time": 12,
+      "quality": 1,
+      "exposure": 1.011,
+      "summerPiers": true,
+      "sun": [
+        0.6542032519746086,
+        0.6018152317967039,
+        0.4580791764349548
+      ],
+      "pending": 0,
+      "tiles": 589,
+      "mirror": 0.91,
+      "rays": false,
+      "software": true,
+      "draws": 198,
+      "triangles": 317901
+    },
+    {
+      "id": "brats-sign",
+      "shops": {
+        "sideMap": [
+          "Street window · tavern",
+          1600,
+          640
+        ],
+        "bayMap": [
+          "Street window · galley",
+          1600,
+          640
+        ]
+      },
+      "samples": 0,
+      "wide": true,
+      "allocation": {
+        "buffers": 3247,
+        "textures": 133,
+        "bufferBytes": 80901041,
+        "textureBytes": 502139238,
+        "peakBytes": 586960146,
+        "unknownFormats": [],
+        "seen": 8521,
+        "totalBytes": 583040279
+      },
+      "season": "fall",
+      "weather": "clear",
+      "light": "morning",
+      "eye": [
+        326.15,
+        5.819500000000002,
+        234.1
+      ],
+      "orientation": [
+        8.521894630907778e-18,
+        -0.9902680687415704,
+        0.13917310096006544,
+        6.063643103410976e-17
+      ],
+      "fov": 64,
+      "drawingBuffer": [
+        480,
+        270
+      ],
+      "time": 12,
+      "quality": 1,
+      "exposure": 1.1006619713541619,
+      "summerPiers": true,
+      "sun": [
+        0.6542032519746086,
+        0.6018152317967039,
+        0.4580791764349548
+      ],
+      "pending": 0,
+      "tiles": 721,
+      "mirror": 0,
+      "rays": false,
+      "software": true,
+      "draws": 229,
+      "triangles": 384149
+    },
+    {
+      "id": "brats-front",
+      "shops": {
+        "sideMap": [
+          "Street window · tavern",
+          1600,
+          640
+        ],
+        "bayMap": [
+          "Street window · galley",
+          1600,
+          640
+        ]
+      },
+      "samples": 0,
+      "wide": true,
+      "allocation": {
+        "buffers": 3269,
+        "textures": 134,
+        "bufferBytes": 81370391,
+        "textureBytes": 502146130,
+        "peakBytes": 586960146,
+        "unknownFormats": [],
+        "seen": 8550,
+        "totalBytes": 583516521
+      },
+      "season": "fall",
+      "weather": "clear",
+      "light": "morning",
+      "eye": [
+        326.15,
+        5.826500000000001,
+        240.5
+      ],
+      "orientation": [
+        0,
+        -1,
+        0,
+        6.123233995736766e-17
+      ],
+      "fov": 64,
+      "drawingBuffer": [
+        480,
+        270
+      ],
+      "time": 12,
+      "quality": 1,
+      "exposure": 1.169922460937498,
+      "summerPiers": true,
+      "sun": [
+        0.6542032519746086,
+        0.6018152317967039,
+        0.4580791764349548
+      ],
+      "pending": 0,
+      "tiles": 721,
+      "mirror": 0,
+      "rays": false,
+      "software": true,
+      "draws": 221,
+      "triangles": 326574
+    },
+    {
+      "id": "outfitter",
+      "shops": {
+        "sideMap": [
+          "Street window · tavern",
+          1600,
+          640
+        ],
+        "bayMap": [
+          "Street window · outfitter",
+          1600,
+          640
+        ]
+      },
+      "samples": 0,
+      "wide": true,
+      "allocation": {
+        "buffers": 3308,
+        "textures": 139,
+        "bufferBytes": 78325627,
+        "textureBytes": 516795326,
+        "peakBytes": 595120953,
+        "unknownFormats": [],
+        "seen": 9068,
+        "totalBytes": 595120953
+      },
+      "season": "fall",
+      "weather": "clear",
+      "light": "morning",
+      "eye": [
+        261.8,
+        5.175,
+        237.5
+      ],
+      "orientation": [
+        0,
+        -1,
+        0,
+        6.123233995736766e-17
+      ],
+      "fov": 64,
+      "drawingBuffer": [
+        480,
+        270
+      ],
+      "time": 12,
+      "quality": 1,
+      "exposure": 1.1207978645833332,
+      "summerPiers": true,
+      "sun": [
+        0.6542032519746086,
+        0.6018152317967039,
+        0.4580791764349548
+      ],
+      "pending": 0,
+      "tiles": 736,
+      "mirror": 0,
+      "rays": false,
+      "software": true,
+      "draws": 227,
+      "triangles": 367273
+    },
+    {
+      "id": "library-door",
+      "shops": {
+        "sideMap": [
+          "Street window · tavern",
+          1600,
+          640
+        ],
+        "bayMap": [
+          "Street window · library",
+          1280,
+          512
+        ]
+      },
+      "samples": 0,
+      "wide": true,
+      "allocation": {
+        "buffers": 2442,
+        "textures": 94,
+        "bufferBytes": 65327945,
+        "textureBytes": 518853394,
+        "peakBytes": 595120953,
+        "unknownFormats": [],
+        "seen": 9746,
+        "totalBytes": 584181339
+      },
+      "season": "fall",
+      "weather": "clear",
+      "light": "morning",
+      "eye": [
+        -104.4,
+        11.158000000000001,
+        47.05
+      ],
+      "orientation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "fov": 64,
+      "drawingBuffer": [
+        480,
+        270
+      ],
+      "time": 12,
+      "quality": 1,
+      "exposure": 1.1663288697916663,
+      "summerPiers": true,
+      "sun": [
+        0.6542032519746086,
+        0.6018152317967039,
+        0.4580791764349548
+      ],
+      "pending": 0,
+      "tiles": 648,
+      "mirror": 0.91,
+      "rays": false,
+      "software": true,
+      "draws": 97,
+      "triangles": 220438
+    },
+    {
+      "id": "gilman",
+      "shops": {
+        "sideMap": [
+          "Street window · cookies",
+          1600,
+          640
+        ],
+        "bayMap": [
+          "Street window · cream",
+          1600,
+          640
+        ]
+      },
+      "samples": 0,
+      "wide": true,
+      "allocation": {
+        "buffers": 2884,
+        "textures": 94,
+        "bufferBytes": 81247107,
+        "textureBytes": 529985898,
+        "peakBytes": 611233005,
+        "unknownFormats": [],
+        "seen": 11078,
+        "totalBytes": 611233005
+      },
+      "season": "fall",
+      "weather": "clear",
+      "light": "morning",
+      "eye": [
+        575,
+        9.162000000000003,
+        234.1
+      ],
+      "orientation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "fov": 64,
+      "drawingBuffer": [
+        480,
+        270
+      ],
+      "time": 12,
+      "quality": 1,
+      "exposure": 1.0773581770833336,
+      "summerPiers": true,
+      "sun": [
+        0.6542032519746086,
+        0.6018152317967039,
+        0.4580791764349548
+      ],
+      "pending": 0,
+      "tiles": 608,
+      "mirror": 0,
+      "rays": false,
+      "software": true,
+      "draws": 174,
+      "triangles": 424593
+    }
+  ],
+  "entry": "http://127.0.0.1:5804/?renderer=webgl&benchmark=1&quality=balanced&light=morning&season=fall&weather=clear&start=terrace&mode=walk&rt=auto"
+}

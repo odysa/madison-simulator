@@ -346,6 +346,9 @@ function buildWindshield({ringData,rings,segs}){
     depthWrite:false,
     side:T.DoubleSide,
   });
+  // The outdoor WebGL scene has no Three lights. Keep the same glass
+  // transmission when the WebGPU renderer adds its daylight helpers.
+  mat.userData.campusLights=false;
   const mesh=new T.Mesh(geo,mat);
   mesh.name='Windshield glass';
   mesh.renderOrder=2;

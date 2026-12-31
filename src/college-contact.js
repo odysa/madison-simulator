@@ -27,7 +27,7 @@ export function contacts(material,visitors,seats,staff,cups=[],datum=floor){
   const a=new Vector3(),b=new Vector3();
   let last;
   material.onBeforeRender=(renderer,scene,camera)=>{
-    const frame=renderer.info.render.frame;
+    const frame=renderer.info.render.frame??renderer.info.render.calls;
     if(last===frame)return;
     last=frame;
     const X=camera.position.x-origin.x,Z=camera.position.z-origin.z;

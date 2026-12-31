@@ -64,6 +64,8 @@ export class MotorcycleShadow{
     this.sun=light.sun;this.ray=new T.Vector2();
     const mesh=this.mesh=new T.Mesh(g,material({...light.u,ray:{value:this.ray},resting:this.resting={value:0}},vertex,fragment(bike),{transparent:true,
       forceSinglePass:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1.17,polygonOffsetUnits:-3}));
+    // The WebGPU receiver reads the same measured boxes as the GLSL pass.
+    mesh.material.userData.motorcycleShadow={shadow,wheels:bike.wheels,size,rest:bike.pose.rest};
     mesh.name='Motorcycle shadow';mesh.renderOrder=9;mesh.frustumCulled=false;scene.add(mesh)
   }
   place(world,{x,z,dx,dz,grade,resting=0,lean=0}){

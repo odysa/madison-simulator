@@ -326,7 +326,7 @@ export class Wildlife{
     for(const b of birds)b.mesh.count=0;
     wakes.count=0;
     camera.updateMatrixWorld();
-    this.frustum.setFromProjectionMatrix(this.vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    this.frustum.setFromProjectionMatrix(this.vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),camera.coordinateSystem,camera.reversedDepth);
     for(const {loop,start,speed,phase} of ducks){
       if(dist(x,z,loop.x,loop.z)>duckRange+loop.a)continue;
       for(let i=0;i<2;i++){

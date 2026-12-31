@@ -37,6 +37,9 @@ class TableShadow{
     if(rig.spec.side)center.lerp(rig.sidePosition,.5);
     camera.zoom=1/(rig.spec.side?.461:.247);
     camera.position.copy(center).addScaledVector(this.light,.773);
+    // Match the scene's clip-depth convention before saving the first
+    // snapshot of this camera, including the first frame of a new order.
+    if(renderer.coordinateSystem===T.WebGPUCoordinateSystem)camera.coordinateSystem=renderer.coordinateSystem;
     camera.lookAt(center);camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
     u.snackVP.value.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     const previous=renderer.getRenderTarget();
@@ -159,7 +162,7 @@ export class SnackPaint{
     pointOnHand(u.holdPoints.value[1],rig,2,spec.side)
   }
   project(renderer,rig,caster){
-    if(!renderer.isWebGLRenderer)return;
+    if(!renderer.isWebGLRenderer&&!renderer.backend?.isWebGPUBackend)return;
     this.shadow??=new TableShadow(this.size);
     const {u,cascades}=this;
     this.shadow.update(renderer,rig,u,caster);

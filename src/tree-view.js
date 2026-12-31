@@ -8,7 +8,7 @@ const pv=new T.Matrix4(),identity=new T.Matrix4(),frustum=new T.Frustum();
 const projected=new T.Matrix4().multiplyScalar(0),view=new T.Matrix4(),box=new T.Box3();
 const clearance=.125;
 function compatible(mesh,cam){
-  return mesh.matrixWorld.equals(identity)&&cam.coordinateSystem===T.WebGLCoordinateSystem&&
+  return mesh.matrixWorld.equals(identity)&&(cam.coordinateSystem===T.WebGLCoordinateSystem||cam.coordinateSystem===T.WebGPUCoordinateSystem)&&
     !cam.isArrayCamera&&!cam.reversedDepth
 }
 // Use matrix values because photo jitter can change an existing camera
@@ -16,7 +16,7 @@ function compatible(mesh,cam){
 function currentView(cam){
   if(!projected.equals(cam.projectionMatrix)||!view.equals(cam.matrixWorldInverse)){
     projected.copy(cam.projectionMatrix);view.copy(cam.matrixWorldInverse);
-    frustum.setFromProjectionMatrix(pv.multiplyMatrices(projected,view))
+    frustum.setFromProjectionMatrix(pv.multiplyMatrices(projected,view),cam.coordinateSystem,cam.reversedDepth)
   }
   return frustum
 }

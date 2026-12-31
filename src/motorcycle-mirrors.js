@@ -155,7 +155,7 @@ export class MotorcycleMirrors{
   // A real picture is worth it only where the game itself runs well.
   wanted(renderer){
     const {game}=this;
-    if(!game||this.failed||game.software||!(game.q>0)||renderer.getContext().isContextLost())return false;
+    if(!game||this.failed||game.software||!(game.q>0)||renderer.getContext().isContextLost?.())return false;
     const pace=game.settings.quality==='auto'?game.average:0;
     this.slow=pace>1/(this.slow?42:30);
     return !this.slow
@@ -198,7 +198,7 @@ export class MotorcycleMirrors{
   }
   // The camera takes in just what the glass reflects, and a little more for
   // the turns until the next picture.
-  frame(seat,cam,side){
+  frame(seat,cam,side,coordinateSystem=T.WebGLCoordinateSystem){
     const {middle:m,half:h}=this,at=seat.solid.matrixWorld,rays=[];
     for(const b of [-1,0,1])for(const a of [-1,0,1]){
       spot.set(side*(m.x+a*h.x),m.y+b*h.y,m.z);this.normal(spot,ray);
@@ -214,7 +214,10 @@ export class MotorcycleMirrors{
     }
     const n=.25,more=.05;
     eye.near=n;eye.far=range;
-    eye.projectionMatrix.makePerspective((l-more)*n,(r+more)*n,(t+more)*n,(b-more)*n,n,range);
+    // Match the active backend before cropping. Otherwise Three replaces
+    // our asymmetric frustum with the default perspective on first use.
+    eye.coordinateSystem=coordinateSystem;
+    eye.projectionMatrix.makePerspective((l-more)*n,(r+more)*n,(t+more)*n,(b-more)*n,n,range,coordinateSystem);
     this.place(eye.position.set(side*m.x,m.y,m.z),seat).applyMatrix4(at).applyMatrix4(this.pose).add(cam.position);
     eye.quaternion.setFromRotationMatrix(turn.premultiply(this.pose));
     eye.matrixWorldAutoUpdate=true;eye.updateMatrixWorld(true);eye.matrixWorldAutoUpdate=false;
@@ -224,7 +227,7 @@ export class MotorcycleMirrors{
     eye.projectionMatrix.multiply(spin.makeScale(k,k,1));
     eye.matrixWorldInverse.premultiply(spin.makeScale(1/k,1/k,1));
     eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert();
-    frustum.setFromProjectionMatrix(spin.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse));
+    frustum.setFromProjectionMatrix(spin.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse),eye.coordinateSystem,eye.reversedDepth);
     return eye
   }
   take(shot,seat,renderer,cam,{x,z,yaw,foot}){
@@ -237,10 +240,12 @@ export class MotorcycleMirrors{
       this.lift=Math.abs(rise)<1.6?Math.atan(rise/8):0;
       // The same kind of picture as the main one. So the graphics card already
       // knows how to draw everything into it and never has to stop and prepare.
-      const eye=this.frame(seat,cam,shot.side),{samples,texture:{type}}=game.optics.image;
+      const eye=this.frame(seat,cam,shot.side,renderer.coordinateSystem),{samples,texture:{type}}=game.optics.image;
+      const webgpu=eye.coordinateSystem===T.WebGPUCoordinateSystem;
       if(this.targets&&(this.targets[0].samples!==samples||this.targets[0].texture.type!==type))this.rest();
       if(!this.targets){
         this.targets=this.shots.map(()=>new T.WebGLRenderTarget(width,height,{samples,type}));
+        if(webgpu)for(const target of this.targets)target.texture.userData.campusColor=true;
         this.stage=new T.Scene();this.stage.matrixWorldAutoUpdate=false;
         this.sent=new WeakSet();this.met=new WeakSet();this.asked=new Set();this.pictures=new Set();
         this.canvas=renderer.domElement;this.canvas?.addEventListener('webglcontextlost',this.forget)
@@ -250,7 +255,8 @@ export class MotorcycleMirrors{
       lend(u.highQuality,'value',1);lend(u.rayHeader.value,'x',0);
       // Far walls that the sun only grazes carry fine stripes of their own
       // shadow. In a small picture those turn into waves.
-      lend(u.outsideVP,'value',this.sunward.makeTranslation(0,0,-deeper).multiply(u.outsideVP.value));
+      // WebGPU clip depth spans [0,1] instead of the full [-1,1].
+      lend(u.outsideVP,'value',this.sunward.makeTranslation(0,0,webgpu?-deeper*.5:-deeper).multiply(u.outsideVP.value));
       if(weather?.waterUniforms)lend(weather.waterUniforms.hasMirror,'value',0);
       this.cars(lend);this.people(lend);
       renderer.setRenderTarget(target);
@@ -258,7 +264,7 @@ export class MotorcycleMirrors{
       // Sending a photograph takes long. The main view does it when it needs one.
       for(const u of this.pictures){
         const {value:t}=u,{image}=t??{};
-        if(image&&!image.data&&!image.getContext&&renderer.properties.get(t).__version!==t.version)lend(u,'value',blank)
+        if(renderer.properties&&image&&!image.data&&!image.getContext&&renderer.properties.get(t).__version!==t.version)lend(u,'value',blank)
       }
       renderer.render(this.stage,eye);
       // The first one has to be complete. Later a new piece may be a moment late.
@@ -280,11 +286,13 @@ export class MotorcycleMirrors{
     let bytes=0,ready=true,fresh=0;
     const add=o=>{
       if(!o.visible)return;
+      // WebGPU materials use the campus key for their daylight pass.
+      if(o.isLight&&eye.coordinateSystem===T.WebGPUCoordinateSystem){list.push(o);return}
       if(!o.isMesh){for(const child of o.children)add(child);return}
       if(o.frustumCulled&&!frustum.intersectsObject(o))return;
       if(!sent.has(o)){
         const materials=[].concat(o.material),programs=()=>materials.map(m=>properties.get(m).currentProgram);
-        if(!programs().every(p=>this.met.has(p))){
+        if(properties&&!programs().every(p=>this.met.has(p))){
           ready=false;
           if(programs().includes(undefined)&&fresh++<3)this.prepare(o,renderer,eye);
           for(const p of programs())if(p)this.ask(p);

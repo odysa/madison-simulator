@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {Batch,shade} from './mesh.js';
+import {Batch,release,shade} from './mesh.js';
 import {clamp,dist,wayTo} from './geo.js';
 import {SurfaceBridges} from './creek.js';
 import {Railroad} from './railroad.js';
@@ -959,10 +959,7 @@ export class Roadside {
     return changed;
   }
   remove(key,old){
-    if(old.mesh){
-      old.mesh.removeFromParent();
-      old.mesh.traverse(node=>node.geometry.dispose());
-    }
+    if(old.mesh)release(old.mesh);
     this.active.delete(key);
   }
   // lead is how far ahead a fast rider needs curbs already, as [x,z].

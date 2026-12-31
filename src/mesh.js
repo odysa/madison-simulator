@@ -166,7 +166,13 @@ export class Batch{
 }
 export function release(group){
   group.removeFromParent();group.traverse(o=>{
-    if(o.geometry&&!o.userData.shared)o.geometry.dispose();
+    // r188 retains the render object when only its geometry is freed.
+    // Shared canopy and meadow instances already dispose their own
+    // transforms in the callback below. Never retire their prototype.
+    if(o.geometry){
+      if(!o.userData.shared||!o.userData.dispose)o.dispose?.();
+      if(!o.userData.shared)o.geometry.dispose()
+    }
     if(o.userData.dispose)o.userData.dispose()
   })
 }

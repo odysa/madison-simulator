@@ -97,7 +97,7 @@ export class GroundView{
       this.eye.copy(cam.position);
       this.look.copy(cam.quaternion);
       this.projection.copy(cam.projectionMatrix);
-      this.frustum.setFromProjectionMatrix(this.mat.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
+      this.frustum.setFromProjectionMatrix(this.mat.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse),cam.coordinateSystem,cam.reversedDepth);
       this.mirror=mirror
     }
     for(const node of cells.values()){

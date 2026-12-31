@@ -53,6 +53,9 @@ export class BowlingView{
     };
     this.camera=new T.PerspectiveCamera(26,1,.04,44);
     this.reflector=this.camera.clone();
+    // The reflector borrows the active lens, including its current FOV.
+    // Keep WebGPU from regenerating the original 26° projection on first use.
+    if(r.backend?.isWebGPUBackend)this.camera.coordinateSystem=this.reflector.coordinateSystem=T.WebGPUCoordinateSystem;
     this.aim=new T.Vector3();
     this.target=new T.WebGLRenderTarget(1,1,{
       generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter,depthBuffer:true
@@ -60,6 +63,9 @@ export class BowlingView{
     this.coats=materials(this.target);
     const m=this.coats,s=this.scene=new T.Scene();
     s.background=new T.Color(.118,.074,.065);
+    // The GL canvas encodes its clear color as sRGB. Our direct WebGPU
+    // canvas expects display values, while the lane mirror stays linear.
+    if(r.backend?.isWebGPUBackend)this.displayClear=s.background.clone().convertLinearToSRGB();
     const {deck,guard,spare}=makeRoom(s,m);
     this.ground=deck;this.guard=guard;this.spare=spare;
     this.neighbors=backgroundPins(s,m.pin);
@@ -88,8 +94,9 @@ export class BowlingView{
     if(old.x!==W||old.y!==H)r.setSize(W,H,false);
     this.width=Math.max(f.width,1);this.height=Math.max(f.height,1);
     this.rect=f;
-    this.viewport.set(Math.round(f.left*scale),Math.round((h-f.bottom)*scale),
-      Math.max(1,Math.round(f.width*scale)),Math.max(1,Math.round(f.height*scale)));
+    const height=Math.max(1,Math.round(f.height*scale)),y=Math.round((h-f.bottom)*scale);
+    this.viewport.set(Math.round(f.left*scale),r.backend?.isWebGPUBackend?H-y-height:y,
+      Math.max(1,Math.round(f.width*scale)),height);
     this.camera.aspect=this.width/this.height;
     const ratio=this.game.software?.46:this.game.compact?.54:.66;
     this.readyPins=null;
@@ -226,7 +233,7 @@ export class BowlingView{
     m.lookAt(temp);m.projectionMatrix.copy(c.projectionMatrix);
     m.projectionMatrixInverse.copy(c.projectionMatrixInverse);m.updateMatrixWorld();
     coats.mirrorProjection.multiplyMatrices(m.projectionMatrix,m.matrixWorldInverse);
-    const auto=r.autoClear;
+    const auto=r.autoClear,background=scene.background;
     r.info.reset();
     try{
       r.autoClear=true;
@@ -239,8 +246,10 @@ export class BowlingView{
       r.setViewport(this.viewport);
       ground.visible=true;line.visible=lineOn;shades.visible=shadeOn;
       coats.mirrored.value=0;
+      if(this.displayClear)scene.background=this.displayClear;
       r.render(scene,c)
     }finally{
+      scene.background=background;
       ground.visible=true;line.visible=lineOn;shades.visible=shadeOn;coats.mirrored.value=0;
       r.autoClear=auto;r.setRenderTarget(null)
     }

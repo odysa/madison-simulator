@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {Batch,shade} from './mesh.js';
+import {Batch,release,shade} from './mesh.js';
 import {clamp,closest,dist,mix,wayTo} from './geo.js';
 import {common,material,objVert,relief} from './light.js';
 import {physicallyBased} from './surface.js';
@@ -641,10 +641,7 @@ export class Railroad {
     }
   }
   remove(key,old){
-    if(old.mesh){
-      old.mesh.removeFromParent();
-      old.mesh.traverse(node=>node.geometry.dispose());
-    }
+    if(old.mesh)release(old.mesh);
     this.active.delete(key);
   }
   update(x,z,q=1,[u,v]=[0,0]){

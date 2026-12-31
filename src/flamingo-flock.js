@@ -179,7 +179,7 @@ export class FlamingoFlock {
     if(changed)light.last=null
     this.count=this.heroes.length ? Math.round(this.rows.length*placed/this.heroes.length) : 0
     for(const mesh of this.batches)if(mesh)mesh.count=0
-    if(camera) this.frustum.setFromProjectionMatrix(this.eye.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+    if(camera) this.frustum.setFromProjectionMatrix(this.eye.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),camera.coordinateSystem,camera.reversedDepth)
     this.shader.uniforms.wirePixel.value=1.12/(this.game.canvas?.height||720)
     const lens=Math.max(.84,Math.min(6,(camera?.projectionMatrix.elements[5]??1.6)*.625))
     const reach=Math.min(215,127*lens)

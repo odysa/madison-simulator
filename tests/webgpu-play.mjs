@@ -81,8 +81,10 @@ try{
       await wait(to,s=>document.querySelector('#world-chat-log').textContent.includes(s),body)
     }
     console.log('Bidirectional chat delivered');
-    await a.keyboard.press('Escape');
-    await b.keyboard.press('Escape');
+    for(const p of [a,b]){
+      if(await p.locator('#world-message').evaluate(input=>document.activeElement===input))await p.keyboard.press('Escape');
+      await wait(p,()=>tour.view()==='game')
+    }
     for(const [from,to] of [[a,b],[b,a]]){
       const greeting=()=>[...tour.friends.room.peers.values()][0]?.motion.samples.at(-1)?.greeting;
       await wait(to,()=>[...tour.friends.room.peers.values()][0]?.motion.samples.length>0);
@@ -113,8 +115,7 @@ async function exercise(page){
     const spec=campusGames.find(g=>g.id===id);
     assert(spec,id);
     console.log('Launching',id);
-    await trigger(page,'#tools [data-do=pause]');
-    await trigger(page,'#panel [data-do=activities]');
+    await page.keyboard.press('Digit6');
     await trigger(page,'[data-outing="'+id+'"]');
     if(inputs[id]){
       const [prefix,verb]=inputs[id];
@@ -153,10 +154,14 @@ async function hunt(a,b){
   const pages=[a,b];
   const button='#prop-hunt button:first-of-type';
   await Promise.all(pages.map(p=>wait(p,()=>tour.friends.room.hunt?.phase==='idle')));
-  await trigger(a,'#games-button');
+  // The compact HUD hides the games pill below 380 CSS pixels. The
+  // existing Games shortcut also opens the activity list in that layout.
+  await a.keyboard.press('Digit6');
   await trigger(a,'[data-do=start-prop-hunt]');
+  console.log('Prop Hunt round requested');
   await wait(b,q=>document.querySelector(q)?.textContent==='Join',button);
   await trigger(b,button);
+  console.log('Prop Hunt invite accepted');
   const stage=phase=>Promise.all(pages.map(p=>p.waitForFunction(phase=>tour.friends.room.hunt?.phase===phase,phase,{timeout:45000,polling:150})));
   await stage('hide');
   console.log('Prop Hunt assigned roles');

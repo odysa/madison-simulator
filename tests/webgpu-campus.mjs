@@ -1,12 +1,12 @@
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
-import {mkdirSync,writeFileSync} from 'node:fs';
+import {mkdirSync} from 'node:fs';
 import {INDOORS} from '../src/indoor-sites.js';
 import {PLACES} from '../src/places.js';
 const out=process.env.OUT||'test-results/campus';
 mkdirSync(out,{recursive:true});
 const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',args:process.env.SOFTWARE==='1'?
-['--enable-features=Vulkan','--use-vulkan=swiftshader','--enable-unsafe-webgpu','--use-angle=swiftshader','--enable-unsafe-swiftshader']:[]});
+['--enable-features=Vulkan','--use-vulkan=swiftshader','--enable-unsafe-webgpu','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']:[]});
 try{
   const page=await browser.newPage({viewport:{width:640,height:360}});
   const errors=[];
@@ -15,7 +15,7 @@ try{
     const match=new URL(r.url()).pathname.match(/\/assets\/(campus|index)-[\w-]+\.js$/);
     if(match)submitted.add(match[1])
   });
-  page.setDefaultTimeout(180000);
+  page.setDefaultTimeout(process.env.SOFTWARE==='1'?480000:180000);
   page.on('console',m=>{if(['warning','error'].includes(m.type())){
     if(m.type()==='error')errors.push(m.text());
     if(errors.length<10)console.log(m.text().slice(0,900))
@@ -37,7 +37,7 @@ try{
     }[id];
     assert(place,'Unknown stop '+id);
     const n=await page.evaluate(async p=>{
-      if(p.id!=='bascom')await tour.travel(p,'walk');
+      if(Math.hypot(tour.state.x-p.x,tour.state.z-p.z)>1)await tour.travel(p,'walk');
       if(!tour.game.renderer.backend.isWebGPUBackend)throw Error('Wrong renderer');
       tour.game.handling=1;
       return window.__madverseRenderer.frames
@@ -45,27 +45,11 @@ try{
     await page.waitForFunction(n=>window.__madverseRenderer?.frames>=n+2,n);
     await page.evaluate(()=>tour.game.renderer.backend.device.queue.onSubmittedWorkDone());
     console.log(id,await page.evaluate(()=>[tour.state.x,tour.state.z,window.__madverseRenderer]));
-    const pixels=await page.evaluate(async()=>{
-      const {game}=tour;
-      game.force=true;
-      return new Promise(resolve=>{
-        game.optics.capture=async(read,width,height,row)=>{
-          await read.mapAsync(GPUMapMode.READ);
-          const src=new Uint8Array(read.getMappedRange()),img=new ImageData(width,height);
-          for(let y=0;y<height;y++)img.data.set(src.subarray(y*row,y*row+4*width),4*y*width);
-          read.unmap();read.destroy();
-          const data=img.data;
-          if(navigator.gpu.getPreferredCanvasFormat()==='bgra8unorm'){
-            for(let i=0;i<data.length;i+=4){const r=data[i];data[i]=data[i+2];data[i+2]=r}
-          }
-          const canvas=document.createElement('canvas');
-          canvas.width=width;canvas.height=height;
-          canvas.getContext('2d').putImageData(img,0,0);
-          resolve(canvas.toDataURL().split(',')[1])
-        }
-      })
-    });
-    writeFileSync(out+'/'+id+'.png',Buffer.from(pixels,'base64'));
+    // Capture the actual composited canvas. Do not wait for an obsolete
+    // readback callback on Optics, or add a copy pass to the game renderer.
+    const hide=await page.addStyleTag({content:'body > *:not(#game){visibility:hidden!important} #game{visibility:visible!important;filter:none!important;opacity:1!important}'});
+    try{await page.screenshot({path:out+'/'+id+'.png'})}
+    finally{await hide.evaluate(style=>style.remove())}
     await page.screenshot({path:out+'/'+id+'-hud.png'})
   }
   if(process.env.VISIT){

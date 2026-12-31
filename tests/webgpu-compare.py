@@ -51,11 +51,15 @@ def main():
     for field in ('width','height','quality','light','browser'):
         assert ref[field] == current[field], field
     assert ref.get('rt','auto') == current.get('rt','auto'), 'rt'
+    for data in (ref, current):
+        ids = [s['id'] for s in data['stops']]
+        assert len(ids) == len(set(ids)), 'Duplicate stop'
+    assert [s['id'] for s in ref['stops']] == [s['id'] for s in current['stops']], 'Stop or ordering mismatch'
     results = {}
     for now in current['stops']:
         key = now['id']
         before = next(s for s in ref['stops'] if s['id'] == key)
-        for name in ('shops','season','weather','light'):
+        for name in ('shops','season','weather','light','samples','wide'):
             assert before.get(name)==now.get(name), (key,name,before.get(name),now.get(name))
         for name in ('eye','orientation','fov','drawingBuffer','time','quality',
                      'exposure','summerPiers','sun','pending','mirror','rays','software'):

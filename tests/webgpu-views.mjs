@@ -58,12 +58,14 @@ for(const mode of modes){
         window.renderView=render;
       }})
     });
-    const url=new URL(root);
+    const url=new URL((mode==='webgl'&&env.WEBGL_URL)||root);
+    assert(['localhost','127.0.0.1','[::1]'].includes(url.hostname));
     url.search=new URLSearchParams({renderer:mode,benchmark:1,quality,light,season:'fall',weather:'clear',
       start:'terrace',mode:'walk',rt});
-    for(const [key,value] of [['leafCompute',env.LEAF_COMPUTE],['warmup',env.PRECOMPILE],['bundles',env.BUNDLES]]){
+    for(const [key,value] of [['leafCompute',env.LEAF_COMPUTE],['warmup',env.PRECOMPILE],['bundles',env.BUNDLES],['occlusion',env.OCCLUSION]]){
       if(value!==undefined)url.searchParams.set(key,value)
     }
+    results.entry=url.href;
     await page.goto(url.href);
     await page.waitForSelector('#where svg');
     await page.click('#play');
@@ -72,7 +74,10 @@ for(const mode of modes){
     const actual=await page.evaluate(()=>tour.game.renderer.backend?.isWebGPUBackend?'webgpu':tour.game.renderer.isWebGLRenderer?'webgl':'unknown');
     assert.equal(actual,mode,'backend fallback');
     if(mode==='webgpu'){
-      results.warmup=await page.evaluate(()=>window.__madverseRenderer?.warmup);
+      const status=await page.evaluate(()=>window.__madverseRenderer);
+      results.warmup=status?.warmup;
+      if(env.BUNDLES==='1')assert(status?.bundles?.active,'Render bundle path not installed');
+      if(env.OCCLUSION==='1'&&env.BUNDLES!=='1')assert(status?.occlusion,'Occlusion path not installed');
       if(results.warmup)assert.deepEqual(results.warmup.failures,[]);
       if(env.PRECOMPILE==='1')assert(results.warmup?.processed>0,'Missing scene pipeline warmup')
     }
@@ -125,7 +130,10 @@ for(const mode of modes){
           line.count++;
         });
         const camera=g.camera;
-        return {id:place.id,shops,allocation:window.campusAllocations?.(device??r.getContext()),season:g.settings.season,weather:g.settings.weather,light:g.settings.time,eye:camera.position.toArray(),orientation:camera.quaternion.toArray(),fov:camera.fov,
+        const vis=r.campusOcclusion;
+        const occlusion=vis&&{tested:vis.tested,walls:vis.walls,rejected:vis.rejected,clipped:vis.clipped};
+        const bundles=window.__madverseRenderer?.bundles;
+        return {id:place.id,shops,bundles,occlusion,samples:g.optics.samples,wide:g.optics.wide,allocation:window.campusAllocations?.(device??r.getContext()),season:g.settings.season,weather:g.settings.weather,light:g.settings.time,eye:camera.position.toArray(),orientation:camera.quaternion.toArray(),fov:camera.fov,
           drawingBuffer:[r.domElement.width,r.domElement.height],time:g.time,quality:g.q,exposure:g.optics.u.exposure.value,
           summerPiers:g.world.summerPiers,sun:g.light.sun.toArray(),pending:g.stream.jobs.length,tiles:g.stream.active.size,
           mirror:g.weather.waterUniforms.hasMirror.value,rays:g.rays.active,software:g.software,

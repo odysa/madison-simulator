@@ -30,7 +30,7 @@ const stats=values=>{
   return {count:values.length,mean:rounded(values.reduce((a,b)=>a+b,0)/values.length),p95:pct(.95),p99:pct(.99)}
 };
 const settled=env.SETTLED==='1';
-const flags=Object.fromEntries([['warmup',env.PRECOMPILE],['bundles',env.BUNDLES],
+const flags=Object.fromEntries([['warmup',env.PRECOMPILE],['bundles',env.BUNDLES],['occlusion',env.OCCLUSION],
   ['leafCompute',env.LEAF_COMPUTE]].filter(([,v])=>v!==undefined));
 const report={flags,settled,date:new Date().toISOString(),viewport,quality,frames,warm,smoke,rt,light,weather,season,
   fixedStep:env.FIXED_STEP==='1',runs:[]};
@@ -51,7 +51,8 @@ async function sample({place,frames,warm,fixedStep,settled,timeoutMs}){
   // Keep initial streaming and fully loaded turns separate in the data.
   // In a settled run the first warm-up (never sampled) drains pending tiles.
   const meter=device?window.routeMeter(device,frames):null;
-  const pendingFrames=[],submitStages=[],bundled=[],bundles=[];
+  const pendingFrames=[],submitStages=[],bundled=[],bundles=[],occluded=[],offscreen=[];
+  const measuredPipelines={};
   let beforeMeasure;
   const onArrival=window.routeCompiles();
   let stages={};
@@ -124,8 +125,8 @@ async function sample({place,frames,warm,fixedStep,settled,timeoutMs}){
         for(const targets of Object.values(geo.morphAttributes??{}))targets.forEach(count);
         count(geo.index);count(node.instanceMatrix);count(node.instanceColor)
       });
-      const meta={arrivalMs,pendingFrames,submitStages,bundled,bundles,
-        pipelines:{beforeTravel,onArrival,beforeMeasure,end:window.routeCompiles()},
+      const meta={arrivalMs,pendingFrames,submitStages,bundled,bundles,occluded,offscreen,
+        pipelines:{beforeTravel,onArrival,beforeMeasure,end:measuredPipelines},
         bundleStats:window.__madverseRenderer?.bundles,tiles:g.stream.active.size,
         climate:[g.settings.time,g.settings.weather,g.settings.season],
         lens:[g.camera.fov,g.camera.near,g.camera.far],
@@ -176,6 +177,11 @@ async function sample({place,frames,warm,fixedStep,settled,timeoutMs}){
         if(index>=0)times.push(before);
         if(measuring){
           const counted=meter?.end();
+          if(index===frames-1)Object.assign(measuredPipelines,window.routeCompiles());
+          if(r.campusOcclusion){
+            const {rejected,clipped}=r.campusOcclusion;
+            occluded.push(rejected-clipped);offscreen.push(clipped)
+          }
           pendingFrames.push(g.stream.jobs.length);
           submitStages.push(stages);
           cpuMs.push(after-before);
@@ -214,10 +220,11 @@ for(const requested of modes){
     page.on('console',m=>{if(m.type()==='error'){run.errors.push(m.text().slice(0,750));console.warn(run.errors.at(-1))}});
     page.on('pageerror',e=>run.errors.push(e.message));
     await page.routeWebSocket(()=>true,()=>{});
-    const url=new URL(env.URL||'http://127.0.0.1:4173/');
+    const url=new URL((requested==='webgl'&&env.WEBGL_URL)||env.URL||'http://127.0.0.1:4173/');
     assert(['localhost','127.0.0.1','[::1]'].includes(url.hostname),'Use a local build');
     url.search=new URLSearchParams({renderer:requested,benchmark:1,quality,start:'terrace',mode:'walk',rt,light,weather,season});
     for(const [key,value] of Object.entries(flags))url.searchParams.set(key,value);
+    run.entry=url.href;
     console.log('Opening',url.href);
     await page.goto(url.href);
     await page.waitForSelector('#where svg');
@@ -228,7 +235,7 @@ for(const requested of modes){
       const g=tour.game,r=g.renderer,gl=r.getContext?.(),d=gl?.getExtension?.('WEBGL_debug_renderer_info');
       const info=window.__madverseRenderer,now=performance.now();
       const active=r.backend?.isWebGPUBackend?'webgpu':r.isWebGLRenderer?'webgl':'unknown';
-      return {active,compiles:window.routeCompiles(),warmup:info?.warmup,reason:info?.reason??null,accelerator:info?.accelerator??null,
+      return {active,bundleActive:!!info?.bundles?.active,occlusion:!!info?.occlusion,compiles:window.routeCompiles(),warmup:info?.warmup,reason:info?.reason??null,accelerator:info?.accelerator??null,
         software:g.software,adapter:d?gl.getParameter(d.UNMASKED_RENDERER_WEBGL):null,
         navigationToGameMs:now,playToGameMs:now-click}
     },click));
@@ -237,12 +244,17 @@ for(const requested of modes){
     run.fallback=run.active!==requested;
     console.log('Loaded',requested,run.active,run.adapter,run.reason);
     save();
+    if(requested==='webgpu'){
+      if(flags.bundles==='1')assert(run.bundleActive,'Render bundle path not installed');
+      if(flags.occlusion==='1'&&flags.bundles!=='1')assert(run.occlusion,'Occlusion path not installed');
+      if(flags.warmup==='1')assert(run.warmup?.processed>0,'Missing scene pipeline warmup')
+    }
     if(run.warmup?.failures.length)throw Error('Precompile failed: '+run.warmup.failures.join(', '));
     if(run.fallback)throw Error('Requested '+requested+' but loaded '+run.active);
     for(const place of places){
       const raw=await page.evaluate(sample,{place,warm,frames,settled,fixedStep:report.fixedStep,
         timeoutMs:number('ROUTE_TIMEOUT',Math.max(420000,(frames+warm)*30000))});
-      const {times,cpuMs,submitMs,calls,drawCounters,dispatches,bundled,bundles,triangles,gpuMs,gpuActiveMs,passes,submitStages,pendingFrames,...meta}=raw;
+      const {times,cpuMs,submitMs,calls,drawCounters,dispatches,bundled,bundles,occluded,offscreen,triangles,gpuMs,gpuActiveMs,passes,submitStages,pendingFrames,...meta}=raw;
       const intervals=times.slice(1).map((v,i)=>v-times[i]);
       const screenshot=requested+'-'+place.id+'.png';
       const previous=report.runs.find(other=>other!==run)?.routes.find(row=>row.id===place.id);
@@ -272,9 +284,10 @@ for(const requested of modes){
         frameMs:stats(intervals),renderWallMs:stats(cpuMs),threeRenderMs:stats(submitMs),gpuMs:stats(gpuMs),
         gpuPassMs:breakdown(passes),threeStageMs:breakdown(submitStages),
         gpuActiveMs:stats(gpuActiveMs),threeCalls:stats(drawCounters),bundled:stats(bundled),bundles:stats(bundles),dispatches:stats(dispatches),
+        occluded:stats(occluded),offscreen:stats(offscreen),
         calls:stats(calls),triangles:stats(triangles),intervalsMs:intervals.map(rounded),
         raw:{pendingFrames,renderWallMs:cpuMs.map(rounded),threeRenderMs:submitMs.map(rounded),
-          gpuMs:gpuMs.map(rounded),gpuActiveMs:gpuActiveMs.map(rounded),calls,triangles,dispatches,bundled,bundles}};
+          gpuMs:gpuMs.map(rounded),gpuActiveMs:gpuActiveMs.map(rounded),calls,triangles,dispatches,bundled,bundles,occluded,offscreen}};
       run.routes.push(line);save();
       console.log(requested,line.id,line.fps,'fps',line.frameMs.p95,'ms p95',screenshot)
     }

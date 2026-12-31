@@ -1,0 +1,19 @@
+node_modules/
+dist/
+dist-rooms/
+__pycache__/
+*.py[cod]
+*.log
+.env
+.env.*
+.DS_Store
+.openai/
+.vite/
+test-results/
+playwright-report/
+Autumn-in-Madison.html
+Autumn-in-Madison-source.zip
+Autumn-in-Madison.bundle
+Autumn-in-Madison.mp4
+
+/local workspace/

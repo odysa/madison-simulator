@@ -1,0 +1,55 @@
+/* Put the food controls in the reach of the right thumb, with the
+   walk stick on the left. Keep nearby doors, seats and cameras available. */
+#serving{
+  position:absolute;display:flex;align-items:center;gap:3px;padding:3px;
+  bottom:calc(var(--btm) + 71px);right:var(--edge);
+  border-radius:28px;font-size:14px;
+}
+#serving button{min-height:42px;border-radius:24px;gap:9px;padding:7px 13px}
+#serving button:first-child{color:#4b271d;background:var(--cream);font-weight:720}
+#serving button:first-child:not([aria-disabled=true]):hover{background:#fff}
+#serving button:last-child:hover{background:#ffffff21}
+#serving [aria-disabled=true]{cursor:default;opacity:.77}
+#serving kbd{font-size:11px;height:21px}
+#serving button:first-child kbd{background:#703b2014;border-color:#68381321}
+#serving .amount{display:inline-flex;gap:3px;align-items:center}
+#serving .amount i{width:6px;height:6px;border-radius:50%;background:#c9bdad}
+#serving .amount .full{background:#a82c1a}
+#hud.carrying #hint{display:none}
+@media(max-width:1160px),(pointer:coarse){
+  #serving button:last-child span,#serving kbd{display:none}
+  #serving button:first-child{padding-inline:13px}
+  #serving button:last-child{padding:0;width:43px}
+}
+@media(max-width:920px),(max-height:580px),(pointer:coarse){
+  #hud.carrying #go-fishing{display:none}
+  #serving{font-size:14px;bottom:calc(var(--btm) + 57px)}
+  #serving button:first-child{padding-inline:11px}
+  #serving :is(kbd,button:last-child span){display:none}
+  #serving .amount{gap:2px}
+}
+@media(max-width:780px){
+  #hud.carrying :is(#door-actions.joint,#door-actions:not(.joint) .market-visit,#chair),
+  #hud.carrying:not(.inside) #door-actions:not(.joint) #door{
+    bottom:calc(var(--btm) + 116px)
+  }
+}
+@media(max-width:665px){
+  #hud.carrying .shortcuts{bottom:calc(var(--btm) + 60px)}
+  #serving{right:calc(var(--edge) + 50px);bottom:calc(var(--btm) + 57px)}
+}
+@media(max-width:390px){
+  #serving .amount i{width:5px;height:5px}
+  #serving button:first-child{gap:6px;padding-inline:8px}
+}
+@media(max-height:540px) and (min-width:466px){
+  #hud.carrying #door-actions.joint,#hud.carrying #door-actions:not(.joint) :is(.market-visit,#chair),
+  #hud.carrying:not(.inside) #door-actions:not(.joint) #door{
+    bottom:calc(var(--btm) + 61px);left:calc(50% - 39px);max-width:calc(100vw - 322px)
+  }
+  #hud.carrying .shortcuts{bottom:var(--btm)}
+  #serving{right:var(--edge)}
+  #hud.carrying #door-actions.joint button{padding:6px 11px}
+  #hud.carrying #door-actions button svg,#hud.carrying #door-actions button kbd{display:none}
+  #hud.carrying #door-actions.joint{gap:3px;max-width:none}
+}

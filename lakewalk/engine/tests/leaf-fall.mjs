@@ -1,0 +1,107 @@
+import * as T from 'three';
+import {gunzipSync} from 'node:zlib';
+import {readFileSync} from 'node:fs';
+import {strict as assert} from 'node:assert';
+import {Campus} from '../src/geo.js';
+import {Landscape} from '../src/landscape.js';
+import {LawnGround} from '../src/lawn-ground.js';
+import {Litter,fallMaterial} from '../src/leaf-fall.js';
+import {release} from '../src/mesh.js';
+import {PLACES} from '../src/places.js';
+import {onTread} from '../src/waterfront.js';
+
+const read=id=>gunzipSync(readFileSync(new URL('../public/world/'+id+'.gz',import.meta.url)));
+const h=read('height');
+const w=new Campus(JSON.parse(read('campus')),new Int16Array(h.buffer,h.byteOffset,h.byteLength/2));
+const scene=new T.Scene(),light={u:{},plants:new T.MeshBasicMaterial()};
+// The unrelated turf texture is canvas-backed. Supply a neutral turf
+// material in Node, while using the actual leaf and ground materials.
+const grade=new LawnGround();
+const landscape=Object.assign(Object.create(Landscape.prototype),{scene,w,light,grade,
+  turf:new T.MeshBasicMaterial(),cells:new Map(),fall:fallMaterial(light,grade)
+});
+const all=new Set();
+for(const id of ['terrace','lakeshore','bascom','redgym']){
+  const {x,z}=PLACES.find(p=>p.id===id);
+  for(const q of [0,2]){
+    landscape.update(x,z,q,true);
+    let near=0,mid=0,far=0,leaves=0,bytes=0,maxCurl=0,triangles=0;
+    const point=new T.Vector3(),occupied=new Map();
+    const cell=(x,z)=>Math.floor(x*4)+Math.floor(z*4)*65536;
+    let closest=Infinity,pocketCount=0;
+    for(const m of scene.children){
+      if(m.name!=='Fallen leaves')continue;
+      const [visible,shadow]=m.children;
+      const g=visible.geometry;
+      assert.equal(g,shadow.geometry);
+      assert(shadow.userData.shared);
+      assert.equal(g.attributes.leafOrigin.data,g.attributes.leafColor.data);
+      const n=g.instanceCount;
+      assert(n>0);
+      if(g.drawRange.count===96)near+=n;
+      else if(g.drawRange.count===24)mid+=n;
+      else {assert.equal(g.drawRange.count,12);far+=n}
+      const mask=g.drawRange.count;
+      triangles+=n*mask/3;
+      if(shadow.visible){shadow.onBeforeRender();triangles+=n*g.drawRange.count/3;shadow.onAfterRender()}
+      assert.equal(g.drawRange.count,mask);
+      const a=g.attributes.leafOrigin.data.array;
+      leaves+=n;bytes+=a.byteLength;
+      for(let i=0;i<a.length;i+=16){
+        for(let k=i;k<i+16;k++)assert(Number.isFinite(a[k]));
+        const X=a[i],Y=a[i+1],Z=a[i+2],len=a[i+3];
+        assert(!onTread(X,Z));
+        assert(g.boundingSphere.containsPoint(point.set(X,Y,Z)));
+        assert(Math.abs(Y-w.altitude(X,Z))<.00028);
+        assert(Math.abs(Math.hypot(a[i+4],a[i+5])-1)<1e-5);
+        // Check interlocking meshes in every neighbour, including the
+        // denser pockets parked over the 16 m streamed scatter layer.
+        const bin=cell(X,Z);
+        for(const off of [-65536,0,65536])for(let j=-1;j<=1;j++){
+          const b=occupied.get(bin+j+off);
+          if(b)for(const [u,v,l] of b){
+            const d=Math.hypot(u-X,v-Z)/(len+l);
+            assert(d>.486,'Litter intersection '+d);closest=Math.min(closest,d)
+          }
+        }
+        if(!occupied.has(bin))occupied.set(bin,[]);
+        occupied.get(bin).push([X,Z,len]);
+        if(a[i+15]>1)pocketCount++;
+        const kind=a[i+6];
+        assert(kind>=48&&kind<=60&&Number.isInteger(kind));
+        all.add(kind);
+        const phase=a[i+10];
+        const tilt=.45*Math.sin(phase),twist=.37*Math.cos(phase*2.683);
+        for(const u of [-1,1])for(const t of [-1,1]){
+          const wing=(1+u*(tilt+twist*t))*a[i+11]*1.043;
+          const rise=len*(wing+.018+.023+.062*Math.abs(tilt)+.071*Math.max(0,t));
+          assert(rise>.001&&rise<len*.655);
+          maxCurl=Math.max(maxCurl,Math.round(1000*rise))
+        }
+      }
+    }
+    assert(leaves>1000);assert(q===0?near===0:near>0);assert(far>0);
+    assert.equal(leaves*64,bytes);
+    if(id==='lakeshore')assert(pocketCount>(q===0?107:254));
+    console.log(id,{q,near,mid,far,leaves,maxCurl,bytes,triangles,pocketCount,closest})
+  }
+}
+assert.equal(all.size,13);
+const set=new Litter();
+for(let k=0;k<1024;k++)set.add(w,-697+Math.sin(k),-101+k*.002,k,.1,0xac4516,1);
+const g=set.draw(landscape.fall,-704,-112,16,2);
+const [blade,shadow]=g.children;
+const data=blade.geometry.attributes.leafOrigin.data.array;
+let associated=0;
+for(let i=6;i<data.length;i+=16)if([49,53,54,56,57,59,48].includes(data[i]))associated++;
+assert(associated>set.count*.85);
+let disposed=0;
+blade.geometry.addEventListener('dispose',()=>disposed++);
+g.userData.detail(-701,-101);
+assert.equal(blade.geometry.drawRange.count,96);
+g.userData.detail(-740,-118);
+assert.equal(blade.geometry.drawRange.count,12);
+assert.equal(shadow.geometry.attributes.leafOrigin.data.array,data);
+release(g);
+assert.equal(disposed,1);
+console.log('Species tint and LOD preservation',associated,set.count);

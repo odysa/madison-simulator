@@ -1,0 +1,28 @@
+{
+  "name": "mendota",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build:rooms": "npm run build && node scripts/build-rooms.mjs",
+    "dev:rooms": "vite --config vite.rooms.config.js",
+    "preview:rooms": "vite build --config vite.rooms.config.js --outDir dist-rooms/local && vite preview --config vite.rooms.config.js --outDir dist-rooms/local",
+    "test:rooms": "node tests/rooms.mjs && node tests/friends.mjs",
+    "build": "vite build",
+    "preview": "vite preview",
+    "package": "node scripts/package.mjs",
+    "test:portable": "node tests/portable.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "^6.0.0",
+    "@fontsource-variable/fraunces": "^6.0.1",
+    "lucide": "^1.96.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1",
+    "rolldown": "~1.6.0",
+    "vite": "^8.4.6"
+  }
+}

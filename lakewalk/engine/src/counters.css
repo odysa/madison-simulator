@@ -1,0 +1,166 @@
+:is(.market-visit,.sit-nearby){
+  position:absolute;bottom:calc(var(--btm) + 80px);left:50%;translate:var(--action-shift,-50%) 0;
+  max-width:min(425px,72vw);min-height:44px;gap:10px;padding:8px 12px 8px 16px;border-radius:14px;
+  font-size:15px;line-height:1.2
+}
+:is(.market-visit,.sit-nearby) span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:is(.market-visit,.sit-nearby) :is(svg,kbd){flex-shrink:0}
+:is(.market-visit,.sit-nearby) svg{color:var(--sun)}
+:is(.market-visit,.sit-nearby) kbd{background:#fff8e9;color:var(--ink);box-shadow:0 2px #ac967b;padding:4px 7px;border-radius:6px;font:inherit;font-size:13px;font-weight:720}
+#hud:has(:is(.market-visit,.sit-nearby):not([hidden])) #hint{display:none}
+#panel[data-name=market]{
+  --paper:#fffaf0;--notes:#716253;--line:#7959392a;--bar:#6b231c;
+  width:min(868px,calc(100% - 32px));overflow:hidden
+}
+#panel[data-name=market] .panel-inner{padding:0}
+#panel[data-name=market] header{
+  position:absolute;z-index:2;inset:16px auto auto 17px;gap:8px;margin:0;flex-direction:row-reverse
+}
+#panel[data-name=market] header h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#panel[data-name=market] header button{background:#fff9eefa;border:1px solid #58321829;box-shadow:0 2px 8px #21060422}
+#panel[data-name=market] header button:hover{background:white}
+#market{display:grid;grid-template-columns:40% minmax(0,1fr);height:min(622px,calc(100dvh - 54px));text-align:left;color:#30261b}
+.market-intro{
+  display:flex;flex-direction:column;color:#fff7e5;background:linear-gradient(158deg,#923b2a,#712218 74%);
+  isolation:isolate;overflow:hidden;position:relative
+}
+.market-intro:is([data-art=coffee],[data-art=fish],[data-art=cream]){background:linear-gradient(158deg,#456552,#214338 80%)}
+.market-intro:is([data-art=brat],[data-art=pizza],[data-art=smoke]){background:linear-gradient(158deg,#c36b32,#78341f 76%)}
+.market-picture{background-position:center;background-size:cover;flex:1;min-height:0}
+.market-text{padding:26px 26px 30px}
+.market-text span{display:block;color:#ffedca;font-size:12.5px;line-height:1.4;font-weight:665}
+#market h3{font:520 clamp(27px,3.1vw,42px)/1.02 var(--serif);letter-spacing:-.045em;margin:12px 0 15px;text-wrap:balance}
+#market .market-text p{font-size:14px;line-height:1.5;color:inherit;margin:0;opacity:.9}
+.market-side{display:flex;flex-direction:column;min-height:0;min-width:0;--pad:23px}
+.market-head,.market-tabs,.market-bottom,.market-detail,.market-ticket span,.market-quantity,.market-owned,.market-confirm,.market-pay{display:flex;align-items:center;gap:7px}
+.market-head{padding:16px var(--pad);justify-content:space-between;border-bottom:1px solid var(--line)}
+.market-head strong,.market-ticket strong,.market-price strong{font-size:15px;font-weight:750;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.market-head strong{color:#265340}
+.market-tabs{gap:2px}
+#market button{
+  padding:9px 13px;min-height:38px;gap:6px;font-size:14px;font-weight:690;border-radius:11px;
+  background:#ece4d6;color:#453221;line-height:1.15
+}
+#market button:hover{background:#ebdcc8}
+#market button svg{flex-shrink:0}
+#market .market-tabs button{background:none;color:#786859;padding:9px 10px}
+#market .market-tabs button[aria-pressed=true]{background:#52301613;color:#69251e}
+#market .market-tabs button:hover{color:#802e22}
+.market-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-color:#7a502d55 transparent;scrollbar-width:thin}
+#market ul{margin:0;padding:0;list-style:none}
+#market :is(.market-list,.market-near){padding:0 var(--pad)}
+#market li+li{border-top:1px solid var(--line)}
+#market li b,.market-pay span{font-size:15.5px;line-height:1.23;display:block;letter-spacing:-.02em;font-weight:705}
+#market :is(.market-list,.market-near) small,.market-ticket small,#market .market-empty small{
+  display:block;margin:4px 0 0;font-size:13.5px;font-weight:475;color:var(--notes);line-height:1.38
+}
+.market-list li,#market .market-near button,.market-ticket :is(li,div){
+  display:flex;align-items:center;justify-content:space-between;padding:15px 0;gap:14px;min-height:63px;width:100%
+}
+#market .market-near button{text-align:left;background:none}
+#market .market-near button:hover b{color:var(--wine)}
+.market-near button span{flex:1}
+.market-near i{font-size:13px;font-weight:635;font-style:normal;color:#71604f}
+.market-list li.added b{color:#8b2a1c}
+.market-list li>div:first-child{flex:1;min-width:0}
+.market-list i{
+  display:inline-block;font-weight:660;font-style:normal;font-size:11px;color:#825131;line-height:1.3;
+  margin:5px 8px 0 0
+}
+.market-list li>div span{display:block;line-height:0}
+.market-price{display:flex;align-items:flex-end;justify-content:center;flex-direction:column;gap:7px}
+#market .market-quantity button{padding:0;width:34px;min-height:34px;border-radius:50%;background:#eee5d7}
+#market .market-quantity button[data-buy=more]{background:var(--bar);color:var(--cream)}
+#market .market-quantity button[data-buy=more]:hover{background:#8f3128}
+.market-owned{font-size:12px;font-weight:690;color:#1b5435}
+#market p.market-note{font-size:12px;line-height:1.45;color:var(--notes);padding:13px 23px 18px;margin:0}
+.market-bottom{flex-direction:column;align-items:stretch;gap:9px;border-top:1px solid var(--line);padding:13px var(--pad) 17px}
+.market-detail,.market-status{font-size:13px;color:var(--notes);line-height:1.3}
+.market-status{color:#a0281c;font-weight:620}
+.market-status:empty,.market-detail:empty{display:none}
+.market-confirm{color:var(--ink);font-weight:645;gap:9px;cursor:pointer}
+.market-confirm input{width:19px;height:19px;accent-color:var(--bar)}
+.market-pay{justify-content:space-between}
+#market .market-pay button{min-height:44px;padding:11px 16px}
+.market-pay span{font-size:13px;color:var(--notes);font-weight:555}
+#market button.market-primary{background:var(--wine);color:white}
+#market button.market-primary:hover{background:#951020}
+.market-empty{text-align:center;display:grid;justify-items:center;height:100%;align-content:center;padding:24px 17%;gap:8px}
+.market-empty>b{font:520 27px/1.1 var(--serif);letter-spacing:-.04em}
+.market-empty>svg{color:var(--bar);margin-bottom:9px}
+.market-empty button{margin-top:14px}
+.market-ticket{margin:24px;padding:20px;border:1px solid #56301c20;border-radius:16px;background:#f6efe0}
+.market-ticket span{font-weight:760;color:#23533d;margin-bottom:10px}
+.market-ticket div{font-weight:720;border-top:1px dashed #9a80668c}
+@media (pointer:coarse){
+  :is(.market-visit,.sit-nearby) kbd{display:none}
+  :is(.market-visit,.sit-nearby){font-size:14px;bottom:calc(var(--btm) + 113px);padding-inline:16px}
+}
+@media (max-width:840px){
+  #market{grid-template-columns:36% minmax(0,1fr)}
+  .market-text{padding:21px 17px}
+  .market-side{--pad:15px}
+  #market .market-tabs button{padding:8px}
+}
+@media (max-width:680px) and (min-height:481px){
+  #panel[data-name=market]{width:min(450px,calc(100% - 20px));max-height:calc(100dvh - 22px);border-radius:21px}
+  #market{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);height:min(760px,calc(100dvh - 26px))}
+  #panel[data-name=market] header{inset:10px 11px auto auto}
+  #panel[data-name=market] header button{width:35px;height:35px}
+  .market-intro{flex-direction:row;min-height:110px;max-height:min(188px,25vh)}
+  .market-text{flex:1;padding:18px 16px;overflow:auto}
+  .market-picture{flex:0 0 28%;order:2}
+  .market-text span{font-size:11px}
+  #market h3{font-size:26px;margin:5px 0 8px}
+  #market .market-text p{font-size:12px;line-height:1.3}
+  .market-head{padding-block:9px}
+  #market .market-tabs button{font-size:13px;padding:7px;min-height:35px;gap:4px}
+  #market .market-list li{padding:13px 0}
+  #market li b{font-size:15px}
+  #market :is(.market-list,.market-near) small{font-size:13px}
+  .market-price{gap:6px}
+  .market-bottom{padding-block:11px 14px}
+  #market .market-pay button{padding-inline:12px;font-size:13px}
+  :is(.market-visit,.sit-nearby){max-width:68vw;min-height:42px;bottom:calc(var(--btm) + 113px)}
+}
+@keyframes market-in{from{opacity:0;transform:scale(.985)}to{opacity:1;transform:none}}
+@media (max-height:480px){
+  #panel[data-name=market][open]{animation-name:market-in}
+  #panel[data-name=market]{width:min(920px,calc(100% - 14px));max-height:calc(100dvh - 10px);border-radius:17px}
+  #market{height:calc(100dvh - 14px);grid-template-columns:34% minmax(0,1fr)}
+  #panel[data-name=market] header{inset:7px auto auto 8px;gap:4px}
+  #panel[data-name=market] header button{height:32px;width:32px}
+  .market-text{padding:12px 15px;max-height:72%;overflow:auto}
+  #market h3{font-size:24px;margin:6px 0}
+  .market-text span,#market .market-text p{font-size:12px}
+  .market-head{padding-block:5px}
+  .market-bottom{padding-block:6px 9px;gap:4px}
+  .market-side{--pad:11px}
+  #market .market-list li{padding:10px 0}
+  #market .market-tabs button{padding:8px;font-size:13px;min-height:34px}
+  #market .market-pay button{min-height:37px;font-size:13px;padding:7px 12px}
+  :is(.market-visit,.sit-nearby){min-height:37px;bottom:calc(var(--btm) + 63px);max-width:49vw}
+}
+@media(max-width:370px),(max-width:610px) and (max-height:480px){
+  #market .market-tabs button svg{display:none}
+  .market-side{--pad:11px}
+  #market .market-pay button{padding-inline:9px;font-size:12px}
+  .market-ticket{margin:12px;padding:14px}
+  .market-quantity{gap:4px}
+  .market-head strong,.market-price strong{font-size:14px}
+  #market .market-list li{gap:7px}
+}
+@media(max-width:485px) and (max-height:480px){
+  #market{grid-template-columns:1fr}
+  .market-intro{height:45px;min-width:0;justify-content:center}
+  .market-picture,.market-text span,#market .market-text p{display:none}
+  .market-text{padding:4px 86px 4px 14px;max-height:none;overflow:hidden}
+  #market h3{font-size:21px;line-height:1.16;margin:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  #panel[data-name=market] header{inset:6px 8px auto auto}
+  .market-head{padding-block:3px}
+  #market .market-tabs button{padding:6px}
+  #market{grid-template-rows:auto minmax(0,1fr)}
+  .market-detail,.market-status,#market .market-confirm{font-size:12px}
+  #market .market-quantity button{width:32px;min-height:32px}
+  .market-ticket{margin:10px;padding:10px}
+}

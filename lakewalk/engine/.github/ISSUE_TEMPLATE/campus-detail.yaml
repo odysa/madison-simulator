@@ -1,0 +1,27 @@
+name: Share a campus detail
+description: Point out something missing, misplaced or different from how you remember UW–Madison.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping Madverse feel like UW–Madison. A memory is enough.
+        This report will be public. Please leave out personal details, identifiable faces, room codes and invite links.
+  - type: input
+    id: spot
+    attributes:
+      label: Where should we look?
+      placeholder: On Bascom Hill, facing Bascom Hall, just left of the Lincoln statue
+    validations:
+      required: true
+  - type: textarea
+    id: detail
+    attributes:
+      label: What should change?
+      description: Tell us what you noticed or remember. If the spot has changed over time, an approximate year or season helps.
+    validations:
+      required: true
+  - type: input
+    id: reference
+    attributes:
+      label: Public reference (optional)
+      description: A link to a public photo, campus map or UW webpage can help us check the details.

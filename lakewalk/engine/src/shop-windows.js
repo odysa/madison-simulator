@@ -1,0 +1,164 @@
+import * as T from 'three';
+import {file} from './geo.js';
+
+// Only the ground-floor panes of a particular tenant receive a plate.
+// Centre of the glazing in metres, finished floor, service depth. Local U
+// follows the face normal so it stays continuous across the door jamb.
+const counters=[
+  [102744378,'kitchen',348.1,455,2.89,4.34,1.7,5.5],
+  [102744378,'tavern',348,466.24,2.81,4.68,1.7,5.9],
+  [102737839,'tavern',350,568,1.47,4.57,20,22],
+  [886357869,'tavern',326.15,244.54,4.21,4.31,10,2],
+  [425416196,'galley',797.56,209.91,7.33,3.79,1.72,1.54],
+  [245018515,'galley',363.27,245.2,4.41,4.02,4.12,1.4]
+];
+// Library glazing keeps its plain GLASS id for collision and the
+// ray pass. Select the eight panes by position in the near shader.
+const library=[37749300,'library',-104.405,39.47];
+const nearby=[...counters,library];
+const byId=new Map();
+for(const [i,item] of counters.entries()){
+  const [id]=item;
+  if(!byId.has(id))byId.set(id,[]);
+  byId.get(id).push({item,tag:(i+1)/16})
+}
+
+// Like the masonry profiles the variant occupies a fraction of the
+// existing float. Rounded material IDs still identify glass in every pass.
+// Apply the same tag to all four corners, even on the edge of a shop.
+export function markWindows(m,id,start){
+  const set=byId.get(id);
+  if(!set||m.buildingLod)return;
+  const {pos,tile,ns}=m;
+  for(let i=start;i<=tile.length-4;i++){
+    const part=tile[i];
+    if(part!==-1&&part!==-14)continue;
+    const a=i*3;
+    if(tile[i+1]!==part||tile[i+2]!==part||tile[i+3]!==part||
+      Math.abs(ns[a+1])>.04||Math.abs(pos[a+4]-pos[a+1])>.003||
+      Math.abs(pos[a+7]-pos[a+10])>.003||pos[a+7]-pos[a+1]<.21)continue;
+    const x=(pos[a]+pos[a+6])/2,y=(pos[a+1]+pos[a+7])/2,z=(pos[a+2]+pos[a+8])/2;
+    for(const {item:[,,cx,cz,floor,,rx,rz],tag} of set){
+      if(Math.abs(cx-x)>rx||Math.abs(cz-z)>rz||y<floor+.274||y>floor+2.75)continue;
+      tile.fill(part+tag,i,i+4);
+      break
+    }
+    i+=3
+  }
+}
+
+// Nearby shops can share a street with a tavern. The kitchen, galley
+// and library are each more than two loading radii apart. Keep their
+// images lazy and cached, but bind only the current one for drawing.
+// WebGL 2 guarantees just 16 fragment texture units for the entire facade.
+const plates={kitchen:1,galley:2,library:3};
+const radius=86;
+export function counterMaps(light){
+  if(light.counterMaps)return light.counterMaps;
+  const maps={};
+  for(const name of ['kitchen','tavern','galley','library']){
+    const t=new T.Texture();
+    t.name='Street window · '+name;
+    t.wrapS=T.MirroredRepeatWrapping;
+    t.anisotropy=2;
+    maps[name+'Map']={value:t};
+    maps[name+'Ready']={value:0}
+  }
+  maps.bayMap={value:maps.kitchenMap.value};
+  maps.bayPlate={value:0};
+  return light.counterMaps=maps
+}
+function loadWindow(maps,name){
+  const t=maps[name+'Map'].value;
+  if(t.userData.loading)return t.userData.loading;
+  const ready=maps[name+'Ready'];
+  t.userData.loading=(async()=>{
+    try{
+      const img=new Image();
+      img.decoding='async';
+      img.src=await file('art/windows/'+name+'.webp');
+      await img.decode();
+      t.image=img;t.needsUpdate=true;
+      ready.value=1
+    }catch{
+      // Keep the procedural interior if an optional render is missing.
+      ready.value=-1
+    }
+  })();
+  return t.userData.loading
+}
+export function visitWindows(light,x,z){
+  if(typeof Image==='undefined')return;
+  const maps=counterMaps(light);
+  for(const [,name,cx,cz] of nearby){
+    if((cx-x)**2+(cz-z)**2>radius**2)continue;
+    // Bind at visit time, never on decode. A late image from an earlier
+    // visit updates its own texture without replacing the current plate.
+    if(name!=='tavern'){
+      maps.bayMap.value=maps[name+'Map'].value;
+      maps.bayPlate.value=plates[name]
+    }
+    if(maps[name+'Ready'].value===0)loadWindow(maps,name)
+  }
+}
+const lookup=counters.map(([,name,x,z,y,d],i)=>
+  '  '+(i?'else ':'')+'if(k<'+(i+1.5)+') {center=vec3('+[x,y,z].map(a=>a.toFixed(3)).join(',')+');depth='+d.toFixed(3)+';bar='+(name==='tavern')+';galley='+(name==='galley')+';}'
+).join('\n');
+
+export const counterShader=`
+uniform sampler2D tavernMap,bayMap;
+uniform float bayPlate;
+uniform float tavernReady,kitchenReady,galleyReady,libraryReady;
+// View through the two door banks using an unoccupied render of the
+// actual vestibule. Intersect a finite box before projecting back onto
+// the reference camera. That keeps the floor beneath the panes and
+// the side walls fixed when the viewer walks past the door.
+vec3 vestibuleGlass(vec3 room,vec3 n,vec3 V){
+  vec3 offset=vP-vec3(-104.405,9.47,39.47);
+  if(bayPlate!=${plates.library}.||libraryReady<.5||abs(offset.z)>.14||abs(offset.x)>4.778||
+    offset.y<.055||offset.y>3.279||n.z<.986)return room;
+  vec2 axis=vec2(n.z,-n.x);
+  vec2 pos=vec2(dot(offset.xz,axis),offset.y-1.65);
+  vec2 slope=-vec2(dot(V.xz,axis),V.y)/max(.128,abs(dot(V,n)));
+  vec2 limits=(vec2(4.75,1.611)-sign(slope)*(pos+vec2(0.,.039)))/max(vec2(.0001),abs(slope));
+  float depth=clamp(min(limits.x,limits.y),.243,3.58);
+  vec2 hit=pos+slope*depth;
+  vec2 uv=.5+hit/(max(2.13,depth)*vec2(4.013,1.605));
+  vec3 wall=texture2D(bayMap,clamp(uv,.002,.998)).rgb;
+  float blend=1.-smoothstep(29.,49.,distance(cameraPosition,vP));
+  return mix(room,wall*.78,blend);
+}
+// Project the view through the window onto a back wall and a closer
+// ledge. Cut the view off on the floor and ceiling before hitting that
+// wall. The reflection and refraction pass uses the regular bent pane.
+vec3 serviceBay(vec3 ordinary,vec3 n,vec3 V,float k){
+  vec3 center=vec3(0.);float depth=4.;bool bar=false,galley=false;
+${lookup}
+  float strength=bar?tavernReady:galley?galleyReady:kitchenReady;
+  if(strength<.5||(!bar&&bayPlate!=(galley?${plates.galley}.:${plates.kitchen}.)))return ordinary;
+  vec2 axis=vec2(n.z,-n.x);
+  vec2 pos=vec2(dot(vP.xz-center.xz,axis),vP.y-center.y);
+  vec2 slope=-vec2(dot(V.xz,axis),V.y)/max(.142,abs(dot(V,n)));
+  vec2 hit=pos+slope*depth;
+  vec2 st=hit/vec2(8.5,3.4)+vec2(.5,0.);
+  vec3 wall=bar?texture2D(tavernMap,st).rgb:texture2D(bayMap,st).rgb;
+  float ceiling=smoothstep(3.36,3.465,hit.y),floorMask=1.-smoothstep(-.05,.046,hit.y);
+  vec3 paint=bar?vec3(.209,.129,.076):vec3(.328,.297,.256);
+  float distanceToCeiling=(3.4-pos.y)/max(.002,slope.y);
+  vec2 grid=vec2(pos.x+distanceToCeiling*slope.x,distanceToCeiling);
+  vec2 lamp=abs(fract(grid/vec2(1.47,1.75))-.5);
+  paint+=vec3(.86,.714,.468)*(1.-smoothstep(.042,.092,length(lamp)))*ceiling;
+  wall=mix(wall,paint,ceiling);
+  wall=mix(wall,vec3(.124,.103,.098),floorMask);
+  // The sill and die under the counter obscure part of the kitchen on
+  // low sight lines. A longer glancing view catches the polished edge.
+  float reach=bar?2.44:2.98;
+  vec2 front=pos+slope*reach;
+  float band=smoothstep(.008,.058,abs(front.y-1.03));
+  float desk=1.-smoothstep(1.04,1.081,front.y);
+  vec3 timber=mix(vec3(.178,.088,.052),vec3(.086,.056,.041),step(.94,fract(front.x*2.271)));
+  wall=mix(wall,mix(vec3(.388,.246,.139),timber,band),desk);
+  float fade=1.-smoothstep(22.,46.,distance(cameraPosition,vP));
+  return mix(ordinary,wall*(bar?.834:.761),fade);
+}
+`;

@@ -1,0 +1,94 @@
+#tools [data-do=friends]{position:relative}
+#tools [data-do=friends].in-room{background:#17473ed9;border-color:#d1ead5bf}
+#tools [data-do=friends] span:not(:empty){
+  position:absolute;right:-4px;bottom:-2px;
+  display:grid;place-items:center;width:19px;height:19px;border-radius:50%;
+  background:#fff9ed;color:#0b4539;font-size:12px;font-weight:820
+}
+.friend-label{
+  display:flex;gap:6px;align-items:center;position:absolute;top:0;left:0;pointer-events:none;
+  background:#181410d1;color:#fff9ed;border:1px solid #ffedd547;border-radius:14px;
+  padding:4px 9px 4px 7px;font-size:12px;font-weight:680;box-shadow:0 2px 8px #200d001c;
+  z-index:0;white-space:nowrap
+}
+.friend-label:before{
+  content:"";width:8px;height:8px;border-radius:50%;background:var(--friend);border:1px solid #ffffffac
+}
+#panel[data-name=friends]{width:min(442px,calc(100% - 24px))}
+#friends{font-size:15px;line-height:1.38}
+#friends .primary{margin-top:15px;font-size:15px;gap:9px}
+#friends .room-privacy{margin:12px 0 0}
+.rtc-option{
+  display:flex;align-items:flex-start;gap:10px;text-align:left;cursor:pointer;
+  border-top:1px solid var(--edge-line);margin-top:16px;padding:14px 0 0
+}
+.rtc-option input{margin:2px 0 0;width:17px;height:17px;accent-color:var(--wine);flex:none}
+.rtc-option small,#friend-roster small{display:block;line-height:1.4;color:#665b4c;font-size:13px}
+.rtc-option small{margin-top:4px}
+#friend-code{padding-top:15px;border-top:1px solid var(--edge-line);margin-top:17px}
+#friend-code label,.room-share label{display:block;font-weight:670;font-size:14px}
+#friend-code div{display:flex;gap:8px;margin-top:8px}
+#friend-code input,#friend-link{
+  display:block;font:500 16px 'DM Sans Variable',sans-serif;min-width:0;
+  background:#fffef9;border:1px solid #5435134d;border-radius:10px;
+  padding:11px;color:#342516;flex:1;user-select:text;-webkit-user-select:text
+}
+#friend-code input:focus,#friend-link:focus{outline:2px solid #ad7035;outline-offset:2px}
+#friend-link:not([hidden]){width:100%;margin-top:8px}
+#friend-code button,.room-wave{
+  background:#234a3d;color:var(--cream);font-size:15px;font-weight:660;min-height:44px;
+  padding:10px 16px;gap:6px;border-radius:11px
+}
+#friends button:not(:disabled):hover{filter:brightness(1.1)}
+#friends button:disabled{opacity:.52;cursor:default}
+#friends .room-status{color:#655747;font-size:13px;line-height:1.35;text-align:center}
+#friends .room-status:not(:empty){margin-top:10px}
+.room-share{
+  background:#f1e7d6;border-radius:13px;text-align:center;padding:10px 6px 8px
+}
+.room-share label{font-size:12px;letter-spacing:.055em;text-transform:uppercase;color:#69563f}
+.room-share button{
+  gap:10px;margin:0 auto;min-height:36px;
+  font:700 clamp(15px,4vw,20px)/1.22 ui-monospace,monospace;color:#35291b
+}
+.room-share span{user-select:all;-webkit-user-select:all}
+.room-size{display:flex;align-items:center;justify-content:space-between;font-size:14px;margin-top:20px}
+.room-size small{font-size:12px;color:#2c5d47;font-weight:650}
+#friend-roster{list-style:none;margin:7px 0 0;padding:0}
+#friend-roster li{
+  display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--edge-line)
+}
+#friend-roster .friend-disc{
+  width:37px;height:37px;border-radius:50%;display:grid;place-items:center;flex:none
+}
+#friend-roster strong{font-size:15px}
+#friend-roster button{
+  color:#713516;border:1px solid #7d592338;border-radius:11px;font-size:14px;
+  padding:9px 12px;font-weight:660;gap:6px;margin-left:auto;min-height:39px
+}
+#friend-roster button:not(:disabled):hover{background:#f3e7cf}
+.room-row,.room-resume,.room-plain{display:flex;gap:8px;justify-content:center;align-items:center}
+.room-row{padding:14px 0;border-block:1px solid var(--edge-line);justify-content:space-between}
+.room-plain,.room-resume,.room-online{color:#773122;font-size:14px;min-height:40px;font-weight:660}
+#friends>.room-plain,.room-resume{margin:8px auto 0}
+.room-resume{font-size:15px;color:#254838;margin-bottom:-7px}
+.room-online{display:block;text-align:center;padding-top:12px}
+@media(max-width:830px){
+  body.playing .location{max-width:calc(100vw - 240px - var(--edge)*2)}
+}
+@media(max-width:650px){
+  body.playing .location{max-width:calc(100vw - 143px - var(--edge)*2)}
+  #friends{font-size:14px}
+  #friends>.primary{height:45px}
+  #friend-roster li{padding-block:8px;gap:8px}
+  #friend-roster small{font-size:12px}
+}
+@media(max-width:378px){
+  body.playing .location{gap:6px}
+  body.playing .location strong{font-size:15px}
+}
+@media(max-height:650px){
+  #friend-roster li{padding-block:6px}
+  .room-size{margin-top:11px}
+  .room-row{padding-block:8px}
+}

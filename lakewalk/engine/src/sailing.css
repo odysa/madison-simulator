@@ -1,0 +1,124 @@
+/* Leave five full labels on the title and on roomy desktop HUDs. */
+@media(min-width:751px) and (min-height:571px){
+  #title .menu{width:clamp(444px,33vw,504px)}
+  #title .menu .modes{gap:3px}
+  #title .menu .modes button{padding:0 5px}
+  #hud .modes{width:clamp(462px,39vw,513px)}
+  #hud .modes button{gap:5px;padding:0 5px;font-size:14px}
+}
+@media(min-width:751px) and (max-width:1100px){
+  #hud .shortcuts button{height:46px;width:46px;padding:0}
+  #hud .shortcuts kbd,#hud .shortcuts span{display:none}
+}
+@media(max-width:750px),(max-height:570px){
+  #title .modes button{font-size:clamp(11px,3.13vw,13px)}
+}
+@media(min-width:751px) and (max-width:849px){
+  #hud .modes{width:300px}
+  #hud .modes span{display:none}
+}
+@media(max-width:750px),(max-height:570px),(pointer:coarse){
+  #hud .modes{width:238px}
+}
+@media(max-width:665px){
+  #hud .modes{width:min(217px,48vw)}
+}
+@media(max-width:465px){
+  #hud .modes{width:clamp(192px,56vw,236px)}
+  #hud .modes button svg{width:19px;height:19px}
+}
+
+#sail-panel{
+  pointer-events:auto;position:absolute;right:max(var(--edge),env(safe-area-inset-right));
+  bottom:calc(var(--btm) + 59px);display:none;grid-template-columns:minmax(0,1fr);
+  width:243px;border-radius:21px;gap:8px;padding:10px;
+  font-size:13px;font-weight:660;line-height:1.16;font-variant-numeric:tabular-nums;
+  color:var(--cream);background:rgba(25,29,27,.8)
+}
+#hud.sail #sail-panel{display:grid}
+#sail-panel button{
+  height:35px;white-space:nowrap;border-radius:11px;gap:5px;
+  font-size:13px;font-weight:720;letter-spacing:.002em;
+  background:#fff9ed16;border:1px solid #fff9ed30;padding:0 8px
+}
+#sail-panel button:hover{background:#fff9ed34}
+#sail-panel button:focus-visible{outline-offset:1px}
+#sail-panel [data-sail=go]{color:#2b241c;background:var(--sun);border-color:var(--sun)}
+#sail-panel [data-sail=go]:hover{background:#ffda9e}
+#sail-panel [data-sail=dock]{
+  position:absolute;right:0;top:0;
+  font-size:12px;min-width:48px;height:31px;background:#fff9ed2b
+}
+#sail-panel [data-sail=dock]:hover{background:#fff9ed4d}
+.sail-readings,.sail-trim{display:flex;align-items:center;gap:9px}
+.sail-readings{position:relative}
+#wind-dial{width:76px;flex:none;filter:drop-shadow(0 2px 2px #0003)}
+.sail-numbers{display:grid;gap:2px;min-width:0}
+/* Keep even the longest heading on its own line below Dock. Reserve
+   that space while offshore so the panel stays put on approach. */
+.sail-numbers>div{min-height:30px;align-content:center}
+#sail-speed{font-size:23px;line-height:1.06;letter-spacing:-.035em}
+#sail-point{font-weight:640;font-size:14px}
+#sail-point.caution,#sail-depth.raised{color:var(--sun)}
+#sail-depth{color:#e1e4de;font-weight:560;line-height:1.08;font-size:11.5px;white-space:nowrap}
+#wind-reading{font-size:12px;font-weight:570;color:#e1e4de;white-space:nowrap}
+.sail-buttons{display:grid;grid-template-columns:1.27fr 1fr 1fr;gap:5px}
+#sail-panel [data-sail=auto]{height:31px;width:56px;font-size:12px}
+#sail-panel [data-sail=auto][aria-pressed=true]{background:var(--cream);color:#29251d}
+#sail-panel [data-sail=view][aria-pressed=true]{color:var(--sun)}
+.sail-trim>span{flex:1;display:flex;align-items:center;position:relative;min-width:0}
+#sail-sheet{
+  appearance:auto;accent-color:#ffc568;cursor:pointer;margin:0;padding:0;
+  background:transparent;width:100%;min-width:0;height:31px;touch-action:none
+}
+#sheet-target{
+  position:absolute;top:1px;width:0;height:0;pointer-events:none;transform:translateX(-4px);
+  border-left:4px solid transparent;border-right:4px solid transparent;border-top:5px solid #fff9ed
+}
+#sheet-angle{width:32px;flex:none;text-align:center;font-size:14px}
+@media(pointer:coarse),(max-width:990px),(max-height:570px){
+  #sail-panel{width:220px;gap:6px;padding:8px;font-size:12px}
+  #wind-dial{width:63px}
+  #wind-reading{font-size:11.5px}
+  #sail-depth{font-size:11px}
+  .sail-numbers{gap:1px}
+  .sail-numbers>div{min-height:29px}
+  #sail-speed{font-size:20px}
+  #sail-point{font-size:13px}
+  #sail-panel button{font-size:12px;padding:0 5px;height:36px}
+  #sail-panel [data-sail=dock]{min-width:45px;height:29px}
+  #sail-panel [data-sail=auto]{width:50px;height:32px}
+  #sheet-angle{font-size:13px;width:29px}
+  #hud.sail #hint{display:none}
+}
+@media(max-width:665px){
+  #hud.sail .shortcuts{bottom:var(--btm)}
+  body:has(#hud.sail:not([hidden])) #toast{bottom:calc(var(--btm) + 228px)}
+}
+@media(max-width:465px){
+  #hud.sail{
+    --helm-stick:clamp(74px,24vw,104px);
+    --helm-space:calc(100vw - 2 * var(--edge) - var(--helm-stick) - 8px)
+  }
+  #hud.sail #stick{width:var(--helm-stick);height:var(--helm-stick)}
+  #hud.sail .modes{width:calc(var(--helm-space) - 50px);gap:2px;padding:3px}
+  #hud.sail .shortcuts{right:calc(var(--edge) + var(--helm-space) - 44px)}
+  #sail-panel{width:min(var(--helm-space),232px);bottom:calc(var(--btm) + 54px)}
+}
+@media(max-height:480px) and (orientation:landscape){
+  #sail-panel{padding:7px;width:206px;gap:4px;bottom:calc(var(--btm) + 54px)}
+  .sail-readings{gap:5px}
+  #wind-dial{width:49px}
+  .sail-numbers>div{min-height:26px}
+  #sail-speed{font-size:16px}
+  #sail-point{font-size:12px}
+  #wind-reading,#sail-depth{font-size:10.5px}
+  #sail-panel button,#sail-panel [data-sail=auto]{height:30px}
+  #sail-panel [data-sail=dock]{min-width:42px;height:26px}
+  body:has(#hud.sail:not([hidden])) #toast{max-width:36vw;bottom:calc(var(--btm) + 61px);font-size:12px}
+}
+
+.sailing-help{margin-top:12px}
+.sailing-help summary{font-size:15px;font-weight:720;cursor:pointer}
+.sailing-help[open] summary{margin-bottom:9px}
+.sailing-help summary:focus-visible{outline:2px solid #bc7b29}

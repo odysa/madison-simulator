@@ -1,0 +1,292 @@
+import * as T from 'three';
+import {random,clamp} from './geo.js';
+import {rgb} from './mesh.js';
+import {sodHeight} from './lawn-ground.js';
+import {onTread,isShore} from './waterfront.js';
+import {common,cutoutMaterial,material,relief} from './light.js';
+import {physicallyBased} from './surface.js';
+
+// Drying changes the twist along the midrib as well as the curl of each
+// lobe. The texture and motion belong to the specimen, not to a camera tile.
+const samples=[
+  [48,48,52,52,52,53,53,56,60,60,55],
+  [49,49,53,54,54,56,56,57,57,59,48],
+  [50,50,58,58,58,59,59,55,55,51,60],
+  [48,49,50,51,52,53,54,55,56,57,58,59,60]
+];
+
+export class Litter{
+  // Reserve a footprint for the soft part of each blade. Thin stalks can
+  // cross, but a folded maple cannot push through the middle of an oak.
+  // The same deterministic offsets work when crossing a streaming seam.
+  constructor(X,Z,side,older){
+    this.data=[];this.bounds=new T.Box3();
+    if(!side)return;
+    this.X=X;this.Z=Z;this.side=side;this.cols=4*side+2;
+    this.space=new Array(this.cols*this.cols);
+    if(older)for(let i=0;i<older.length;i+=16){
+      const x=older[i],z=older[i+2];
+      if(x>=X-.22&&x<X+side+.22&&z>=Z-.22&&z<Z+side+.22)
+        this.reserve(x,z,.488*older[i+3])
+    }
+  }
+  address(x,z){
+    return 1+Math.floor(4*(x-this.X))+(1+Math.floor(4*(z-this.Z)))*this.cols
+  }
+  reserve(x,z,r){
+    (this.space[this.address(x,z)]??=[]).push(x,z,r)
+  }
+  open(x,z,r){
+    if(x<this.X+r||z<this.Z+r||x>this.X+this.side-r||z>this.Z+this.side-r)return false;
+    const c=this.address(x,z);
+    for(let di=-this.cols;di<=this.cols;di+=this.cols)for(let dj=-1;dj<=1;dj++){
+      const cell=this.space[c+di+dj];
+      if(!cell)continue;
+      for(let k=0;k<cell.length;k+=3)if((cell[k]-x)**2+(cell[k+1]-z)**2<(r+cell[k+2])**2)return false
+    }
+    return true
+  }
+  add(w,x,z,a,size,col,species=3,cluster=false){
+    if(onTread(x,z))return;
+    let y=w.altitude(x,z);
+    if(y<.264)return;
+    const r=random(Math.round(104569*x+87253*z));
+    const pool=samples[r()<.164?3:species]||samples[3];
+    const tile=pool[Math.floor(pool.length*r())];
+    const length=.046+size*.621+r()*.016;
+    const ratio=(tile===58||tile===59?.784:tile===50?.853:.974)*(.915+.136*r());
+    const t=rgb(col);
+    const age=.19+.735*r();
+    const dull=age*.131,bleach=.932+.136*r();
+    const tint=[(.768+t[0]*.279-dull*.41)*bleach,.664+t[1]*.577-dull,.597+t[2]*.725-dull*.59];
+    const radius=length*.488;
+    if(this.space&&!this.open(x,z,radius)){
+      // Move just this leaf, using a golden-angle spiral out from its seed.
+      // Constrain it to its original surface, including the Terrace rim.
+      const shore=isShore(x,z);
+      let accepted=false;
+      for(let k=0;k<14;k++){
+        const phi=a+k*2.39996323;
+        const distance=(.05+radius*.62)*Math.sqrt(k+1);
+        const A=x+Math.cos(phi)*distance,B=z+Math.sin(phi)*distance;
+        if(!this.open(A,B,radius)||isShore(A,B)!==shore||onTread(A,B))continue;
+        const Y=w.altitude(A,B);
+        if(Y<.264||Math.abs(Y-y)>.04+distance*.6)continue;
+        x=A;z=B;y=Y;accepted=true;break
+      }
+      if(!accepted)return
+    }
+    const d=length*.44;
+    const samplesX=w.altitude(x+d,z)-w.altitude(x-d,z);
+    const samplesZ=w.altitude(x,z+d)-w.altitude(x,z-d);
+    if(Math.abs(samplesX)+Math.abs(samplesZ)>d*2.3)return;
+    if(this.space)this.reserve(x,z,radius);
+    const sx=samplesX/(2*d),sz=samplesZ/(2*d);
+    const phase=r()*6.283185;
+    const fold=.046+.129*age*r()+.031*r();
+    this.data.push(
+      x,y,z,length, Math.cos(a),Math.sin(a),tile,ratio,
+      sx,sz,phase,fold, ...tint,cluster?1+age:age
+    );
+    this.bounds.expandByPoint({x,y,z});
+  }
+  get count(){return this.data.length/16}
+  draw(styles,X,Z,size,q){
+    if(!this.count)return null;
+    const g=new T.InstancedBufferGeometry();
+    // All levels share the same 5 by 5 template. A distant leaf visits
+    // just six corner/rib vertices. Close inspection reveals curled ends.
+    g.setAttribute('position',new T.Float32BufferAttribute(domain,3));
+    g.setIndex(faces);
+    const data=new T.InstancedInterleavedBuffer(new Float32Array(this.data),16,1);
+    for(const [i,name] of ['leafOrigin','form','axis','leafColor'].entries()){
+      g.setAttribute(name,new T.InterleavedBufferAttribute(data,4,4*i))
+    }
+    g.instanceCount=this.count;
+    g.boundingBox=this.bounds.expandByScalar(.36);
+    g.boundingSphere=g.boundingBox.getBoundingSphere(new T.Sphere());
+    const group=new T.Group();
+    group.name='Fallen leaves';
+    const specimen=new T.Mesh(g,styles.blade);
+    const shadow=new T.Mesh(g,styles.shadow);
+    shadow.userData.shared=true;
+    group.add(specimen,shadow);
+    let primary=0,penumbra=0;
+    const range=j=>g.setDrawRange(offsets[j],offsets[j+1]-offsets[j]);
+    // Project only enough points to describe the soft silhouette.
+    // Sharing both the index buffer and instance data avoids a second
+    // attribute upload for contact shadows.
+    shadow.onBeforeRender=()=>range(penumbra);
+    shadow.onAfterRender=()=>range(primary);
+    group.userData.detail=(x,z)=>{
+      const d=Math.hypot(x-clamp(x,X,X+size),z-clamp(z,Z,Z+size));
+      primary=d<(q===0?4.88:q===1?5.54:6.67)?(q===0?1:2):d<(q===0?6.41:10.32)?1:0;
+      penumbra=q>0&&d<5.61?1:0;shadow.visible=d<18.75;
+      range(primary)
+    };
+    return group
+  }
+}
+const domain=[],faces=[],offsets=[];
+for(let j=0;j<=4;j++)for(let i=0;i<=4;i++)domain.push(i*.5-1,j*.5-1,0);
+for(const [dx,dy] of [[2,4],[2,2],[1,1]]){
+  offsets.push(faces.length);
+  for(let j=0;j<4;j+=dy)for(let i=0;i<4;i+=dx){
+    const a=j*5+i,b=a+dx,c=b+dy*5,d=a+dy*5;
+    faces.push(a,d,b,b,d,c)
+  }
+}
+offsets.push(faces.length);
+
+const vertex=sodHeight+`
+uniform float time;
+uniform vec3 sun;
+attribute vec4 leafOrigin,form,axis,leafColor;
+varying vec3 vP,vN,vTint;
+varying vec2 vUv,contactUV;
+varying float kind,aging,rise;
+float rest(vec2 p){
+  vec2 d=p-leafOrigin.xz;
+  float h=leafOrigin.y+dot(d,axis.xy);
+  // Inside the close terrain field, follow the same triangle diagonal
+  // as the grass. Terrace steps have a separate analytical height profile.
+  vec2 inside=abs(p-(sodCorner+24.));
+  if(max(inside.x,inside.y)<23.97&&!(p.x> -24.&&p.x<144.&&p.y<40.&&p.y> -20.)){
+    float ground=groundY(p);
+    if(abs(ground-h)<.058)h=ground;
+  }
+  return h;
+}
+void main(){
+  vec2 q=position.xy;
+  vec2 right=form.xy,along=vec2(-right.y,right.x);
+  float phase=axis.z,fold=axis.w;
+  float len=leafOrigin.w;
+  float d=length(cameraPosition-leafOrigin.xyz);
+  if(leafColor.w>1.){
+    len*=1.-smoothstep(5.31,9.53,d);
+    if(len<.001){gl_Position=vec4(2.,2.,2.,1.);return;}
+  }
+  float fine=1.-smoothstep(2.76,5.12,d);
+  float curve=1.-smoothstep(5.16,9.23,d);
+  float tilt=.45*sin(phase);
+  float twist=.37*cos(phase*2.683);
+  float breath=1.+.043*sin(2.237*time+phase);
+  float u=abs(q.x),v=q.y;
+  float wing=mix(u,u*u*.76+u*.24,fine);
+  float asym=1.+sign(q.x)*(tilt+twist*v);
+  float rim=fold*wing*asym*breath;
+  float spine=.018+(.023+.062*abs(tilt))*v*v+.071*max(0.,v)*max(0.,v);
+  rise=len*(rim+mix(.028,spine,curve));
+  float scale=len*.5,span=scale*form.w;
+  vec2 base=leafOrigin.xz+right*q.x*span+along*v*scale;
+  vP=vec3(base.x,rest(base)+rise,base.y);
+  vUv=q*.5+.5;kind=form.z;aging=fract(leafColor.w);
+  vTint=leafColor.rgb;
+  float grad=2.*fold*(q.x*(1.41+fine*.57)+tilt+twist*v)/form.w;
+  float slope=2.*(fold*q.x*twist+.132*v+.03);
+  vec2 g=axis.xy+grad*right+slope*along;
+  vN=normalize(vec3(-g.x,1.,-g.y));
+  #ifdef LEAF_CONTACT
+    // Project the curled silhouette along the current sun. A second
+    // smaller shadow sits immediately under the paper-thin blade.
+    vec2 thrown=-sun.xz*(rise*.77/max(.27,sun.y+dot(-sun.xz,axis.xy)));
+    contactUV=vUv+vec2(dot(thrown,right)/form.w,dot(thrown,along))/len;
+    vec2 under=base+thrown;
+    vP=vec3(under.x,rest(under)+.00118,under.y);
+    if(d>17.28){gl_Position=vec4(2.,2.,2.,1.);return;}
+  #endif
+  gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);
+}`;
+
+const blade=common+physicallyBased+relief+`
+varying vec3 vP,vN,vTint;
+varying vec2 vUv;
+varying float kind,aging,rise;
+void main(){
+  vec4 sampleCol=tex(kind,vUv);
+  float distanceToEye=length(cameraPosition-vP);
+  float cover=maskEdge(sampleCol.a,.418-.106*smoothstep(5.,25.,distanceToEye));
+  if(cover<.018)discard;
+  vec3 albedo=vTint*sampleCol.rgb/max(.167,sampleCol.a);
+  // Reduce the chroma of older dry tissue. Break up uniform yellows
+  // with the colour of the petiole and the raised central vein.
+  float value=dot(albedo,vec3(.314,.584,.102));
+  vec3 dry=vec3(1.113,.787,.492)*value;
+  albedo=mix(albedo,dry,aging*.344);
+  float ridge=exp(-abs(vUv.x-.5)*87.)*(1.-smoothstep(.31,.983,vUv.y));
+  float vein=value+.307*ridge;
+  vec3 normal=normalize(vN);
+  normal=surfaceNormal(vP,normal,vein,.00139*(1.-smoothstep(1.37,5.82,distanceToEye)));
+  float direct=visibility(vP,normal);
+  float occlusion=.89+.11*smoothstep(.0009,.021,rise);
+  float rough=.49+.237*aging,gloss=.36-.153*aging;
+  vec3 lit=daylight(albedo,normal,vP,direct,rough,occlusion,gloss);
+  // A raised edge can transmit light. Tissue lying against the pavement
+  // and thick veins remain opaque, even when the sun grazes the surface.
+  float through=max(0.,-dot(normal,sun))*smoothstep(.003,.023,rise);
+  through*=direct*keyStrength()*(1.-.71*aging)*(1.-.84*ridge);
+  lit+=albedo*vec3(.34,.215,.091)*through;
+  gl_FragColor=vec4(distanceFog(lampSurface(lit,albedo,normal,vP,rough,gloss),vP),cover);
+}`;
+const shade=common+`
+varying vec3 vP;
+varying vec2 vUv,contactUV;
+varying float kind,rise;
+void main(){
+  float d=distance(vP,cameraPosition);
+  float level=(textureSize(palette,0).x>256?3.81:2.81)+smoothstep(.002,.021,rise)*.962;
+  float projected=textureLod(palette,vec3(vUv,kind),level).a;
+  float contact=textureLod(palette,vec3(clamp(contactUV,.007,.993),kind),level+.615).a;
+  float visible=1.-smoothstep(9.41,17.28,d);
+  if((projected+contact)*visible<.014)discard;
+  float sh=visibility(vP,vec3(0.,1.,0.));
+  float mask=(.152+.299*sh)*keyStrength()*projected+.316*contact;
+  gl_FragColor=vec4(vec3(1.)-vec3(.973,1.,1.039)*min(.713,mask*visible),1.);
+}`;
+
+export function fallMaterial(light,grade){
+  const uniforms={...light.u,...grade.uniforms};
+  const leaf=cutoutMaterial(uniforms,vertex,blade);
+  const shadow=material(uniforms,vertex,shade,{
+    defines:{LEAF_CONTACT:1},transparent:true,premultipliedAlpha:true,depthWrite:false,blending:T.MultiplyBlending
+  });
+  return {blade:leaf,shadow}
+}
+
+// A few denser pockets replace the baked leaf patches in the walking
+// foreground. The two-metre seeds are world locked. A cluster can extend
+// past a streaming cell boundary, but each specimen has a single owner.
+export function leafPockets(w,X,Z,size,q,trees,emit){
+  const side=2;
+  for(let i=X-side;i<X+size+side;i+=side)for(let j=Z-side;j<Z+size+side;j+=side){
+    const r=random(973157*i+318139*j+181);
+    const x=i+side*r(),z=j+side*r();
+    if(w.altitude(x,z)<.31||isShore(x,z))continue;
+    const route=w.roadway(x,z);
+    if(route&&route[0]<4)continue;
+    const trail=route?.[3]==='Howard Temin Lakeshore Path';
+    let cover=0,parent;
+    for(const t of trees){
+      if(t[3])continue;
+      const dx=x-t[0],dz=z-t[1];
+      const score=1.-(dx*dx+dz*dz)/(.33*t[2]*t[2]);
+      if(score>cover){cover=score;parent=t}
+    }
+    if(cover<.148&&!trail)continue;
+    const depth=trail?.39+.53*cover:cover*(route?.65:1.);
+    if(r()>.327+.542*depth)continue;
+    const n=Math.round((q===0?14:q===1?21:26)*depth*(.37+1.43*r()));
+    const spread=.29+.57*r(),angle=r()*6.2832;
+    const u=Math.cos(angle),v=Math.sin(angle);
+    for(let k=0;k<n;k++){
+      const a=r()*6.2832,rho=spread*Math.sqrt(r());
+      const along=rho*Math.cos(a),across=.648*rho*Math.sin(a);
+      const A=x+u*along-v*across,B=z+v*along+u*across;
+      const width=.034+.124*r(),rotation=angle+(r()-.5)*4.731;
+      const light=.504+.539*r();
+      if(A<X||B<Z||A>=X+size||B>=Z+size||isShore(A,B))continue;
+      emit(A,B,rotation,width,[.87*light,.637*light,.29*light],parent)
+    }
+  }
+}

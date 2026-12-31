@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alumni Way · 设备对比</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101719;color:#f6f2e9;font:16px/1.6 system-ui,sans-serif}
+main{max-width:1016px;margin:auto;padding:4vh 18px}header,nav,.labels{display:flex;align-items:center;justify-content:space-between;gap:10px}
+small,a{color:#b2d4cc}h1{margin:.4em 0;font-size:clamp(24px,5vw,38px);letter-spacing:-.04em}
+.labels{background:#243136;font-weight:600;font-size:14px;border-radius:14px 14px 0 0}
+span{padding:9px 14px;flex:1}span+span{background:#23564a;border-radius:0 14px 0 0}
+canvas{display:block;width:100%;height:auto;background:#172124;border-radius:0 0 14px 14px}
+button{background:#b4efd6;color:#0c2a25;border:0;border-radius:30px;padding:12px 22px;font:inherit;font-weight:600;cursor:pointer}
+button:disabled{opacity:.65}input{width:100%;accent-color:#88e1bc}p{color:#c0d0d2;font-size:14px}
+iframe{border:0;width:480px;height:540px;position:fixed;left:-520px;top:0;pointer-events:none}
+#driver{font-size:12px;overflow-wrap:anywhere;display:block;margin:14px 0}
+</style>
+<main>
+<header><small>MADISON  /  ALUMNI WAY</small><a href="./?quality=high">进入游戏 ↗</a></header>
+<h1>在本机对比两版画面</h1>
+<div class="labels"><span>原版 · 9046582</span><span>新版 · High</span></div>
+<canvas width="960" height="540"></canvas>
+<input aria-label="回放位置" type="range" min="0" max="179" value="0" disabled>
+<nav><button id="play">开始渲染</button><small id="status">15 秒 · 同一路线</small></nav>
+<p>两版依次在此浏览器渲染。请保持页面在前台，完成后可拖动进度条。回放每秒 12 帧，每侧 480 × 540，不代表游戏实时帧率。画面和设备信息仅保存在当前页面内。</p>
+<small id="driver"></small>
+</main>
+<script>
+const button=document.querySelector('button'),statusBox=document.querySelector('#status'),bar=document.querySelector('input');
+const ctx=document.querySelector('canvas').getContext('2d');
+const decks=[[],[]],names=['原版','新版'];
+let stage=0,frame,playing=false,ready=false,busy=false,startTime=0,request=0;
+window.quickCheck=location.search==='?quick';
+async function draw(jpg,side){
+  const url=URL.createObjectURL(jpg);
+  try{
+    const image=new Image();image.src=url;await image.decode();
+    ctx.drawImage(image,480*side,0);
+  }finally{URL.revokeObjectURL(url)}
+}
+window.receiveRide=async({i,count,jpg,tag,width,height})=>{
+  decks[stage].push(jpg);
+  if(i===0){
+    document.querySelector('#driver').append(names[stage]+' · '+width+' × '+height+' · '+tag,document.createElement('br'));
+  }
+  statusBox.textContent=names[stage]+'  '+(i+1)+' / '+count;
+  if(i%4===0||i===count-1)await draw(jpg,stage)
+};
+window.rideFailed=msg=>{
+  frame?.remove();button.textContent='重新载入';button.disabled=false;
+  button.onclick=()=>location.reload();statusBox.textContent='渲染中断 · '+msg
+};
+function load(){
+  frame=document.createElement('iframe');frame.setAttribute('aria-hidden','true');frame.tabIndex=-1;
+  frame.src=(stage?'candidate':'baseline')+'.html?quality=high&mode=recumbent&rt=off&light=morning';
+  statusBox.textContent='正在载入'+names[stage];document.body.append(frame)
+}
+window.rideComplete=()=>{
+  frame.remove();
+  if(!stage){stage++;setTimeout(load,400);return}
+  ready=true;button.disabled=false;bar.disabled=false;bar.max=decks[0].length-1;
+  replay()
+};
+async function show(i){
+  if(busy){request=i;return}
+  busy=true;request=-1;bar.value=i;
+  try{await Promise.all(decks.map((deck,k)=>draw(deck[i],k)))}
+  finally{busy=false}
+  if(request>=0&&request!==i)show(request)
+}
+function pause(){playing=false;button.textContent='播放';statusBox.textContent='拖动对比细节'}
+function tick(){
+  if(!playing)return;
+  const i=Math.floor((performance.now()-startTime)*.012);
+  if(i>=decks[0].length){show(decks[0].length-1);pause();return}
+  if(+bar.value!==i)show(i);
+  requestAnimationFrame(tick)
+}
+function replay(){
+  playing=true;button.textContent='暂停';statusBox.textContent='本地回放';
+  const i=bar.value===bar.max?0:+bar.value;
+  startTime=performance.now()-i/.012;show(i);requestAnimationFrame(tick)
+}
+bar.oninput=()=>{pause();show(+bar.value)};
+button.onclick=()=>{
+  if(!ready){button.disabled=true;button.textContent='渲染中';load()}
+  else if(playing)pause();else replay()
+};
+</script></html>

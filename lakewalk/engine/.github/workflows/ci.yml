@@ -1,0 +1,122 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build production bundle
+        run: npm run build
+
+  test:
+    name: E2E & Vehicle Tests
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check lake activities and building entry
+        run: |
+          node tests/sailing.mjs
+          node tests/sailing-geometry.mjs
+          node tests/sailing-traffic.mjs
+          node tests/fishing-sim.mjs
+          node tests/fishing-view.mjs
+          node tests/fishing-water.mjs
+          node tests/launch-touch.mjs
+          node tests/arrival.mjs
+          node tests/watch.mjs
+          node tests/watch-share.mjs
+          node tests/reel-check.mjs
+          node tests/arrival-worker.mjs
+          node tests/multipart.mjs
+          node tests/roof-coverage.mjs --all
+          node tests/quay.mjs
+          node tests/terrace-level.mjs
+          node tests/armory-shadow.mjs
+          node tests/armory-ray.mjs
+          node tests/landmark-shadow.mjs
+          node tests/dining-doors.mjs
+          node tests/asset-recovery.mjs --node
+
+      - name: Check visitor models, clothing, contacts and reflections
+        run: |
+          node tests/visitor-arrival.mjs
+          node tests/visitor-wardrobe.mjs
+          node tests/visitor-cast.mjs
+          node tests/visitor-attention.mjs
+          node tests/visitor-accessories.mjs
+          node tests/visitor-reflections.mjs
+          node tests/visitor-lens.mjs
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Build & verify standalone portable package
+        run: |
+          npm run build
+          mkdir -p /tmp/mendota-dist
+          npm run package -- /tmp/mendota-dist
+          npm run test:portable -- /tmp/mendota-dist
+
+      - name: Check WebGL texture limits and run vehicle tests
+        env:
+          GAME_URL: http://127.0.0.1:5174
+        run: |
+          npx vite --host 127.0.0.1 --port 5174 --strictPort &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID 2>/dev/null || true" EXIT
+          for i in $(seq 1 30); do
+            if curl -sf "$GAME_URL/" >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          export CHROME="$(node -p "require('playwright').chromium.executablePath()")"
+          node tests/launch-pad-dom.mjs
+          node tests/release-recovery.mjs
+          node tests/madverse.mjs
+          node tests/visitor-grip.mjs
+          URL="$GAME_URL" node tests/ray-shaders.mjs
+          URL="$GAME_URL" OUT="$RUNNER_TEMP" node tests/facade-fallback.mjs
+          URL="$GAME_URL" STYLES=dist/assets node tests/indoor-layout.mjs
+          MOBILE=1 node tests/vehicle-layout.mjs
+          MOBILE=0 node tests/vehicle-layout.mjs
+          if [ -f tests/recumbent.mjs ]; then
+            node tests/recumbent.mjs
+          fi
+          if [ -f tests/kayak.mjs ]; then
+            node tests/kayak.mjs
+          fi

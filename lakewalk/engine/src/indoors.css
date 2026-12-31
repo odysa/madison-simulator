@@ -1,0 +1,58 @@
+#hud.inside .modes,#hud.inside #map-thumb .atlas-mini:not(.indoor-mini),
+#hud:not(.inside) #map-thumb .indoor-mini,#hud:has(#door:not([hidden])) #hint,
+#door-actions .market-visit small{display:none}
+#door-actions button{transition-property:background-color,color,border-color,opacity}
+#door{
+  position:absolute;bottom:calc(var(--btm) + 80px);left:50%;transform:translateX(-50%);
+  gap:10px;padding:9px 14px;max-width:min(420px,70vw);min-height:45px;border-radius:14px;
+  font-size:15px;line-height:1.2
+}
+#door svg{color:var(--sun);flex:none}
+#door span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#door kbd{font:inherit;font-size:13px;font-weight:720;color:var(--ink);padding:4px 7px;background:#fff8e9;border-radius:6px;box-shadow:0 2px #ac967b}
+#hud.inside #door{bottom:var(--btm);border-radius:28px}
+#door-actions.joint{
+  display:flex;position:absolute;left:50%;bottom:calc(var(--btm) + 76px);
+  transform:translateX(-50%);gap:3px;padding:4px;border-radius:27px;
+  background:var(--glass);border:1px solid var(--line);backdrop-filter:var(--frost);
+  -webkit-backdrop-filter:var(--frost);box-shadow:0 3px 14px #1608001c
+}
+/* Set the shift at its source. A translate reset next to transform:none
+   can disappear when the production stylesheet is minified. */
+#door-actions.joint button{
+  position:static;--action-shift:0px;transform:none;min-height:41px;
+  padding:8px 15px;border-radius:23px;background:none;border:none;
+  backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none
+}
+#door-actions.joint button:hover{background:#ffffff1e}
+#door-actions.joint #door{background:var(--cream);color:var(--ink);font-weight:700}
+#door-actions.joint #door:hover{background:#fff}
+#door-actions.joint #door svg{color:#922f22}
+#door-actions.joint #door kbd{background:#683f2418;box-shadow:none;font-weight:600}
+#door-actions.joint .market-visit span{display:none}
+#door-actions.joint .market-visit small{display:inline;font:inherit}
+@media(pointer:coarse),(max-width:780px){
+  #door,#door-actions.joint{bottom:calc(var(--btm) + 113px);font-size:14px}
+  #door kbd,#door-actions.joint kbd{display:none}
+  #hud.inside #door{max-width:36vw;gap:6px;padding-inline:11px}
+}
+@media(max-width:465px){
+  #hud.inside #door{left:auto;right:var(--edge);transform:none;max-width:55vw;width:184px}
+}
+@media(max-height:540px) and (orientation:landscape){
+  #door,#door-actions.joint{bottom:calc(var(--btm) + 63px);max-width:49vw;min-height:37px}
+}
+@media(max-height:540px) and (min-width:466px) and (max-width:665px){
+  #door-actions.joint{max-width:none}
+  #door-actions.joint button{padding:6px 12px;gap:7px}
+}
+@media(max-width:465px) and (max-height:540px){
+  #door-actions.joint{max-width:59vw;left:auto;right:var(--edge);transform:none}
+  #door-actions.joint button{padding:6px 10px;gap:6px}
+  #door-actions.joint button svg{display:none}
+  #door-actions.joint,#door-actions #door:not(.joint),#door-actions :is(.market-visit,.sit-nearby){bottom:calc(var(--btm) + 110px)}
+  #hud.inside #door{bottom:var(--btm);max-width:50vw}
+  #hud:not(.inside) #door-actions:not(.joint) #door,#hud.inside #door-actions :is(.market-visit,.sit-nearby){
+    left:auto;right:var(--edge);--action-shift:0px;transform:none;max-width:57vw
+  }
+}

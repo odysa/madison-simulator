@@ -1,0 +1,398 @@
+# Madverse
+
+[Play in your browser](https://odysa.github.io/madison-simulator/) · [Watch 30 seconds](https://odysa.github.io/madison-simulator/watch/) · [Share a campus detail](https://github.com/odysa/madison-simulator/issues/new?template=campus-detail.yaml) · [Contribute](CONTRIBUTING.md)
+
+**Welcome back, Badgers.** Madverse brings Madison and metaverse together in a campus you can revisit with friends. Remember a spot we missed? Tell us where to look and what you remember. You can help without writing code.
+
+Explore the University of Wisconsin–Madison on a sunny October day. Walk up Bascom Hill, ride along the lakeshore, cast a lure from the Terrace, or sail past the Memorial Union. Pick any of 17 landmarks, including Picnic Point and Camp Randall Stadium, or search for a building or classroom.
+
+Choose **Activities** on the title screen or pause menu for 12 starting points. **Set sail** puts you at the Union docks. **Go fishing** equips your rod at Goodspeed Family Pier. **Take a seat** starts you at a table facing the lake. Food stops open their menus automatically.
+
+This is an independent game, unaffiliated with the university. The opening image is an illustration. The world you enter is rendered live in 3D.
+
+![Sunburst chairs on the Memorial Union Terrace overlooking Lake Mendota in the morning](docs/screenshots/terrace.jpg)
+
+Watch the [30-second campus tour](https://odysa.github.io/madison-simulator/watch/) or the [20-second vertical cut](https://odysa.github.io/madison-simulator/watch/vertical.html). Tap **Share link** to send the film. Pause at a favorite spot and choose **Explore here** to start there. We captured both orientations in the game at 24 frames per second and synced the game sounds to the action. Only the chosen film loads on its watch page.
+
+Download the MP4 for [landscape screens (14.8 MB)](https://odysa.github.io/madison-simulator/watch/madverse.mp4) or [phones (14.4 MB)](https://odysa.github.io/madison-simulator/watch/madverse-vertical.mp4).
+
+## Screenshots
+
+These frames come from the live WebGL game. The links open the corresponding starting points.
+
+| [Bike along the Lakeshore Path](https://odysa.github.io/madison-simulator/?start=lakeshore&mode=bike&light=afternoon) | [Walk by the Red Gym](https://odysa.github.io/madison-simulator/?start=redgym&mode=walk&light=morning) |
+| --- | --- |
+| ![Bicycle handlebars under fall foliage beside the lake](docs/screenshots/lakeshore-ride.jpg) | ![Red brick towers of the Armory and Gymnasium framed by autumn trees](docs/screenshots/red-gym.jpg) |
+| **[Descend the Lakeside Steps](https://odysa.github.io/madison-simulator/?start=steps&mode=walk&light=morning)** | **[Look back from Goodspeed Family Pier](https://odysa.github.io/madison-simulator/?start=mendota&mode=walk&light=afternoon)** |
+| ![Granite steps at water level along the Terrace](docs/screenshots/lakeside-steps.jpg) | ![Sunlight on Lake Mendota and the campus shoreline from the pier](docs/screenshots/goodspeed-pier.jpg) |
+
+[Ride a recumbent along the Lakeshore Path](https://odysa.github.io/madison-simulator/?start=lakeshore&mode=recumbent&light=afternoon)
+
+![Shoes on the pedals of a recumbent bike as the afternoon sun shines through the trees by Lake Mendota](docs/screenshots/recumbent.jpg)
+
+[Walk east from Memorial Library](https://odysa.github.io/madison-simulator/?start=library&mode=walk) to explore the pedestrian mall on State Street.
+
+![Looking west on State Street past Raising Cane’s and Colectivo toward Library Mall](docs/screenshots/state-street.jpg)
+
+| [Look into the maple canopy](https://odysa.github.io/madison-simulator/?start=lakeshore&quality=high&rt=on) | [Paddle alongside the Terrace](https://odysa.github.io/madison-simulator/?start=mendota&mode=kayak&rt=on) |
+| --- | --- |
+| ![Backlit red and gold leaves against the blue sky](docs/screenshots/canopy.jpg) | ![View from a red touring kayak with a yellow paddle](docs/screenshots/kayak.jpg) |
+
+| [Levy Hall on N. Park Street](https://odysa.github.io/madison-simulator/?start=uw-740&mode=walk&light=afternoon) | [Morgridge Hall on University Avenue](https://odysa.github.io/madison-simulator/?start=uw-729&mode=walk&light=afternoon) |
+| --- | --- |
+| ![Glazed corner and deeply recessed entrance of Irving and Dorothy Levy Hall](docs/screenshots/levy.jpg) | ![Columns beneath the cantilevered floors at the east entrance to Morgridge Hall](docs/screenshots/morgridge.jpg) |
+
+## Sail Lake Mendota
+
+[Launch near the Terrace](https://odysa.github.io/madison-simulator/?start=terrace&mode=sail&light=afternoon) in a twelve-foot dinghy inspired by the Hoofer Sailing Club’s Badger Tech. Press **W** once or tap **Set sail**. Steer with **A** and **D** or the touch stick. Press **C** to see the boat from outside. **Space** stops the boat.
+
+| [By the pier](https://odysa.github.io/madison-simulator/?start=terrace&mode=sail&quality=high&rt=on) | [Looking back toward campus](https://odysa.github.io/madison-simulator/?start=mendota&mode=sail&light=afternoon) |
+| --- | --- |
+| ![A yellow dinghy with a white sail alongside a wooden pier on Lake Mendota](docs/screenshots/dinghy.jpg) | ![View over the orange cockpit and white sail toward autumn trees and the Union](docs/screenshots/helm.jpg) |
+
+Watch the pennant at the top of the mast. Pointing straight into the wind takes the pressure out of the sail. Steer across the wind to gain speed, then press **T** to tack. Automatic trim is on at launch. Try **Z** to pull in the sheet, **X** to ease it out and **R** to return to automatic trim.
+
+For a first trip, choose **Picnic Point** on the map, **Set route** and **Follow**. Take over with the steering controls or let the pilot tack upwind. Select **Dock** near shore to go ashore on foot. The [sailing guide](tests/sailing.md) covers trim, touch controls, photo mode, reference images and tests. Wind, depth and routes are simulated for play only.
+
+## Go fishing
+
+Start with a rod on [the Lakeside Steps](https://odysa.github.io/madison-simulator/?start=steps&mode=walk&fish=1), at [Goodspeed Family Pier](https://odysa.github.io/madison-simulator/?start=mendota&mode=walk&light=afternoon&fish=1) or in [a kayak](https://odysa.github.io/madison-simulator/?start=boathouse&mode=kayak&fish=1). On a regular visit press **J** or tap **Fish** by the water. At the Terrace this opens a choice of fishing spots.
+
+| [Play a fish off the pier](https://odysa.github.io/madison-simulator/?start=mendota&mode=walk&light=afternoon&fish=1) | [Land a northern pike](docs/fishing.md) |
+| --- | --- |
+| ![Rod bending as a fish surfaces off Goodspeed Family Pier](docs/screenshots/cast.jpg) | ![Northern pike in a wooden landing net in the afternoon sun](docs/screenshots/pike.jpg) |
+
+- Aim at a ripple. Hold **Space** or **Cast** and release to throw. Hold again to reel.
+- When **Strike!** appears, release and press again. Ease off in the red and reel in the green. Tap the camera beside a landed fish or press **P** to take a photo before release. Toggle **Catch** with **N** to frame just the lake.
+- Press **L** or tap the lure to change tackle or check personal bests. Press **J** again to put the rod away.
+
+The [fishing guide](docs/fishing.md) covers the six lures, seven species and local catch log. Friends can see the rod and line. Your records stay on your device.
+
+## Stop for a bite
+
+Press **O** or choose **Food, shops & bag** in the pause menu. Browse 22 stops, search the map for a dish and set a route to a counter. Try [fried chicken at Raising Cane’s](https://odysa.github.io/madison-simulator/?start=canes&mode=walk), [Tibetan dumplings at The Globe](https://odysa.github.io/madison-simulator/?start=globe&mode=walk) or a [draft at Der Stiftskeller](https://odysa.github.io/madison-simulator/?start=stiftskeller&mode=walk). You can also take home a souvenir from [University Book Store](https://odysa.github.io/madison-simulator/?start=book-store&mode=walk).
+
+| [Nitty Gritty at Johnson and Frances](https://odysa.github.io/madison-simulator/?start=gritty&mode=walk&light=afternoon) | [Place an order at State Street Brats](https://odysa.github.io/madison-simulator/?start=brats&mode=walk) |
+| --- | --- |
+| ![Striped awnings and patio on North Frances in the afternoon](docs/screenshots/nitty-gritty.jpg) | ![Chicken tenders and a brat combo selected in the game](docs/screenshots/brats.jpg) |
+
+You start with $65 in play money and earn $5 at each new landmark. At a counter, add items with **+**, choose **Buy**, then open **Bag** and choose **Hold**. You can refill a low balance for free. Beer requires a 21+ character. Your bag and balance stay in this browser. No orders or payments go to the businesses.
+
+On foot or in a chair, press **Space** or tap **Eat** or **Drink** for one bite or sip. The dots count down as you go. Press **K** or tap the bag icon to put it away. Press **I** to pick up where you left off. Picking up a rod, a bike, a recumbent, a kayak or a sailboat also puts your order away. Friends see your movements. Contents of your bag and first-person hands stay local.
+
+| [Take a Box Combo to the Terrace](https://odysa.github.io/madison-simulator/?start=canes&mode=walk) | [Carry a Colectivo latte up Bascom Hill](https://odysa.github.io/madison-simulator/?start=colectivo&mode=walk) |
+| --- | --- |
+| ![A chicken finger and a paper basket overlooking the Terrace stage](docs/screenshots/chicken.jpg) | ![Latte in a red ceramic cup on the lawn below Bascom Hall](docs/screenshots/latte.jpg) |
+
+The [menu guide](docs/dining.md) includes sources for the 84 items. **Game price** marks an estimate. **Archive** marks an older or seasonal item. See how the [food illustrations](docs/counter-art.md), [handheld meals](docs/snack.md) and [kitchens behind the glass](docs/shop-windows.md) were made.
+
+## Take a seat on the Terrace
+
+[Start at a lakeside table](https://odysa.github.io/madison-simulator/?start=terrace&sit=1). On foot, walk up behind a free sunburst chair and look towards its seat. Press **X** or tap **Sit down**. Look around, unpack a snack with **I** or wave to friends with **Y**. Press **X** again or start walking to stand up.
+
+The Terrace has 284 chairs. Locals occupy six of them. **Meet** brings a friend to an open spot alongside you. Friends in the same room see occupied chairs and can sit together. When two players try the same chair at once, the player with the lower room slot keeps the seat.
+
+![A visitor in a red jacket at a yellow Terrace table with Lake Mendota in the background](docs/screenshots/terrace-visitor.jpg)
+
+## Go inside Memorial Union
+
+[Start in Der Rathskeller](https://odysa.github.io/madison-simulator/?start=rathskeller&mode=walk&inside=union) or walk up to a Terrace door and press **Enter**. Order at one of the three counters with **O**. Walk west to the pool tables in Der Stiftskeller or east to the windows of Lakeview Lounge. Approach an empty chair from the side or back and press **X** to sit. Press **X** again or move to stand up. On a phone, tap the door or chair prompt.
+
+| Der Rathskeller | Lakeview Lounge |
+| --- | --- |
+| ![Warm lights over the tables and timber arches in Der Rathskeller](docs/screenshots/rathskeller.jpg) | ![Students at the lake windows with the Terrace just outside](docs/screenshots/lakeview.jpg) |
+
+Friends can use **Meet** to join you indoors. The small floor plan shows their positions and the exits. Use **Step outside** to return through the entrance or walk up to another exit to leave there. The [floor plan, light and materials](docs/rathskeller.md) are interpretations of historical and recent references. Room code travels with the game so an open tab can still enter after an update. The game builds the room and loads its images on entry. A dropped image transfer gets up to two retries.
+
+## Visit College Library
+
+[Enter the library](https://odysa.github.io/madison-simulator/?start=open-book&mode=walk&inside=college) or [start in the courtyard](https://odysa.github.io/madison-simulator/?start=open-book&mode=walk). Inside Helen C. White Hall, follow the signs right to Open Book Café. Press **O** near the counter for a hot drink. Go left from the entrance to browse the shelves, or walk past the information desk toward Lake Mendota. Press **X** at an empty chair. There are 170 free seats across the first floor.
+
+| The reading room | Open Book Café |
+| --- | --- |
+| ![Two readers at a table overlooking Lake Mendota on a sunny fall morning](docs/screenshots/college.jpg) | ![Curved booths and the coffee counter in Open Book Café](docs/screenshots/open-book.jpg) |
+
+The [library model and sources](docs/college-visit.md) cover rooms 1191, 1193, 1209, 1250 and 1250A. The outside stairs lead to an elevated walkway. Inside, the tour stays on the first floor.
+
+## Climb the Red Gym stairs
+
+[Start at 716 Langdon Street](https://odysa.github.io/madison-simulator/?start=uw-343&mode=walk) and press **Enter**, or [step straight into the entrance hall](https://odysa.github.io/madison-simulator/?start=uw-343&mode=walk&inside=redgym). Take the stairs on your right and turn back at the landing. The arrow on the floor plan shows the way up. On the second floor, walk through the art gallery into the former drill hall.
+
+| Main stair | MSC Lounge |
+| --- | --- |
+| ![Wood banister and two flights of stairs inside the Red Gym](docs/screenshots/red-gym-stairs.jpg) | ![Students at tables in Room 249 under the steel rafters](docs/screenshots/msc.jpg) |
+
+Take a seat with **X**. Thirty seats are free across the lounge and reading area. Friends can use **Meet** to join you upstairs. The [interior notes](docs/redgym.md) describe the public areas and historical plans. The [exterior field guide](docs/armory-exterior.md) compares the towers, the arched Langdon entrance and the Alumni Park steps with photographs and elevation data.
+
+## Find a class
+
+Press **M** and choose **Buildings**. Search by name, department, address or room number. Try [Van Hise 104](https://odysa.github.io/madison-simulator/?start=uw-481-r104&mode=walk) or [Chemistry 1311](https://odysa.github.io/madison-simulator/?start=uw-363-r1311&mode=walk). Turn on **In scene** to see nearby names as you walk. Tapping a friend on the map lets you meet them.
+
+The [campus directory](docs/teaching.md) includes 123 buildings. It lists all 361 general assignment classrooms across 38 buildings in UW’s Fall 2026 snapshot and preserves the five Offline entries. Directions lead to an outdoor entrance or approach. Department-controlled rooms may be absent. Visiting these stops leaves the 17-landmark tour intact.
+
+![Map showing Blue Jay next to the Memorial Union Terrace with the building search field open](docs/screenshots/campus-friends.jpg)
+
+## Meet friends
+
+1. Start exploring in the [online game](https://odysa.github.io/madison-simulator/). Press **V** or tap the people icon. Select **Create a room**, then **Copy invite link**.
+2. Send the link to up to three friends. They can open it, start the game and choose **Join your friends**. They can also paste the invitation or its 16-character code in **Friends**.
+3. Pick **Meet** next to someone or tap their map pin to travel to a clear spot nearby. When possible, two walkers arrive facing each other. Press **Y** or tap **Wave** to say hello. To disconnect, open **Friends** and choose **Leave room**.
+
+<img src="docs/screenshots/friends.jpg" width="260" alt="A friend on the Terrace, seen from a phone"> <img src="docs/screenshots/table.jpg" width="260" alt="A friend waving from a green Terrace chair by Lake Mendota"> <img src="docs/screenshots/fleet.jpg" width="260" alt="Two players sailing side by side near the Terrace on a phone">
+
+Opening an invite link sets a nearby starting point, travel mode, light and pier layout for that visit. Your usual settings return on the next visit unless you change them yourself. Pasting a link or code into **Friends** keeps your current scene. If the docks differ, **Meet** can prompt you to change **Summer piers** in Settings.
+
+On the lake, each sailor can adjust their own sail, rudder and weight. **Meet** places you nearby in clear water. Arriving from land puts you in a boat. A player already on the water keeps their kayak or dinghy.
+
+Anyone with the link can use a free seat. Create a fresh room if a link is shared too widely. A bird name identifies you for that visit. Your in-game location, travel mode, activity, pause state and waves are shared with the room. Each device runs its own campus simulation and keeps its own progress. Traffic, pedestrians and sunlight can differ between screens.
+
+Multiplayer is optional. The client contacts the room service only after you choose to create or join. The service retains the latest movement update per seat. A silent seat expires after 30 seconds and expired records are cleared on later requests. **Direct connection** uses a WebRTC data channel when both players opt in. This can reveal network addresses to the other player and Cloudflare’s connection service. Otherwise updates go through HTTPS and motion can lag. Rooms have no chat, microphone or webcam access.
+
+## Play offline
+
+1. Open **Madverse.html** in a current desktop browser such as Chrome, Edge or Firefox. Save the HTML file to your device first if a download preview blocks scripts.
+2. Pick a starting point, select **Walk**, **Bike**, **Recumbent**, **Kayak** or **Sail**, then press **Start exploring**. Allow a few seconds for the first scene to load.
+3. Open **Map** to select a landmark. Choose **Travel** to go directly there or **Set route** for directions. **Follow** moves you along a planned route. Move or drag the view to take control again.
+
+In a kayak, **Set route** draws a course over water to a landing near the selected landmark. **Follow** steers around piers, moored boats and the summer swim area. Switch to a land mode to step ashore. A water route ends at the shore even when the landmark is inland. [Try paddling on Lake Mendota](https://odysa.github.io/madison-simulator/?start=mendota&mode=kayak).
+
+A landmark card on the map has a link button. It copies a public starting location, or selects the link for manual copying if the clipboard is unavailable. Shared links contain the chosen landmark, travel mode and sunlight setting. A shared game URL can preselect a starting point and travel mode. Use `?start=lakeshore&mode=bike` for the lakeside ride or `?start=capitol` for the eastward view along State Street. Try `?start=avenue&mode=walk` for the sidewalk beside the University Avenue bus lane. The game waits for **Start exploring** so the visitor can still change either choice. Find landmark IDs in `src/places.js`. For classroom stops, use the link button on the map card.
+
+Choose **Settings → Sunlight** to switch between morning and late afternoon without leaving the current view. Use `?start=lakeshore&mode=bike&light=afternoon` to share the ride under the lower western sun. The two sets of light, tree and sky data load on demand. The sun directions represent two clear October looks and do not track a live clock.
+
+The single file includes the scenery, map, sounds, fonts and game code. Gameplay works offline. The external reference links in **About** require a connection. **About** also has offline downloads for the credits and all seven processed world data files.
+
+A WebGL 2 browser with JavaScript and gzip DecompressionStream support is required. Use hardware acceleration where available. If movement is slow, lower the graphics quality in Settings. On mobile devices that only preview local HTML, use the hosted version. Browser storage keeps preferences and visited locations when available. Fullscreen, free look and photo downloads depend on browser permissions.
+
+## Controls
+
+| Action | Desktop |
+| --- | --- |
+| Move forward or back | W / S or ↑ / ↓ |
+| Walk sideways or steer a bike | A / D |
+| Turn or look around | Drag the view, Q / E or ← / → |
+| Look up or down | Page Up / Page Down |
+| Move to a nearby spot | Click the ground |
+| Free look | Double-click, then Esc to release |
+| Move faster | Hold Shift |
+| Walk / bike / recumbent / kayak / sail | 1 / 2 / 3 / 4 / 5 or B to cycle |
+| Set sail / stop / tack / change view | W / Space or S / T / C |
+| Trim in / ease out / auto trim / lean out | Z / X / R / Shift |
+| Brake / ring bike bell | Space / R |
+| Map / follow a route | M / G |
+| Friends / wave | V / Y |
+| Food and shops / open bag | O / I |
+| Eat or drink / put away | Space / K |
+| Go inside or step out / sit down or stand up | Enter / X |
+| Fish / tackle & log / cast, reel or strike | J / L / Space |
+| Photo mode | P, then use the wheel or 1–8× zoom slider. Enter saves a PNG. |
+| Selective focus | In photo mode, click a subject or use L to focus at the center. L again restores full depth of field. |
+| Pause / controls / fullscreen | Esc / H / F |
+
+On a touch screen, drag the left stick to move or steer. Drag past the stick to go faster. Swipe the scene to look around or tap the ground to move. The minimap opens the larger map. Tap any travel icon to switch modes.
+
+## Run the source
+
+Open a terminal at the root of the cloned repository or the extracted **Madverse-source.zip** folder. Use Node.js 22.12 or later and npm. Installing the locked dependencies requires network access the first time. All game assets and the processed database are included.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open the local URL printed by Vite. For a hosted release, run `npm run build` and serve the contents of `dist/` from a static web server. `npm run preview` serves that build locally. Preserve the folder hierarchy. The game can read either raw gzip bytes or already decompressed responses for the three world files.
+
+### Room development
+
+Use Node.js 24 for the local SQLite adapter. `npm run dev:rooms` runs the game and a temporary database in one process. `npm run preview:rooms` tests a production client against that adapter. The standard local server and file edition run solo. The two public deployments use the same room service. Forks can set `VITE_ROOM_URL` to their own service and configure allowed origins in `server/meeting.js`.
+
+Run `npm run test:rooms` for the database, motion, meeting and avatar tests. To exercise two browsers, run `npm run dev:rooms -- --port 5227` in one terminal and the commands below in another. Install Playwright's browsers first or set `CHROME` to a Chromium executable.
+
+```sh
+URL=http://127.0.0.1:5227/ node tests/room-link.mjs
+URL=http://127.0.0.1:5227/ node tests/friends-live.mjs
+PIERS=summer URL=http://127.0.0.1:5227/ node tests/friends-live.mjs
+AFLOAT=1 URL=http://127.0.0.1:5227/ node tests/friends-live.mjs
+BROWSER=firefox DIRECT=1 URL=http://127.0.0.1:5227/ node tests/room-link.mjs
+```
+
+For the production UI test, run `npm run preview:rooms -- --port 5243` and then `PAGES_URL=http://127.0.0.1:5243/ WORKER_URL=http://127.0.0.1:5243/ node tests/room-published.mjs`. Without those overrides the test creates a temporary room on the public service. It checks explicit joining, both views of the map, meeting by pin, waving and leaving. It keeps the invite code out of the logs.
+
+`npm run build:rooms` also prepares `dist-rooms/client`, `dist-rooms/server/index.js` and the SQL in `dist-rooms/drizzle`. For a Worker deployment, bind the database to `DB`, apply the migrations in order and serve the client as static assets. The game works on a static host with a separate Worker URL. Keep secrets and local databases out of the client build and source archive.
+
+## Package and test
+
+```sh
+npm run build
+npm run package
+```
+
+The second command uses the existing production build. It writes **Madverse.html** and **Madverse-source.zip** one folder above the project. Rebuild after changes. A destination can be given explicitly with `npm run package -- ../release`. To create only the playable page, use `node scripts/standalone.mjs ../release/Madverse.html`.
+
+```sh
+node tests/landmarks.mjs
+node tests/district-geometry.mjs
+node tests/roof-coverage.mjs --all
+node tests/district-lake.mjs
+node tests/scenery-build.mjs
+node scripts/campus-buildings.mjs --check
+node tests/library.mjs
+node tests/henry.mjs
+node tests/dining.mjs --all
+node tests/dining-doors.mjs
+node tests/rathskeller.mjs
+node tests/rathskeller-visit.mjs
+node tests/white-geometry.mjs
+node tests/college-access.mjs
+node tests/college-contacts.mjs
+node tests/college-visit.mjs
+node tests/indoor.mjs
+node tests/indoor-chair.mjs
+node tests/terrace-chair.mjs
+node tests/terrace-friends.mjs
+node tests/pocket.mjs
+node tests/snack-fit.mjs
+node tests/snack-life.mjs
+node tests/snack-sound.mjs
+node scripts/menu-guide.mjs --check
+node tests/waterfront.mjs
+node tests/guide.mjs --all
+node tests/irradiance.mjs
+npx playwright install chromium
+npm run test:portable
+```
+
+The first check validates building geometry at all three detail levels. The portable check opens the packaged game with network access disabled, verifies the bundled assets, starts a session and exercises the controls. Use `npm run test:portable -- ../release` for a custom output folder. Set `CHROME` to a local Chromium executable if needed. The remaining tests in `tests/` include development and screenshot tools. Some use a Vite server on port 5174 and the developer-only `survey.html` page.
+
+Use `node tests/directory.mjs --all` to check search, labels and land routes to the academic stops. With the dev server on port 5174, `node tests/directory-ui.mjs` exercises the map controls on desktop and touch screens.
+
+Run `URL=http://127.0.0.1:5174/ node tests/activities.mjs` with Vite to check the Activities grid across phone and desktop sizes. Use `node tests/activities-live.mjs` or `MOBILE=1 node tests/activities-live.mjs` to play through all 12 choices in a single session. Set `CHROME` to your Chromium binary if needed. Activity previews use screenshots from the game and menu illustrations. Run `node scripts/activities.mjs` with FFmpeg to rebuild them.
+
+## Record your own campus tour
+
+The [recording guide](docs/reels.md) covers individual stills, the two published edits and custom clips. For example, `REEL=vertical FRAME=30 OUT=../stills node tests/reel.mjs jump` captures a phone-sized image of a hooked fish breaking the surface.
+
+Run the Vite dev server, then set `URL` to its address and `CHROME` to the Chromium executable. The optional recording tools need FFmpeg and FFprobe. They read the live canvas from the development build. Rendering can take much longer than playback on a software graphics device.
+
+```sh
+node tests/reel-walk.mjs
+node tests/reel-passing.mjs
+PILOT=1 OUT=../pilot node tests/reel.mjs
+OUT=../reel node tests/reel.mjs
+OUT=../reel node tests/reel-finish.mjs
+```
+
+The pilot records samples for framing. The full capture advances the same player, time of day and camera as the game at a fixed timestep. The final command mixes the game's original sounds against the exported movement record and writes the MP4. Frame rate in the recording is independent of game performance.
+
+## World data and limitations
+
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The complete processed database for this edition is supplied at no charge under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The processed files are included in the source archive and are downloadable from **About** in both the hosted and portable games.
+
+- `public/world/campus.gz` contains gzip-compressed UTF-8 JSON. It includes bounds, street and path lines, building footprints, water, trees and other mapped features. Coordinates are meters east and south of 43.077° N, 89.4° W.
+- `public/world/height.gz` contains a gzip-compressed grid sampled at 2 m intervals. Read the uncompressed data as little-endian signed 16-bit integers. Each row begins with its first elevation. Add each subsequent delta to the preceding value within that row. Values are centimeters relative to the modeled lake surface. The row width is `(maxX - minX) / 2 + 1` using the JSON bounds.
+- `public/world/backdrop.gz` contains an unsigned byte for each of 213 × 225 distant height samples. The first point is at (−8960, −10112) and samples are 64 m apart. The value 255 marks water. These are followed by a near-shore distance field aligned to the campus grid. Subtract six and divide by six to get approximate meters from land. The field controls water shading only.
+- `public/world/groves.gz` is a gzip-compressed copy of `src/groves.json`. It contains candidate canopy and brush positions along the Lakeshore Path in the same coordinate system. Each triple gives x, z and height above ground in metres. Run `python3 scripts/shore-returns.py --fetch` after preparing the 2017 lidar and terrain inputs, then `python3 scripts/groves.py`. The loader removes candidates intersecting streets, buildings, piers and the water.
+- `public/world/henry.gz` is a gzip-compressed copy of `src/henry.json`. It extends the State Street walk to N Henry Street and W Johnson Street. See [N Henry references and regeneration](tests/henry-references.md) for the source data, coordinate system and entrance positions.
+- `public/world/light.gz` and `public/world/afternoon.gz` each contain two layers of computed indirect lighting and sun visibility, derived from the campus grid. Regenerate them with `node scripts/irradiance.mjs` and `node scripts/irradiance.mjs --afternoon` after changes to the buildings, topography or tree list. The solver casts 64 cosine-weighted rays per sampled height and estimates diffuse light reflected by the surrounding surfaces. Filtering, sky colors, local exposure and atmospheric haze are artistic approximations. See `src/irradiance.js` for the row deltas, channel packing and metre-to-texel conversion.
+- `src/geo.js` reads the database. The Python scripts document extraction, reprojection, interpolation, filtering and simplification. The processed files are sufficient for normal builds. The original regional OSM extract, survey point clouds, elevation raster and raw sound recordings are separate inputs for those optional processing tools.
+
+The terrain and some roof and canopy heights use public-domain U.S. Geological Survey 3DEP elevation data, including a subset of the 2017 Dane County lidar survey. Survey gaps, interpolation and later construction affect accuracy. Landmark details are hand-modeled, many facades are generated, and activity, weather and reflections are simulated. Most buildings have exterior visits only. Entrances, surfaces and routes may differ from current campus conditions. Use official resources for real-world navigation and accessibility planning.
+
+## Visiting the lake
+
+Use **Lakeside Steps** to enter on the lower walk at Memorial Union, then move toward the water to step down through the three broad tiers. **Lake Mendota** starts on Goodspeed Family Pier. In the default October scene the seasonal swimming dock is stowed. **Settings → Summer piers** adds the angled L-shaped swimming dock and the marina slips. Switching back to October while standing on a seasonal dock returns you to the lower walk.
+
+The modeled shore is an interpretation of UW photographs and plans. References include the [2023 October aerial](https://news.wisc.edu/content/uploads/2024/04/Aerial-Memorial-Union-2023-10-22JM-4182.jpg), [UW lakefront plan](https://news.wisc.edu/content/uploads/2020/05/UW-Lakefront.pdf), [daytime view of the steps](https://news.wisc.edu/content/uploads/2026/09/Convocation-Ice-Cream-2026-09-01TW-0248.jpg) and [June view from the lake](https://news.wisc.edu/content/uploads/2026/08/Memorial-Union-Lake-Life-2026-06-12TW-0076.jpg). Exact dimensions and seasonal layouts are estimates. Those reference images are separate from the game.
+
+The [wooded bicycle trail](https://news.wisc.edu/content/uploads/2021/11/09Campus_Fall21_4633.jpg), [autumn vine](https://news.wisc.edu/content/uploads/2026/11/Fall-Campus-2026-10-27TW-1043.jpg) and [Willow Creek bridge](https://news.wisc.edu/content/uploads/2026/11/Fall-Campus-2026-10-27TW-1663.jpg) photographs informed the treatment of the Temin Path. The positions and colors of individual branches, vines and leaves are procedural.
+
+The [Wisconsin DNR lake map](https://apps.dnr.wi.gov/doclink/lakes_maps/0805400a.pdf) informs the depth of the water in the game. The dark blue water offshore gives way to a shallower shelf where you can see submerged stones beneath the kayak. The 8 m grid in `src/mendota-depth.json` interpolates selected contours from the July 1981 survey and follows the in-game shoreline along the bank. The historical map and present shore differ in places. These depths are estimates for gameplay only. Never rely on them for boating, fishing or swimming.
+
+![Looking down from a touring kayak at the stones beneath the surface of Lake Mendota](docs/screenshots/mendota-shoal.jpg)
+
+Use `node tests/mendota-depth.mjs` to check the grid and interpolation. To regenerate it from the recorded controls and packed shoreline, run `python3 scripts/mendota_depth.py` with NumPy, SciPy and Shapely 2 installed. The packed shoreline includes © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) data under the ODbL.
+
+Gravel, sand and silt are informed by the [Wisconsin DNR lake facts](https://apps.dnr.wi.gov/lakes/lakepages/LakeDetail.aspx?wbic=805400&page=facts) and UW photographs of [the fall shoreline](https://news.wisc.edu/content/uploads/2022/10/11Fall_campus_rainy_JM22_5133.jpg) and [Goodspeed Family Pier](https://news.wisc.edu/content/uploads/2021/07/Goodspeed_sunset21_4085.jpg). The shallows, moving light and drifting leaves are visual effects. They supply no depth or swimming safety information.
+
+## Architectural references
+
+The [building survey](docs/campus-buildings.md) compares 471 campus-area footprints with UW maps, aerial photographs and laser elevation measurements where available. It lists missing references and uncertain finishes. Across 5,939 samples on 162 roofs, the modeled heights average 1.67 m from the 2017 measurements, down from 5.52 m with a single height per footprint. Those measurements also helped shape the models. New buildings rely on other references.
+
+The three detail levels cover all 6,540 building records. Look for the raised galleries at the Chazen, a covered lakeside path beneath the Hasler Lab and stepped roofs in the Lakeshore residence halls. Morning and afternoon light maps use the modeled roofs and pass light under the principal arcades.
+
+The game combines surveyed building outlines and heights with original models. These plans and photographs informed the models. The reference photographs remain with their publishers. Some show earlier renovations, summer planting or temporary banners. The fall scene combines observations from different dates.
+
+- **Helen C. White Hall** follows the [UW courtyard and library plans](docs/college-visit.md) and 2017 Dane County LiDAR. The stairs, open gallery, concrete ribs and inset court use the same reference axes as the map and collision surfaces.
+- **Memorial Library** uses [UW plans and street-level photographs](tests/library-references.md) for the State Street entrance, the covered walk toward Lake Street and the windows facing Library Mall.
+- **Memorial Union** uses the [National Register nomination](https://npgallery.nps.gov/AssetDetail/NRIS/15000255), especially the floor plans and exterior photographs. The [Langdon Street entrance](https://commons.wikimedia.org/wiki/File:Memorial_Union%2C_University_of_Wisconsin%2C_Langdon_Street_and_Park_Street%2C_Madison%2C_WI_-_54303356848.jpg), [Commons wing](https://commons.wikimedia.org/wiki/File:Front_of_UW_Memorial_Union.jpg) and [lake-facing rotunda](https://commons.wikimedia.org/wiki/File:Memorial_Union_Terrace_2024.jpg) guided the placement of arches, galleries, staircases and windows.
+- **Terrace** seating and concessions follow the [Wisconsin Union terrace plan](https://union.wisc.edu/sites/default/files/image/2025-05/terrace-map-digital-22-0389-01.jpg), [fall seating](https://union.wisc.edu/sites/default/files/image/2025-05/Fall2020Terrace.jpg), [Brat Stand](https://union.wisc.edu/sites/default/files/image/2025-04/BratStandNEW.jpg) and [BBQ Stand](https://union.wisc.edu/sites/default/files/image/2025-04/BBQStandNEW.jpg). The chairs, stage equipment, menus and planting arrangements are original interpretations. Menu text is illustrative.
+- **Wisconsin Historical Society** uses the [National Register description and photographs](https://npgallery.nps.gov/AssetDetail/NRIS/72000049) and a [view from Library Mall](https://commons.wikimedia.org/wiki/File:State_Historical_Society_Library%2C_University_of_Wisconsin%2C_State_Street_and_Campus_Mall%2C_Madison%2C_WI_-_54303357393.jpg). These show the closed first-story windows, Ionic portico, entrance arcade and reading-room clerestory.
+- **Red Gym** uses the [National Historic Landmark designation](https://npgallery.nps.gov/AssetDetail/NRIS/93001618), [south facade](https://commons.wikimedia.org/wiki/File:University_of_Wisconsin_Armory_and_Gymnasium_%28Red_Gym%29%2C_University_of_Wisconsin%2C_Langdon_Street%2C_Madison%2C_WI_-_54303338248.jpg), [entrance and hinges](https://commons.wikimedia.org/wiki/File:University_of_Wisconsin_Armory_and_Gymnasium_%28Red_Gym%29%2C_University_of_Wisconsin%2C_Langdon_Street%2C_Madison%2C_WI_-_54303329814.jpg) and [west elevation](https://commons.wikimedia.org/wiki/File:University_of_Wisconsin_Armory_and_Gymnasium.jpg).
+- **Capitol View** uses a [fall view down State Street](https://news.wisc.edu/content/uploads/2026/11/Fall-Campus-2026-10-07TW-5990.jpg). The viewing point is on the lower part of Bascom Hill. The Capitol is a distant landmark outside the playable campus.
+- **Bascom Hill** uses the [aerial view](https://commons.wikimedia.org/wiki/File:Bascom_Hall_Sunset.jpg), [portico and paired columns](https://commons.wikimedia.org/wiki/File:Bascom_Hall%2C_University_of_Wisconsin%2C_Bascom_Mall%2C_Madison%2C_WI_-_54303535545.jpg), [forecourt and bronze](https://commons.wikimedia.org/wiki/File:Lincoln_statue%2C_University_of_Wisconsin-Madison.jpg) and [Lincoln memorial details](https://commons.wikimedia.org/wiki/File:Abraham_Lincoln_statue_by_Adolf_A._Weinman_10-17-2011_002_%286791234230%29.jpg). The sculpture is an original 3D interpretation of Adolph A. Weinman's memorial.
+
+- **Porter Boathouse** follows the lake-facing elevation, boat bays, windows and roof forms documented by [K E E Architecture](https://keearch.com/civiccultural/uw-madison-porter-boathouse), [VJAA](https://www.vjaa.com/porter-boathouse/) and [Wisconsin Athletics](https://uwbadgers.com/sports/2015/8/21/GEN_2014010131).
+- **Union South** uses [Wisconsin Union’s visitor photographs](https://union.wisc.edu/visit/union-south) for its entrance, sign, stepped upper storeys and curved roof.
+- **State Street, University Avenue and the downtown apartments** follow open [Panoramax](https://panoramax.xyz) street photographs by hobbesvsboyle (CC BY-SA 4.0). They guided the brick and panel colors, window rhythm, storefronts, porches, balconies and signs of 86 individual buildings. The photographs are not included. The [list of buildings and photographs](tests/street-references.md) also names the buildings that had no clear view and use a general Madison type instead.
+
+The State Street pedestrian mall connects the shops with broad concrete sidewalks. Curb strips, paving, tree wells and painted dots are modeled from [April 2026 near The Hub](https://api.panoramax.xyz/#focus=pic&pic=c8b97102-11dd-4a49-b140-090bc5644afc) and [November 2025 near Brats](https://api.panoramax.xyz/#focus=pic&pic=676d1b8b-6d19-485c-a92f-83e6728d38d9), also by hobbesvsboyle. The placement of lights, flowers and paint is approximate. Use `node tests/state-street.mjs` to check the paths into this district.
+
+## Graphics and testing
+
+The game uses Three.js and custom WebGL 2 shaders. A link can add `&quality=high` after the starting point to try the highest setting without changing the browser’s saved preference. Links also accept `balanced`, `performance` and `auto`. **Auto** adapts the pixel budget. **Performance** is intended for lower-power devices. **Balanced** enables temporal antialiasing, water reflections and additional close-up lighting detail. **High** adds longer draw distances, more foliage, a higher shadow resolution and multisampling where supported. Software rendering is much slower than hardware acceleration. On constrained phones, the compact texture set is chosen at startup across all settings.
+
+**Settings → Ray tracing** adds nearby reflections and diffuse light in WebGL 2. Try [the Terrace on High with ray tracing](https://odysa.github.io/madison-simulator/?start=terrace&quality=high&rt=on). Links accept `rt=on`, `rt=off` or `rt=auto`. Auto enables tracing on Balanced and High with hardware acceleration and the full texture set. On slower GPUs, turn it off first if riding feels sluggish.
+
+When the outdoor scene first opens, the game checks whether the graphics driver can link the detailed facade shader. If the driver rejects it, the same walls, entrances and window meshes use simpler shading and reflections. Run `node tests/facade-fallback.mjs` against the development server to simulate this failure and verify two districts.
+
+The main view uses rasterization. Secondary rays intersect actual triangles in a local bounding volume hierarchy, including some objects outside the view. A worker builds the static structure near the camera. Smaller trees in that hierarchy track moving visitors, vehicles, boats and the player’s kayak. The static budgets are 24,000, 51,000 and 86,000 triangles within 32, 44 or 54 metres, depending on quality. Samples are filtered and reused across frames. Glass, shiny paint and water combine these hits with conventional reflections. Small objects may be missing, reflections can lag and distant views rely on approximations. This is a hybrid renderer with one local light bounce.
+
+While the title screen is open, a short-lived worker prepares the color, surface and close-up textures as their sheets arrive. The main thread builds the campus in parallel and yields between construction steps. Browsers without worker canvas support unpack the same images locally. To compare both paths on a development server, run `URL=http://127.0.0.1:5174/ node tests/texture-upload.mjs`. Use `?textures=sync` to force the fallback. The original cover is in `art-source/terrace.png`. Its WebP copy is used only for the title screen.
+
+Direct links into a building defer six outdoor assets and the vehicle models until you step outside. The floor plan, paths, people, sky and trees outside the windows are available immediately. If the download fails, you keep your place in the room and can retry. On a Vite server, run `node tests/startup.mjs` to compare requests and scene contents. Run `INSIDE=college node tests/startup-live.mjs` to simulate a dropped connection and try the door again. You can substitute `union` or `redgym`.
+
+Terrain, beds of flowers, dock hardware and moored boats are built in short batches so the title can still receive input. On supported devices the district worker prepares the distant shore, wave slopes, lake bed and underwater light pattern before the first outdoor frame. It then switches to the nearby buildings and trees. Interior links wait until the first exit before starting that worker.
+
+Building and tree geometry can also be generated on a worker while you move. The main thread retains small jobs, mesh uploads and rendering. The game falls back to local generation on low-memory devices and when a worker fails. Use `?stream=sync` for debugging. Run `node tests/district-worker.mjs` to compare the meshes or `node tests/district-live.mjs` for timing on a running dev server. The latter measures streaming CPU time separately from drawing and waiting for worker results.
+
+Balanced and High use a half-float scene buffer when the required WebGL 2 renderbuffer formats and multisampling are supported and the image fits the pixel budget. This keeps light values above white for the final colour curve. The output is an ordinary SDR canvas. The close shadow cascade carries a separate wind bit and blocker depth to estimate the width of nearby penumbras. Filtering and surface approximations still limit the visual accuracy of very fine shadows.
+
+The Terrace’s straight seating steps have broad stone joints. Only the curve under the stage uses closely spaced triangles. Run `node tests/quay.mjs` to check the surface against the player’s walking height. At the Red Gym, sunlight passes through gaps between ivy leaves. The distant shadows of the Red Gym and Bascom Hall follow their pitched roofs, towers and setbacks. `node tests/landmark-shadow.mjs` compares those silhouettes with the close models at both sun angles.
+
+On the unpaved Howard Temin Lakeshore Path, a distance field follows the mapped centerline and spreads gravel, soil and fallen leaves unevenly across the verges. The width and walking surface stay fixed while their visual detail changes. The parked red bicycle by the Terrace is an original addition to the scene. Its position is chosen for the game.
+
+Student movement is generated from paths and ground samples. Walkers alternate which foot is planted, transfer weight and shift their gaze. A sudden passing manoeuvre can still cause some foot sliding. Thirteen rigged adult models wear [fall layers, knit hats and backpacks](docs/visitors.md). The game poses their hands on handlebars, adjusts shoes to slopes and fits bags, helmets and cups to individual models. The students and their activities are fictional.
+
+The near trees use bent, instanced leaves. Low, spreading maples follow the shore. New forks on the main scaffolds, broken limbs and fluted bark are computed from the same trunk centerline. The 1K material set includes eight surfaces, with cut limestone gravel on the Temin Path and drifts of dry leaves in sheltered pockets. Regenerate both sets using `node scripts/closeups.mjs` and `node scripts/mobile.mjs` after downloading the CC0 materials. Their source sprigs also supply the folded middle-distance projections, with multisample coverage on supported GPUs. The lawn layers short fescue between the individual blades and a scanned ground texture. Moving cars and campus buses follow selected lanes on University Avenue, West Johnson Street and North Park Street. They respond to crossings, walkers and other vehicles. The signals and vehicle schedules are illustrative. They are not live traffic data.
+
+Photography is available with **P** or the camera icon. Entering the camera stops time, so a walker, a sailboat, the trees and their reflections keep the same pose. You can still move, aim and adjust focus. Leaving the camera resumes the world. Tap a subject to focus the lens, or tap **Focus** to start with the center of the scene. Drag to change the view. Choose **ƒ/1.8** again to turn the effect off. The processor uses the depth buffer to approximate an optical circle of confusion. Focus is most noticeable on a nearby subject at 3× or higher magnification. This effect is off by default. Saving freezes the world for the duration of capture. Hardware-accelerated Balanced and High renders combine four subpixel samples for the saved frame. The zoomed view adds detail to a narrow part of the map around the lens. The image excludes interface elements, the bike cockpit and the opening illustration.
+
+Use `node tests/aperture.mjs` to compare unfiltered foreground and lens depth, or `node tests/canopy.mjs` for a geometry budget around the shore. Run `node tests/sunlight-ui.mjs` and `MOBILE=1 node tests/sunlight-ui.mjs` to exercise the lighting controls and preferences. Run `node tests/sunlight.mjs` for side-by-side lighting changes and to verify that the camera, meter, local and distant shadows agree with each preset. To inspect zoom-dependent streaming and shared links, run `node tests/lens.mjs capitol` and `node tests/share.mjs`. To check signal phases and the movement of the bus and cars, use `node tests/roadside-signals.mjs` and `node tests/life-traffic.mjs`.
+
+At a new destination, the game prepares buildings in every direction within the selected draw distance before you can move. A quick turn should reveal the campus immediately. Hidden terrain and trees still stream in the background. `node tests/arrival.mjs` checks the starting views, directory pins, shop counters, exit doors and vehicle cameras at all quality levels.
+
+The visual tests in `tests/` use a running Vite development server. Set `URL` to its loopback URL and `CHROME` to a Chromium executable. Run `node tests/streaming.mjs` and `MOBILE=1 node tests/streaming.mjs` to compare the initial view with a fully streamed scene. Run `node tests/arrival-live.mjs uw-521@175 uw-376@178` to compare the first turn outside Art Lofts and the Engineering Centers Building with the finished scene. Run `node tests/temporal.mjs` for motion, teleport and history checks, or `node tests/still.mjs terrace lakeshore capitol` for four-sample photographs. `tests/journey.mjs`, `tests/seasons.mjs` and the portable test also work with a production build.
+
+## Art, audio and licenses
+
+The indoor crowd and two sailing loops were generated with Sound. The dining hall sound starts on entry with audio enabled. The hull splashes follow boat speed and the sail flutters as the wind comes out of it. The game fetches boat sounds only while sailing with audio enabled. The optional `scripts/ambient_loops.py` records the loop and level processing used on the source recordings. No audio processing tools are needed to play or build the game.
+
+`art-source/` contains original image sheets for branches, gardens, perennials, finishes, surfaces, woods, leaves and sky. The build uses the ready-to-run files in `public/art/` and `public/sound/`. To repack the natural atlas run `node scripts/texture-pack.mjs`. Rebuild individual leaf and twig projections with `node scripts/bake-shoots.mjs`. Use `node scripts/beds.mjs` for the fall flower beds and `node scripts/web-textures.mjs woods` for the horizon and reflections. To bake the nearby treeline, run `node scripts/treeline.mjs` after preparing the other assets. It starts its own loopback Vite process and renders the in-game species from four directions. The 4K daylight environment uses `node scripts/skylight.mjs` with a CC0 Poly Haven source. `python3 scripts/materials.py` retrieves the corresponding normal, displacement and material data for `node scripts/bake-maps.mjs`. Rebuild the base materials with `node scripts/bake-art.mjs`. Compile the stone and understory models with `python3 scripts/nature-assets.py` followed by `node scripts/woodland.mjs`. Set `MENDOTA_DATA` to a writable folder for the external inputs. These two Python asset downloaders require NumPy and Requests. These optional utilities accept `CHROME_PATH` and use a local Chromium installation. The material and audio scripts describe additional processing of external inputs.
+
+Rebuild the two skies with `node scripts/skylight.mjs` and `node scripts/skylight.mjs --afternoon`. A single run of `node scripts/treeline.mjs` writes both sun angles, both compact atlases and `src/tree-far.json`. Run `node tests/tree-far.mjs` to compare the resulting silhouettes with the full models.
+
+The character meshes and textures adapt the [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9) under the MIT license. See [credits.txt](public/credits.txt) for the notice. The game includes the prepared models. To rebuild them, set `MENDOTA_ACTORS` to a writable source cache, install Blender and FFmpeg, then run the following commands after `npm ci`.
+
+```sh
+python3 scripts/visitor_source.py
+blender -b --factory-startup --python-exit-code 1 -P scripts/visitor-rig.py
+node scripts/visitor-textures.mjs
+node tests/visitor-library.mjs
+node tests/human-visitors.mjs
+```
+
+Each device downloads a single texture pack for visitors alongside the rig library. Vite assembles it from the 26 original colour and surface WebPs in the selected resolution under `art-source/`. The offline HTML contains both resolutions. `tests/visitor-library.mjs` checks every slice against its source bytes.
+
+After downloading the optional materials, `node scripts/closeups.mjs` packs the six close-up bark, grass, leaf and pavement layers and their surface maps. Run `node scripts/mobile.mjs` last to regenerate the compact atlas set. Phones with limited available memory load those smaller files directly. The desktop textures are unchanged.
+
+See [public/credits.txt](public/credits.txt) for the map attribution, Poly Haven and ambientCG CC0 material lists, art and audio acknowledgments, and full license notices for Three.js, Lucide and the DM Sans and Fraunces fonts from Fontsource. Include these notices and the database offer when sharing the game.

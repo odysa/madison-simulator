@@ -2,6 +2,39 @@
 // and compute passes without a blocking GPU readback on the measured path.
 // A device that does not support timestamps still reports real draw calls.
 export function installMeters(){
+  // A bundle can be recorded on the loading screen and replayed many
+  // stops later. Count the draws at execution, never at recording time.
+  const bundleDraws=new WeakMap();
+  const drawMethods=['draw','drawIndexed','drawIndirect','drawIndexedIndirect'];
+  if(globalThis.GPURenderBundleEncoder){
+    const proto=GPURenderBundleEncoder.prototype;
+    for(const key of drawMethods){
+      const fn=proto[key];
+      proto[key]=function(...args){
+        bundleDraws.set(this,(bundleDraws.get(this)??0)+1);
+        return fn.apply(this,args)
+      }
+    }
+    const finish=proto.finish;
+    proto.finish=function(...args){
+      const value=finish.apply(this,args);
+      bundleDraws.set(value,bundleDraws.get(this)??0);
+      return value
+    }
+  }
+  const compiles={render:0,compute:0,renderAsync:0,computeAsync:0};
+  if(globalThis.GPUDevice){
+    for(const name of ['Render','Compute'])for(const suffix of ['','Async']){
+      const key='create'+name+'Pipeline'+suffix,create=GPUDevice.prototype[key];
+      if(!create)continue;
+      const counter=name.toLowerCase()+suffix;
+      GPUDevice.prototype[key]=function(...args){
+        compiles[counter]++;
+        return create.apply(this,args)
+      }
+    }
+  }
+  window.routeCompiles=()=>({...compiles});
   window.routeMeter=(device,frames)=>{
     const restore=[];
     const wrap=(owner,key,decorate)=>{
@@ -14,13 +47,26 @@ export function installMeters(){
     const limit=64,stride=limit*16;
     const slots=new Uint16Array(frames);
     let index=-1,count=0,overflow=false,draws=0,dispatches=0;
+    let bundled=0,bundles=0;
     let querySet,resolve,read,section='';
     const labels=new Array(frames*limit);
     const draw=fn=>function(...args){if(index>=0)draws++;return fn.apply(this,args)};
     const dispatch=fn=>function(...args){if(index>=0)dispatches++;return fn.apply(this,args)};
-    for(const key of ['draw','drawIndexed','drawIndirect','drawIndexedIndirect']){
+    for(const key of drawMethods){
       wrap(GPURenderPassEncoder.prototype,key,draw)
     }
+    wrap(GPURenderPassEncoder.prototype,'executeBundles',fn=>function(values){
+      if(index<0)return fn.call(this,values);
+      const list=Array.isArray(values)?values:Array.from(values);
+      for(const b of list){
+        const n=bundleDraws.get(b);
+        if(n===undefined)throw Error('Untracked render bundle');
+        draws+=n;
+        bundled+=n;
+        bundles++
+      }
+      return fn.call(this,list)
+    });
     for(const key of ['dispatchWorkgroups','dispatchWorkgroupsIndirect']){
       wrap(GPUComputePassEncoder.prototype,key,dispatch)
     }
@@ -43,7 +89,7 @@ export function installMeters(){
     return {
       query,
       section(name){section=name},
-      begin(i){index=i;count=draws=dispatches=0},
+      begin(i){index=i;count=draws=dispatches=bundled=bundles=0},
       end(){
         const i=index;
         index=-1;
@@ -54,7 +100,7 @@ export function installMeters(){
           encoder.copyBufferToBuffer(resolve,0,read,stride*i,16*count);
           device.queue.submit([encoder.finish()])
         }
-        return {draws,dispatches}
+        return {draws,dispatches,bundled,bundles}
       },
       async finish(){
         for(const reset of restore)reset();

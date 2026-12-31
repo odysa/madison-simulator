@@ -47,7 +47,7 @@ export async function openCampus(canvas){
     // facade switches to a different LOD in its onBeforeRender callback.
     const draw=renderer.renderObject.bind(renderer),caster=shadowMaterials(translate);
     renderer.renderObject=(object,scene,camera,geometry,source,group,lights,clip,id)=>{
-      if(!camera.userData.campusSun&&source.isShaderMaterial&&!scene.overrideMaterial&&source.onBeforeRender!==T.Material.prototype.onBeforeRender){
+      if(!camera.userData.campusSun&&!camera.userData.campusWarmup&&source.isShaderMaterial&&!scene.overrideMaterial&&source.onBeforeRender!==T.Material.prototype.onBeforeRender){
         source.onBeforeRender(renderer,scene,camera,geometry,object,group)
       }
       let material;

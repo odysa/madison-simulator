@@ -1,3 +1,4 @@
+import {computePipeline,prepareCompute} from './campus-pipelines.js';
 // Classify the frontmost reflective surface once. Reflection rays are then
 // traced once per surviving pixel, irrespective of glass/paint overdraw.
 // A signed normal scaled by its material ID and a full-precision eye depth
@@ -424,18 +425,20 @@ export class RayReflections{
       r.setRenderTarget(target)
     }
   }
+  reflectionPipeline(async){
+    return computePipeline(this.device,'Trace campus reflections',reflectionShader,'reflections',async)
+  }
+  warmup(){return prepareCompute(this,'pipeline',async=>this.reflectionPipeline(async))}
   init(){
     const {device}=this;
-    const label='Trace campus reflections';
-    const module=device.createShaderModule({label,code:reflectionShader});
-    this.pipeline=device.createComputePipeline({label,layout:'auto',compute:{module,entryPoint:'reflections'}});
+    this.pipeline??=this.reflectionPipeline();
     this.uniform=device.createBuffer({label:'Reflection parameters',size:this.params.byteLength,
       usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
     this.sampler=device.createSampler({magFilter:'linear',minFilter:'linear'});
     this.comparison=device.createSampler({magFilter:'linear',minFilter:'linear',compare:'less-equal'})
   }
   trace(camera,w,h,occluded){
-    if(!this.pipeline)this.init();
+    if(!this.uniform)this.init();
     const {device,u,params:a,boat,pipeline}=this;
     const {renderer:r,field}=this.optics;
     camera.matrixWorld.toArray(a);
@@ -485,6 +488,7 @@ export class RayReflections{
     device.queue.submit([encoder.finish()])
   }
   dispose(){
+    this.disposed=true;
     this.release();
     this.uniform?.destroy();
     this.wall.dispose();this.solid.dispose();this.ground.dispose();

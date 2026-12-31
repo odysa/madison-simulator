@@ -61,7 +61,9 @@ for(const mode of modes){
     const url=new URL(root);
     url.search=new URLSearchParams({renderer:mode,benchmark:1,quality,light,season:'fall',weather:'clear',
       start:'terrace',mode:'walk',rt});
-    if(env.LEAF_COMPUTE==='1')url.searchParams.set('leafCompute','1');
+    for(const [key,value] of [['leafCompute',env.LEAF_COMPUTE],['warmup',env.PRECOMPILE],['bundles',env.BUNDLES]]){
+      if(value!==undefined)url.searchParams.set(key,value)
+    }
     await page.goto(url.href);
     await page.waitForSelector('#where svg');
     await page.click('#play');
@@ -69,6 +71,11 @@ for(const mode of modes){
     await page.addStyleTag({content:'body > *:not(#game){visibility:hidden!important} #game{visibility:visible!important;filter:none!important;opacity:1!important}'});
     const actual=await page.evaluate(()=>tour.game.renderer.backend?.isWebGPUBackend?'webgpu':tour.game.renderer.isWebGLRenderer?'webgl':'unknown');
     assert.equal(actual,mode,'backend fallback');
+    if(mode==='webgpu'){
+      results.warmup=await page.evaluate(()=>window.__madverseRenderer?.warmup);
+      if(results.warmup)assert.deepEqual(results.warmup.failures,[]);
+      if(env.PRECOMPILE==='1')assert(results.warmup?.processed>0,'Missing scene pipeline warmup')
+    }
     for(const place of stops){
       const shot=await page.evaluate(async({place,settle,inspect})=>{
         const {game:g,player,state:s}=tour;

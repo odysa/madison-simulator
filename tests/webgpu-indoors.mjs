@@ -10,7 +10,7 @@ import {visitorPack} from '../scripts/visitor-packs.mjs';
 
 // OUT=/tmp/paired writes side-by-side GLSL and WGSL frames. Aligned widths
 // keep each WebGPU readback row on a 256-byte boundary.
-const out=process.env.OUT,width=Number(process.env.WIDTH||192);
+const out=process.env.OUT,width=Number(process.env.WIDTH||384);
 assert.ok(Number.isInteger(width)&&width>0&&width%64===0);
 if(out)mkdirSync(out,{recursive:true});
 const browser=await chromium.launch({
@@ -145,12 +145,12 @@ try{
         }
       }
       const b=quality===undefined?await gpu.readRenderTargetPixelsAsync(test,0,0,w,h):await readScreen();
-      let diff=0,ma=0,mb=0,large=0,signal=0;
+      let diff=0,absolute=0,ma=0,mb=0,large=0,signal=0;
       for(let y=0;y<h;y++)for(let x=0;x<w;x++){
         const i=(x+(h-y-1)*w)*4,j=(x+y*w)*4;
         for(let k=0;k<3;k++){
           const delta=a[i+k]-b[j+k];
-          diff+=delta**2;
+          diff+=delta**2;absolute+=Math.abs(delta);
           ma+=a[i+k];mb+=b[j+k];
           if(a[i+k]>25&&b[j+k]>25)signal++;
           if(Math.abs(delta)>10)large++
@@ -172,7 +172,7 @@ try{
         await window.recordIndoorPair(name,canvas.toDataURL())
       }
       const count=w*h*3;
-      compare[name]={rms:Math.sqrt(diff/count),rgb:[ma/count,mb/count],large:large/count,signal:signal/count};
+      compare[name]={rms:Math.sqrt(diff/count),mae:absolute/count,rgb:[ma/count,mb/count],large:large/count,signal:signal/count};
       console.log(name+' '+JSON.stringify(compare[name]))
     }
     const routes={
@@ -238,12 +238,13 @@ try{
     assert.ok(maxVisitors>0,'no visible guests');
     assert.ok(maxHands>0&&maxCups>0,'library contacts not updated');
   }
-  for(const [name,{rms,rgb,signal,large}] of Object.entries(values.compare)){
+  for(const [name,{rms,mae,rgb,signal,large}] of Object.entries(values.compare)){
     // Fugu has dimmer warm lamps than the daylit rooms. Require actual
     // shared lit details, not just a similar average or black frame.
     assert.ok(signal>.02&&rgb[0]>8&&rgb[1]>8,'empty room '+name);
     assert.ok(Math.abs(rgb[1]-rgb[0])<1,'mean brightness '+name);
     assert.ok(large<.02,'large channel differences '+name);
+    assert.ok(mae<1.5,name+' MAE');
     assert.ok(rms<6,name+' RMS')
   }
 }finally{await browser.close()}

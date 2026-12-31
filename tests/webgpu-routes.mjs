@@ -30,7 +30,9 @@ const stats=values=>{
   return {count:values.length,mean:rounded(values.reduce((a,b)=>a+b,0)/values.length),p95:pct(.95),p99:pct(.99)}
 };
 const settled=env.SETTLED==='1';
-const report={settled,date:new Date().toISOString(),viewport,quality,frames,warm,smoke,rt,light,weather,season,
+const flags=Object.fromEntries([['warmup',env.PRECOMPILE],['bundles',env.BUNDLES],
+  ['leafCompute',env.LEAF_COMPUTE]].filter(([,v])=>v!==undefined));
+const report={flags,settled,date:new Date().toISOString(),viewport,quality,frames,warm,smoke,rt,light,weather,season,
   fixedStep:env.FIXED_STEP==='1',runs:[]};
 const save=()=>writeFileSync(join(out,'routes.json'),JSON.stringify(report,null,2)+'\n');
 
@@ -38,7 +40,7 @@ const save=()=>writeFileSync(join(out,'routes.json'),JSON.stringify(report,null,
 // frames the software GPU fence skips, so rAF frequency would overstate FPS.
 async function sample({place,frames,warm,fixedStep,settled,timeoutMs}){
   const {game:g,state:s,player,travel}=window.tour;
-  const start=performance.now();
+  const start=performance.now(),beforeTravel=window.routeCompiles();
   if(place.id!=='terrace')await travel(place,'walk');
   if(tour.view()!=='game'||s.mode!=='walk')throw Error('Arrival failed at '+place.id);
   const arrivalMs=performance.now()-start;
@@ -49,7 +51,9 @@ async function sample({place,frames,warm,fixedStep,settled,timeoutMs}){
   // Keep initial streaming and fully loaded turns separate in the data.
   // In a settled run the first warm-up (never sampled) drains pending tiles.
   const meter=device?window.routeMeter(device,frames):null;
-  const pendingFrames=[],submitStages=[];
+  const pendingFrames=[],submitStages=[],bundled=[],bundles=[];
+  let beforeMeasure;
+  const onArrival=window.routeCompiles();
   let stages={};
   const pending=[],gpuMs=[],cpuMs=[],submitMs=[],calls=[],drawCounters=[],dispatches=[],triangles=[],times=[];
   const original=r.render;
@@ -120,7 +124,9 @@ async function sample({place,frames,warm,fixedStep,settled,timeoutMs}){
         for(const targets of Object.values(geo.morphAttributes??{}))targets.forEach(count);
         count(geo.index);count(node.instanceMatrix);count(node.instanceColor)
       });
-      const meta={arrivalMs,pendingFrames,submitStages,tiles:g.stream.active.size,
+      const meta={arrivalMs,pendingFrames,submitStages,bundled,bundles,
+        pipelines:{beforeTravel,onArrival,beforeMeasure,end:window.routeCompiles()},
+        bundleStats:window.__madverseRenderer?.bundles,tiles:g.stream.active.size,
         climate:[g.settings.time,g.settings.weather,g.settings.season],
         lens:[g.camera.fov,g.camera.near,g.camera.far],
         camera:[...g.camera.position.toArray(),...g.camera.quaternion.toArray()],
@@ -160,6 +166,7 @@ async function sample({place,frames,warm,fixedStep,settled,timeoutMs}){
         }
         if(settled&&index===-warm)args[1]={...args[1],force:true,settle:true};
         submitted=0;stages={};
+        if(index===0)beforeMeasure=window.routeCompiles();
         if(measuring)meter?.begin(index);
         if(q)gl.beginQuery(ext.TIME_ELAPSED_EXT,q);
         const before=performance.now();
@@ -180,6 +187,7 @@ async function sample({place,frames,warm,fixedStep,settled,timeoutMs}){
             calls.push(counted?.draws??draws)
           }
           dispatches.push(counted?.dispatches??0);
+          bundled.push(counted?.bundled??0);bundles.push(counted?.bundles??0);
           if(Number.isFinite(info?.triangles))triangles.push(info.triangles)
         }
         if(index++===frames)finish();
@@ -209,7 +217,7 @@ for(const requested of modes){
     const url=new URL(env.URL||'http://127.0.0.1:4173/');
     assert(['localhost','127.0.0.1','[::1]'].includes(url.hostname),'Use a local build');
     url.search=new URLSearchParams({renderer:requested,benchmark:1,quality,start:'terrace',mode:'walk',rt,light,weather,season});
-    if(env.LEAF_COMPUTE==='1')url.searchParams.set('leafCompute','1');
+    for(const [key,value] of Object.entries(flags))url.searchParams.set(key,value);
     console.log('Opening',url.href);
     await page.goto(url.href);
     await page.waitForSelector('#where svg');
@@ -220,7 +228,7 @@ for(const requested of modes){
       const g=tour.game,r=g.renderer,gl=r.getContext?.(),d=gl?.getExtension?.('WEBGL_debug_renderer_info');
       const info=window.__madverseRenderer,now=performance.now();
       const active=r.backend?.isWebGPUBackend?'webgpu':r.isWebGLRenderer?'webgl':'unknown';
-      return {active,reason:info?.reason??null,accelerator:info?.accelerator??null,
+      return {active,compiles:window.routeCompiles(),warmup:info?.warmup,reason:info?.reason??null,accelerator:info?.accelerator??null,
         software:g.software,adapter:d?gl.getParameter(d.UNMASKED_RENDERER_WEBGL):null,
         navigationToGameMs:now,playToGameMs:now-click}
     },click));
@@ -229,16 +237,24 @@ for(const requested of modes){
     run.fallback=run.active!==requested;
     console.log('Loaded',requested,run.active,run.adapter,run.reason);
     save();
+    if(run.warmup?.failures.length)throw Error('Precompile failed: '+run.warmup.failures.join(', '));
     if(run.fallback)throw Error('Requested '+requested+' but loaded '+run.active);
     for(const place of places){
       const raw=await page.evaluate(sample,{place,warm,frames,settled,fixedStep:report.fixedStep,
         timeoutMs:number('ROUTE_TIMEOUT',Math.max(420000,(frames+warm)*30000))});
-      const {times,cpuMs,submitMs,calls,drawCounters,dispatches,triangles,gpuMs,gpuActiveMs,passes,submitStages,pendingFrames,...meta}=raw;
+      const {times,cpuMs,submitMs,calls,drawCounters,dispatches,bundled,bundles,triangles,gpuMs,gpuActiveMs,passes,submitStages,pendingFrames,...meta}=raw;
       const intervals=times.slice(1).map((v,i)=>v-times[i]);
       const screenshot=requested+'-'+place.id+'.png';
       const previous=report.runs.find(other=>other!==run)?.routes.find(row=>row.id===place.id);
       if(previous){
+        // High's native MSAA choices can differ. Record this explicitly
+        // and keep unmatched settings out of like-for-like comparisons.
+        if(quality==='high'&&previous.samples!==meta.samples&&[previous.samples,meta.samples].sort().join(',')==='2,4'){
+          report.nativeMsaa=true;
+          console.warn('High uses different sample counts',previous.samples,meta.samples);
+        }
         for(const key of ['drawingBuffer','quality','summerPiers','rays','sun','origin','end','samples','wide','lens','climate','mirror']){
+          if(key==='samples'&&report.nativeMsaa&&[previous.samples,meta.samples].sort().join(',')==='2,4')continue;
           if(JSON.stringify(previous[key])!==JSON.stringify(meta[key]))throw Error('Unpaired '+place.id+' '+key)
         }
       }
@@ -255,10 +271,10 @@ for(const requested of modes){
         over50ms:intervals.filter(ms=>ms>50).length,
         frameMs:stats(intervals),renderWallMs:stats(cpuMs),threeRenderMs:stats(submitMs),gpuMs:stats(gpuMs),
         gpuPassMs:breakdown(passes),threeStageMs:breakdown(submitStages),
-        gpuActiveMs:stats(gpuActiveMs),threeCalls:stats(drawCounters),dispatches:stats(dispatches),
+        gpuActiveMs:stats(gpuActiveMs),threeCalls:stats(drawCounters),bundled:stats(bundled),bundles:stats(bundles),dispatches:stats(dispatches),
         calls:stats(calls),triangles:stats(triangles),intervalsMs:intervals.map(rounded),
         raw:{pendingFrames,renderWallMs:cpuMs.map(rounded),threeRenderMs:submitMs.map(rounded),
-          gpuMs:gpuMs.map(rounded),gpuActiveMs:gpuActiveMs.map(rounded),calls,triangles,dispatches}};
+          gpuMs:gpuMs.map(rounded),gpuActiveMs:gpuActiveMs.map(rounded),calls,triangles,dispatches,bundled,bundles}};
       run.routes.push(line);save();
       console.log(requested,line.id,line.fps,'fps',line.frameMs.p95,'ms p95',screenshot)
     }

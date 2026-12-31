@@ -310,7 +310,9 @@ export class Runtime{
     beforePrime?.();
     this.size(0,false,false,true);
     this.player.camera(this.camera,this.settings.reduce);
+    const finishWarmup=import.meta.env?.MODE==='campus'&&this.optics.warmup(this);
     await this.stream.prime(this.state.x,this.state.z,this.camera,progress);
+    if(finishWarmup)await finishWarmup();
     this.render(0,{force:true,primed:true});
     this.frames?.submit()
   }

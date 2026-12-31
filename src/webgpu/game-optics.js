@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu';
+import {warmupCampus} from './game-warmup.js';
 import {updateShadow} from './campus-shadow.js';
 import {RayBudget} from '../ray-budget.js';
 import {Temporal} from '../temporal.js';
@@ -25,6 +26,7 @@ export class Optics{
     this.screen.configure({device,format:navigator.gpu.getPreferredCanvasFormat(),alphaMode:'opaque',
       usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.COPY_SRC})
   }
+  warmup(game){return warmupCampus(game)}
   updateShadow(scene,pos,dirty){updateShadow(scene,this.light,pos,dirty)}
   targets(width,height,q,inside){
     const history=q>0||!!this.autoAA||!!this.lens||inside&&!!this.capturing;
@@ -41,6 +43,7 @@ export class Optics{
       samples,type:wide?T.HalfFloatType:T.UnsignedByteType,storeMultisampledDepthBuffer:true,
       depthTexture:new T.DepthTexture(width,height,T.UnsignedIntType)});
     this.image.texture.userData.campusColor=true;
+    this.image.texture.userData.campusExterior=!inside;
     this.image.texture.userData.campusRoomDirect=inside&&!history;
     const factor=this.software?.42:q===0?.45:q===2?.75:.57;
     this.post.setup(width,height,q,history,!this.compact&&q>0&&!inside,factor,inside)

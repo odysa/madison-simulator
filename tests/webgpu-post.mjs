@@ -31,6 +31,15 @@ try{
     const {Optics:WebGL}=await import('/src/optics.js'),{Optics:WebGPU}=await import('/src/webgpu/game-optics.js');
     const adapter=await navigator.gpu.requestAdapter(),device=await adapter.requestDevice();
     device.addEventListener('uncapturederror',e=>console.error(e.error.message));
+    const starts={};
+    for(const key of ['createComputePipelineAsync','createRenderPipelineAsync']){
+      const create=device[key].bind(device);
+      device[key]=descriptor=>{
+        const name=descriptor.label;
+        starts[name]=(starts[name]??0)+1;
+        return create(descriptor)
+      }
+    }
     const {rayFixture}=await import('/tests/webgpu-ray-fixture.mjs');
     const {buildField}=await import('/src/ray-bvh.js');
     const w=128,h=80;
@@ -89,6 +98,15 @@ try{
         optics.software=!msaa;
         optics.lens=lens?{x:.27,y:.53}:null;
         optics.capturing=photo;
+        if(native){
+          optics.targets(width,height,photo?2:q,inRoom);
+          const run=()=>Promise.all([optics.post.warmup(optics.samples,lens),
+            ...(rays?[optics.rays.warmup(),optics.reflections.warmup()]:[])]);
+          await Promise.all([run(),run()]);
+          if(rays&&(!optics.rays.filter||!optics.rays.trace||!optics.reflections.pipeline))
+            throw Error('Missing async ray pipelines');
+          if(!optics.post.passes.has(optics.post.resolveKey))throw Error('Missing async post pipeline')
+        }
         if(inRoom)optics.renderInterior(scene,camera,q);
         else if(photo)optics.photograph(scene,camera,12);
         else optics.render(scene,camera,12,q);
@@ -148,6 +166,8 @@ try{
       rows.push({control,energy,rayError,mae:total/count,rms:Math.sqrt(rms/count),mean:signal/count,
         history:[ref.mix,test.mix],samples:[ref.samples,test.samples]})
     }
+    for(const name of ['Trace short secondary rays','Filter indirect light','Trace campus reflections',
+      'Resolve camera depth','Lens','Sharpen'])if(starts[name]!==1)throw Error('Unexpected compile '+name+' '+starts[name]);
     return rows
   });
   console.table(results.map(({control,mae,rms,mean,history,samples,rayError,energy})=>({case:JSON.stringify(control),rayError:rayError.toFixed(3),energy:energy.toFixed(3),mae:mae.toFixed(3),rms:rms.toFixed(3),mean:mean.toFixed(3),mix:history.join('/'),samples:samples.join('/')})));

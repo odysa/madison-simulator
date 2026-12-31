@@ -1,3 +1,4 @@
+import {computePipeline,prepareCompute} from './campus-pipelines.js';
 // Secondary diffuse and direct rays for the shared ray-bvh.js field.
 // Screen coordinates in the estimator are bottom-up, as are ray-history
 // rows. Only camera depth, receiver color and solar depth need a Y flip.
@@ -173,9 +174,11 @@ fn reconstruct(@builtin(global_invocation_id) id:vec3u){
   textureStore(filtered,p,vec4f(sum/total,middle.a));
 }`;
 
-function makePipeline(device,label,code,entryPoint){
-  const module=device.createShaderModule({label,code});
-  return device.createComputePipeline({label,layout:'auto',compute:{module,entryPoint}})
+function tracePipeline(device,async){
+  return computePipeline(device,'Trace short secondary rays',secondary,'trace',async)
+}
+function filterPipeline(device,async){
+  return computePipeline(device,'Filter indirect light',spatial,'reconstruct',async)
 }
 
 function group(device,pipeline,resources){
@@ -200,7 +203,12 @@ export class RayLight{
     this.targets=null;this.groups=null;this.atlas=null;
     this.optics.u.rayStrength.value=0
   }
+  warmup(){
+    return Promise.all([prepareCompute(this,'trace',async=>tracePipeline(this.device,async)),
+      prepareCompute(this,'filter',async=>filterPipeline(this.device,async))])
+  }
   dispose(){
+    this.disposed=true;
     this.release();
     this.buffer?.destroy();this.buffer=null
   }
@@ -209,8 +217,8 @@ export class RayLight{
     this.release();
     const {device}=this;
     if(!this.buffer){
-      this.trace=makePipeline(device,'Trace short secondary rays',secondary,'trace');
-      this.filter=makePipeline(device,'Filter indirect light',spatial,'reconstruct');
+      this.trace??=tracePipeline(device);
+      this.filter??=filterPipeline(device);
       this.buffer=device.createBuffer({label:'Ray frame and camera history',size:this.params.byteLength,
         usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST})
     }

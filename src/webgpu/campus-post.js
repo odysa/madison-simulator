@@ -403,10 +403,14 @@ function colors(device,label,width,height){
     usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.RENDER_ATTACHMENT});
   return {texture,view:texture.createView(),dispose:()=>texture.destroy()}
 }
-function pass(device,label,code,formats,depthStencil){
+function pass(device,async,label,code,formats,depthStencil){
   const module=device.createShaderModule({label,code});
-  const pipeline=device.createRenderPipeline({label,layout:'auto',vertex:{module,entryPoint:'vertex'},
-    fragment:{module,entryPoint:'fragment',targets:formats.map(format=>({format}))},depthStencil});
+  const descriptor={label,layout:'auto',vertex:{module,entryPoint:'vertex'},
+    fragment:{module,entryPoint:'fragment',targets:formats.map(format=>({format}))},depthStencil};
+  if(async)return device.createRenderPipelineAsync(descriptor).then(pipeline=>record(device,label,pipeline));
+  return record(device,label,device.createRenderPipeline(descriptor))
+}
+function record(device,label,pipeline){
   const layout=pipeline.getBindGroupLayout(0);
   const groups=new Map();
   const execute=(encoder,slot,inputs,targets,depth)=>{
@@ -440,6 +444,7 @@ export class CampusPost{
     this.blank=colors(device,'No history',1,1);
     this.format=navigator.gpu.getPreferredCanvasFormat();
     this.views=new WeakMap();
+    this.pending=new Map();
     this.passes=new Map()
   }
   setup(width,height,q,history,local,factor,inside){
@@ -465,14 +470,44 @@ export class CampusPost{
     this.temporal.resize(1,1,false);
     // Shader modules and pipelines are independent of target dimensions.
     // Drop only the old views on a resize or a camera mode change.
-    for(const pass of this.passes.values())pass.release();
-    this.depthPass?.release()
+    for(const pass of this.passes.values())pass.release()
   }
   dispose(){
     this.release();
-    this.passes.clear();this.depthPass=null;
+    this.disposed=true;this.passes.clear();
     this.buffer.buffer.destroy();
     this.blank.dispose()
+  }
+  build(key,async){
+    const {device,format}=this;
+    if(key==='depth')return pass(device,async,'Resolve camera depth',resolveDepth,[],
+      {format:'depth32float',depthWriteEnabled:true,depthCompare:'always'});
+    if(key==='Lens'||key==='Sharpen')return pass(device,async,key,present(key==='Lens'),[format]);
+    const local=key.includes('-local');
+    if(key.startsWith('gather'))
+      return pass(device,async,'Contact, bounce and shafts',gather(local),local?[rgba,rgba]:[rgba]);
+    return pass(device,async,'Reconstruct and expose',key.startsWith('indoor')?interior:finish(local),
+      [key.endsWith('-taa')?rgba:format])
+  }
+  get(key){
+    const {passes}=this;
+    if(!passes.has(key))passes.set(key,this.build(key,false));
+    return passes.get(key)
+  }
+  warmup(samples,lens=false){
+    const {passes,pending}=this;
+    if(!this.device.createRenderPipelineAsync)return;
+    const keys=[this.resolveKey];
+    if(!this.inside)keys.push(this.gatherKey);
+    if(this.temporalOn)keys.push(lens?'Lens':'Sharpen');
+    if(samples>1)keys.push('depth');
+    return Promise.all(keys.map(key=>{
+      if(passes.has(key))return;
+      if(!pending.has(key))pending.set(key,this.build(key,true).then(run=>{
+        if(!this.disposed&&!passes.has(key))passes.set(key,run)
+      }).finally(()=>pending.delete(key)));
+      return pending.get(key)
+    }))
   }
   view(texture){
     let v=this.views.get(texture);
@@ -484,15 +519,13 @@ export class CampusPost{
     if(!this.resolved){
       this.resolved=this.device.createTexture({label:'Single-sample depth',size:[depth.width,depth.height],
         format:'depth32float',usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING});
-      this.depthPass??=pass(this.device,'Resolve camera depth',resolveDepth,[],
-        {format:'depth32float',depthWriteEnabled:true,depthCompare:'always'})
     }
-    this.depthPass(encoder,0,[this.view(depth)],[],this.view(this.resolved));
+    this.get('depth')(encoder,0,[this.view(depth)],[],this.view(this.resolved));
     return this.resolved
   }
   encode(encoder,{camera,color,depth,sunDepth,output,bounce,rayStrength=1,eyeToLight,key,sunUV,weather,late,
     exposure,time,spatial,lens,capturing,localStrength=1}){
-    const {device,temporal:t,params:p,buffer,linear,inside,local,passes,format,index}=this;
+    const {device,temporal:t,params:p,buffer,linear,inside,local,index}=this;
     const proj=camera.projectionMatrix.elements;
     p[4]=camera.near;p[5]=camera.far;p[6]=1/proj[0];p[7]=1/proj[5];
     sunUV.toArray(p,8);p[11]=this.q;
@@ -505,23 +538,19 @@ export class CampusPost{
     device.queue.writeBuffer(buffer.buffer,0,p);
     const source=this.view(color),z=this.view(depth);
     if(!inside){
-      if(!passes.has(this.gatherKey))passes.set(this.gatherKey,pass(device,'Contact, bounce and shafts',gather(local),local?[rgba,rgba]:[rgba]));
-      passes.get(this.gatherKey)(encoder,0,[buffer,source,z,linear,this.view(sunDepth),this.solar],
+      this.get(this.gatherKey)(encoder,0,[buffer,source,z,linear,this.view(sunDepth),this.solar],
         local?[this.low.view,this.near.view]:[this.low.view])
     }
     const frame=t.buffers?.[0]?.view,previous=t.buffers?.[1]?.view??this.blank.view;
-    if(!passes.has(this.resolveKey))passes.set(this.resolveKey,pass(device,'Reconstruct and expose',
-      inside?interior:finish(local),[frame?rgba:format]));
     const inputs=[buffer,source,z,linear,previous];
     if(!inside){
       inputs.push(this.low.view,bounce?this.view(bounce):this.blank.view);
       if(local)inputs.push(this.near.view)
     }
-    passes.get(this.resolveKey)(encoder,index,inputs,[frame??output]);
+    this.get(this.resolveKey)(encoder,index,inputs,[frame??output]);
     if(frame&&output){
       const op=lens?'Lens':'Sharpen';
-      if(!passes.has(op))passes.set(op,pass(device,op,present(!!lens),[format]));
-      passes.get(op)(encoder,index,[buffer,frame,lens?z:null,linear],[output])
+      this.get(op)(encoder,index,[buffer,frame,lens?z:null,linear],[output])
     }
     if(frame)this.index=1-index
   }

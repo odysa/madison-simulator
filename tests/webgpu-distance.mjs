@@ -28,6 +28,7 @@ try{
     const {gameMaterials}=await import('/src/webgpu/game-materials.js');
     const {buildHorizon}=await import('/src/horizon.js');
     const {Precipitation}=await import('/src/precipitation.js');
+    const {conditions}=await import('/src/climate.js');
     const adapter=await navigator.gpu.requestAdapter(),device=await adapter.requestDevice();
     device.pushErrorScope('validation');
     const shader=device.createShaderModule.bind(device),dropCalls=[];
@@ -176,6 +177,29 @@ try{
     await drops('snowWind',true,-226,21.7,198,345.315);
     await drops('rainWind',false,-697,4,-100.7,61.75,1);
     await drops('rainNear',false,0,1.54,0,0,0);
+    // Exercise the same uniforms as Light.setScene, without changing
+    // feature flags. Include all six beams, camera roll, jitter and a
+    // long-running session (the volume wraps in world units each frame).
+    const date=new Date('2026-10-15T12:00:00Z');
+    for(const [name,season,weather,time,q,x,y,z,yaw,pitch,seconds] of [
+      ['stateNight','winter','snow','night',2,324.8,13.2,241.8,81,-2,1841.25],
+      ['mendotaDusk','spring','rain','sunset',1,147.8,1.2,-36.8,245,-4,7302.2],
+      ['bascomNight','fall','rain','night',0,-226,26.2,198,278,5,1381.6],
+      ['lakeshoreDawn','winter','snow','sunrise',2,-697,4,-100.7,289,-2,31.16]
+    ]){
+      const c=conditions({season,weather,time},date);
+      u.climate.set(c.cloud,c.night,c.snow,c.wet);
+      u.keyLight.set(1-c.power,+c.moonlit,c.moonlit?1:c.cloud,c.fog);
+      u.lampRect.set(x-10,z-10,.05,.05);
+      camera.fov=62;
+      camera.setViewOffset(width,height,.35,-.15,width,height);
+      camera.rotation.set(pitch*Math.PI/180,-yaw*Math.PI/180,.073,'YXZ');
+      for(let i=0;i<6;i++){
+        u.beamAt[i].set(x+.42*i,y-.81,z-.39*i,1.05);
+        u.beamTo[i].set(.09*i,-.04,-1).normalize().applyQuaternion(camera.quaternion)
+      }
+      await drops(name,c.falling==='snow',x,y,z,seconds,q)
+    }
     const validation=await device.popErrorScope();
     return {results,dropCalls,validation:validation?.message,glError:gl.getContext().getError()}
   });
@@ -193,7 +217,10 @@ try{
   assert.equal(r.rainUnder.ink+r.snowUnder.ink,0);
   assert.ok(r.rain.ink>40&&r.snow.ink>40);
   for(const [key,t] of Object.entries(r)){
-    if('preserved' in t)assert.ok(t.preserved,key+' changed AO weight');
+    if('preserved' in t){
+      assert.ok(t.preserved,key+' changed AO weight');
+      if(!key.endsWith('Under'))assert.ok(t.ink>8,key+' empty')
+    }
     assert.ok(t.mean<=1&&t.significant<=Math.max(1,t.ink*.002),key+' '+JSON.stringify(t))
   }
   const frames=Object.values(r);

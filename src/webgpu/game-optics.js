@@ -27,7 +27,8 @@ export class Optics{
     // linear sampler and switch kernels via a draw-uniform branch so
     // a quality change needs neither a new shadow map type nor a rebuild.
     const quality=uniform(0).onRenderUpdate(()=>light.u.highQuality.value);
-    this.sun.shadow.filterNode=Fn(inputs=>{
+    this.sun.shadow.filterNode=Fn(({depthTexture,shadowCoord,shadow,depthLayer})=>{
+      const inputs={depthTexture,shadowCoord,shadow,depthLayer};
       const visibility=float(1).toVar();
       If(quality.lessThan(.5),()=>{
         visibility.assign(BasicShadowFilter(inputs))

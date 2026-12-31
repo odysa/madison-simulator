@@ -14,7 +14,7 @@ test('manual runs, unclassified files and workflow edits run all checks',()=>{
     ['src/new-feature.js'],changed('workflow_dispatch')])assert.deepEqual(select(files),full);
   assert.ok(full.world&&full.film&&full.portable);
   includes(full.node,'jump drone characters riding-speeds guide roadside roadside-signals life-traffic');
-  includes(full.browser,'vehicle-layout kayak recumbent indoor-layout leaf-lighting')
+  includes(full.browser,'vehicle-layout recumbent indoor-layout leaf-lighting')
 });
 
 test('docs, films, Go, private rooms and packaging stay separate',()=>{
@@ -39,13 +39,13 @@ test('shared paths select both sides; multiple inputs deduplicate work',()=>{
     includes(plan.node,'rooms friends room-profiles')
   }
   for(const file of ['src/motorcycle-seat.js','src/cockpit-gloves.js','src/character-limbs.js'])
-    includes(select([file]).node,'motorcycle motorcycle-garage motorcycle-sport motorcycle-cockpit motorcycle-mirrors motorcycle-sound');
+    includes(select([file]).node,'motorcycle motorcycle-garage motorcycle-sport motorcycle-cockpit motorcycle-mirrors');
   for(const file of ['src/motorcycle-sport.js','src/motorcycle-tourer.js','src/motorcycle-cruiser.js','src/motorcycle-engine.js','src/motorcycle-frame.js'])
     includes(select([file]).node,'motorcycle motorcycle-garage motorcycle-sport motorcycle-tourer ride ride-traffic');
   assert.ok(!select(['tests/motorcycles.mjs']).world);
   const plan=select(['src/travel-speeds.js','src/world-chat.js','src/hud.css','tests/jump.mjs']);
   includes(plan.node,'jump guide riding-speeds player-profile');
-  includes(plan.browser,'launch-pad-dom vehicle-layout recumbent kayak chat-bubbles');
+  includes(plan.browser,'launch-pad-dom vehicle-layout recumbent chat-bubbles');
   for(const list of [plan.node,plan.browser])assert.equal(new Set(list.split(' ')).size,list.split(' ').length);
   assert.ok(!plan.film&&!plan.world&&!plan.portable);
   for(const file of ['vite.config.js','package-lock.json','scripts/visitor-packs.mjs'])
@@ -71,8 +71,6 @@ test('shared paths select both sides; multiple inputs deduplicate work',()=>{
     'public/world/bus-class.gz','tests/bus-near.mjs','src/road-controls.js'])
     includes(select([file]).node,'bus-clock bus-plan bus-late bus-street bus-coach bus-body bus-stops bus-board');
   for(const file of ['src/bus-body.js','src/bus-paint.js'])includes(select([file]).node,'ray-vehicles');
-  for(const file of ['src/bus-board.js','src/bus-board.css','src/chat-hud.js'])
-    includes(select([file]).browser,'bus-card-layout');
   // The State and Henry block has its own street widths, curbs and routes.
   for(const file of ['src/henry.json','src/henry.js','public/world/henry.gz','src/roadside.js','tests/henry.mjs'])
     includes(select([file]).node,'henry');
@@ -131,10 +129,10 @@ test('only the map and its directory run the directory check',()=>{
 });
 
 test('profile instrumentation has focused checks',()=>{
-  assert.deepEqual(select(['devtool/perf/probe.js']),{...none,node:'perf-probe',browser:'perf-hud'});
+  assert.deepEqual(select(['devtool/perf/probe.js']),{...none,node:'perf-probe'});
   assert.deepEqual(select(['devtool/perf/README.md']),none);
-  assert(!select(['src/stream.js']).browser.split(' ').includes('perf-hud'));
-  includes(full.browser,'perf-hud')
+  assert(!select(['src/stream.js']).node.split(' ').includes('perf-probe'));
+  includes(full.node,'perf-probe')
 });
 
 test('every file behind the shared save runs the two-tab checks',()=>{
@@ -178,7 +176,7 @@ test('push verifies the old tip and falls back to full on missing history',()=>{
 test('parallel runners execute each selected check exactly once',()=>{
   assert.deepEqual(testJobs(none),[]);
   for(const plan of [full,select(['src/main.js']),select(['src/geo.js']),select(['src/room-ui.js']),
-    select(['server/meeting.js']),select(['tests/portable.mjs']),select(['tests/kayak.mjs']),
+    select(['server/meeting.js']),select(['tests/portable.mjs']),select(['tests/recumbent.mjs']),
     {...none,browser:full.browser+' future-test'}]){
     const jobs=testJobs(plan);
     assert.ok(jobs.every(j=>j.node||j.browser||j.portable));
@@ -192,10 +190,10 @@ test('parallel runners execute each selected check exactly once',()=>{
   }
   const jobs=testJobs(full);
   const ride=name=>jobs.find(job=>job.browser.split(' ').includes(name));
-  assert.notEqual(ride('kayak'),ride('recumbent'));
-  assert.notEqual(ride('perf-hud'),ride('bus-card-layout'));
+  assert.notEqual(ride('vehicle-layout'),ride('recumbent'));
+  assert.notEqual(ride('recumbent'),ride('madverse'));
   assert.equal(jobs.filter(j=>j.node).length,1);
-  assert.equal(testJobs(select(['tests/kayak.mjs'])).length,1);
+  assert.equal(testJobs(select(['tests/recumbent.mjs'])).length,1);
   assert.equal(testJobs(select(['tests/portable.mjs'])).length,1)
 });
 

@@ -1,5 +1,6 @@
-// Compare unmodified Three r188 UniformArray binding (per draw) with
-// versioned arrays. This is a queue traffic test, not a frame-rate claim.
+// Compare the original per-draw array binding, widened vertex streams
+// and dynamic contact uploads with the production renderer. This is a
+// queue and allocation test, not a frame-rate claim.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {launch,actorPage} from './webgpu-actor-driver.mjs';
@@ -69,6 +70,18 @@ async function run(browser,overrides){
       const compressed=await fetch('/world/visitors.gz');
       const archive=await new Response(compressed.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
       const visitors=decodeVisitors(archive);
+      // Before actor-specific adapters, generic prepareGeometry converted
+      // both streams separately on each LOD. Retain its f32 precision here.
+      if(perDraw)for(const id of ['f09','m11']){
+        const model=visitors.get(id);
+        for(const g of [model.geometry,model.distant]){
+          const {normal,region}=g.attributes;
+          const values=new Float32Array(normal.count*3);
+          for(let i=0;i<normal.count;i++)for(let j=0;j<3;j++)values[i*3+j]=normal.getComponent(i,j);
+          g.setAttribute('normal',new T.BufferAttribute(values,3));
+          g.setAttribute('region',new T.BufferAttribute(new Float32Array(region.array),1))
+        }
+      }
       const art=async id=>{
         const image=new Image();
         image.src='/art-source/visitors/'+id+'.webp';
@@ -144,6 +157,18 @@ async function run(browser,overrides){
         if(name)samples[name]=sample
       }
       await shot(null);await shot(null,rear,mirror);await shot(null,lake,mirror);await shot(null);
+      const storage=new Set();
+      for(const id of ['f09','m11']){
+        const model=visitors.get(id);
+        for(const g of [model.geometry,model.distant]){
+          for(const a of [g.attributes.normal,g.attributes.region]){
+            const buffer=renderer.backend.get(renderer.backend.getBufferAttribute(a)).buffer;
+            if(!buffer)throw Error('Missing GPU buffer for '+g.name);
+            storage.add(buffer)
+          }
+        }
+      }
+      const resident={buffers:storage.size,bytes:Array.from(storage).reduce((sum,b)=>sum+b.size,0)};
       await shot('idle');
       update(1.62,true);
       await shot('wave');await shot('mirror',rear,mirror);await shot('screen');
@@ -198,7 +223,7 @@ async function run(browser,overrides){
       await queue.onSubmittedWorkDone();
       const error=(await device.popErrorScope())?.message;
       renderer.dispose();device.destroy();
-      return {samples,limits,used,error}
+      return {samples,limits,used,resident,error}
     },!!overrides[file]);
     assert.deepEqual(errors,[]);
     assert.equal(result.error,undefined);
@@ -208,7 +233,9 @@ async function run(browser,overrides){
 const browser=await launch();
 try{
   const before=await run(browser,{[file]:reference}),after=await run(browser,{});
-  console.log({limits:after.limits,used:after.used});
+  console.log({limits:after.limits,used:after.used,visitorBytes:{before:before.resident,after:after.resident}});
+  assert.equal(after.resident.buffers*2,before.resident.buffers);
+  assert.ok(after.resident.bytes<=before.resident.bytes/2);
   const rows=[];
   for(const [name,sample] of Object.entries(after.samples)){
     const old=before.samples[name];

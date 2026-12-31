@@ -19,43 +19,53 @@ export class PropHunt{
     this.action.onclick=()=>this.act();
     this.friends.hud.append(el)
   }
-  act(){
+  get canStart(){
+    const {room,game}=this.friends;
+    return room?.status==='live'&&room.hunt?.phase==='idle'&&!game.interior
+  }
+  start(){
+    if(!this.canStart){
+      this.friends.toast('Prop Hunt is no longer available here',2200,'UsersRound');
+      return
+    }
+    this.act('join')
+  }
+  act(command=this.command){
     const {room:r,game:g,toast}=this.friends;
-    if(!r?.hunt||!this.command)return;
-    if(this.command==='join'&&(g.state.mode!=='walk'||g.interior||g.fishing?.busy||g.player.chair||g.drone?.flying||g.cars?.shared?.claim)){
+    if(!r?.hunt||r.status!=='live'||!command)return;
+    if(command==='join'&&(g.state.mode!=='walk'||g.interior||g.fishing?.busy||g.player.chair||g.drone?.flying||g.cars?.shared?.claim)){
       toast('Join on foot outdoors',2200,'UsersRound');return
     }
-    if(this.command==='tag'){
+    if(command==='tag'){
       if(performance.now()<this.nextTag)return;
       this.nextTag=performance.now()+2000
     }
-    r.huntAction(this.command);
+    r.huntAction(command);
     this.render()
   }
   render(){
     const {room:r,game:g}=this.friends,h=r?.hunt;
-    if(!h||r.status!=='live'||h.phase==='busy'||g.interior){
+    const joined=h?.players?.[r.id]!==undefined;
+    const playing=h?.phase==='hide'||h?.phase==='seek';
+    const lobby=h?.phase==='lobby';
+    const invite=lobby&&g.state.mode==='walk'&&!g.drone?.flying&&
+      Object.keys(h.players).length<12&&Math.hypot(g.state.x-h.x/100,g.state.z-h.z/100)<=60;
+    if(h?.phase==='over'&&joined&&this.el&&!this.el.hidden){
+      this.friends.toast(h.winner==='props'?'Props win!':'Seeker wins!',2500,'UsersRound')
+    }
+    if(r?.status!=='live'||g.interior||!(joined?lobby||playing:invite)){
       if(this.el)this.el.hidden=true;
       this.command=null;return
     }
-    const role=h.players[r.id],joined=role!==undefined;
-    const d=Math.hypot(g.state.x-h.x/100,g.state.z-h.z/100);
-    if(!joined&&(g.state.mode!=='walk'||g.drone?.flying||h.phase!=='idle'&&(d>60||h.phase!=='lobby'))){
-      if(this.el)this.el.hidden=true;
-      this.command=null;return
-    }
+    const role=h.players[r.id],d=Math.hypot(g.state.x-h.x/100,g.state.z-h.z/100);
     if(!this.el)this.mount();
     this.el.hidden=false;
     const roles=Object.values(h.players),left=roles.filter(n=>n>0).length;
     let title='Prop Hunt',note='',button='',command='';
-    if(h.phase==='idle'){button='Start';command='join';note='2–12 players · 60 m'}
-    else if(h.phase==='lobby'){
+    if(lobby){
       title+=' · '+clock(h.seconds);
       note=roles.length+'/12 nearby · '+(joined?'Stay within 60 m':'Hide as campus objects');
       if(!joined&&roles.length<12){button='Join';command='join'}
-    }else if(h.phase==='over'){
-      title=h.winner==='props'?'Props win!':'Seeker wins!';
-      note='Next game in '+clock(h.seconds)
     }else{
       title=(role<0?'Caught':h.phase==='hide'?role===0?'Give them time':'Hide!':role===0?'Find the props':'Stay hidden')+' · '+clock(h.seconds);
       note=role>0?names[role]+' · '+Math.ceil(60-d)+' m to edge':left+' hidden';
@@ -73,7 +83,7 @@ export class PropHunt{
     this.key=key;
     this.title.textContent=title;this.note.textContent=note;
     this.action.hidden=!button;this.action.disabled=!command;this.action.textContent=button;
-    this.leave.hidden=!joined||h.phase==='over'
+    this.leave.hidden=!joined
   }
   frame(now){
     const {game,room:r}=this.friends,h=r?.hunt;

@@ -1308,7 +1308,7 @@ function popup(name,error){
   if(panelName==='bug'&&name!=='bug'){disposeBugReport?.();disposeBugReport=null;bugReport=null}
   if(view==='game'){view='pause';stop()}
   panelName=name;
-  showPage(name,{origin,settings,audio,touch,area,error,character:game?.character??settings.character??defaultCharacter(),race,flock,moto:state.mode==='moto'},!!previous);
+  showPage(name,{origin,settings,audio,touch,area,error,canStartHunt:name==='activities'&&friends?.hunt?.canStart,character:game?.character??settings.character??defaultCharacter(),race,flock,moto:state.mode==='moto'},!!previous);
   if(name==='options')followMadison();
   if(name==='friends')friends?.mount();
   if(name==='gestures')friends.gestures.mount();
@@ -1442,6 +1442,12 @@ function dispatch(what){
     case 'play':travel();break;
     case 'online':if(view==='title'&&!$('#play-online').disabled)popup('online');break;
     case 'join-world':joinWorld();break;
+    case 'start-prop-hunt':
+      if(panelName==='activities'){
+        dismiss();
+        friends?.hunt?.start()
+      }
+      break;
     case 'door':doorway();break;
     case 'bags':case 'bowling':case 'fieldgoal':playLocal(what);break;
     case 'pool':playPool();break;

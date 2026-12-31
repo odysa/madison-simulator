@@ -204,7 +204,7 @@ function pauseRow(name,action,image){
   return `<button class="pause-item" data-do="${action}">${icon(image)}${name}${icon('ChevronRight',17)}</button>`
 }
 export const worldPrivacy='Nearby players see your nickname, character, location, activity and anything you hold. Campus chat is public. Keep personal details private.';
-export function page(key,{origin,settings,audio,touch,area,character,race,flock,moto}){
+export function page(key,{origin,settings,audio,touch,area,character,race,flock,moto,canStartHunt}){
   switch(key){
     case 'flock':return [flock.hunt.complete?'Flock reunited':'Find the flock',flock.info()];
     case 'regatta':return [race.run.course.name,race.info()];
@@ -217,7 +217,8 @@ export function page(key,{origin,settings,audio,touch,area,character,race,flock,
     case 'gestures':return ['Gestures','<section id="gestures"></section>'];
     case 'friends':return ['Friends','<section id="friends"></section>'];
     case 'character':return ['Your player',characterPanel(character)];
-    case 'activities':return ['Games & activities',activityPanel()];
+    case 'activities':return ['Games & activities',(canStartHunt?
+      `<button type="button" class="pause-item" data-do="start-prop-hunt">${icon('UsersRound')}Start Prop Hunt · 2–12 players within 60 m${icon('ChevronRight',17)}</button>`:'')+activityPanel()];
     case 'locations':return ['Starting point',`<div class="choices">${PLACES.map(p=>`
       <button data-start="${p.id}" aria-pressed="${p===origin}"><i>${icon(p.icon,21)}</i>${p.name}${p===origin?icon('Check',18,2.5):''}</button>`).join('')}</div>`];
     case 'bikes':return ['Motorcycles',`<div class="choices bikes">${BIKES.map(b=>`

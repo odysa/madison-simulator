@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {common,cutoutMaterial} from './light.js';
 import {radiance} from './irradiance.js';
+import {uploadInstances} from './foliage-upload.js';
 import {random,TAU,clamp} from './geo.js';
 import {drooping,pineStart,baseHeight} from './twig-conifer.js';
 import {crownShape,packShape} from './tree-far-form.js';
@@ -134,17 +135,33 @@ function catalogue(world){
   return data
 }
 
-export function distantStand(trees,world,light,identity){
-  const group=new T.Group(),n=trees.length;
-  if(!n)return group;
-  const {rows,bits,paint}=catalogue(world);
+function cards(n){
   const positions=new Float32Array(12*n),normals=new Float32Array(12*n);
   const colors=new Int32Array(4*n),tiles=new Float32Array(4*n);
   const uv=new Uint8Array(8*n),words=new Int32Array(8*n);
   const Index=n*4<65536?Uint16Array:Uint32Array;
   const indices=new Index(6*n);
+  // Only exact zero and one occur at the corners. Initialise all UVs
+  // up front so a renderer can widen them to floats once per geometry.
+  for(let a=0;a<uv.length;a+=8)uv[a+2]=uv[a+4]=uv[a+5]=uv[a+7]=1;
+  const g=new T.BufferGeometry();
+  const shape=new T.InterleavedBuffer(new Int8Array(words.buffer),8);
+  g.setAttribute('position',new T.BufferAttribute(positions,3));
+  g.setAttribute('normal',new T.BufferAttribute(normals,3));
+  g.setAttribute('uv',new T.BufferAttribute(uv,2));
+  g.setAttribute('tint',new T.BufferAttribute(new Uint8Array(colors.buffer),4,true));
+  g.setAttribute('tile',new T.BufferAttribute(tiles,1));
+  g.setAttribute('flanks',new T.InterleavedBufferAttribute(shape,4,0,true));
+  g.setAttribute('span',new T.InterleavedBufferAttribute(shape,4,4,true));
+  g.setIndex(new T.BufferAttribute(indices,1));
+  return {g,positions,normals,tiles,colors,words}
+}
+
+function pack(batch,start,trees,world,identity){
+  const {positions,normals,tiles,colors,words}=batch;
+  const {rows,bits,paint}=catalogue(world);
   let maxWidth=0;
-  for(let i=0;i<n;i++){
+  for(let i=0;i<trees.length;i++){
     const t=trees[i],x=t[0],z=t[1],ground=world.altitude(x,z);
     // Slot zero is temporary for standalone unsurveyed specimens.
     const k=world.trees?.[t.id]===t?9*(t.id+1):0;
@@ -160,7 +177,7 @@ export function distantStand(trees,world,light,identity){
       paint[p+3]=127+Math.round(a.turn*127);
       bits[k+7]=a.flanks;bits[k+8]=a.span
     }
-    const j=4*i;
+    const j=4*(start+i);
     maxWidth=Math.max(maxWidth,rows[k+2]);
     for(let v=j;v<j+4;v++){
       const p=v*3;
@@ -170,27 +187,109 @@ export function distantStand(trees,world,light,identity){
       colors[v]=bits[k+6];
       words[v*2]=bits[k+7];words[v*2+1]=bits[k+8]
     }
-    const a=8*i,b=6*i;
-    // Only exact zero and one occur at the corners. Byte UVs and
-    // packed colours save 56 bytes against 32 for alignment data.
-    uv[a+2]=uv[a+4]=uv[a+5]=uv[a+7]=1;
+  }
+  return maxWidth
+}
+
+function quads(indices,draw,start,n){
+  for(let i=0;i<n;i++){
+    const b=6*(draw+i),j=4*(start+i);
     indices[b]=j;indices[b+1]=j+1;indices[b+2]=j+2;
     indices[b+3]=j;indices[b+4]=j+2;indices[b+5]=j+3
   }
-  const g=new T.BufferGeometry();
-  const shape=new T.InterleavedBuffer(new Int8Array(words.buffer),8);
-  g.setAttribute('position',new T.BufferAttribute(positions,3));
-  g.setAttribute('normal',new T.BufferAttribute(normals,3));
-  g.setAttribute('uv',new T.BufferAttribute(uv,2));
-  g.setAttribute('tint',new T.BufferAttribute(new Uint8Array(colors.buffer),4,true));
-  g.setAttribute('tile',new T.BufferAttribute(tiles,1));
-  g.setAttribute('flanks',new T.InterleavedBufferAttribute(shape,4,0,true));
-  g.setAttribute('span',new T.InterleavedBufferAttribute(shape,4,4,true));
-  g.setIndex(new T.BufferAttribute(indices,1));
+}
+
+export function distantStand(trees,world,light,identity){
+  const group=new T.Group(),n=trees.length;
+  if(!n)return group;
+  const batch=cards(n),{g}=batch;
+  const maxWidth=pack(batch,0,trees,world,identity);
+  quads(g.index.array,0,0,n);
   g.computeBoundingSphere();
   g.boundingSphere.radius+=maxWidth;
   group.add(new T.Mesh(g,light.crowns));
   return group
+}
+
+// A 144 m stand holds up to nine 48 m survey cells. Reserve its exact
+// surveyed capacity once, then fit and upload a cell only on first use.
+// Slots are stable even when a cell moves to branches and back. Only the
+// index list is compacted, in the same Map order as distantStand().
+export class StreamedStand{
+  constructor(key,grid,x,z,light){
+    this.key=key;this.tiles=new Map();this.slots=new Map();
+    const size=grid.step*3,x0=Math.floor(x/size)*size,z0=Math.floor(z/size)*size;
+    let n=0;
+    for(let i=x0;i<x0+size;i+=grid.step)for(let j=z0;j<z0+size;j+=grid.step){
+      const tile=grid.get(i,j);
+      if(tile.length){
+        this.slots.set(tile,{start:n,draw:-1});
+        n+=tile.length
+      }
+    }
+    this.batch=cards(n);
+    const {g}=this.batch;
+    g.boundingSphere=new T.Sphere();
+    g.boundingBox=new T.Box3();
+    this.node=new T.Group();
+    this.node.name='Tree line '+key;
+    this.node.add(new T.Mesh(g,light.crowns))
+  }
+  add(id,tile,world,identity){
+    this.tiles.set(id,tile);
+    const slot=this.slots.get(tile);
+    if(slot.bounds)return;
+    const {start}=slot,{g}=this.batch;
+    slot.width=pack(this.batch,start,tile,world,identity);
+    const a=g.attributes;
+    // The two bottom and two top vertices share an x,z. Use the packed
+    // floats here and in flush() to retain Three's original culling sphere.
+    slot.bounds=new T.Box3();
+    const point=new T.Vector3();
+    for(let i=4*start;i<4*(start+tile.length);i+=2)
+      slot.bounds.expandByPoint(point.fromBufferAttribute(a.position,i));
+    if(this.node.parent){
+      // Static usage avoids WebGPU resending untouched attributes on each
+      // render pass. Pending ranges survive offscreen frames until drawn.
+      for(const attr of [a.position,a.normal,a.tint,a.tile,a.flanks.data]){
+        const stride=4*(attr.stride||attr.itemSize);
+        attr.addUpdateRange(start*stride,tile.length*stride);
+        attr.needsUpdate=true
+      }
+    }
+  }
+  remove(id){
+    this.slots.get(this.tiles.get(id)).draw=-1;
+    this.tiles.delete(id)
+  }
+  flush(){
+    const {g,positions:p}=this.batch,{index,boundingBox:box,boundingSphere:sphere}=g;
+    box.makeEmpty();
+    let n=0,width=0,first=Infinity,last=0;
+    for(const tile of this.tiles.values()){
+      const slot=this.slots.get(tile);
+      if(slot.draw!==n){
+        quads(index.array,n,slot.start,tile.length);
+        slot.draw=n;
+        first=Math.min(first,n);last=n+tile.length
+      }
+      box.union(slot.bounds);width=Math.max(width,slot.width);
+      n+=tile.length
+    }
+    // Both renderers respect index.count. No write for a pure tail drop.
+    index.count=6*n;
+    if(last&&this.node.parent)uploadInstances(index,6*first,6*last);
+    const {x,y,z}=box.getCenter(sphere.center);
+    let r2=0;
+    for(const tile of this.tiles.values()){
+      const start=this.slots.get(tile).start*12,end=start+12*tile.length;
+      for(let i=start;i<end;i+=12){
+        const dx=x-p[i],dz=z-p[i+2],dy=Math.max(Math.abs(y-p[i+1]),Math.abs(y-p[i+7]));
+        r2=Math.max(r2,dx*dx+dy*dy+dz*dz)
+      }
+    }
+    sphere.radius=Math.sqrt(r2)+width
+  }
 }
 
 // Make an individual profile available to the atlas measurement tools.

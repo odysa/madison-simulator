@@ -42,7 +42,22 @@ export async function openCampus(canvas){
     renderer.outputColorSpace=T.LinearSRGBColorSpace;
     const overlays=new WeakSet();
     addEventListener('pagehide',e=>{if(!e.persisted){closing=true;device.destroy()}},{once:true});
-    const translate=gameMaterials(),render=renderer.render.bind(renderer);
+    // Only on renderer validation builds. Record real generic draws so
+    // missing ports don't silently pass a game-start or screenshot test.
+    let unmatched;
+    if(import.meta.env?.VITE_RENDER_BENCH==='1'&&new URLSearchParams(location.search).has('benchmark')){
+      const seen=new Set();
+      status.unmatched=[];
+      unmatched=(mesh,source,kind)=>{
+        const key=kind+source.vertexShader+'\0'+source.fragmentShader;
+        if(seen.has(key))return;
+        seen.add(key);
+        status.unmatched.push({kind,material:source.name,mesh:mesh.name||mesh.parent?.name,
+          attributes:Object.keys(mesh.geometry.attributes),vertex:source.vertexShader.slice(-240),
+          fragment:source.fragmentShader.slice(-180)})
+      }
+    }
+    const translate=gameMaterials(unmatched),render=renderer.render.bind(renderer);
     // Keep the source materials on their objects, including while Three
     // builds the draw lists. Adapt only the actual draws, including nested
     // shadow passes. The current draw keeps its selected material if a

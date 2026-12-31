@@ -133,7 +133,7 @@ for(const mode of modes){
         const vis=r.campusOcclusion;
         const occlusion=vis&&{tested:vis.tested,walls:vis.walls,rejected:vis.rejected,clipped:vis.clipped};
         const bundles=window.__madverseRenderer?.bundles;
-        return {id:place.id,shops,bundles,occlusion,samples:g.optics.samples,wide:g.optics.wide,allocation:window.campusAllocations?.(device??r.getContext()),season:g.settings.season,weather:g.settings.weather,light:g.settings.time,eye:camera.position.toArray(),orientation:camera.quaternion.toArray(),fov:camera.fov,
+        return {id:place.id,shops,bundles,occlusion,unmatched:window.__madverseRenderer?.unmatched,samples:g.optics.samples,wide:g.optics.wide,allocation:window.campusAllocations?.(device??r.getContext()),season:g.settings.season,weather:g.settings.weather,light:g.settings.time,eye:camera.position.toArray(),orientation:camera.quaternion.toArray(),fov:camera.fov,
           drawingBuffer:[r.domElement.width,r.domElement.height],time:g.time,quality:g.q,exposure:g.optics.u.exposure.value,
           summerPiers:g.world.summerPiers,sun:g.light.sun.toArray(),pending:g.stream.jobs.length,tiles:g.stream.active.size,
           mirror:g.weather.waterUniforms.hasMirror.value,rays:g.rays.active,software:g.software,
@@ -151,7 +151,8 @@ for(const mode of modes){
       await page.screenshot({path:join(out,mode+'-'+place.id+'.png')});
       results.stops.push(shot);save();
       console.log(mode,place.id,shot.eye,shot.draws,shot.triangles,'mirror',shot.mirror,'errors',results.errors.length);
-      assert.equal(results.errors.length,0)
+      assert.equal(results.errors.length,0);
+      if(shot.unmatched?.length&&env.AUDIT!=='1')assert.deepEqual(shot.unmatched,[],'Unported draw at '+place.id)
     }
   }finally{save();await browser.close()}
 }

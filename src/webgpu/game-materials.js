@@ -22,7 +22,7 @@ import {attribute,output,cameraProjectionMatrix,cameraViewMatrix,float,mix,
 const live=wrapper=>uniform(wrapper.value).onRenderUpdate(()=>wrapper.value);
 const linear=rgb=>rgb.max(0).pow(2.2);
 
-function surface(mesh,src,m){
+function surface(mesh,src,m,unmatched){
   const attrs=mesh.geometry.attributes,u=src.uniforms;
   let base=attrs.tint?attribute('tint','vec3'):attrs.color?attribute('color','vec3'):vec3(.74);
   if(mesh.name==='Terrace table and foot contacts'){
@@ -49,7 +49,10 @@ function surface(mesh,src,m){
     }
   }
   if(mesh.name==='Terrace tree wells and cast iron grates'&&u.palette?.value?.isDataArrayTexture)return treeWell(m,u,base);
-  if(!attrs.tile||!attrs.uv||!u.palette?.value?.isDataArrayTexture)return base;
+  if(!attrs.tile||!attrs.uv||!u.palette?.value?.isDataArrayTexture){
+    unmatched?.(mesh,src,'tint');
+    return base
+  }
   const tile=attribute('tile','float'),id=tile.round();
   const sample=texture(u.palette.value,uv()).depth(id.clamp(0,75).toInt());
   if(mesh.name==='Madison curbs and streetwork')return street(m,u,id,base);
@@ -68,10 +71,11 @@ function surface(mesh,src,m){
   if(!u.shoots&&attrs.normal&&src.vertexShader.includes('vTile=tile;')){
     return architecture(mesh,src,m,u,tile.add(.5).floor(),base,skybox)
   }
+  unmatched?.(mesh,src,'palette');
   return base.mul(use.select(color,vec3(1)))
 }
 
-function translate(mesh,src,display=false){
+function translate(mesh,src,display=false,unmatched){
   const room=minigameMaterial(mesh,src)??indoorMaterial(mesh,src)??infrastructureMaterial(mesh,src)??actorMaterial(mesh,src)??marineMaterial(mesh,src)??kayakMaterial(mesh,src)??wildlifeMaterial(mesh,src)??crownMaterial(mesh,src)??terraceMaterial(mesh,src);
   if(room)return room;
   const u=src.uniforms,skyOnly=src.vertexShader.includes('p.xyww')&&u.skyDome?.value;
@@ -89,7 +93,7 @@ function translate(mesh,src,display=false){
     m.colorNode=sky(u,positionGeometry.normalize());m.fog=false
   }else if(u.slopes?.value&&u.skyDome?.value)m.colorNode=water(u,m,true);
   else{
-    const color=surface(mesh,src,m);
+    const color=surface(mesh,src,m,unmatched);
     // These custom lighting models consume and return display RGB. They
     // have one directional source, no PBR environment contribution from
     // Three, and keep ambient/contact terms in the surveyed color space.
@@ -107,8 +111,8 @@ function translate(mesh,src,display=false){
 // Three lighting models work in linear space, but the survey's color
 // attachment is display-referred. Convert once, before blending and MSAA
 // so coverage at silhouettes and in mirrors is identical. Keep AO alpha.
-function displayMaterial(mesh,src){
-  const m=translate(mesh,src,true);
+function displayMaterial(mesh,src,unmatched){
+  const m=translate(mesh,src,true,unmatched);
   if(m.campusDisplay)return m;
   const value=m.outputNode??output;
   m.outputNode=vec4(value.rgb.max(0).pow(1/2.2),value.a);
@@ -156,7 +160,7 @@ export function prepareGeometry(g,mesh){
   }
 }
 
-export function gameMaterials(){
+export function gameMaterials(unmatched){
   const cache=new WeakMap(),signatures=new WeakMap();
   return function convert(mesh,src,display=true){
     if(Array.isArray(src))return src.map(material=>convert(mesh,material,display));
@@ -179,7 +183,7 @@ export function gameMaterials(){
     if(last&&last.cascades===cascades&&last.rayReady===rayReady&&last.display===display&&last.instanceColor===mesh.instanceColor&&last.walls===walls&&last.trees===trees&&last.close===close&&last.field===field&&last.plants===plants&&last.shoots===shoots&&last.src===src&&last.g===g&&last.sky===sky&&last.palette===palette&&last.crown===crown&&last.detail===detail)return last.material;
     const key=[display,cascades,rayReady,hasFlag(mesh,src),!!mesh.isInstancedMesh,!!mesh.instanceColor,Object.keys(g.attributes).join(','),mesh.name==='Granite seating steps and level promenades',mesh.name==='Terrace tree wells and cast iron grates',walls?.id,trees?.id,close?.id,sky?.id,palette?.id,crown?.id,detail?.id,plants?.id,shoots?.id,field?.id].join('|');
     if(!entries.has(key)){
-      const material=display?displayMaterial(mesh,src):translate(mesh,src);
+      const material=display?displayMaterial(mesh,src,unmatched):translate(mesh,src,false,unmatched);
       // Culling callbacks read highQuality from the draw material.
       material.uniforms=src.uniforms;
       entries.set(key,material)

@@ -1,6 +1,6 @@
 // Original materials retain their uniforms, including active animation
 // state, when the renderer borrows a WebGPU material for the current draw.
-import {InterleavedBuffer,InterleavedBufferAttribute,MeshStandardNodeMaterial,StaticDrawUsage} from 'three/webgpu';
+import {DynamicDrawUsage,InterleavedBuffer,InterleavedBufferAttribute,MeshStandardNodeMaterial,StaticDrawUsage} from 'three/webgpu';
 import {lights} from 'three/tsl';
 import {cycleMaterial} from './actor-cycles.js';
 import {interiorContact,motorContact,roadContact,visitorContact} from './actor-contacts.js';
@@ -19,7 +19,7 @@ import {visitorMaterial} from './actor-visitors.js';
 // keeps the original bytes and the same vec4<u32> shader input. Reuse the
 // view for the near and distant index buffers and the helmet variant.
 const jointViews=new WeakMap();
-export function visitorJoints(source){
+function visitorJoints(source){
   if(source.isInterleavedBufferAttribute||source.usage!==StaticDrawUsage||source.normalized||
       source.itemSize!==4||!(source.array instanceof Uint8Array))return source;
   let view=jointViews.get(source);
@@ -28,6 +28,18 @@ export function visitorJoints(source){
     jointViews.set(source,view)
   }
   return view
+}
+
+export function prepareActorGeometry(g,mesh){
+  const a=g.attributes;
+  if(a.jointIds)g.setAttribute('jointIds',visitorJoints(a.jointIds));
+  // Footprints, TableContacts, RoadShadows, CoachShadows and
+  // MotorcycleShadow mark each changed attribute on flush/place.
+  // Three r188 uploads dynamic data unconditionally on each render,
+  // including unused rows after the first pass consumed the dirty ranges.
+  if(a.actor||a.who||a.footprint||mesh?.material?.userData?.motorcycleShadow){
+    for(const attr of Object.values(a))if(attr.usage===DynamicDrawUsage)attr.setUsage(StaticDrawUsage)
+  }
 }
 
 // Authored outdoor standard materials see no Three lights in WebGL.

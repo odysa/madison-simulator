@@ -3,7 +3,7 @@
 // at the material boundary, after fog and practical lights.
 import {live,liveArray} from './campus-uniforms.js';
 import {DataTexture,LinearFilter} from 'three/webgpu';
-import {Fn,If,Loop,cameraPosition,float,mix,positionWorld,texture,vec2,vec3,wgslFn} from 'three/tsl';
+import {Fn,If,Loop,cameraPosition,float,mix,positionWorld,sharedUniformGroup,texture,vec2,vec3,wgslFn} from 'three/tsl';
 
 const empty=new DataTexture(new Uint8Array(4),1,1);
 empty.minFilter=empty.magFilter=LinearFilter;
@@ -28,9 +28,14 @@ function lampLight(u,n,p){
   const wrap=n.dot(n).greaterThan(.1).select(n.dot(toward).max(0).mul(.8).add(.3),float(.8));
   return power.mul(wrap).mul(vec3(1,.79,.55))
 }
+// Both arrays are common to every illuminated material. One binding per
+// render context keeps separate targets independent (lake, mirrors, main).
+const headlights=new WeakMap();
 function beamLight(u,n,p){
   if(!u.beamAt?.value?.length||!u.beamTo?.value)return vec3(0);
-  const at=liveArray(u.beamAt),to=liveArray(u.beamTo);
+  let group=headlights.get(u.beamAt);
+  if(!group)headlights.set(u.beamAt,group=sharedUniformGroup('campusHeadlights'));
+  const at=liveArray(u.beamAt,'vec4',group),to=liveArray(u.beamTo,'vec3',group);
   const sum=float(0).toVar();
   If(at.element(0).w.greaterThan(0),()=>{
     Loop(u.beamAt.value.length,({i})=>{

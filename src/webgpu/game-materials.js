@@ -1,6 +1,6 @@
 import {granite,treeWell,planter} from './game-quay.js';
 import {sky,skybox,water,horizon,marineMaterial} from './game-lake.js';
-import {actorMaterial,visitorJoints} from './game-actors.js';
+import {actorMaterial,prepareActorGeometry} from './game-actors.js';
 import {infrastructureMaterial} from './game-infrastructure.js';
 import {kayakMaterial} from './game-kayak.js';
 import {precipitation} from './game-distance.js';
@@ -132,8 +132,7 @@ export function prepareGeometry(g,mesh){
     // producers may retain the packed attribute (e.g. floating leaves).
     // Keep a versioned link instead of freezing it on the first draw.
     prepared.set(g,streams=[]);
-    const joints=g.attributes.jointIds;
-    if(joints)g.setAttribute('jointIds',visitorJoints(joints));
+    prepareActorGeometry(g,mesh);
     const leaves=g.attributes.leafOrigin?.data;
     if(leaves?.isInstancedInterleavedBuffer&&leaves.stride===16&&leaves.usage===T.DynamicDrawUsage)
       leaves.setUsage(T.StaticDrawUsage);

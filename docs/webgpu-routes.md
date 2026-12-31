@@ -1,6 +1,6 @@
 # Comparing the campus renderers
 
-**Today both renderer requests on the game page use WebGL.** The WebGPU request exercises fallback while gameplay still depends on WebGL2 shaders.
+**Both renderer requests on the normal Vite development server use WebGL.** The WebGPU request exercises fallback while gameplay still depends on WebGL2 shaders.
 
 Use a local Vite development build. The player, campus and render loop must be the same in both runs. The separate GPU lab renders different content and cannot serve as the gameplay baseline.
 

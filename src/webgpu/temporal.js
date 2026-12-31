@@ -121,7 +121,7 @@ export class TemporalUpscaler{
   release(){
     for(const set of this.frames??[])for(const t of Object.values(set))t.destroy();
     this.motion?.destroy();this.motion=null;
-    this.frames=null;
+    this.frames=null;this.groups=[];
     this.reset()
   }
   dispose(){
@@ -168,13 +168,20 @@ export class TemporalUpscaler{
     this.params[17]=Math.max(0,depthThreshold);
     device.queue.writeBuffer(this.uniform,0,this.params);
     const pipeline=this.pipeline(depth.format.startsWith('depth'),reflect,!!objectMotion);
-    const textures=[null,color,depth,prev.color,prev.depth,next.color,next.depth,
-      this.motion,reflections,prev.reflections,next.reflections,objectMotion];
-    const entries=[{binding:0,resource:{buffer:this.uniform}}];
-    textures.forEach((t,binding)=>{if(t)entries.push({binding,resource:t.createView()})});
-    const bind=device.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries});
+    // Cache one binding set for each direction of the history swap.
+    // External passes can replace same-sized textures without a resize.
+    let group=this.groups[this.index];
+    if(!group||group.color!==color||group.depth!==depth||group.reflections!==reflections||
+       group.objectMotion!==objectMotion){
+      const textures=[null,color,depth,prev.color,prev.depth,next.color,next.depth,
+        this.motion,reflections,prev.reflections,next.reflections,objectMotion];
+      const entries=[{binding:0,resource:{buffer:this.uniform}}];
+      textures.forEach((t,binding)=>{if(t)entries.push({binding,resource:t.createView()})});
+      const bind=device.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries});
+      group=this.groups[this.index]={color,depth,reflections,objectMotion,bind}
+    }
     const pass=encoder.beginComputePass({label:'Resolve motion and temporal history'});
-    pass.setPipeline(pipeline);pass.setBindGroup(0,bind);
+    pass.setPipeline(pipeline);pass.setBindGroup(0,group.bind);
     pass.dispatchWorkgroups(Math.ceil(width/8),Math.ceil(height/8));pass.end();
     this.valid=true;this.index^=1;
     return {color:next.color,depth:next.depth,motion:this.motion,reflections:next.reflections}

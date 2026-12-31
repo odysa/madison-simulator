@@ -32,7 +32,7 @@ basisu -ktx2 -uastc -mipmap -file paving.png
 
 ## Checks
 
-Run from the repository root. Set CHROME if Chromium is outside the usual location. The lab check needs the dual build preview URL including the trailing slash and a writable output directory. It copies a presented GPU texture to PNG in capture mode only.
+Run from the repository root. Set CHROME if Chromium is outside the usual location. Set WALK=1 for movement and odd-size resize coverage. Set HD=1 for a 1280 × 720 lab capture. The lab check needs the dual build preview URL including the trailing slash and a writable output directory. It copies a presented GPU texture to PNG in capture mode only.
 
 ```sh
 node tests/forest-route.mjs

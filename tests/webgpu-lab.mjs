@@ -29,6 +29,24 @@ try{
   writeFileSync((process.env.OUT||'.')+'/gpu-lab.png',png);
   assert(png.length>15000,'Unexpectedly flat frame');
   assert.deepEqual(errors,[]);
+  if(process.env.WALK){
+    await page.setViewportSize({width:400,height:240});
+    await page.goto(base+'?renderer=webgpu&scale=0.75',{waitUntil:'commit'});
+    await page.waitForFunction(()=>window.__madverseRenderer?.ready,null,{timeout:110000});
+    const advance=async()=>{
+      const from=await page.evaluate(()=>window.__madverseRenderer.frames);
+      await page.waitForFunction(n=>window.__madverseRenderer?.frames>=n+3,from,{timeout:75000})
+    };
+    await page.keyboard.down('w');
+    await page.mouse.move(201,120);await page.mouse.down();
+    await page.mouse.move(270,130);await page.mouse.up();
+    await advance();
+    await page.keyboard.up('w');
+    await page.setViewportSize({width:430,height:255});
+    await page.keyboard.press('r');
+    await advance();
+    assert.equal(await page.evaluate(()=>window.__madverseRenderer.active),'webgpu')
+  }
   await page.addInitScript(()=>Object.defineProperty(navigator,'gpu',{value:undefined}));
   await page.goto(base+'gpu.html?renderer=webgpu&capture',{waitUntil:'commit'});
   await page.waitForURL(u=>u.searchParams.get('renderer')==='webgl',{waitUntil:'commit'});

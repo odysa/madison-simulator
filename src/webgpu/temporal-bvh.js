@@ -170,17 +170,22 @@ export class ReflectionTracer{
         compute:{module,entryPoint:'reflectScene'}}))
     }
     const pipeline=this.pipelines.get(key);
-    const entries=[{binding:0,resource:{buffer:this.uniform}},{binding:1,resource:{buffer:this.atlas}},
-      {binding:2,resource:depth.createView()},{binding:3,resource:this.result.createView()}];
-    if(normal)entries.push({binding:4,resource:normal.createView()});
+    const old=this.binding;
+    if(!old||old.atlas!==this.atlas||old.result!==this.result||old.depth!==depth||old.normal!==normal){
+      const entries=[{binding:0,resource:{buffer:this.uniform}},{binding:1,resource:{buffer:this.atlas}},
+        {binding:2,resource:depth.createView()},{binding:3,resource:this.result.createView()}];
+      if(normal)entries.push({binding:4,resource:normal.createView()});
+      const bind=device.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries});
+      this.binding={atlas:this.atlas,result:this.result,depth,normal,bind}
+    }
     const pass=encoder.beginComputePass({label:'Trace static reflections'});
     pass.setPipeline(pipeline);
-    pass.setBindGroup(0,device.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries}));
+    pass.setBindGroup(0,this.binding.bind);
     pass.dispatchWorkgroups(Math.ceil(width/8),Math.ceil(height/8));pass.end();
     return this.result
   }
   dispose(){
     this.uniform.destroy();this.atlas?.destroy();this.result?.destroy();
-    this.pipelines.clear()
+    this.binding=null;this.pipelines.clear()
   }
 }

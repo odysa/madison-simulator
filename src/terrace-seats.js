@@ -1,5 +1,6 @@
 // Stamped steel, rolled rims and continuous bent steel supports.
-import {rgb,shade,cross,unit} from './mesh.js';
+import * as T from 'three';
+import {Batch,rgb,shade,cross,unit} from './mesh.js';
 import {PI,TAU} from './geo.js';
 
 const rod=(m,a,b,c,r=.014,n=5)=>m.tube(a,b,r,r,c,n);
@@ -60,11 +61,8 @@ function stamp(m,color,seat,near,wire=false){
   }
 }
 
-
-function chair(m,x,y,z,a,c,lod){
-  m.at(x,y,z,a);
+function chair(m,c,lod,arms){
   const near=lod===0,far=lod===2,wire=c===0x343533;
-  const arms=!wire&&Math.cos(x*7.283+z*12.14)<-.254;
   const rounded=shade(c,1.079);
   for(const j of [-1,1]){
     if(far){
@@ -94,7 +92,7 @@ function chair(m,x,y,z,a,c,lod){
       const start=m.tile.length;
       m.ring(0,.776,-.24,.214,.01,rounded,31,5,'xy');
       for(let i=start;i<m.tile.length;i++){
-        const dz=(m.pos[3*i+1]-y-.776)*.192;
+        const dz=(m.pos[3*i+1]-m.y-.776)*.192;
         m.pos[3*i]+=m.sin*dz;m.pos[3*i+2]-=m.cos*dz
       }
     }else{
@@ -114,11 +112,8 @@ function autumnLeaf(m,x,z,tile,angle,r){
   m.quad(a,p(1,-1,.012),p(1,1,.022),b,tint,tile,.5,1,.5)
 }
 
-
-export function table(m,w,spot,lod){
-  const {x,y,z,co,seats}=spot;
+function tableFrame(m,co,lod){
   const near=lod===0,far=lod===2;
-  m.at(x,y,z);
   if(far){
     disk(m,.76,.531,co,13);
     m.cyl(0,.38,0,.051,.764,shade(co,.788),4,.051,0,false)
@@ -139,12 +134,92 @@ export function table(m,w,spot,lod){
       m.ring(0,.765,0,.02,.006,shade(co,.683),13,4,'xz');
       disk(m,.766,.019,0x292721,14);
       for(const v of [.31,.46])rod(m,[.056,v,0],[.059,v,0],0xa29166,.006,6);
-      const seed=Math.sin(134.47*x+19.697*z);
-      if(z>14&&seed<.034)autumnLeaf(m,.242*seed,.158,seed<-.4?48:50,x+z,.073);
-      if(z>17&&seed<-.879)autumnLeaf(m,.284,-.056,49,z,.065)
     }
   }
-  for(const [u,v,a,c] of seats)chair(m,u,y,v,a,c,lod);
+}
+
+function tableLeaves(m,x,z){
+  const seed=Math.sin(134.47*x+19.697*z);
+  if(z>14&&seed<.034)autumnLeaf(m,.242*seed,.158,seed<-.4?48:50,x+z,.073);
+  if(z>17&&seed<-.879)autumnLeaf(m,.284,-.056,49,z,.065)
+}
+const withArms=(x,z,c)=>c!==0x343533&&Math.cos(x*7.283+z*12.14)<-.254;
+export function table(m,w,{x,y,z,co,seats},lod){
+  m.at(x,y,z);
+  tableFrame(m,co,lod);
+  if(lod===0)tableLeaves(m,x,z);
+  for(const [u,v,a,c] of seats){
+    m.at(u,y,v,a);
+    chair(m,c,lod,withArms(u,v,c))
+  }
   m.at()
 }
 
+// Keep a template for each enamel color, frame and detail level. Build a
+// new cell by transforming local vertices directly into its final buffers.
+class LocalFrame extends Batch{
+  // Store local normals directly so only placement applies the rotation.
+  v(p,n,k,u,v,material){
+    this.pos.push(...p);this.ns.push(...n);this.col.push(...k);
+    this.uv.push(u,v);this.tile.push(material)
+  }
+}
+export function seatGeometry(sets,lod,templates){
+  const parts=[];
+  let count=0,indices=0;
+  function add(b,x,y,z,angle=0){
+    parts.push({b,x,y,z,angle});
+    count+=b.tile.length;indices+=b.idx.length
+  }
+  function frame(draw,co,arms=false){
+    const shape=draw===tableFrame?'table':arms?'armchair':'chair';
+    const key=shape+'-'+co+'-'+lod;
+    if(!templates.has(key)){
+      const m=new LocalFrame();
+      draw(m,co,lod,arms);
+      // Round positions and normals only after placement, as Batch does.
+      templates.set(key,{
+        pos:new Float64Array(m.pos),ns:new Float64Array(m.ns),idx:new Uint16Array(m.idx),
+        col:new Float32Array(m.col),uv:new Float32Array(m.uv),tile:new Uint8Array(m.tile)
+      })
+    }
+    return templates.get(key)
+  }
+  for(const {x,y,z,co,seats} of sets){
+    add(frame(tableFrame,co),x,y,z);
+    if(lod===0){
+      const b=new Batch();
+      tableLeaves(b,x,z);
+      if(b.tile.length)add(b,x,y,z)
+    }
+    for(const [u,v,a,c] of seats)add(frame(chair,c,lod<2&&withArms(u,v,c)),u,y,v,a)
+  }
+  const g=new T.BufferGeometry();
+  function attribute(name,size){
+    const a=new T.Float32BufferAttribute(count*size,size);
+    g.setAttribute(name,a);
+    return a.array
+  }
+  const position=attribute('position',3),normal=attribute('normal',3);
+  const uv=attribute('uv',2),color=attribute('tint',3),tile=attribute('tile',1);
+  const Index=count>65535?T.Uint32BufferAttribute:T.Uint16BufferAttribute;
+  const index=new Index(indices,1);
+  let start=0,k=0;
+  for(const {b,x,y,z,angle} of parts){
+    const {pos,ns,idx}=b,cos=Math.cos(angle),sin=Math.sin(angle);
+    for(let i=0,j=start*3;i<pos.length;i+=3,j+=3){
+      position[j]=x+pos[i]*cos-pos[i+2]*sin;
+      position[j+1]=y+pos[i+1];
+      position[j+2]=z+pos[i]*sin+pos[i+2]*cos;
+      normal[j]=ns[i]*cos-ns[i+2]*sin;
+      normal[j+1]=ns[i+1];
+      normal[j+2]=ns[i]*sin+ns[i+2]*cos
+    }
+    uv.set(b.uv,start*2);color.set(b.col,start*3);tile.set(b.tile,start);
+    for(let i=0;i<idx.length;i++)index.array[k++]=start+idx[i];
+    start+=b.tile.length
+  }
+  g.setIndex(index);
+  g.computeBoundingSphere();
+  return g
+}

@@ -19,6 +19,7 @@ export function crewMember(light,seat){
   return visitorFor(light,{character:defaultCharacter(seat)})?.id||'f09'
 }
 const V=T.Vector3;
+const forearmTurn=new T.Matrix4();
 const smooth=t=>clamp(t)**2*(3-2*clamp(t));
 const breath=actor=>actor.u.motion.value.y;
 function hand(actor,side,position,swivel=0){
@@ -33,11 +34,16 @@ function wave(actor,seconds){
   // One hand leaves the bars. For a standard bicycle front and rear
   // are wheel transforms, so the gesture must leave them alone.
   const shoulder=shoulderPoint(actor,1,actor.style,breath(actor));
-  const target=shoulder.add(new V(.191+.115*Math.sin(13.7*seconds),.361,.176));
+  const swing=.36*Math.sin(13.7*seconds);
+  const target=shoulder.add(new V(.248+.279*Math.sin(swing),-.118+.279*Math.cos(swing),.13));
   const before=new V(0,.279,0).applyMatrix4(actor.matrices.rfore);
   const amount=smooth(seconds/.29)*smooth((1.87-seconds)/.31);
   actor.wave=amount;
-  hand(actor,1,before.lerp(target,amount),-1.17*amount)
+  hand(actor,1,before.lerp(target,amount),.89*amount);
+  // Turning the palm forward at the wrist alone would wring the cuff.
+  const {rfore,rear}=actor.matrices;
+  rfore.multiply(forearmTurn.makeRotationY(amount));
+  if(!actor.ride)rear.copy(rfore)
 }
 function sit(record,time){
   const {actor,parts,travel,mode}=record;

@@ -7,12 +7,15 @@ import * as T from 'three';
 import {Campus} from '../src/geo.js';
 import {waterline} from '../src/waterfront.js';
 import {shoreField,buildHorizon} from '../src/horizon.js';
+import {terrainGeo} from '../src/ground.js';
 import {Weather} from '../src/weather.js';
+import {RayReflections} from '../src/ray-reflections.js';
+import {RayBudget} from '../src/ray-budget.js';
 
 const load=name=>gunzipSync(readFileSync(new URL('../public/world/'+name+'.gz',import.meta.url)));
 const height=load('height'),data=load('backdrop');
 const world=new Campus(JSON.parse(load('campus')),new Int16Array(height.buffer,height.byteOffset,height.length/2),data);
-const scene=new T.Scene(),light={u:{},plants:{uniforms:{trees:{value:null}}}};
+const scene=new T.Scene(),light={u:{highQuality:{value:2}},plants:{uniforms:{trees:{value:null}}}};
 const weather=new Weather(scene,world,light);
 const {horizon,water,waterUniforms:u}=weather;
 const close=(a,b,err=1e-6)=>assert(Math.abs(a-b)<err,a+' != '+b);
@@ -173,6 +176,7 @@ const renderer={
     this.calls++;
     assert.equal(this.target,weather.rt);
     assert.equal(water.visible,false);
+    assert.equal(light.u.highQuality.value,2,'Keep High skyline detail and shadows in the mirror');
     assert.equal(s,scene);
     assert.equal(m,weather.mirrorCam);
     assert(m.projectionMatrix.elements.every(Number.isFinite));
@@ -181,6 +185,21 @@ const renderer={
 };
 renderer.target=renderer.prior;
 const cam=new T.PerspectiveCamera(64,1.7,.065,11200);
+
+// The Terrace spawn sees the lake, but the local ray pass reaches only
+// 19 m. Even with no other reflective mesh, keep its clear and uniforms.
+const rays={rayHeader:{value:new T.Vector4(1)},rayViewport:{value:new T.Vector4()},rayReflection:{value:null}};
+const reflections=new RayReflections({light:{u:rays},rayBudget:new RayBudget(),image:{width:900,height:500},
+  renderer:{setRenderTarget(){},render(){},getClearAlpha(){return 1},setClearAlpha(){}}});
+for(const [x,z,active] of [[41.15,30.75,false],[45.2,2.49,true],[147.8,-36.8,true],
+  [-697,-100.7,true],[41.15,30.75,false],[-1242,-1420,true],[world.bounds[0]-1,0,true]]){
+  cam.position.set(x,5,z);
+  reflections.render(water,cam,2,-1);
+  assert.equal(reflections.scene.children[0].visible,active);
+  assert(rays.rayViewport.value.x>0);
+  assert.equal(rays.rayReflection.value,reflections.target.texture)
+}
+reflections.release();
 for(const [x,z,y,aspect] of [[45.2,2.49,2.16,1.7],[-1242,-1420,5.05,.55],[147.8,-36.8,2.57,2.15]])
 for(const roll of [-.15,0,.11])for(const yaw of [-1.5,-.6,.21,2.2]){
   cam.aspect=aspect;cam.updateProjectionMatrix();
@@ -225,5 +244,20 @@ cam.lookAt(-49.3,8.62,124.2);
 renderer.render=()=>{throw Error('intentional prepass failure')};
 assert.throws(()=>weather.reflect(renderer,scene,cam,8.5,2,true),/intentional/);
 assert.equal(renderer.target,renderer.prior);assert(water.visible);
+assert.equal(light.u.highQuality.value,2);
+// Only tiles touching lake level or the Terrace cutout need fragment discard;
+// dry inland tiles clamp their LOD skirts above lake level to preserve early-Z.
+for(const [x,z] of [[0,0],[-640,-128]]){
+  const g=terrainGeo(world,x,z,4,1);
+  assert(g?.userData.needsClip,`Expected clip on tile (${x},${z})`);
+  g.dispose()
+}
+for(const [x,z] of [[-256,256],[256,128],[-128,384]]){
+  const g=terrainGeo(world,x,z,8,1);
+  assert(g&&!g.userData.needsClip,`Unexpected clip on inland tile (${x},${z})`);
+  const pos=g.attributes.position.array;
+  for(let i=1;i<pos.length;i+=3)assert(pos[i]>=.002,`Skirt dipped below lake on (${x},${z})`);
+  g.dispose()
+}
 console.log('Mendota horizon and water passed',{shoreCount,ridges,wetCells:wets,localCrowns:trees/4,
   skylineTriangles:index.count/3,lakeTriangles:indices.length/3,mirrorViews:frameCount});

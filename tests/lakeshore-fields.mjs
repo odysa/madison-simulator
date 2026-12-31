@@ -53,6 +53,8 @@ globalThis.document={createElement:()=>({getContext:()=>pen})};
 for(const [x,z] of [...origins,[-1792,0],[-1920,-256]])for(const lod of [0,1,2,3]){
   const mesh=buildGround(w,{u:{}},x,z,lod),m=mesh.material;
   assert.equal(!!m.defines.LAKESHORE_FIELDS,fieldTile(w,x,z));
+  // Three keys programs by insertion order, including the clipped Temin tiles.
+  if(x===-1792&&z===-128)assert.deepEqual(Object.keys(m.defines),['GROUND_CLIP','TEMIN','LAKESHORE_FIELDS']);
   assert(!Object.keys(m.uniforms).some(k=>/lakeshore/i.test(k)));
   assert.equal(mesh.children.length,0);
   mesh.geometry.dispose();mesh.userData.dispose()

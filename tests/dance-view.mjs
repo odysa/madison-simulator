@@ -29,8 +29,8 @@ const h=load('height'),world=new Campus(JSON.parse(load('campus')),new Int16Arra
 const raw=load('visitors'),visitors=decodeVisitors(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength));
 const scene=new T.Scene(),light={solid:new T.ShaderMaterial(),u:{},sun:new T.Vector3(.654,.602,.458),visitors};
 new Terrace(scene,world,light);new Street(scene,world,light);
-const state={mode:'walk',pitch:-3},player={eye:0},drone={flying:false},friends={gestures:{}};
-const game={state,player,scene,world,light,drone,friends,life:{people:new People(scene,world,light)}};
+const state={mode:'walk',pitch:-3},player={eye:0,hop:0},drone={flying:false},friends={gestures:{}};
+const game={state,player,scene,world,light,drone,friends,thirdPerson:{active:false},life:{people:new People(scene,world,light)}};
 const camera=new T.PerspectiveCamera(63,16/9,.065,1120);
 const pilot=new DronePilot(game);
 let clock=3500;

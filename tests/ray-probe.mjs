@@ -51,7 +51,7 @@ try{
   const samples=await page.evaluate(({fields,rayKernel})=>{
     const canvas=document.createElement('canvas');
     canvas.width=64;canvas.height=64;
-    const gl=canvas.getContext('webgl2',{antialias:false,alpha:false});
+    const gl=canvas.getContext('webgl2',{antialias:false,premultipliedAlpha:false});
     const program=gl.createProgram();
     function compile(type,str){
       const shader=gl.createShader(type);gl.shaderSource(shader,str);gl.compileShader(shader);
@@ -74,8 +74,11 @@ try{
         vec3 view=normalize(vec3(slope,-1.));
         vec3 dir=mirror?reflect(view,vec3(0.,0.,1.)):view;
         vec3 start=mirror?vec3(slope*3.,-3.):vec3(0.);
-        RayHit h=rayTrace(start,dir,.001,20.);
-        pixel=vec4(h.diffuse,1.);
+        RayHit h=rayTrace(start,dir,.001,20.,false);
+        RayHit blocker=rayTrace(start,dir,.001,20.,true);
+        // Sunlight uses distance and layer at the nearest covered point.
+        bool same=abs(h.range-blocker.range)<.00001&&h.layer==blocker.layer;
+        pixel=vec4(h.diffuse,same?1.:0.);
       }`);
     gl.linkProgram(program);
     if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program));
@@ -101,6 +104,7 @@ try{
         gl.drawArrays(gl.TRIANGLES,0,3);
         const p=new Uint8Array(4*64*64);gl.readPixels(0,0,64,64,gl.RGBA,gl.UNSIGNED_BYTE,p);
         if(gl.getError()!==gl.NO_ERROR)throw new Error('WebGL error');
+        for(let i=3;i<p.length;i+=4)if(p[i]!==255)throw new Error('Shadow hit differs at pixel '+(i>>2));
         if(range){
           let count=0,sum=0;
           for(let i=0;i<64*64;i++)if(p[4*i]>90&&p[4*i+2]<100){count++;sum+=i%64}

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {profiling} from '../devtool/perf/enabled.js';
 import {Grid,dist} from './geo.js';
 import {blockRanges,blocksFor,visitCells,detailLevel} from './arrival-blocks.js';
 import {release} from './mesh.js';
@@ -243,7 +244,8 @@ export class WorldStream{
       const job=this.queue&&!sync?this.queue.take(this.jobs):this.jobs.shift();
       if(!job)break;
       if(job.kind!=='g'&&job.d<99)near=true;
-      this.build(job)
+      this.build(job);
+      if(profiling)this.lastBuilt?.push(`${job.id} L${job.lod}`)
     }
     this.flushCanopy();
     const reorient=cam&&(!this.rotation||Math.abs(this.rotation.dot(cam.quaternion))<.99935||

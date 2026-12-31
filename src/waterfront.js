@@ -61,9 +61,11 @@ const curve=[[55.7,3.2,.155],[66.4,2.45,-.218],[83.4,-.6,-.008],[95.1,.5,.174],
   [114.5,5,.084],[124.9,4.45,-.17],[140.8,1.4,-.083],[145,1.2,0]];
 export function waterline(x){
   if(x<=55.7)return 3.2+(x-55.7)*slope;
+  // Height and tread probes only need the two bracketing knots.
   for(let i=1;i<curve.length;i++){
-    const [b,B,db]=curve[i];if(x>b)continue;
-    const [a,A,da]=curve[i-1],D=b-a,t=(x-a)/D,s=1-t;
+    if(x>curve[i][0])continue;
+    const hi=curve[i],lo=curve[i-1],D=hi[0]-lo[0],t=(x-lo[0])/D,s=1-t;
+    const A=lo[1],B=hi[1],da=lo[2],db=hi[2];
     return A*(1+2*t)*s*s+B*(1+2*s)*t*t+D*t*s*(da*s-db*t);
   }
   return 1.2

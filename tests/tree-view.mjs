@@ -5,13 +5,14 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import * as T from 'three';
-import {Campus} from '../src/geo.js';
+import {Campus,random} from '../src/geo.js';
 import {WorldStream} from '../src/stream.js';
 import {PLACES} from '../src/places.js';
 import {districtPacket} from '../src/district-packets.js';
 import {registerTree,updateCanopy} from '../src/near-canopy.js';
 import {twigRadius} from '../src/leaf-range.js';
 import {trimTree} from '../src/tree-view.js';
+import {GroundView,patchView} from '../src/ground-view.js';
 import {Weather} from '../src/weather.js';
 import {Light} from '../src/light.js';
 import {followSun} from '../src/light-grid.js';
@@ -27,6 +28,147 @@ stream.walk.update=()=>{};
 const m4=new T.Matrix4(),vertex=new T.Vector3(),eye=new T.Vector3(),origin=new T.Vector3();
 const count={instances:0,rejected:0,triangles:0};
 const fr=new T.Frustum();
+
+// A whole-patch decision must produce exactly the same draw, compacted
+// buffers and pending uploads as testing every origin, including a return
+// from a partial draw to empty and back to full.
+{
+  const r=random(314159),view=new GroundView(),cam=new T.PerspectiveCamera();
+  const exact={sees:view.sees.bind(view)},empty=new Map();
+  for(const q of [0,1,2])for(const kind of [1,2,3]){
+    const lawn=kind===2,n=64,offset=lawn?12:0;
+    const source=new Float32Array(16*n),tint=new Float32Array(3*n);
+    for(let i=0;i<n;i++){
+      source.set([r()*4-2,r()*1.6+.2,r()*3-1.5],16*i+offset);
+      tint[3*i]=i
+    }
+    function build(){
+      const Layout=lawn?T.InstancedBufferAttribute:T.InstancedInterleavedBuffer;
+      const data=new Layout(source.slice(),16);
+      const color=new T.InstancedBufferAttribute(tint.slice(),3);
+      const g={instanceCount:n,attributes:{leafOrigin:{data}}};
+      const mesh={count:n,instanceMatrix:data,instanceColor:color,children:[{geometry:g}]};
+      return {patch:patchView(mesh,kind,q),size:()=>lawn?mesh.count:g.instanceCount,buffers:lawn?[data,color]:[data]}
+    }
+    const a=build(),b=build();
+    for(let i=0;i<96;i++){
+      const fixed=i%8<3;
+      cam.position.set(fixed?0:r()*20-10,fixed?1:r()*9-3,fixed?4:r()*20-10);
+      cam.rotation.set(fixed?0:r()*2-1,fixed?[Math.PI/2,Math.PI,0][i%8]:r()*6.28,fixed?0:r()-.5,'YXZ');
+      cam.fov=fixed?75:12+r()*97;cam.aspect=fixed?1.7:.4+r()*2;
+      cam.updateProjectionMatrix();cam.updateMatrixWorld();
+      view.render(empty,cam,!!(i&1));
+      a.patch.apply(view);b.patch.apply(exact);
+      assert.equal(a.size(),b.size());
+      if(i===0)assert(a.size()>0&&a.size()<n);
+      if(i===1)assert.equal(a.size(),0);
+      if(i===2)assert.equal(a.size(),n);
+      for(let j=0;j<a.buffers.length;j++){
+        const u=a.buffers[j],v=b.buffers[j];
+        assert.deepEqual(u.array,v.array);
+        assert.deepEqual(u.updateRanges,v.updateRanges);
+        if(i%3===0){u.clearUpdateRanges();v.clearUpdateRanges()}
+      }
+    }
+  }
+}
+
+// A stationary camera can expose more ground on resize or roll. Retain
+// compacted buffers across small steps, but include both ends of a turn.
+{
+  const view=new GroundView(),cam=new T.PerspectiveCamera(64,.5,.1,80);
+  cam.position.y=1.7;
+  const mesh=new T.InstancedMesh(new T.PlaneGeometry(),light.solid,1);
+  mesh.setMatrixAt(0,new T.Matrix4().makeTranslation(8.3,0,-6));
+  mesh.setColorAt(0,new T.Color());
+  const patch=patchView(mesh,2,2),cells=new Map([[0,mesh]]);
+  let passes=0;
+  mesh.userData.patch=patch;
+  const apply=patch.apply;
+  patch.apply=v=>{passes++;apply(v)};
+  const draw=()=>{
+    cam.updateProjectionMatrix();cam.updateMatrixWorld();
+    view.render(cells,cam,false);
+    return mesh.count
+  };
+  assert.equal(draw(),0);
+  cam.position.x=.4;cam.rotation.y=.04;
+  assert.equal(draw(),0);
+  assert.equal(passes,1);
+  cam.aspect=2;assert.equal(draw(),1);
+  cam.zoom=6;assert.equal(draw(),0);
+  cam.zoom=1;assert.equal(draw(),1);
+  cam.rotation.z=Math.PI/2;
+  assert.equal(draw(),0);
+  assert.equal(passes,5);
+  cam.position.x=1.13;draw();assert.equal(passes,5);
+  // A new cell uses the same frustum as its neighbours, including the
+  // motion margin. Refresh both once the camera leaves that margin.
+  let arrivals=0;
+  cells.set(1,{userData:{patch:{apply(){arrivals++}}}});
+  view.changed=true;draw();assert.equal(arrivals,1);assert.equal(passes,5);
+  cam.position.x=1.17;draw();assert.equal(passes,6);assert.equal(arrivals,2);
+  mesh.dispose();mesh.geometry.dispose()
+}
+
+// A patch can be outside Three's frustum for several changes. Keep the
+// pending writes for both attributes even when the next draw is shorter.
+{
+  const mesh=new T.InstancedMesh(new T.PlaneGeometry(),light.solid,8);
+  for(let i=0;i<8;i++){
+    mesh.setMatrixAt(i,new T.Matrix4().makeTranslation(i,0,0));
+    mesh.setColorAt(i,new T.Color(i,1,1))
+  }
+  const patch=patchView(mesh,2,2);
+  const ranges=(start,n)=>{
+    for(const a of [mesh.instanceMatrix,mesh.instanceColor]){
+      assert.deepEqual(a.updateRanges,n?[{start:start*a.itemSize,count:n*a.itemSize}]:[])
+    }
+  };
+  patch.apply({sees:x=>x<6&&x!==3});ranges(3,2);
+  patch.apply({sees:x=>x===0||x===2});ranges(1,4);
+  mesh.instanceMatrix.clearUpdateRanges();mesh.instanceColor.clearUpdateRanges();
+  patch.apply({sees:x=>x===0});
+  patch.apply({sees:x=>x===0||x===2});ranges(0,0);
+  patch.apply(null);ranges(1,4);
+  assert.equal(mesh.count,8);
+  for(let i=0;i<8;i++){
+    assert.equal(mesh.instanceMatrix.array[16*i+12],i);
+    assert.equal(mesh.instanceColor.array[3*i],i)
+  }
+  mesh.dispose();mesh.geometry.dispose()
+}
+
+// A bank seen only below the waterline must survive the mirror pass.
+{
+  const view=new GroundView(),cam=new T.PerspectiveCamera(22,1,.1,80);
+  cam.position.y=2;cam.rotation.x=-Math.atan(1.5);cam.updateMatrixWorld();
+  const mesh=new T.InstancedMesh(new T.PlaneGeometry(),light.solid,1);
+  mesh.setMatrixAt(0,new T.Matrix4().makeTranslation(0,4,-4));
+  mesh.setColorAt(0,new T.Color());
+  mesh.userData.patch=patchView(mesh,2,2);
+  const cells=new Map([[0,mesh]]);
+  view.render(cells,cam,false);assert.equal(mesh.count,0);
+  view.render(cells,cam,true);assert.equal(mesh.count,1);
+  // Check the longest living grass strip at each tier as the camera
+  // approaches the limit for reuse. See the life cutoff in meadow.js.
+  cam.rotation.x=0;
+  for(let q=0;q<3;q++){
+    const reach=7.44+1.54*q;
+    const d=.90*reach;
+    const life=distance=>1-T.MathUtils.smoothstep(distance,.393*reach,reach);
+    assert(life(d+.74)<.063&&life(d)>.063);
+    mesh.setMatrixAt(0,new T.Matrix4().makeTranslation(0,2,-(d+.74)));
+    mesh.count=1;mesh.userData.patch=patchView(mesh,2,q);
+    cam.position.z=0;cam.updateMatrixWorld();view.changed=true;
+    view.render(cells,cam,false);assert.equal(mesh.count,1);
+    cam.position.z=-.74;cam.updateMatrixWorld();
+    view.render(cells,cam,false);assert.equal(mesh.count,1);
+    cam.position.z=.8;cam.updateMatrixWorld();
+    view.render(cells,cam,false);assert.equal(mesh.count,0)
+  }
+  mesh.dispose();mesh.geometry.dispose()
+}
 
 // The callback must leave externally selected ranges and transformed
 // geometry alone. Reuse the camera while changing only its projection.

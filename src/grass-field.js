@@ -121,82 +121,97 @@ export function colorGrass(mesh){
 // without turning the grass yellow or brightening a moving foreground.
 export const grassBase=`
   vec2 sod=p+detail.yx*.137;
-  vec4 growth=texture2D(grassMap,mat2(${a},${b},-${b},${a})*p)-.5;
-  vec2 fineGrassUV=mat2(${c},-${d},${d},${c})*p+.107*growth.rg;
-  vec4 fescue=texture2D(grassMap,fineGrassUV)-.5;
-  vec2 laid=sod+.174*growth.rg+.023*fescue.rg;
-  vec2 stems=mat2(.833,.553,-.553,.833)*laid;
-  vec3 shortGrass=tex(36.,stems/2.27).rgb-vec3(.322,.379,.100);
-  vec3 fineGrass=tex(1.,p/2.863).rgb-vec3(.514,.529,.238);
-  vec3 lawn=shortGrass*.671+fineGrass*.43;`;
+  vec4 growth=vec4(0.),fescue=vec4(0.);
+  mat2 stemRot=mat2(.833,.553,-.553,.833);
+  vec2 stems=stemRot*sod;
+  vec3 lawn=vec3(0.);
+  float faded=0.,roughGrass=0.;
+  vec3 toEye=(cameraPosition-vP)/d;
+  float eyeWidth=d*max(length(dFdx(toEye)),length(dFdy(toEye)));
+  if(needLawn){
+    mat2 gM0=mat2(${a},${b},-${b},${a});
+    growth=textureGrad(grassMap,gM0*p,gM0*dpx,gM0*dpy)-.5;
+    mat2 gM1=mat2(${c},-${d},${d},${c});
+    vec2 fineGrassUV=gM1*p+.107*growth.rg;
+    fescue=textureGrad(grassMap,fineGrassUV,gM1*dpx,gM1*dpy)-.5;
+    vec2 laid=sod+.174*growth.rg+.023*fescue.rg;
+    stems=stemRot*laid;
+    vec3 shortGrass=gtex(36.,stems/2.27,stemRot*dpx/2.27,stemRot*dpy/2.27).rgb-vec3(.322,.379,.100);
+    vec3 fineGrass=gtex(1.,p/2.863,dpx/2.863,dpy/2.863).rgb-vec3(.514,.529,.238);
+    lawn=shortGrass*.671+fineGrass*.43;
+  }`;
 
 export const grassNear=`
       vec3 blades=rolled-vec3(.426,.493,.241);
       lawn=mix(lawn,blades*1.117,.829*nearby);`;
 
 export const grassFinish=`
-  float stress=.765*growth.r+.478*growth.g+.227*growth.b+.413*fescue.r
-             +.052*smoothstep(2.,14.,vP.y)-.039;
-  float straw=.134*growth.g+.497*fescue.g+.911*fescue.b;
-  float faded=.091+.639*smoothstep(-.165,.374,stress)+.27*smoothstep(.013,.29,straw);
-  vec3 grassTone=mix(vec3(.248,.418,.162),vec3(.477,.48,.293),faded);
-  // Two adjacent mower passes lay the stems in opposite directions.
-  // Keep these faint and follow the long axis of the hill paths.
-  float along=.9877*p.x+.1564*p.y,across=.9877*p.y-.1564*p.x;
-  float nap=sin(across*1.82+.931*growth.r+.057*sin(.186*along));
-  float resolved=1.-smoothstep(.31,1.61,fwidth(across));
-  float stripe=(smoothstep(-.36,.36,nap)-.5)*.031*(1.-.56*faded)*resolved;
-  // The two texture footprints integrate independently at grazing angles.
-  // No screen-space dither, moving grain or thresholded blade highlights.
-  float roughGrass=dot(growth.yzw,vec3(.018,.069,.082))
-                  +dot(fescue,vec4(.064,.148,.197,.238));
-  lawn=max(vec3(.023),grassTone+lawn)*(1.+stripe+roughGrass);
+  if(needLawn){
+    float stress=.765*growth.r+.478*growth.g+.227*growth.b+.413*fescue.r
+               +.052*smoothstep(2.,14.,vP.y)-.039;
+    float straw=.134*growth.g+.497*fescue.g+.911*fescue.b;
+    faded=.091+.639*smoothstep(-.165,.374,stress)+.27*smoothstep(.013,.29,straw);
+    vec3 grassTone=mix(vec3(.248,.418,.162),vec3(.477,.48,.293),faded);
+    // Two adjacent mower passes lay the stems in opposite directions.
+    // Keep these faint and follow the long axis of the hill paths.
+    float along=.9877*p.x+.1564*p.y,across=.9877*p.y-.1564*p.x;
+    float nap=sin(across*1.82+.931*growth.r+.057*sin(.186*along));
+    float resolved=1.-smoothstep(.31,1.61,abs(.9877*dpx.y-.1564*dpx.x)+abs(.9877*dpy.y-.1564*dpy.x));
+    float stripe=(smoothstep(-.36,.36,nap)-.5)*.031*(1.-.56*faded)*resolved;
+    // The two texture footprints integrate independently at grazing angles.
+    // No screen-space dither, moving grain or thresholded blade highlights.
+    roughGrass=dot(growth.yzw,vec3(.018,.069,.082))
+                    +dot(fescue,vec4(.064,.148,.197,.238));
+    lawn=max(vec3(.023),grassTone+lawn)*(1.+stripe+roughGrass);
 
-  // At grazing angles the ground footprint of a pixel can be 10 to 20
-  // times its width. As the mesh tufts sink back into the lawn, sample
-  // their upright profile across two sets of fixed, perpendicular rows.
-  vec3 toEye=(cameraPosition-vP)/d;
-  float pitch=max(.025,dot(toEye,vN)/max(.4,vN.y));
-  float width=d*max(length(dFdx(toEye)),length(dFdy(toEye)));
-  float live=smoothstep(3.16,6.12,d)*(1.-smoothstep(.042,.094,width));
-  live*=1.-smoothstep(.014,.17,max(max(m.r,m.g),m.b));
-  live*=1.-smoothstep(.296,.521,pitch);
-  if(live>.001){
-    mat2 axes=mat2(.9483,.3174,-.3174,.9483);
-    vec2 beam=axes*toEye.xz;
-    vec2 face=abs(beam);
-    // Intersect the ray 29 mm above the local grade. Its lateral slope
-    // locates the same stems in adjacent rows as the camera moves.
-    vec2 crown=axes*(p+toEye.xz*(.029/pitch));
-    vec2 stride=vec2(.218,.244);
-    vec2 strip=crown/stride,row=floor(strip),t=strip-row;
-    // A pixel's transverse width selects the mip. Its longitudinal
-    // footprint tells us when several rows merge into the distant turf.
-    vec2 rowInv=1./max(vec2(.38),face);
-    vec2 weight=smoothstep(vec2(.38),vec2(.81),face);
-    weight*=inversesqrt(max(.001,dot(weight,weight)));
-    weight*=1.-smoothstep(vec2(.412),vec2(2.482),width*face/(pitch*stride));
-    // Keep the variance of neighbouring samples constant between rows,
-    // otherwise the low contrast stripes are visible from the hilltop.
-    weight*=inversesqrt(1.-2.*t*(1.-t));
-    // The same growth field bends the blades. Each row samples a
-    // different strip of fine tufts from the two shortest bands.
-    vec2 lean=.107*fescue.gr+.065*growth.rg;
-    vec2 acrossRow=lean+stride*beam.yx*sign(beam)*rowInv;
-    vec2 anchor=crown.yx+.056*fescue.rg+.027*fescue.ba;
-    vec2 shift=vec2(.07237,.03178),rake=vec2(.4578,.1463);
-    vec2 fiber=vec2(0.);
-    for(int k=0;k<2;k++){
-      if(weight[k]>.001){
-        float lod=log2(max(1.,48.*width*rowInv[k]));
-        vec2 uv0=row[k]*shift+anchor[k]*rake;
-        vec2 offset=acrossRow[k]*rake;
-        vec2 a0=textureLod(grassMap,uv0-t[k]*offset,lod).ba;
-        vec2 a1=textureLod(grassMap,uv0+(1.-t[k])*offset+shift,lod).ba;
-        fiber+=(mix(a0,a1,t[k])-.5)*weight[k];
+    // At grazing angles the ground footprint of a pixel can be 10 to 20
+    // times its width. As the mesh tufts sink back into the lawn, sample
+    // their upright profile across two sets of fixed, perpendicular rows.
+    float pitch=max(.025,dot(toEye,vN)/max(.4,vN.y));
+    float width=eyeWidth;
+    float live=smoothstep(3.16,6.12,d)*(1.-smoothstep(.042,.094,width));
+    live*=1.-smoothstep(.014,.17,max(max(m.r,m.g),m.b));
+    live*=1.-smoothstep(.296,.521,pitch);
+    if(live>.001){
+      mat2 axes=mat2(.9483,.3174,-.3174,.9483);
+      vec2 beam=axes*toEye.xz;
+      vec2 face=abs(beam);
+      // Intersect the ray 29 mm above the local grade. Its lateral slope
+      // locates the same stems in adjacent rows as the camera moves.
+      vec2 crown=axes*(p+toEye.xz*(.029/pitch));
+      vec2 stride=vec2(.218,.244);
+      vec2 strip=crown/stride,row=floor(strip),t=strip-row;
+      // A pixel's transverse width selects the mip. Its longitudinal
+      // footprint tells us when several rows merge into the distant turf.
+      vec2 rowInv=1./max(vec2(.38),face);
+      vec2 weight=smoothstep(vec2(.38),vec2(.81),face);
+      weight*=inversesqrt(max(.001,dot(weight,weight)));
+      weight*=1.-smoothstep(vec2(.412),vec2(2.482),width*face/(pitch*stride));
+      // Keep the variance of neighbouring samples constant between rows,
+      // otherwise the low contrast stripes are visible from the hilltop.
+      weight*=inversesqrt(1.-2.*t*(1.-t));
+      // The same growth field bends the blades. Each row samples a
+      // different strip of fine tufts from the two shortest bands.
+      vec2 lean=.107*fescue.gr+.065*growth.rg;
+      vec2 acrossRow=lean+stride*beam.yx*sign(beam)*rowInv;
+      vec2 anchor=crown.yx+.056*fescue.rg+.027*fescue.ba;
+      vec2 shift=vec2(.07237,.03178),rake=vec2(.4578,.1463);
+      vec2 fiber=vec2(0.);
+      for(int k=0;k<2;k++){
+        if(weight[k]>.001){
+          float lod=log2(max(1.,48.*width*rowInv[k]));
+          vec2 uv0=row[k]*shift+anchor[k]*rake;
+          vec2 offset=acrossRow[k]*rake;
+          vec2 a0=textureLod(grassMap,uv0-t[k]*offset,lod).ba;
+          vec2 a1=textureLod(grassMap,uv0+(1.-t[k])*offset+shift,lod).ba;
+          fiber+=(mix(a0,a1,t[k])-.5)*weight[k];
+        }
       }
+      float curl=dot(fiber,vec2(.149,.474));
+      lawn*=1.+live*clamp(curl,-.26,.37);
+      lawn+=vec3(.064,.037,.013)*live*smoothstep(.061,.196,curl);
     }
-    float curl=dot(fiber,vec2(.149,.474));
-    lawn*=1.+live*clamp(curl,-.26,.37);
-    lawn+=vec3(.064,.037,.013)*live*smoothstep(.061,.196,curl);
+    #ifdef LAKESHORE_FIELDS
+      lawn=turfAt(lawn,grassTone,p,abs(dpx)+abs(dpy));
+    #endif
   }`;

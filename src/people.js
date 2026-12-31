@@ -800,7 +800,7 @@ export class People{
       actor.props.visible=true
     }
   }
-  update(camera,time,dt,quality){
+  update(camera,time,dt,quality,walker=camera.position){
     const {x,z}=camera.position,w=this.w;
     camera.getWorldDirection(forward);
     if(dist(x,z,this.lastX,this.lastZ)>18){
@@ -828,11 +828,12 @@ export class People{
       let d=dist(x,z,pt.x,pt.z);
       const reach=agent.seated?Math.min(range,quality===0?32:44):range;
       if(d>reach)continue;
-      if((d<6||agent.slide)&&!agent.idle){
-        yieldSpace(pt,agent,x,z,this.clearance,dt);
+      if((dist(walker.x,walker.z,pt.x,pt.z)<6||agent.slide)&&!agent.idle){
+        yieldSpace(pt,agent,walker.x,walker.z,this.clearance,dt);
         d=dist(x,z,pt.x,pt.z)
       }else agent.slide=agent.passSide=0;
-      if(d<.64)continue;
+      const near=Math.min(d,dist(walker.x,walker.z,pt.x,pt.z));
+      if(near<.64)continue;
       const X=pt.x,Z=pt.z;
       const ahead=((X-x)*forward.x+(Z-z)*forward.z)/d;
       if(d>7&&ahead<facing){
@@ -856,7 +857,7 @@ export class People{
       const {dx,dz}=pt;
       const grade=(w.floor(X+.48*dx,Z+.48*dz)-w.floor(X-.48*dx,Z-.48*dz))/.96;
       if(Math.abs(grade)>.43)continue;
-      const fade=clamp((reach-d)*.083)*clamp((d-.64)*2.91);
+      const fade=clamp((reach-d)*.083)*clamp((near-.64)*2.91);
       visible.push({agent,path,travel,...pt,ride:agent.ride,d,y,grade,fade})
     }
     visible.sort((a,b)=>a.d-b.d);

@@ -21,6 +21,7 @@ export function sourceManifest(){
   collect('docs',/\.(?:jpe?g|md|html|js|css|vtt|mp4)$/i);
   collect('art-source',/\.(?:png|webp|svg)$/i);
   collect('src',/\.(?:m?js|css|glsl|json)$/i);
+  collect('devtool',/\.(?:m?js|css|md)$/i);
   collect('scripts',/\.(?:m?js|py|json)$/i);
   collect('server',/\.(?:m?js|go)$|^go\.(?:mod|sum)$|^Dockerfile$/i);
   files.push('server/go/.dockerignore');

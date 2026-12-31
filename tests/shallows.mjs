@@ -15,7 +15,7 @@ const w=new Campus(JSON.parse(load('campus')),new Int16Array(h.buffer,h.byteOffs
 const steps=waterline(45.2)+.2;
 const poses=[[45.2,steps],[45.2,2.49],[143.77,-4],[144.64,-37],[147.8,-36.8],[-681,-104]];
 const before=poses.map(([x,z])=>[w.floor(x,z),w.collide(x,z)]);
-const light={u:{sun:{value:new T.Vector3(.65,.6,.46)}},plants:{uniforms:{trees:{value:null}}}};
+const light={u:{sun:{value:new T.Vector3(.65,.6,.46)},highQuality:{value:1}},plants:{uniforms:{trees:{value:null}}}};
 const scene=new T.Scene(),weather=new Weather(scene,w,light);
 const {water,leaves,waterUniforms:u}=weather;
 assert.deepEqual(poses.map(([x,z])=>[w.floor(x,z),w.collide(x,z)]),before);
@@ -152,13 +152,15 @@ const camera=new T.PerspectiveCamera(64,1.6,.065,11200);
 camera.position.set(45.2,1.928,steps);camera.lookAt(45.2,0,steps-1);camera.updateMatrixWorld();
 const renderer={draws:0,getRenderTarget:()=>null,setRenderTarget(){},render(){
   this.draws++;
-  assert.equal(leaves.mesh.parent.visible,false)
+  assert.equal(leaves.mesh.parent.visible,false);
+  assert.equal(light.u.highQuality.value,1,'Keep Balanced detail in the mirror')
 }};
 weather.reflect(renderer,scene,camera,12,0,true);
 assert.equal(renderer.draws,0);assert(leaves.mesh.visible);
 const still=leaves.pos.array.slice();
 weather.reflect(renderer,scene,camera,12,1,true);
 assert.equal(renderer.draws,1);assert(water.visible);assert.deepEqual(leaves.pos.array,still);
+assert.equal(light.u.highQuality.value,1);
 camera.position.x+=.04;
 weather.reflect(renderer,scene,camera,12.032,1);
 assert.equal(renderer.draws,1);assert.notDeepEqual(leaves.pos.array,still);

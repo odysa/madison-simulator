@@ -15,12 +15,13 @@ const samples=[
   [48,49,50,51,52,53,54,55,56,57,58,59,60]
 ];
 
+const empty=new Float32Array(0);
 export class Litter{
   // Reserve a footprint for the soft part of each blade. Thin stalks can
   // cross, but a folded maple cannot push through the middle of an oak.
   // The same deterministic offsets work when crossing a streaming seam.
   constructor(X,Z,side,older){
-    this.data=[];this.bounds=new T.Box3();
+    this.buffer=empty;this.used=0;this.bounds=new T.Box3();
     if(!side)return;
     this.X=X;this.Z=Z;this.side=side;this.cols=4*side+2;
     this.space=new Array(this.cols*this.cols);
@@ -58,7 +59,6 @@ export class Litter{
     const t=rgb(col);
     const age=.19+.735*r();
     const dull=age*.131,bleach=.932+.136*r();
-    const tint=[(.768+t[0]*.279-dull*.41)*bleach,.664+t[1]*.577-dull,.597+t[2]*.725-dull*.59];
     const radius=length*.488;
     if(this.space&&!this.open(x,z,radius)){
       // Move just this leaf, using a golden-angle spiral out from its seed.
@@ -84,13 +84,24 @@ export class Litter{
     const sx=samplesX/(2*d),sz=samplesZ/(2*d);
     const phase=r()*6.283185;
     const fold=.046+.129*age*r()+.031*r();
-    this.data.push(
-      x,y,z,length, Math.cos(a),Math.sin(a),tile,ratio,
-      sx,sz,phase,fold, ...tint,cluster?1+age:age
-    );
+    // Each specimen goes to the GPU as 16 floats. Grow only when a
+    // leaf survives placement, avoiding a temporary tint and double array.
+    const i=this.used;
+    if(i===this.buffer.length){
+      const grown=new Float32Array(Math.max(16*32,2*i));
+      grown.set(this.buffer);this.buffer=grown
+    }
+    const data=this.buffer;
+    data[i]=x;data[i+1]=y;data[i+2]=z;data[i+3]=length;
+    data[i+4]=Math.cos(a);data[i+5]=Math.sin(a);data[i+6]=tile;data[i+7]=ratio;
+    data[i+8]=sx;data[i+9]=sz;data[i+10]=phase;data[i+11]=fold;
+    data[i+12]=(.768+t[0]*.279-dull*.41)*bleach;data[i+13]=.664+t[1]*.577-dull;
+    data[i+14]=.597+t[2]*.725-dull*.59;data[i+15]=cluster?1+age:age;
+    this.used+=16;
     this.bounds.expandByPoint({x,y,z});
   }
-  get count(){return this.data.length/16}
+  get count(){return this.used/16}
+  get data(){return this.buffer.subarray(0,this.used)}
   draw(styles,X,Z,size,q){
     if(!this.count)return null;
     const g=new T.InstancedBufferGeometry();
@@ -98,7 +109,7 @@ export class Litter{
     // just six corner/rib vertices. Close inspection reveals curled ends.
     g.setAttribute('position',new T.Float32BufferAttribute(domain,3));
     g.setIndex(faces);
-    const data=new T.InstancedInterleavedBuffer(new Float32Array(this.data),16,1);
+    const data=new T.InstancedInterleavedBuffer(this.buffer.slice(0,this.used),16,1);
     for(const [i,name] of ['leafOrigin','form','axis','leafColor'].entries()){
       g.setAttribute(name,new T.InterleavedBufferAttribute(data,4,4*i))
     }

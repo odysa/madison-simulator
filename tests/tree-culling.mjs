@@ -35,6 +35,39 @@ for(let species=0;species<3;species++){
     }
   }
 }
+// A turn can change a few shoots while a hidden mesh still has writes
+// pending from a previous update. Reusing a prefix needs no upload.
+{
+  const group=new T.Group(),xs=[1,5,2,7,3,8,4,9];
+  const tips=xs.map(x=>({variant:0,shade:[x,1,1],m:new T.Matrix4().makeTranslation(x,2,0)}));
+  registerTree(group,[0,0],0,tips,mat);
+  updateCanopy(new Map([[0,{node:group,lod:0}]]),0,0,2);
+  const [mesh]=group.children,{apply}=group.userData.detail[0];
+  const attrs=[mesh.instanceMatrix,mesh.instanceColor];
+  const gpu=attrs.map(a=>a.array.slice());
+  for(const a of attrs)a.clearUpdateRanges();
+  function draw(range,start,count,skip=false){
+    const versions=attrs.map(a=>a.version);
+    apply(range,false,null);
+    const expected=xs.filter(x=>x<=range);
+    assert.equal(mesh.count,expected.length);
+    for(const [i,a] of attrs.entries()){
+      const width=a.itemSize,offset=start*width,size=count*width;
+      assert.equal(a.version,versions[i]+Number(count>0));
+      assert.deepEqual(a.updateRanges,count?[{start:offset,count:size}]:[]);
+      if(skip)continue;
+      gpu[i].set(a.array.subarray(offset,offset+size),offset);
+      a.clearUpdateRanges();
+      assert.deepEqual(expected.map((_,k)=>gpu[i][width*k+(i?0:12)]),expected)
+    }
+  }
+  draw(6,3,2,true);
+  draw(2.5,1,4);
+  draw(1.5,0,0);
+  draw(2.5,0,0);
+  draw(10,1,4);
+  mesh.dispose()
+}
 const matrix=new T.Matrix4(),frustum=new T.Frustum(),ball=new T.Sphere();
 const scan=new T.OrthographicCamera(-120,120,120,-120,-120,120);
 function camera(p,quality,move=0,turn=0){

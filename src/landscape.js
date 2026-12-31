@@ -13,6 +13,9 @@ import {Litter,fallMaterial,leafPockets} from './leaf-fall.js';
 import {identity} from './foliage.js';
 import {WalkDrains,gutterDrifts} from './walk-drain.js';
 
+// At most one step of incoming grass and loose scatter. Keep this
+// bounded even after a long frame in flight or on a fast bike.
+const maxAhead=4;
 const pos=(x,y,z,a,r,h=0)=>[x+r*Math.sin(a),y+h,z+r*Math.cos(a)];
 const litter=[0xd55516,0xf5ab21,0x963a16,0xf39b18,0xd97716,0xffbc30,0xd65914,0xb06621,0x974213,0xeda72b,0xa34314,0xd58b1f,0xdaa935];
 const randColor=(list,r)=>list[Math.floor(r()*list.length)];
@@ -55,12 +58,19 @@ function square(w,light,x,z,size,layer,q,turf,fall,parent){
   const seed=6719*x+15373*z;
   const r=random(seed+layer*772);
   if(layer===2)return colorGrass(meadow(w,turf,x,z,size,q,r));
-  const ground=layer===0?null:new Litter(x,z,size,parent),bush=new Batch();
-  const covers=w.areasGrid.get(x,z).filter(a=>a[0]===5||a[0]===6);
-  const trees=[...w.treesGrid.near(x+size*.5,z+size*.5,size*.5+12)];
+  const ground=layer===0?null:new Litter(x,z,size,parent);
+  const trees=layer===0?null:w.treesGrid.near(x+size*.5,z+size*.5,size*.5+12);
   if(layer===3){
     const species=new Map();
-    leafPockets(w,x,z,size,q,trees,(u,v,a,width,col,t)=>{
+    // leafPockets seeds extend 2 m beyond a cell. Cover can only
+    // be positive within sqrt(.33) times the tree's height.
+    const close=[];
+    for(const t of trees){
+      if(t[3])continue;
+      const reach=2+.575*t[2];
+      if(t[0]+reach>=x&&t[0]-reach<=x+size&&t[1]+reach>=z&&t[1]-reach<=z+size)close.push(t)
+    }
+    leafPockets(w,x,z,size,q,close,(u,v,a,width,col,t)=>{
       // Small isolated tree wells on paved walks have no deep drifts.
       if(t?.crownScale)return;
       if(t&&!species.has(t))species.set(t,identity(t).species);
@@ -69,6 +79,7 @@ function square(w,light,x,z,size,layer,q,turf,fall,parent){
     return ground.draw(fall,x,z,size,q)
   }
   if(layer===0){
+    const bush=new Batch();
     riverbank(w,bush,x,z);
     // Planted borders are sampled in the actual mapped garden outlines.
     for(const p of w.gardensGrid.get(x,z)){
@@ -92,11 +103,12 @@ function square(w,light,x,z,size,layer,q,turf,fall,parent){
         }
       }
     }
+    const covers=w.areasGrid.get(x,z).filter(a=>a[0]===6);
     // The paths wind between open stretches and patches of woodland.
     for(let i=0;i<(w.texturedShore?14:45);i++){
       const u=x+size*r(),v=z+size*r(),y=w.altitude(u,v);
       const shore=u< -35&&v<36&&y<2.36;
-      const outdoors=covers.some(([type,p])=>type===6&&inPolygon(p,u,v));
+      const outdoors=covers.some(([,p])=>inPolygon(p,u,v));
       if(!(shore||outdoors)||y<.29||!w.onLawn(u,v))continue;
       const hedge=r()<.34,straw=shore&&!w.texturedShore&&r()<.286;
       const H=(.156+r()**1.46*.61)*(hedge?1.42:1);
@@ -109,7 +121,12 @@ function square(w,light,x,z,size,layer,q,turf,fall,parent){
         plant(bush,X,w.altitude(X,Z)-h*.137,Z,h*1.16,h*(hedge?1.65:.89),hedge?41:straw?43:40,shade(co,.73+.44*r()),r,hedge?3:2)
       }
     }
-  }else if(layer===1){
+    if(!bush.idx.length)return null;
+    const g=new T.Group(),m=bush.mesh(light.plants,true);
+    m.userData.depth=light.plantDepth;g.add(m);
+    return g
+  }
+  if(layer===1){
     pathLeaves(w,x,z,size,q,(u,v)=>{
       const color=shade(randColor(litter,r),.539+r()*.493);
       ground.add(w,u,v,r()*TAU,.059+r()*.102,color);
@@ -118,15 +135,20 @@ function square(w,light,x,z,size,layer,q,turf,fall,parent){
     // A light scattering of curled leaves with heavier drifts under crowns.
     for(const t of trees){
       const [a,c,h,pine]=t;if(pine)continue;
+      // The broad spatial grid extends well beyond a cell. Skip trees
+      // whose entire wind-shifted scatter misses it. Those samples only
+      // advance the tree's private seed, never the cell's random stream.
+      const radius=t.crownScale ? .86 : Math.min(11,.586*h);
+      const shift=h*.079,center=a-shift,reach=radius*1.035;
+      if(center+reach<x||center-reach>x+size||c+reach<z||c-reach>z+size)continue;
       const k=random(t.id*742+983),species=identity(t).species;
       // A few leaves caught in each small well. Isolate their seed
       // so surrounding scatter and mature trees retain their colors.
-      const radius=t.crownScale ? .86 : Math.min(11,.586*h);
       const n=t.crownScale?4:q===2?627:q===1?462:306;
       const sample=t.crownScale?random(t.id*742+984):r;
       for(let i=0;i<n;i++){
         const angle=k()*TAU,l=radius*(.034+Math.pow(k(),.692));
-        const u=a+Math.sin(angle)*l-h*.079,v=c+Math.cos(angle)*l;
+        const u=a+Math.sin(angle)*l-shift,v=c+Math.cos(angle)*l;
         if(u<x||v<z||u>=x+size||v>=z+size||w.altitude(u,v)<.322)continue;
         ground.add(w,u,v,sample()*TAU,.076+sample()*.117,shade(randColor(litter,sample),.728+.59*sample()),species)
       }
@@ -137,14 +159,7 @@ function square(w,light,x,z,size,layer,q,turf,fall,parent){
       ground.add(w,u,v,r()*TAU,.072+r()*.094,randColor(litter,r))
     }
   }
-  const g=new T.Group();
-  if(bush.idx.length){
-    const m=bush.mesh(light.plants,true);
-    m.userData.depth=light.plantDepth;g.add(m)
-  }
-  if(ground?.count)return ground.draw(fall,x,z,size,q);
-  if(!g.children.length)return null;
-  return g
+  return ground.draw(fall,x,z,size,q)
 }
 export class Landscape{
   constructor(scene,w,light){
@@ -159,29 +174,51 @@ export class Landscape{
   update(x,z,q=1,sync=false){
     // Keep the grass radius ahead of its fade even at riding speed,
     // without rebuilding the shrub and fallen-leaf cells any sooner.
-    if(!sync&&q===this.q&&Math.hypot(x-this.px,z-this.pz)<.969)return false;
-    const all=sync||q!==this.q||Math.hypot(x-this.plantX,z-this.plantZ)>=2.45;
+    const dx=x-this.px,dz=z-this.pz,d=Math.hypot(dx,dz);
+    const continuous=!sync&&q===this.q;
+    const ahead=continuous?this.ahead:null;
+    if(continuous&&d<.969){
+      // Use a frame between refreshes for at most one upcoming patch.
+      // Stop preparing cells if the player stops or turns away.
+      if(ahead?.jobs.length&&d>ahead.progress){
+        if(dx*ahead.dx+dz*ahead.dz<.8*d*ahead.step)this.ahead=null;
+        else{
+          ahead.progress=d;
+          const [key,a,b,size,l]=ahead.jobs.shift();
+          ahead.ready.set(key,square(this.w,this.light,a,b,size,l,q,this.turf,this.fall))
+        }
+      }
+      return false
+    }
+    this.ahead=null;
+    const all=!continuous||Math.hypot(x-this.plantX,z-this.plantZ)>=2.45;
     this.px=x;this.pz=z;this.q=q;
     this.grade.update(this.w,x,z);
     this.drains?.update(x,z,q);
     const jobs=[],seen=new Set();
-    const layer=(size,radius,l)=>{
-      for(let i=Math.floor((x-radius)/size);i<=Math.floor((x+radius)/size);i++){
-        for(let j=Math.floor((z-radius)/size);j<=Math.floor((z+radius)/size);j++){
-          const a=i*size,b=j*size,key=q+'-'+l+'-'+i+'_'+j;
-          if(Math.hypot(x-clamp(x,a,a+size),z-clamp(z,b,b+size))>radius)continue;
-          seen.add(key);
-          if(!this.cells.has(key))jobs.push([key,a,b,size,l]);
+    const layer=(size,radius,l,plan=null)=>{
+      const queue=plan||jobs;
+      const X=plan?x+dx:x,Z=plan?z+dz:z;
+      for(let i=Math.floor((X-radius)/size);i<=Math.floor((X+radius)/size);i++){
+        for(let j=Math.floor((Z-radius)/size);j<=Math.floor((Z+radius)/size);j++){
+          const a=i*size,b=j*size;
+          if(Math.hypot(X-clamp(X,a,a+size),Z-clamp(Z,b,b+size))>radius)continue;
+          const key=q+'-'+l+'-'+i+'_'+j;
+          if(!plan)seen.add(key);
+          if(this.cells.has(key))continue;
+          queue.push([key,a,b,size,l]);
+          if(plan&&queue.length===maxAhead)return
         }
       }
     };
+    const loose=q===0?19:31,grass=[8.6,10.,11.7][q];
     if(all){
       this.plantX=x;this.plantZ=z;
       layer(16,q===0?39:q===1?59:79,0);
-      layer(16,q===0?19:31,1);
+      layer(16,loose,1);
       layer(8,12.24,3)
     }
-    layer(4,[8.6,10.,11.7][q],2);
+    layer(4,grass,2);
     const turfPrefix=q+'-2-';
     for(const [key,m] of this.cells)if((all||key.startsWith(turfPrefix))&&!seen.has(key)){
       if(m)release(m);this.cells.delete(key)
@@ -192,7 +229,10 @@ export class Landscape{
       // pockets. Reserve even the leaves just outside each pocket.
       const parent=l===3?this.cells.get(q+'-1-'+Math.floor(a/16)+'_'+Math.floor(b/16)):null;
       const older=parent?.userData.patch.source;
-      const m=square(this.w,this.light,a,b,size,l,q,this.turf,this.fall,older);
+      // Only use a prepared result when this exact key is requested.
+      // Empty cells are valid hits. A miss always builds synchronously.
+      const m=ahead?.ready.has(key)?ahead.ready.get(key):
+        square(this.w,this.light,a,b,size,l,q,this.turf,this.fall,older);
       this.cells.set(key,m);
       if(m&&l){
         m.userData.patch=patchView(m,l,q);
@@ -201,6 +241,16 @@ export class Landscape{
       if(m){this.scene.add(m);if(!l)changed=true}
     }
     for(const m of this.cells.values())m?.userData.detail?.(x,z);
+    // Forecast one normal step. Skip jumps, forced refreshes and quality changes.
+    // Dense pockets depend on the neighbouring loose scatter and must
+    // stay in the main pass. Unused patches never acquire GPU buffers.
+    if(continuous&&d<1.4){
+      const next=[];
+      layer(4,grass,2,next);
+      if(!all&&next.length<maxAhead&&Math.hypot(x+dx-this.plantX,z+dz-this.plantZ)>=2.45)
+        layer(16,loose,1,next);
+      if(next.length)this.ahead={dx,dz,step:d,progress:.03,jobs:next,ready:new Map()}
+    }
     return changed
   }
 }

@@ -11,7 +11,7 @@ import {grassField,grassBase,grassNear,grassFinish} from './grass-field.js';
 import {common,material,relief} from './light.js';
 import {closeSurface} from './closeup.js';
 import {physicallyBased} from './surface.js';
-import {asphaltBase,asphaltFine,asphaltWear} from './road-surface.js';
+import {asphaltFine,asphaltWear} from './road-surface.js';
 import {clamp,dist,bbox} from './geo.js';
 import {oneWay} from './oneway.js';
 import {fitLandings} from './quay-grade.js';
@@ -36,24 +36,30 @@ ${walkPreamble}
 varying vec3 vP,vN;
 varying vec2 vUv;
 varying float groundLens;
-float seam(vec2 uv,float w){
+float seamGrad(vec2 uv,vec2 dx,float w){
   vec2 f=abs(fract(uv-.5)-.5);
-  vec2 dx=fwidth(uv)*.6;
   vec2 edge=smoothstep(vec2(w)-dx,vec2(w)+dx,f);
   return (1.-edge.x*edge.y);
+}
+float seam(vec2 uv,float w){return seamGrad(uv,fwidth(uv)*.6,w);}
+vec4 gtex(float id,vec2 uv,vec2 dx,vec2 dy){
+  return textureGrad(palette,vec3(uv,id),dx,dy);
 }
 ${mallFunctions}
 ${lakeshorePaint}
 ${recPaint}
 void main(){
-  if(vP.y<.001)discard;
-  // A separate continuous mesh owns the Terrace and the hard water's edge.
-  if(vP.x>=-24. && vP.x<=144. && vP.z>=-20.){
-    float end=vP.x>64.?10.22:40.;
-    if(vP.z<end)discard;
-  }
+  #ifdef GROUND_CLIP
+    if(vP.y<.001)discard;
+    // A separate continuous mesh owns the Terrace and the hard water's edge.
+    if(vP.x>=-24. && vP.x<=144. && vP.z>=-20.){
+      float end=vP.x>64.?10.22:40.;
+      if(vP.z<end)discard;
+    }
+  #endif
   vec4 m=texture2D(groundMap,vUv);
   vec2 p=vP.xz;
+  vec2 dpx=dFdx(p),dpy=dFdy(p);
   vec3 detail=tex(31.,p*.026).rgb-.5;
   float trail=0.,verge=0.,shoulder=0.;
   #ifdef TEMIN
@@ -83,15 +89,53 @@ void main(){
   // Sharpen nearby surveyed curbs within the footprint of a mask texel.
   m.rgb=mix(m.rgb,smoothstep(vec3(.132),vec3(.868),m.rgb),.69*(1.-smoothstep(7.,34.,d)));
   vec3 base;
-  vec2 uv=mat2(.99984,-.018,.018,.99984)*p;
+  mat2 rotUV=mat2(.99984,-.018,.018,.99984);
+  vec2 uv=rotUV*p,duvx=rotUV*dpx,duvy=rotUV*dpy;
   vec2 stoneUV=uv/1.98;
-  float joint=seam(stoneUV,.0038)*.21+seam(stoneUV,.015)*.038;
-  ${walkJoints}
+  float joint=0.;
   ${mallJoints}
-  vec3 fineStone=tex(37.,p/1.94).rgb;
-  vec3 pavement=mix(tex(2.,p/4.31).rgb,fineStone,.81)*(1.-joint)*vec3(1.027,1.032,1.064);
-  pavement*=.956+.084*hash12(floor(stoneUV));
-  ${asphaltBase}
+  float bank=1.-smoothstep(.1,.78,vP.y);
+  float edgeDrift=verge;
+  float woodland=(1.-smoothstep(.12,.479,m.r))*smoothstep(.483,.703,m.b)*smoothstep(.478,.713,m.g);
+  bool needPave=m.r>.001&&(m.b<.999||m.g<.999);
+  #ifdef STATE_MALL
+    needPave=needPave||onMall;
+  #endif
+  bool needAsphalt=m.g>.001&&m.b<.999;
+  #if defined(REC_COURTS)||defined(NIELSEN_COURTS)
+    needAsphalt=true;
+  #endif
+  bool needGravel=m.b>.001&&m.r<.999&&m.g<.999;
+  #ifdef REC_COURTS
+    needGravel=true;
+  #endif
+  bool needBlocks=m.b>.001&&m.r>.001&&m.g<.999;
+  float leafMask=clamp((1.-m.a)*4.1+detail.z*.72+.061,0.,1.);
+  bool needForest=(m.b>.001&&m.g>.001)||edgeDrift>.001||(d<49.&&m.r<.999&&leafMask>.62);
+  bool needLawn=(m.r<.999&&m.g<.999&&m.b<.999)||woodland>.001;
+  bool needFineStone=needPave||needGravel||bank>.001||(needAsphalt&&d<135.);
+
+  vec3 fineStone=needFineStone?gtex(37.,p/1.94,dpx/1.94,dpy/1.94).rgb:vec3(0.);
+  vec3 pavement=vec3(0.);
+  if(needPave){
+    vec2 stoneDx=(abs(duvx)+abs(duvy))*(.6/1.98);
+    joint=seamGrad(stoneUV,stoneDx,.0038)*.21+seamGrad(stoneUV,stoneDx,.015)*.038;
+    ${walkJoints}
+    #ifdef STATE_MALL
+      if(onMall)joint=0.;
+    #endif
+    pavement=mix(gtex(2.,p/4.31,dpx/4.31,dpy/4.31).rgb,fineStone,.81)*(1.-joint)*vec3(1.027,1.032,1.064);
+    pavement*=.956+.084*hash12(floor(stoneUV));
+  }
+  vec2 asphaltUV=(p+.277*detail.rg)/3.62;
+  vec3 grit=vec3(0.),asphalt=vec3(0.);
+  float wheelGloss=0.,castStone=0.;
+  if(needAsphalt){
+    mat2 gRot=mat2(.862,.507,-.507,.862)/1.93;
+    grit=gtex(45.,gRot*p+detail.rg*.036,gRot*dpx,gRot*dpy).rgb;
+    asphalt=mix(gtex(3.,asphaltUV,dpx/3.62,dpy/3.62).rgb,grit,.471);
+    asphalt*=vec3(.954,.966,.981)*(.995+.211*detail.y+.129*detail.x);
+  }
   ${grassBase}
   bool dirt=m.b>.47,hard=m.r>.47,drive=m.g>.47;
   // Loose limestone is scanned separately from pavement. Keep its
@@ -103,9 +147,9 @@ void main(){
   if(detailId==6.)closeUV=grainUV;
   vec2 smoothUV=closeUV;
   float nearby=1.-smoothstep(11.,24.,d);
-  vec3 gravel=tex(5.,p/2.489).rgb;
-  vec3 blocks=tex(4.,uv/1.8).rgb;
-  vec3 forest=tex(38.,p/1.75+detail.yx*.127).rgb*vec3(.87,.899,.864);
+  vec3 gravel=needGravel?gtex(5.,p/2.489,dpx/2.489,dpy/2.489).rgb:vec3(0.);
+  vec3 blocks=needBlocks?gtex(4.,uv/1.8,duvx/1.8,duvy/1.8).rgb:vec3(0.);
+  vec3 forest=needForest?gtex(38.,p/1.75+detail.yx*.127,dpx/1.75,dpy/1.75).rgb*vec3(.87,.899,.864):vec3(0.);
   if(nearby>0.&&detailId>1.){
     float depth=detailId==2.?.011:detailId==4.?.012:detailId==3.?.0048:detailId==6.?.0082:.0025;
     vec4 hit=closeSample(detailId,closeUV,vP,normalize(vN),depth);
@@ -119,20 +163,18 @@ void main(){
   }
   ${mallFinish}
   ${grassFinish}
-  #ifdef LAKESHORE_FIELDS
-    lawn=turfAt(lawn,grassTone,p);
-  #endif
   // Preserve the irregular breaks in the woodland and leaf covering.
-  vec3 patchwork=tex(31.,mat2(.864,.503,-.503,.864)*p*.186+detail.xy*.062).rgb-.5;
-  vec2 tuftUV=mat2(.677,.736,-.736,.677)*sod*.813;
-  vec3 cutEnds=tex(31.,tuftUV+patchwork.xz*.11).rgb-.5;
-  float woodland=(1.-smoothstep(.12,.479,m.r))*smoothstep(.483,.703,m.b)*smoothstep(.478,.713,m.g);
+  bool needPatch=woodland>.001||edgeDrift>.001||d<26.;
+  mat2 patchRot=mat2(.864,.503,-.503,.864)*.186;
+  vec3 patchwork=needPatch?gtex(31.,patchRot*p+detail.xy*.062,patchRot*dpx,patchRot*dpy).rgb-.5:vec3(0.);
+  mat2 tuftRot=mat2(.677,.736,-.736,.677)*.813;
+  vec2 tuftUV=tuftRot*sod;
+  vec3 cutEnds=needPatch?gtex(31.,tuftUV+patchwork.xz*.11,tuftRot*dpx,tuftRot*dpy).rgb-.5:vec3(0.);
   float corridor=step(p.x,-214.)*step(-999.,p.x)*(1.-smoothstep(-40.,65.,p.y));
   float clearing=smoothstep(.73,.998,m.a+patchwork.x*.292+detail.b*.226);
   vec3 understory=mix(forest*vec3(.963,1.041,.947),lawn*vec3(1.078,.964,.911),
     clearing*(.618+corridor*.347));
-  gravel=mix(gravel,fineStone,.46-.362*nearby)*vec3(.96,.998,1.03);
-  float edgeDrift=verge;
+  if(needGravel)gravel=mix(gravel,fineStone,.46-.362*nearby)*vec3(.96,.998,1.03);
   #ifdef TEMIN
     if(trail>.01){
       float mottling=tex(31.,p*.329+detail.yz*.056).x-.5;
@@ -158,7 +200,6 @@ void main(){
   #endif
   ${walkEdges}
   base=mix(base,forest*vec3(.98,.876,.786),edgeDrift*.84);
-  float leafMask=clamp((1.-m.a)*4.1+detail.z*.72+.061,0.,1.);
   // Dry leaves collect between exposed roots and where foot traffic has
   // pushed them off the stone. Preserve the contrast of the curled edges
   // while blending the colour into the undergrowth at distance.
@@ -177,20 +218,22 @@ void main(){
   }
   if(d<49.){
     // Wind collects smaller dry leaves into pockets at the edges of a path.
-    vec2 litter=mat2(.887,.462,-.462,.887)*p/2.05;
-    vec4 leaves=tex(hash12(floor(litter))>.834?71.:70.,litter);
     float pile=leafMask*smoothstep(-.063,.151,detail.b)+woodland*(.24+.18*patchwork.z);
     float cover=max(pile,edgeDrift+.151*trail);
     // The close pass has curled blades with true parallax. Reserve the
     // footprint texture for distances where individual detail is subpixel.
     cover=clamp(cover,0.,1.)*(1.-smoothstep(23.,42.,d))*smoothstep(6.37,14.3,d/groundLens);
-    base=mix(base,leaves.rgb/max(.26,leaves.a),smoothstep(.29,.66,leaves.a)*cover*.82);
+    if(cover>.001){
+      mat2 litRot=mat2(.887,.462,-.462,.887)/2.05;
+      vec2 litter=litRot*p;
+      vec4 leaves=gtex(hash12(floor(litter))>.834?71.:70.,litter,litRot*dpx,litRot*dpy);
+      base=mix(base,leaves.rgb/max(.26,leaves.a),smoothstep(.29,.66,leaves.a)*cover*.82);
+    }
     float stain=smoothstep(.62,1.,leafMask)*smoothstep(.014,.27,detail.y);
     base=mix(base,forest,stain*.39*(1.-m.r));
   }
   base*=1.+detail.y*.17;
-  float bank=1.-smoothstep(.1,.78,vP.y);
-  base=mix(base,mix(tex(9.,p*.3).rgb,fineStone,.73)*.738,bank);
+  if(bank>.001)base=mix(base,mix(gtex(9.,p*.3,dpx*.3,dpy*.3).rgb,fineStone,.73)*.738,bank);
   base*=.78+.22*smoothstep(.04,.26,vP.y);
   vec3 N=normalize(vN);
   float sh=visibility(vP,N);
@@ -338,8 +381,10 @@ export function terrainGeo(w,x,z,step,scale){
   const dto=scale*128+4;
   const vertex=(i,j,skirt=false)=>{
     const X=x+i*step,Z=z+j*step;
-    const y=w.altitude(X,Z);
-    positions.push(X,y-(skirt?Math.min(7,step*.65):0),Z);
+    const raw=w.altitude(X,Z);
+    const drop=Math.min(7,step*.65);
+    const y=skirt?(raw>.002?Math.max(.002,raw-drop):raw-drop):raw;
+    positions.push(X,y,Z);
     const nx=w.altitude(X-1.5,Z)-w.altitude(X+1.5,Z),
       nz=w.altitude(X,Z-1.5)-w.altitude(X,Z+1.5);
     const d=Math.hypot(nx,3,nz);
@@ -365,10 +410,15 @@ export function terrainGeo(w,x,z,step,scale){
     }
   }
   fitLandings(w,x,z,step,positions,normals,uv,indices,scale);
+  let minY=Infinity;
+  for(let i=1;i<positions.length;i+=3)minY=Math.min(minY,positions[i]);
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
   g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(indices);
+  // Only tiles touching lake level or the Terrace cutout need fragment discard;
+  // omitting discard on inland tiles keeps hardware early-Z / HSR active.
+  g.userData.needsClip=minY<=.0015||(x+128>=-24&&x<=144&&z+128>=-20&&z<=40);
   return g;
 }
 
@@ -379,7 +429,9 @@ export function buildGround(w,light,x,z,lod,walk){
   const t=splat(w,x,z,scale);
   const bank=shoulderField(w.roadsGrid.get(x,z),x,z);
   const extra=bank?{shoulders:{value:bank},tileOrigin:{value:new T.Vector2(x,z)}}:{};
-  const defines=bank?{TEMIN:1}:{};
+  // Three includes define insertion order in the program key. Match warmup.
+  const defines=g.userData.needsClip?{GROUND_CLIP:1}:{};
+  if(bank)defines.TEMIN=1;
   if((z===128&&x>=128)||(z===256&&x>=768))defines.STATE_MALL=1;
   if(w.nielsenCourts&&w.areasGrid.get(x,z).includes(w.nielsenCourts))defines.NIELSEN_COURTS=1;
   else if(recTile(w,x,z))defines.REC_COURTS=1;

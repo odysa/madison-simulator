@@ -24,10 +24,10 @@ function station(p,style,seed,room,partner,speaker){
 }
 
 const head=new Matrix4(),wrist=new Vector3();
-function waitOn(actor,entry,camera,dt,t){
+function waitOn(actor,entry,customer,dt,t){
   const {matrices:m,dx,dz,x,z,scale,style}=actor;
-  const u=camera.position.x-x,v=camera.position.z-z;
-  const near=clamp(4.74-entry.d)*clamp((u*dx+v*dz-.73)*1.43);
+  const u=customer.x-x,v=customer.z-z;
+  const near=clamp(4.74-entry.body.center.distanceTo(customer))*clamp((u*dx+v*dz-.73)*1.43);
   const turn=near*clamp(Math.atan2(u*dz-v*dx,u*dx+v*dz),-.75,.75);
   const ease=1-Math.exp(-7.1*dt);
   actor.gaze+=(turn-actor.gaze)*ease;
@@ -72,7 +72,7 @@ export class IndoorPeople{
     this.clip=new Matrix4();this.view=new Frustum();
     this.shadows=new IndoorShadows(room.scene,Math.max(1,this.cast.length))
   }
-  tick(time,dt,camera,quality){
+  tick(time,dt,camera,quality,customer=camera.position){
     camera.updateWorldMatrix(true,false);
     this.clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     this.view.setFromProjectionMatrix(this.clip,camera.coordinateSystem,camera.reversedDepth);
@@ -103,7 +103,7 @@ export class IndoorPeople{
       if(entry.last==null||dt&&d<6||time-entry.last>(dt&&d<13?.05:.112)||time<entry.last){
         entry.travel=agent.start+time;
         animateStudent(actor,entry,this.floor,time);
-        if(!agent.seated)waitOn(actor,entry,camera,time-(entry.last??(time-dt)),time);
+        if(!agent.seated)waitOn(actor,entry,customer,time-(entry.last??(time-dt)),time);
         actor.visitor?.update(actor);
         entry.last=time
       }

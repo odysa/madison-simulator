@@ -27,7 +27,7 @@ export class Sailing{
     this.auto=true;this.sheet=idealSheet(this.air.angle);
     this.crew=this.air.tack;this.boom=-this.crew*eased;
     this.look=this.heel=this.rollRate=this.rudder=this.load=0;
-    this.chase=this.zoomed=false;this.orbitPitch=null;
+    this.chase=this.zoomed=this.preferChase=false;this.orbitPitch=null;
     this.stop()
   }
   stop(){
@@ -43,6 +43,7 @@ export class Sailing{
     p.stop();
     const pitch=clamp(place.pitch??-7,-15,-6);
     Object.assign(s,spot,{foot:0,pitch,speed:0});
+    this.chase=this.preferChase;
     p.eye=1.235;p.lastNotice=0;
     this.sounding.update(p.world,s.x,s.z);
     this.zoomed=false;this.orbitPitch=null;

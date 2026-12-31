@@ -39,7 +39,7 @@ vec3 rayWall(vec3 col,vec3 p,vec3 n,vec2 sub,float id,float mip){
   }
   return col*base;
 }
-RayHit rayTrace(vec3 origin,vec3 dir,float start,float farLimit){
+RayHit rayTrace(vec3 origin,vec3 dir,float start,float farLimit,bool shadow){
   RayHit closest;
   closest.range=farLimit;
   closest.normal=vec3(0.,1.,0.);
@@ -60,6 +60,7 @@ RayHit rayTrace(vec3 origin,vec3 dir,float start,float farLimit){
       node=0;end=stationary;
     }
     vec4 lo=rayRead(node),hi=rayRead(node+1);
+    // Subtract before scaling to preserve small offsets on near-parallel rays.
     vec3 a=(lo.xyz-origin)*recip,b=(hi.xyz-origin)*recip;
     vec3 t0=min(a,b),t1=max(a,b);
     float enter=max(start,max(t0.x,max(t0.y,t0.z)));
@@ -67,10 +68,10 @@ RayHit rayTrace(vec3 origin,vec3 dir,float start,float farLimit){
     if(enter>leave){node=int(lo.w);continue;}
     if(hi.w==0.){node+=2;continue;}
     node=int(lo.w);
-    int f=int(hi.w);
+    int f=int(hi.w),count=f&7,first=end+4*(f>>3);
     for(int k=0;k<5;k++){
-      if(k>=(f&7))break;
-      int o=end+4*((f>>3)+k);
+      if(k>=count)break;
+      int o=first+4*k;
       vec4 v0=rayRead(o),edge1=rayRead(o+1),edge2=rayRead(o+2);
       // Two-sided Möller–Trumbore with coordinates for foliage coverage.
       vec3 pv=cross(dir,edge2.xyz);
@@ -84,6 +85,13 @@ RayHit rayTrace(vec3 origin,vec3 dir,float start,float farLimit){
       if(v<0.||u+v>1.)continue;
       float t=dot(edge2.xyz,qv)/det;
       if(t<start||t>=closest.range)continue;
+      // Sun rays need the nearest distance and layer, including gaps in
+      // leaves and punched metal. Opaque faces need no fourth atlas read.
+      if(shadow&&edge1.w==0.){
+        closest.range=t;
+        closest.layer=0.;
+        continue;
+      }
       vec4 meta=rayRead(o+3);
       vec3 n=normalize(cross(edge1.xyz,edge2.xyz))*sign(det);
       vec3 col=rayColor(v0.w);
@@ -110,7 +118,7 @@ RayHit rayTrace(vec3 origin,vec3 dir,float start,float farLimit){
       closest.layer=edge1.w;
     }
   }
-  if(wall>=1.){
+  if(!shadow&&wall>=1.){
     float t=closest.range;
     closest.diffuse=rayWall(closest.diffuse,origin+dir*t,closest.normal,wallUV,wall,
       clamp(log2(max(1.,t*1.05)),.81,3.48));
@@ -139,13 +147,17 @@ vec3 traceReflection(vec3 fallback,vec3 p,vec3 n,vec3 ray,float amount,float bot
   if(amount<.009||dot(ray,n)<.001)return fallback;
   vec2 grid=gl_FragCoord.xy*rayViewport.xy-.5;
   vec2 fraction=fract(grid);
+  // Keep nearest taps inside the active viewport on a larger target.
+  // The sampler clamps the lower edge at zero as before.
+  vec2 scale=1./vec2(textureSize(rayReflection,0));
+  vec2 last=rayViewport.zw-.5;
   float z=log2(1.+distance(p,cameraPosition))*.166666667+.042;
   vec3 result=vec3(0.);
   float coverage=0.;
   for(int i=0;i<4;i++){
     vec2 cell=vec2(i&1,i>>1);
     vec2 w=1.-abs(fraction-cell);
-    vec4 s=texture2D(rayReflection,(floor(grid)+cell+.5)*rayViewport.zw);
+    vec4 s=texture2D(rayReflection,min(floor(grid)+cell+.5,last)*scale);
     float confidence=1.-smoothstep(.007,.037,abs(z-s.a));
     float weight=w.x*w.y*confidence;
     result+=s.rgb*weight;

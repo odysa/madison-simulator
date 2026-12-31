@@ -6,7 +6,7 @@ import {finish} from './scenery-build.js';
 import {gardenSteps} from './terrace-garden.js';
 import {terraceWells} from './terrace-wells.js';
 import {terraceMenus} from './terrace-menus.js';
-import {table} from './terrace-seats.js';
+import {seatGeometry} from './terrace-seats.js';
 import {pavilion} from './bandstand.js';
 import {waterline,stepRun,onTread} from './waterfront.js';
 import {furniture,contacts} from './enamel.js';
@@ -93,6 +93,7 @@ export class Terrace{
   *assemble(scene,w,light){
     this.scene=scene;this.w=w;this.light=light;
     this.root=new T.Group();this.groups=new Map();this.inactive=new Map();
+    this.seatFrames=new Map();
     Object.assign(this,furniture(light));
     const b=new Batch();
     pavilion(b,w);
@@ -148,7 +149,9 @@ export class Terrace{
         for(const cell of this.groups.values())this.park(cell);
         this.trim(spareBytes)
       }
-      if(distance>165&&this.inactive.size)this.trim(0);
+      if(distance>165&&(this.inactive.size||this.seatFrames.size)){
+        this.trim(0);this.seatFrames.clear()
+      }
       return false
     }
     this.root.visible=true;
@@ -164,9 +167,9 @@ export class Terrace{
       if(cell.lod===lod)continue;
       this.park(cell);
       if(!cell.cache[lod]){
-        const m=new Batch();
-        for(const s of cell.sets)table(m,this.w,s,lod);
-        const node=m.mesh(this.paint,lod<2);node.userData.depth=this.depth;
+        const node=new T.Mesh(seatGeometry(cell.sets,lod,this.seatFrames),this.paint);
+        if(lod<2)node.layers.enable(1);
+        node.userData.depth=this.depth;
         cell.cache[lod]=node;this.root.add(node)
       }
       this.inactive.delete(cell.cache[lod]);

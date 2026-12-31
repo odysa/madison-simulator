@@ -6,7 +6,7 @@ import {danceView,frameDance} from './dance-view.js';
 
 const NEAREST=.7,FARTHEST=185;
 
-/** One local avatar shared by the drone and the dance camera. */
+/** One local avatar shared by the drone, dance and third-person cameras. */
 export class DronePilot{
   dancing=false;
   head=null;
@@ -44,7 +44,8 @@ export class DronePilot{
     const {state,player,drone,character,interior}=this.game;
     this.head=null;
     // A sailor is already drawn aboard with both hands on the boat.
-    const shown=this.dancing||drone.flying&&state.mode!=='sail';
+    const following=this.game.thirdPerson.active&&!this.dancing;
+    const shown=this.dancing||following||drone.flying&&state.mode!=='sail';
     if(!shown){
       if(this.company?.records.size)this.company.remove(this.id);
       return
@@ -56,9 +57,9 @@ export class DronePilot{
     if(d<NEAREST||d>FARTHEST)company.hide(id);
     else{
       const wave=this.gesture?.kind==='wave';
-      company.draw({id,name:'You',seat:0,dance:wave?null:this.gesture},
-        {x,z,y:foot,yaw,mode,character,forward:0,side:0,paused:false,interior:interior?.id||0,
-          perched:player.perched,piloting:drone.flying?drone:null},wave?(performance.now()-this.gesture.started)*.001:Infinity,time,dt,d,q);
+      company.draw({id,name:'You',seat:0,dance:wave?null:this.gesture,snack:following?this.game.snack?.presence:undefined},
+        {x,z,y:foot+player.hop,yaw,mode,character,forward:following?player.forward:0,side:following?player.side:0,paused:false,interior:interior?.id||0,
+          perched:player.raised,piloting:drone.flying?drone:null},wave?(performance.now()-this.gesture.started)*.001:Infinity,time,dt,d,q);
       const {actor}=company.records.get(id);
       actor.mesh.updateMatrix();
       this.head=this.crown.set(0,.234,0).applyMatrix4(actor.matrices.head).applyMatrix4(actor.mesh.matrix)

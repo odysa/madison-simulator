@@ -45,8 +45,8 @@ const set=(el,label)=>{if(el.textContent!==label)el.textContent=label};
 const rotate=(el,a,x=50,y=50)=>el.setAttribute('transform','rotate('+a.toFixed(1)+' '+x+' '+y+')');
 
 export class SailingPanel{
-  constructor({hud,player,guide,game,activity,active,focus,dock}){
-    Object.assign(this,{player,guide,game,activity,active,focus,dock});
+  constructor({hud,player,guide,game,activity,active,focus,dock,viewed}){
+    Object.assign(this,{player,guide,game,activity,active,focus,dock,viewed});
     const panel=this.panel=document.createElement('section');
     panel.id='sail-panel';
     panel.className='glass';
@@ -99,7 +99,7 @@ export class SailingPanel{
     if(!this.active()||this.player.state.mode!=='sail')return;
     const {player,game}=this,s=player.sail,started=s.engaged;
     if(command==='view'){
-      s.camera();
+      this.viewed?.(s.camera());
       game.optics.temporal.reset();game.optics.rays.reset();
       game.force=true
     }else{

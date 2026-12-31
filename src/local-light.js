@@ -54,7 +54,7 @@ export const applyLocal=`
 #ifdef LOCAL_LIGHT
   vec4 sampleLight=ambient/total;
   vec3 incoming=sampleLight.rgb*.25;
-  float shortShadow=sampleLight.a*mix(.413,1.,texture2D(colorBuffer,v).a);
+  float shortShadow=sampleLight.a*mix(.413,1.,center.a);
   vec3 remove=mix(vec3(.316,.298,.247),vec3(.378,.312,.212),afternoon);
   vec3 indirect=1.193*incoming/(vec3(.205)+color*color);
   color*=mix(vec3(1.),(vec3(1.)-remove*shortShadow)*sqrt(vec3(1.)+indirect),localStrength);

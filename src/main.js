@@ -1,6 +1,7 @@
 import {track,log} from './posthog.js';
 import './style.css';
 import './hud.css';
+import {profiling} from '../devtool/perf/enabled.js';
 import './panels.css';
 import './activities.css';
 import {activityList,featureGames} from './activities.js';
@@ -56,6 +57,7 @@ const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
 let seen,stored={};
 try{stored=JSON.parse(seen=localStorage.getItem(prefs))||{}}catch{}
 const link=new URLSearchParams(location.search);
+let pendingPerf=profiling&&link.get('perf')==='1';
 const requestedLight=link.get('light');
 // Let a visitor sample High from a direct link on one device without
 // overwriting the quality they chose for subsequent ordinary visits.
@@ -81,7 +83,8 @@ const settings={
   rays:rayChoice(link.get('rt'))??savedRays,
   quality:requestQuality.get(link.get('quality'))??savedQuality,
   nickname:validName(stored.nickname)?stored.nickname:'',
-  character:isCharacter(stored.character)?stored.character:undefined
+  character:isCharacter(stored.character)?stored.character:undefined,
+  thirdPerson:stored.thirdPerson===true
 };
 const bag=new Pocket(stored.pocket);
 let origin=resolveDestination(link.get('start'),VENUES)||resolveDestination(stored.origin,VENUES)||PLACES[0];
@@ -246,6 +249,7 @@ function mode(to){
   }
   for(const m of MODES)for(const b of all(`[data-do="${m}"]`))b.setAttribute('aria-pressed',String(m===to));
   $('#speed').hidden=to==='walk'||to==='sail';
+  $('#view-button').setAttribute('aria-pressed',String(seenFromBehind()));
   hud.classList.toggle('bike',wheeled||isAfloat(to));
   hud.classList.toggle('sail',to==='sail');
   if(to==='sail'&&active())helm?.update();
@@ -326,6 +330,7 @@ function screen(to,{unavailable=false}={}){
     launchChoices(unavailable);audio.mode('title');return
   }
   lastTick=lastDraw=performance.now();lastInfo=0;
+  if(profiling)game?.perf?.resetPacing();
   audio.mode('game');
   canvas.focus({preventScroll:true});
   if(to==='game'){if(!flying())race?.resume();flock?.refresh();telemetry(true)}
@@ -339,10 +344,17 @@ async function prepare(startsInside=!!initialVisit){
       player=game.player;
       atlas=new Atlas(game.world,{
         destinations:VENUES,onTravel:travel,onGame:id=>startActivity(id,'map'),
-        onClose:()=>{if(view==='map')screen('game')},
+        onClose:()=>{if(profiling)atlas.perfHeatmap?.onMapClose();if(view==='map')screen('game')},
         onTarget:p=>target(p),
         onPeer:peer=>{atlas.close();popup('friends');friends.meet(peer.id).catch(()=>friends.note('Could not reach this spot.'))}
       });
+      // Keep the dynamic import behind a build-time condition. Otherwise Vite
+      // can extract the profiler stylesheet into the public game's CSS.
+      if((import.meta.env.DEV||import.meta.env.MODE==='perf')&&game.renderer?.getContext){
+        const {attach}=await import('../devtool/perf/index.js');
+        attach(game,atlas);
+        if(pendingPerf){pendingPerf=false;game.perf.setMode('full')}
+      }
       friends=game.friends=new Friends({
         game,atlas,saveName,activity,read:()=>({player,state,profile:playerProfile(settings),paused:view!=='game',interior:game.interior?.id,
           dance:friends?.gestures.dance,
@@ -357,7 +369,10 @@ async function prepare(startsInside=!!initialVisit){
       race=new RegattaSession({game,atlas,hud,toast,isTouch,show:()=>popup('regatta')});
       flock=new FlockSession({game,hud,atlas,toast,target,isTouch,show:()=>popup('flock')});
       helm=new SailingPanel({hud,player,guide,game,activity,active,
-        focus:()=>canvas.focus({preventScroll:true}),dock:()=>mode('walk')});
+        focus:()=>canvas.focus({preventScroll:true}),dock:()=>mode('walk'),
+        // A race picks its own view and puts the old one back.
+        viewed:chase=>{if(!race.run)preferView(chase)}});
+      preferView(settings.thirdPerson);
       game.fishing=new Fishing(game,{view:()=>view,guide,activity,physics,travel,unlock});
       pilot=new DronePanel({hud,player,activity:()=>{takeOver();activity()}});
       $('#map-thumb').prepend(atlas.mini);
@@ -700,7 +715,28 @@ function openMap(){
   if(view==='map'){atlas.close();return}
   if(view!=='game'&&view!=='pause')return;
   dismiss(true);stop();view='map';
-  atlas.open(game.interior?{...state,...indoors.outside()}:state)
+  atlas.open(game.interior?{...state,...indoors.outside()}:state);
+  if(profiling)atlas.perfHeatmap?.onMapOpen()
+}
+const seenFromBehind=()=>state.mode==='hotdog'?player.hotdogView==='third':settings.thirdPerson;
+function preferView(outside){
+  settings.thirdPerson=outside;persist();
+  if(player)player.sail.preferChase=outside;
+  $('#view-button').setAttribute('aria-pressed',String(outside))
+}
+function changeView(){
+  if(view!=='game'||flying()||state.mode==='sail')return;
+  if(game.fishing.busy){toast('Finish fishing to change the view',2100,'PersonStanding');return}
+  hintOff();
+  if(state.mode==='hotdog'){
+    const outside=player.toggleHotdogView()==='third';
+    activity();game.force=true;
+    $('#view-button').setAttribute('aria-pressed',String(outside));
+    toast(outside?'Third-person view (C)':'First-person cab view (C)',2200,'Camera');return
+  }
+  preferView(!settings.thirdPerson);
+  game.force=true;
+  toast(settings.thirdPerson?'Third-person view':'First-person view',1600,'PersonStanding')
 }
 function jump(){
   if(view!=='game'||flying()||game.fishing.busy)return;
@@ -877,11 +913,18 @@ function update(){
   queued=0;
   if(!active()||document.hidden)return;
   const now=performance.now(),ms=now-lastDraw;
+  const perf=profiling&&game?.perf?.active?game.perf:null;
+  perf?.noteRaf(now);
+  const simT0=perf?performance.now():0;
   physics(now);
   if(!active())return;
   friends.gestures.tick();
+  const simMs=perf?performance.now()-simT0:0;
+  let uiMs=0;
   if(now-lastInfo>65){
+    const uiT0=perf?performance.now():0;
     if(view==='game')telemetry();else if(!flying())audio.update(state,player.sail,game?.hotdog?.sourcePosition(),player?.hotdogView==='first');
+    if(perf)uiMs+=performance.now()-uiT0;
     lastInfo=now
   }
   // Environment and reflection changes must be visible on the first frame
@@ -898,14 +941,20 @@ function update(){
     photoSession.field=game.rays.generation;
     if(mode){
       lastDraw=now;zoomDirty=false;
+      perf?.beginFrame(now,ms,simMs,uiMs);
       game.render(0,{...mode,zoom});
-      game.frames?.submit(now)
+      game.frames?.submit(now);
+      perf?.endFrame(performance.now())
     }
   }else if(game.force||zoomDirty||ms>=(still?136:9)){
     lastDraw=now;zoomDirty=false;
+    perf?.beginFrame(now,ms,simMs,uiMs);
     game.render(Math.min(ms*.001,.48));
     game.frames?.submit(now);
-    atlas.projectLabels(game.camera,flying()?{...state,x:game.drone.x,z:game.drone.z,target:null}:state,!game.interior)
+    perf?.beginCpu('ui');
+    atlas.projectLabels(game.camera,flying()?{...state,x:game.drone.x,z:game.drone.z,target:null}:state,!game.interior);
+    perf?.endCpu('ui');
+    perf?.endFrame(performance.now())
   }
   queued=requestAnimationFrame(update)
 }
@@ -1104,6 +1153,7 @@ function dispatch(what){
       }
       break;
     case 'jump':jump();break;
+    case 'view':changeView();break;
     case 'drone':if(flying())retrieve();else launch();break;
     case 'net':
       if(view==='photo'&&!$('#net-button').hidden){
@@ -1158,6 +1208,14 @@ canvas.addEventListener('wheel',e=>{
 document.addEventListener('fullscreenchange',fullIcon);
 window.addEventListener('keydown',e=>{
   const key=e.code;
+  if(profiling&&key==='KeyP'&&e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+    if(e.repeat||e.isComposing||e.target instanceof HTMLInputElement||
+      e.target instanceof HTMLTextAreaElement||e.target.isContentEditable)return;
+    e.preventDefault();
+    if(game?.perf)game.perf.cycle();
+    else pendingPerf=!pendingPerf;
+    return
+  }
   if(e.ctrlKey||e.metaKey||e.altKey||view==='loading'||view==='pool'||gameIds.includes(view)||e.defaultPrevented)return;
   if(panelName){
     if(e.target.id==='player-name'&&key==='Enter'&&!e.isComposing){
@@ -1252,14 +1310,8 @@ window.addEventListener('keydown',e=>{
         return
       }
     }
-    if(key==='KeyC'&&state.mode==='hotdog'&&!flying()&&!e.isComposing&&!e.target.isContentEditable&&!(e.target instanceof HTMLTextAreaElement)){
-      e.preventDefault();
-      const v=player.toggleHotdogView();
-      activity();game.force=true;
-      toast(v==='first'?'First-person cab view (C)':'Third-person view (C)',2200,'Camera');
-      return
-    }
-    if(key==='KeyC'&&flock.hunt&&flock.outdoors&&!e.isComposing&&!e.target.isContentEditable&&!(e.target instanceof HTMLTextAreaElement))dispatch('flock');
+    if(key==='KeyC'&&!e.isComposing&&!e.target.isContentEditable&&!(e.target instanceof HTMLTextAreaElement))
+      dispatch(flock.hunt&&flock.outdoors&&state.mode!=='hotdog'?'flock':'view');
     if(key==='KeyO')dispatch('market');
     if(key==='KeyX'&&!e.repeat)dispatch('sit');
     if(key==='KeyI')counters.show(counters.here,true);
@@ -1290,6 +1342,7 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden&&view==='game'&&race?.run&&!race.run.finished)popup('pause');
   friends?.gestures.reset();
   audio.fade();player?.stop();lastTick=lastDraw=performance.now();
+  if(profiling)game?.perf?.resetPacing();
   photoSession.reset();
   if(!document.hidden&&active()&&!queued)queued=requestAnimationFrame(update)
 });

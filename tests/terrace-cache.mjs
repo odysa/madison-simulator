@@ -5,6 +5,8 @@ import {gunzipSync} from 'node:zlib';
 import * as T from 'three';
 import {Campus} from '../src/geo.js';
 import {Terrace} from '../src/terrace.js';
+import {Batch} from '../src/mesh.js';
+import {table} from '../src/terrace-seats.js';
 
 const data=id=>gunzipSync(readFileSync(new URL('../public/world/'+id+'.gz',import.meta.url)));
 const raw=data('height');
@@ -16,6 +18,18 @@ const baseline=root.children.length;
 const disposed=new WeakSet(),seen=new WeakSet(),sizes=new Map();
 let built=0,freed=0,peak=0;
 for(const material of [paint,depth])material.addEventListener('dispose',()=>assert.fail('Shared material disposed'));
+
+// The Rathskeller view still draws directly into a shared Batch. Every
+// cached cell must match its original vertex placement and attributes.
+function compare(cell,lod,g){
+  const batch=new Batch();
+  for(const spot of cell.sets)table(batch,w,spot,lod);
+  const ref=batch.geometry();
+  for(const [name,a] of Object.entries(ref.attributes))assert.deepEqual(g.attributes[name].array,a.array);
+  assert.deepEqual(g.index.array,ref.index.array);
+  assert.deepEqual(g.boundingSphere,ref.boundingSphere);
+  ref.dispose()
+}
 
 function move(x,z){
   terrace.update(x,z);
@@ -29,11 +43,13 @@ function move(x,z){
       assert.equal(node.material,paint);
       assert.equal(node.userData.depth,depth);
       assert.equal(node.visible,lod===cell.lod);
+      assert.equal(node.layers.isEnabled(1),lod<2);
       assert.equal(terrace.inactive.has(node),!node.visible);
       const key=id+'/'+lod;
       if(!seen.has(g)){
         const n=Object.values(g.attributes).reduce((s,a)=>s+a.array.byteLength,g.index.array.byteLength);
         if(sizes.has(key))assert.equal(n,sizes.get(key));
+        else compare(cell,lod,g);
         sizes.set(key,n);
         seen.add(g);built++;
         g.addEventListener('dispose',()=>{
@@ -78,13 +94,17 @@ for(let row=0;row<9;row++)for(let j=0;j<29;j++)move(4+(row%2?28-j:j)*2.4,1+row*7
 const all=[...sizes.values()].reduce((a,b)=>a+b,0);
 assert.equal(sizes.size,groups.size*3);
 assert(peak<all*.5);
+const frames=[...terrace.seatFrames.values()];
+const frameBytes=frames.flatMap(Object.values).reduce((sum,a)=>sum+a.byteLength,0);
+assert(frameBytes>0&&frameBytes<=1024*1024);
 move(169,27);
 const count=built;
 move(171,27);move(169,27);
 assert.equal(built,count);
 assert.equal(move(-600,-118),0);
+assert.equal(terrace.seatFrames.size,0);
 assert.equal(built,freed);
 const restored=move(41.15,30.75);
 assert(restored>0);
 const MiB=bytes=>+(bytes/1048576).toFixed(2);
-console.log({allMiB:MiB(all),peakMiB:MiB(peak),restoredMiB:MiB(restored),freed});
+console.log({frameMiB:MiB(frameBytes),allMiB:MiB(all),peakMiB:MiB(peak),restoredMiB:MiB(restored),freed});

@@ -8,11 +8,11 @@ export class CampusLife {
     this.people=new People(scene,world,light);
     this.traffic=new Traffic(scene,world,light,this.street.surface)
   }
-  update(camera,timeSeconds,deltaSeconds,quality=1){
+  update(camera,timeSeconds,deltaSeconds,quality=1,walker=camera.position){
     const {x,z}=camera.position;
     const changed=this.street.update(x,z,quality,timeSeconds);
-    this.people.update(camera,timeSeconds,deltaSeconds,quality);
-    this.traffic.update(camera,timeSeconds,deltaSeconds,quality,this.people.active);
+    this.people.update(camera,timeSeconds,deltaSeconds,quality,walker);
+    this.traffic.update(camera,timeSeconds,deltaSeconds,quality,this.people.active,walker);
     return changed
   }
 }

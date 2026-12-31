@@ -1,4 +1,5 @@
 import {courtPaths} from './rec-courts.js';
+import {profiling} from '../devtool/perf/enabled.js';
 import {medicalPaths,medicalShortcut} from './medical-center-site.js';
 import {
   Bird, Armchair, Landmark, Trees, Sailboat, Castle, BookOpen, FlaskConical, Bell,
@@ -1164,6 +1165,7 @@ export class Atlas {
     this.base.paint(ctx,view.x,view.z,w,h,k,dpr,this.zooming);
     const route=this.previewRoute||this.directions;
     this.layer.highlight(ctx,pos,k);
+    if(profiling)this.perfHeatmap?.draw(ctx,pos,k,w,h);
     routeLine(ctx,route?.path,pos,k,false);
     this.markers(ctx,pos,k,sx,sy,route?.path.length&&route.water);
     player(ctx,sx,sy,state.yaw,1.24);

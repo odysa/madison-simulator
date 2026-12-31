@@ -291,6 +291,12 @@ The browser remembers your nickname and outfit in local storage on this site. Th
 
 Developers can retake the portraits with `node scripts/portraits.mjs` while a development server runs. The list is in `src/characters.js`. Its first four people are the defaults for friends in a room.
 
+### See yourself from behind
+
+Press **C** or tap the standing person to switch between first-person and third-person view. It works on foot, on both bikes and in the kayak, indoors and outdoors. On the sailboat, use **View** or **C**. Your browser remembers the choice.
+
+The camera moves closer when a wall is behind you, and returns to first person where there is no room. Fishing and the drone use their own views. During a flamingo hunt, **C** counts a flamingo, so use the button instead.
+
 ### Fly a drone
 
 Press **U** or tap **Drone** outdoors to see campus from the air. The flight opens in front of you, so you see yourself holding the controller. Steer whenever you like. You stay where you are, and the drone can cross the whole map up to 400 feet above the ground. It stops at buildings, so climb to fly over them. Press **P** to take an aerial photo and **U** again to call the drone back. It flies home over any buildings, stops in front of you and you put it away. Press **U** once more to skip the flight, or steer to take over. Friends still see you at your launch spot. Landmarks count as visited only when you go there yourself. On the sailboat you let go of the tiller and hold the controller too. A message appears when the drone reaches the edge of the map.

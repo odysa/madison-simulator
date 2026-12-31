@@ -2,6 +2,7 @@
  * drawn terrain. Lit tips fold back into the scanned lawn before the next
  * 4 m cell leaves the visible neighbourhood. */
 import * as T from 'three';
+import {isShore} from './waterfront.js';
 import {common,material} from './light.js';
 import {addFescue,fescueMap} from './fescue.js';
 import {sodHeight,lawnEdges} from './lawn-ground.js';
@@ -122,13 +123,18 @@ function swatch(q){
 const transform=new T.Matrix4(),tint=new T.Color();
 export function meadow(w,material,X,Z,size,q,r){
   const count=[9,12,14][q],stride=size/count;
+  // isShore narrows monotonically to the east. If the four corners
+  // are on the apron, no shoot can pass onLawn. Each cell owns its seed.
+  if(isShore(X,Z)&&isShore(X+size,Z)&&isShore(X,Z+size)&&isShore(X+size,Z+size))return null;
   const woods=w.areasGrid.get(X,Z).filter(o=>o[0]===6);
   const bounds=lawnEdges(w,X,Z,size),g=swatch(q);
   let field=null,live=0;
   for(let i=0;i<count;i++)for(let j=0;j<count;j++){
     const x=X+(i+.5+(r()-.5)*.667)*stride,z=Z+(j+.5+(r()-.5)*.667)*stride;
-    const room=bounds.space(x,z);
-    if(room<.098||!w.onLawn(x,z))continue;
+    const room=bounds.space(x,z,.098);
+    // lawnEdges accounts for every nearby road with at least .061 m
+    // of shoulder, already more than the .06 m center-point test.
+    if(room<.098||!w.onLawn(x,z,true))continue;
     const y=w.altitude(x,z);
     // Leave the rubble and exposed sand at the water's edge bare.
     if(y<.679)continue;

@@ -11,8 +11,8 @@ float fieldFrame(vec2 q,vec2 span,vec2 aa){
   return max(edge.y<.06?fieldStroke(edge.x,.059,aa.x):0.,
              edge.x<.06?fieldStroke(edge.y,.059,aa.y):0.);
 }
-vec3 turfAt(vec3 lawn,vec3 tone,vec2 p){
-  vec2 aa=max(fwidth(p),vec2(.003));
+vec3 turfAt(vec3 lawn,vec3 tone,vec2 p,vec2 footprint){
+  vec2 aa=max(footprint,vec2(.003));
   // Retain the directional grass fibres and close surface detail, with
   // a less straw-coloured base and less local wear than the campus lawn.
   float pile=clamp(1.+1.26*(lawn.g-tone.g)+.41*(lawn.r-tone.r),.55,1.4);

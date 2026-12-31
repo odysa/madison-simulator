@@ -130,7 +130,7 @@ void main(){
     vec2 uv=fract(random+vec2(.5,.618034)*float(i)+vec2(.254878,.0)*floor(float(i)*.5));
     vec3 dir=direct?solarDisc(uv):hemisphere(uv,n,tangent,other);
     float reach=direct?3.67:10.;
-    RayHit hit=rayTrace(source,dir,.018,reach);
+    RayHit hit=rayTrace(source,dir,.018,reach,direct);
     if(direct){
       if(hit.range<reach){
         float proximity=1.-smoothstep(.56,reach,hit.range);
@@ -246,8 +246,11 @@ export class RayLight{
     const budget=this.optics.rayBudget.diffuse(q,compact,software,photo);
     const k=Math.min(.5,Math.sqrt(budget/(image.width*image.height)));
     this.resize(Math.max(1,Math.round(image.width*k)),Math.max(1,Math.round(image.height*k)));
-    if(this.atlas!==u.rayAtlas.value||this.afternoon!==u.afternoon.value)this.reset();
-    this.atlas=u.rayAtlas.value;this.afternoon=u.afternoon.value;
+    // Two rebuilds between draws can land on the same atlas. Motion
+    // uploads change its contents but keep the static field generation.
+    const atlas=u.rayAtlas.value,generation=atlas.userData.generation;
+    if(this.atlas!==atlas||this.generation!==generation||this.afternoon!==u.afternoon.value)this.reset();
+    this.atlas=atlas;this.generation=generation;this.afternoon=u.afternoon.value;
     const [current,previous,smooth]=this.targets;
     u.rayHistory.value=previous.texture;
     u.rayHistoryWeight.value=Math.min(.911,this.frames/(1.+this.frames));

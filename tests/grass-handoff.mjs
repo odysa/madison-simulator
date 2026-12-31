@@ -17,7 +17,7 @@ uniform vec2 dir,offset;
 uniform vec3 surface;
 out vec4 pixel;
 // Neutral scans isolate the turf in the map from camera post-processing.
-vec4 tex(float id,vec2 uv){
+vec4 gtex(float id,vec2 uv,vec2 dx,vec2 dy){
   return vec4(id==36.?vec3(.322,.379,.100):vec3(.514,.529,.238),1.);
 }
 void main(){
@@ -31,6 +31,8 @@ void main(){
   vec4 m=vec4(surface,1.);
   float d=distance(cameraPosition,vP);
   vec3 detail=vec3(0.);
+  vec2 dpx=dFdx(p),dpy=dFdy(p);
+  bool needLawn=true;
   ${grassBase}
   ${grassFinish}
   pixel=vec4(lawn,any(isnan(lawn))||any(isinf(lawn))?0.:1.);

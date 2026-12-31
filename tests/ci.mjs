@@ -97,6 +97,13 @@ test('only the map and its directory run the directory check',()=>{
   includes(full.browser,'directory-ui')
 });
 
+test('profile instrumentation has focused checks',()=>{
+  assert.deepEqual(select(['devtool/perf/probe.js']),{...none,node:'perf-probe',browser:'perf-hud'});
+  assert.deepEqual(select(['devtool/perf/README.md']),none);
+  assert(!select(['src/stream.js']).browser.split(' ').includes('perf-hud'));
+  includes(full.browser,'perf-hud')
+});
+
 test('every file behind the shared save runs the two-tab checks',()=>{
   for(const path of ['src/main.js','src/pocket.js','src/counters.js','src/servings.js','tests/counters-ui.mjs'])
     includes(select([path]).browser,'madverse two-tabs')

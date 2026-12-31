@@ -8,13 +8,17 @@ const fake=(ext=true,four=true)=>({getContext:()=>({
   getExtension:()=>ext,
   getInternalformatParameter:()=>Int32Array.from(four?[4]:[2])
 })});
-const dual={single:true,multi:true},legacy={single:false,multi:false};
+const dual={single:true,multi:true,two:false},legacy={single:false,multi:false,two:false};
 assert.deepEqual(highlightSupport(fake(),true),legacy);
 assert.deepEqual(highlightSupport(fake(false),false),legacy);
-assert.deepEqual(highlightSupport(fake(true,false),false),{single:true,multi:false});
+assert.deepEqual(highlightSupport(fake(true,false),false),{single:true,multi:false,two:false});
 assert.deepEqual(highlightSupport(fake(),false),dual);
 assert(!keepHighlights(dual,1260,760,0,0));
 assert(!keepHighlights(dual,2650,2000,4,2));
+assert(!keepHighlights(dual,2940,1660,4,2));
+assert(!keepHighlights(dual,2940,1660,2,2));
+assert(keepHighlights({single:true,multi:true,two:true},2940,1660,2,2));
+assert(!keepHighlights({single:true,multi:true,two:true},2650,2000,2,2));
 assert(!keepHighlights({single:true,multi:false},1380,770,4,2));
 assert(keepHighlights(dual,1920,1080,0,1));
 assert(keepHighlights(dual,2560,1440,4,2));

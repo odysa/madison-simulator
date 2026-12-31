@@ -103,7 +103,7 @@ try{
 
   // Mount the local chat view without joining a room or sending any messages.
   await page.evaluate(async()=>{
-    const {WorldChat}=await import('/src/world-chat.js');
+    const {WorldChat}=tour.WorldChat?tour:await import('/src/world-chat.js');
     const chat=tour.friends.chat=new WorldChat({public:true,status:'live',seat:2,peers:new Map([[3,{}],[4,{}]])});
     chat.receive({from:3,chat:'Meet by the Terrace?',name:'Mei'});
     chat.receive({from:4,chat:'Cruising down Langdon right now!',name:'Sam'})

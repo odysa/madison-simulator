@@ -10,7 +10,8 @@ import {visitWindows} from './shop-windows.js';
 import {cityBlock} from './architecture.js';
 import {bindArmoryDepth} from './armory-shadow.js';
 import {updateCanopy} from './near-canopy.js';
-import {stand} from './foliage.js';
+import {stand,identity} from './foliage.js';
+import {distantStand} from './treeline.js';
 import {subdivide} from './partitions.js';
 import {drawDistrict,standGroups,groupStands} from './district-packets.js';
 
@@ -34,7 +35,7 @@ export class WorldStream{
     this.scene=scene;this.w=w;this.light=light;this.quality=q;
     this.active=new Map();this.jobs=[];this.reach=1;
     this.walk=new WalkField();
-    this.forests=new Map();this.dirtyForests=new Set();
+    this.forests=new Map();this.dirtyForests=new Set();this.retiring=new Set();
     const {blocks,permanent}=blocksFor(w);
     this.blocks=blocks;this.stands=new Grid(48);
     for(const b of permanent){
@@ -135,6 +136,8 @@ export class WorldStream{
     if(entry.node)release(entry.node);
     if(entry.forest){
       entry.forest.tiles.delete(id);
+      // Remove a retiring tile before its replacement can be drawn.
+      this.retiring.add(entry.forest);
       this.dirtyForests.add(entry.forest)
     }
     this.active.delete(id)
@@ -150,23 +153,41 @@ export class WorldStream{
     this.dirtyForests.add(forest);
     this.active.set(id,{forest,lod:2,node:null})
   }
-  flushCanopy(){
-    for(const forest of this.dirtyForests){
-      if(forest.node)release(forest.node);
-      if(!forest.tiles.size){this.forests.delete(forest.key);continue}
-      const trees=[];
-      for(const tile of forest.tiles.values())trees.push(...tile);
-      const g=forest.node=stand(trees,this.w,this.light,2);
-      g.name='Tree line '+forest.key;
-      this.scene.add(g)
+  commitForest(forest){
+    this.dirtyForests.delete(forest);
+    const old=forest.node;
+    if(!forest.tiles.size){
+      if(old)release(old);
+      this.forests.delete(forest.key);
+      return
     }
-    this.dirtyForests.clear()
+    const trees=[];
+    for(const tile of forest.tiles.values())trees.push(...tile);
+    const g=distantStand(trees,this.w,this.light,identity,old);
+    g.userData.trees=trees;
+    if(g===old)return;
+    if(old)release(old);
+    forest.node=g;
+    g.name='Tree line '+forest.key;
+    this.scene.add(g)
+  }
+  flushCanopy(deadline=Infinity){
+    for(const forest of this.retiring)this.commitForest(forest);
+    this.retiring.clear();
+    for(const forest of this.dirtyForests){
+      if(performance.now()>=deadline)break;
+      this.commitForest(forest)
+    }
   }
   build(job){
     const {kind,id,x,z,lod,items}=job;
     const prev=this.active.get(id);
     if(prev)this.drop(id,prev);
-    if(kind==='t'&&lod===2)return this.queueCanopy(x,z,id,items);
+    if(kind==='t'&&lod===2){
+      this.queueCanopy(x,z,id,items);
+      if(prev?.node)this.retiring.add(this.active.get(id).forest);
+      return
+    }
     const w=this.w,l=this.light;
     let node;
     if(kind==='g')node=buildGround(w,l,x,z,lod,this.walk);
@@ -238,16 +259,19 @@ export class WorldStream{
       this.queue.plan(sync?[]:this.jobs,this.quality);
       this.queued=true
     }
-    const start=performance.now();
+    const deadline=sync?Infinity:performance.now()+4;
+    // Drain last frame's pending additions before accepting more work.
+    // Synchronous travel and photo capture always finish the entire ring.
+    if(!sync&&this.dirtyForests.size)this.flushCanopy(deadline);
     let near=false;
-    while(this.jobs.length&&(sync||performance.now()-start<4)){
+    while(this.jobs.length&&performance.now()<deadline){
       const job=this.queue&&!sync?this.queue.take(this.jobs):this.jobs.shift();
       if(!job)break;
       if(job.kind!=='g'&&job.d<99)near=true;
       this.build(job);
       if(profiling)this.lastBuilt?.push(`${job.id} L${job.lod}`)
     }
-    this.flushCanopy();
+    this.flushCanopy(deadline);
     const reorient=cam&&(!this.rotation||Math.abs(this.rotation.dot(cam.quaternion))<.99935||
       Math.abs(this.fov-cam.fov)>2.||this.aspect!==cam.aspect||Math.abs(this.cy-cam.position.y)>.6);
     if(sync||near||this.cx===undefined||dist(this.cx,this.cz,x,z)>1.43||reorient){
@@ -272,7 +296,7 @@ export class WorldStream{
   clear(){
     for(const {node} of this.active.values())if(node)release(node);
     for(const {node} of this.forests.values())if(node)release(node);
-    this.forests.clear();this.dirtyForests.clear();
+    this.forests.clear();this.dirtyForests.clear();this.retiring.clear();
     this.active.clear();this.jobs=[];this.lastX=Infinity;
     this.queue?.plan([],this.quality);this.queued=false
   }

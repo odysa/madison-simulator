@@ -152,9 +152,13 @@ export function unpackServerVoiceFrame(buffer){
   return {senderId,version,seq,codec,payload:bytes.subarray(VOICE_SERVER_HEADER)}
 }
 
-function setParam(param,value,now){
-  if(!param)return;
-  if(typeof param.setTargetAtTime==='function')param.setTargetAtTime(value,now,0.03);
+// Each mixer-owned AudioParam follows a target until the next change.
+// Re-scheduling an identical ramp every animation frame grows the event queue.
+const targets=new WeakMap();
+function setParam(param,value,now,decay=.03){
+  if(!param||targets.get(param)===value)return;
+  targets.set(param,value);
+  if(typeof param.setTargetAtTime==='function')param.setTargetAtTime(value,now,decay);
   else param.value=value
 }
 
@@ -206,7 +210,7 @@ export class SpatialVoiceMixer{
   syncMaster(){
     if(!this.master||!this.ctx)return;
     const target=this.active?1:0;
-    this.master.gain.setTargetAtTime(target,this.ctx.currentTime,0.03)
+    setParam(this.master.gain,target,this.ctx.currentTime)
   }
   setListener(pose){
     const ctx=this.ctx;
@@ -364,7 +368,7 @@ export class SpatialVoiceMixer{
       }else if(entry.stereo){
         setParam(entry.stereo.pan,mix.pan,now);
       }
-      entry.gain.gain.setTargetAtTime(mix.gain,now,0.035);
+      setParam(entry.gain.gain,mix.gain,now,.035);
     }
     const nowMs=performance.now();
     if(entry.analyser&&mix.audible&&this.active){
@@ -387,7 +391,7 @@ export class SpatialVoiceMixer{
     this.peers.delete(key)
   }
   prune(validIds){
-    for(const id of [...this.peers.keys()])if(!validIds.has(id))this.removePeer(id)
+    for(const id of this.peers.keys())if(!validIds.has(id))this.removePeer(id)
   }
   dispose(){
     for(const id of [...this.peers.keys()])this.removePeer(id);

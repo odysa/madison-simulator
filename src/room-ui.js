@@ -530,13 +530,14 @@ export class Friends{
     this.company??=new Company(this.game,r.public?WORLD_NEARBY:ROOM_SIZE);
     this.company.begin();
     const labels=r.public?[]:null;
-    const voicePoses=new Map();
+    const voicePoses=this.voicePoses??=new Map();
+    voicePoses.clear();
     for(const [id,p] of r.peers){
       const entry=this.records.get(id);
       if(!entry)continue;
       const label=entry.label;
       const s=p.motion.read(now,this.game.interior??this.game.outdoorChairs);
-      if(s&&p.age<19000)voicePoses.set(id,s);
+      if(this.voice.mode!=='off'&&s&&p.age<19000)voicePoses.set(id,s);
       const visible=s&&p.age<19000&&(s.interior||0)===(interior||0)&&
         (!interior||s.mode==='walk'&&!s.fishing&&grounded(room,s)&&together(room,state,s)&&room.visibleAt?.(s.x,s.z,s.y)!==false);
       if(!visible||disguised(r.hunt,id)){this.company.hide(id);label.hidden=true;continue}
@@ -582,7 +583,10 @@ export class Friends{
         labels.push({id,x:X,y:Y,half})
       }
       if(label.hidden)label.hidden=false;
-      label.style.transform='translate('+X+'px,'+Y+'px) translate(-50%,-100%)';
+      if(entry.labelX!==X||entry.labelY!==Y){
+        label.style.transform='translate('+X+'px,'+Y+'px) translate(-50%,-100%)';
+        entry.labelX=X;entry.labelY=Y
+      }
       setText(label,name)
     }
     this.company.end();

@@ -134,17 +134,30 @@ function catalogue(world){
   return data
 }
 
-export function distantStand(trees,world,light,identity){
-  const group=new T.Group(),n=trees.length;
-  if(!n)return group;
+export function distantStand(trees,world,light,identity,previous=null){
+  const n=trees.length;
+  if(!n)return new T.Group();
   const {rows,bits,paint}=catalogue(world);
-  const positions=new Float32Array(12*n),normals=new Float32Array(12*n);
-  const colors=new Int32Array(4*n),tiles=new Float32Array(4*n);
-  const uv=new Uint8Array(8*n),words=new Int32Array(8*n);
+  const old=previous?.children[0]?.geometry;
+  const reuse=old&&old.index.array.length>=6*n;
+  const group=reuse?previous:new T.Group();
+  const attrs=reuse&&old.attributes;
+  const positions=attrs?attrs.position.array:new Float32Array(12*n);
+  const normals=attrs?attrs.normal.array:new Float32Array(12*n);
+  const colors=new Int32Array(attrs?attrs.tint.array.buffer:4*n);
+  const tiles=attrs?attrs.tile.array:new Float32Array(4*n);
+  const uv=attrs?attrs.uv.array:new Uint8Array(8*n);
+  const words=new Int32Array(attrs?attrs.flanks.data.array.buffer:8*n);
   const Index=n*4<65536?Uint16Array:Uint32Array;
-  const indices=new Index(6*n);
+  const indices=reuse?old.index.array:new Index(6*n);
+  // The survey and its ground heights are immutable for this stream.
+  // Leaves before the first changed tile retain their exact packed bytes.
+  const prior=previous?.userData.trees;
+  let start=0;
+  if(reuse&&prior)while(start<n&&prior[start]===trees[start])start++;
   let maxWidth=0;
-  for(let i=0;i<n;i++){
+  for(let i=0;i<start;i++)maxWidth=Math.max(maxWidth,normals[12*i]);
+  for(let i=start;i<n;i++){
     const t=trees[i],x=t[0],z=t[1],ground=world.altitude(x,z);
     // Slot zero is temporary for standalone unsurveyed specimens.
     const k=world.trees?.[t.id]===t?9*(t.id+1):0;
@@ -170,6 +183,7 @@ export function distantStand(trees,world,light,identity){
       colors[v]=bits[k+6];
       words[v*2]=bits[k+7];words[v*2+1]=bits[k+8]
     }
+    if(reuse)continue;
     const a=8*i,b=6*i;
     // Only exact zero and one occur at the corners. Byte UVs and
     // packed colours save 56 bytes against 32 for alignment data.
@@ -177,19 +191,37 @@ export function distantStand(trees,world,light,identity){
     indices[b]=j;indices[b+1]=j+1;indices[b+2]=j+2;
     indices[b+3]=j;indices[b+4]=j+2;indices[b+5]=j+3
   }
-  const g=new T.BufferGeometry();
-  const shape=new T.InterleavedBuffer(new Int8Array(words.buffer),8);
-  g.setAttribute('position',new T.BufferAttribute(positions,3));
-  g.setAttribute('normal',new T.BufferAttribute(normals,3));
-  g.setAttribute('uv',new T.BufferAttribute(uv,2));
-  g.setAttribute('tint',new T.BufferAttribute(new Uint8Array(colors.buffer),4,true));
-  g.setAttribute('tile',new T.BufferAttribute(tiles,1));
-  g.setAttribute('flanks',new T.InterleavedBufferAttribute(shape,4,0,true));
-  g.setAttribute('span',new T.InterleavedBufferAttribute(shape,4,4,true));
-  g.setIndex(new T.BufferAttribute(indices,1));
+  const g=reuse?old:new T.BufferGeometry();
+  if(reuse){
+    // Keep the allocation at its high-water mark until the cell leaves.
+    // Limit both culling and drawing to the live prefix. UVs and indices
+    // are the same for every quad, including a previously hidden tail.
+    g.index.count=6*n;
+    attrs.uv.count=4*n;
+    for(const a of [attrs.position,attrs.normal,attrs.tint,attrs.tile,attrs.flanks.data]){
+      a.count=4*n;
+      if(start===n)continue;
+      const width=4*(a.stride||a.itemSize);
+      // Several edits may happen before a culled cell is next uploaded.
+      const first=Math.min(start*width,a.updateRanges[0]?.start??Infinity);
+      a.clearUpdateRanges();
+      a.addUpdateRange(first,n*width-first);
+      a.needsUpdate=true
+    }
+  }else{
+    const shape=new T.InterleavedBuffer(new Int8Array(words.buffer),8);
+    g.setAttribute('position',new T.BufferAttribute(positions,3));
+    g.setAttribute('normal',new T.BufferAttribute(normals,3));
+    g.setAttribute('uv',new T.BufferAttribute(uv,2));
+    g.setAttribute('tint',new T.BufferAttribute(new Uint8Array(colors.buffer),4,true));
+    g.setAttribute('tile',new T.BufferAttribute(tiles,1));
+    g.setAttribute('flanks',new T.InterleavedBufferAttribute(shape,4,0,true));
+    g.setAttribute('span',new T.InterleavedBufferAttribute(shape,4,4,true));
+    g.setIndex(new T.BufferAttribute(indices,1));
+    group.add(new T.Mesh(g,light.crowns))
+  }
   g.computeBoundingSphere();
   g.boundingSphere.radius+=maxWidth;
-  group.add(new T.Mesh(g,light.crowns));
   return group
 }
 

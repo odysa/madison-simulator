@@ -399,14 +399,18 @@ export class Light {
     this.u.sunVP.value.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
     this.distant.update(this.renderer,pos,this.sun,this.plants?.uniforms.trees.value);
     this.renderer.setRenderTarget(this.target);
-    const touched=[];
+    const touched=this.shadowMaterials??=[];
     scene.traverseVisible(o=>{
       if(!o.isMesh||!cam.layers.test(o.layers))return;
-      touched.push([o,o.material]);o.material=o.userData.depth||this.depth;
+      touched.push(o,o.material);o.material=o.userData.depth||this.depth;
     });
-    this.renderer.render(scene,cam);
-    for(const [o,m] of touched)o.material=m;
-    this.renderer.setRenderTarget(null)
+    try{this.renderer.render(scene,cam)}
+    catch(error){this.last=null;throw error}
+    finally{
+      for(let i=0;i<touched.length;i+=2)touched[i].material=touched[i+1];
+      touched.length=0;
+      this.renderer.setRenderTarget(null)
+    }
   }
 }
 

@@ -1,3 +1,4 @@
+import {rendererChoice} from './renderer-choice.js';
 import {track} from './posthog.js';
 import './style.css';
 import './hud.css';
@@ -384,6 +385,7 @@ async function prepare(startsInside=!!initialVisit){
   if(booting)return booting;
   booting=(async()=>{
     try{
+      window.__madverseRenderer=rendererChoice(location.search);
       game=await new Runtime(canvas,state,settings,audio,toast).prepare(startsInside);
       player=game.player;
       atlas=new Atlas(game.world,{

@@ -98,6 +98,7 @@ export class VoiceController{
     this.mutedPeers=new Set();
     this.speakingPeers=new Set();
     this.pendingStreams=new Map();
+    this.seen=new Set();
     this.enabling=null;
     this.onMuteSync=null;
   }
@@ -176,9 +177,11 @@ export class VoiceController{
     }
     const nextSpeaking=this.computeLocalSpeaking(performance.now());
     if(this.micTrack){
-      this.micTrack.enabled=this.mode==='open'?this.canTransmit():nextSpeaking;
+      const enabled=this.mode==='open'?this.canTransmit():nextSpeaking;
+      if(this.micTrack.enabled!==enabled)this.micTrack.enabled=enabled;
     }
-    if(this.rtcGate&&this.mixer.ctx){
+    if(this.rtcGate&&this.mixer.ctx&&this.gateOpen!==nextSpeaking){
+      this.gateOpen=nextSpeaking;
       this.rtcGate.gain.setTargetAtTime(nextSpeaking?1:0,this.mixer.ctx.currentTime,0.01)
     }
     if(nextSpeaking!==this.speaking){
@@ -341,7 +344,7 @@ export class VoiceController{
         const gate=ctx.createGain();
         gate.gain.value=0;
         const dest=ctx.createMediaStreamDestination();
-        this.rtcGate=gate;
+        this.rtcGate=gate;this.gateOpen=false;
         this.rtcDest=dest;
         this.micSource.connect(gate);
         gate.connect(dest);
@@ -486,7 +489,7 @@ export class VoiceController{
       return
     }
     this.mixer.setListener(listenerPose);
-    const seen=new Set();
+    const seen=this.seen;seen.clear();
     let changed=false;
     if(peerPoses){
       for(const [id,pose] of peerPoses){
@@ -502,7 +505,7 @@ export class VoiceController{
         else if(!res.speaking&&was){this.speakingPeers.delete(key);changed=true}
       }
     }
-    for(const id of [...this.speakingPeers]){
+    for(const id of this.speakingPeers){
       if(!seen.has(id)){this.speakingPeers.delete(id);changed=true}
     }
     this.mixer.prune(seen);

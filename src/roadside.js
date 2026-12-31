@@ -948,7 +948,7 @@ export class Roadside {
       }
     let changed=this.bridges.update(x,z,q);
     for(const [key,old] of this.active)if(!needed.has(key)){
-      if(old.mesh)changed=true;
+      if(old.mesh?.children.length)changed=true;
       this.remove(key,old);
     }
     this.jobs.sort((a,b)=>a.d-b.d);
@@ -975,7 +975,9 @@ export class Roadside {
       const mesh=build(this.world,this.light,a,b,fine,this.bars,this.street);
       if(mesh)this.group.add(mesh);
       this.active.set(key,{mesh,fine});
-      if(mesh||old?.mesh)changed=true;
+      // Only the depth child can change the cached sun map. Painted
+      // crossings and other flat decals are visible solely in the color pass.
+      if(mesh?.children.length||old?.mesh?.children.length)changed=true;
     }while(this.jobs.length&&(jump||performance.now()-start<1.8));
     return changed;
   }

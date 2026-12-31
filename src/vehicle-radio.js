@@ -42,8 +42,9 @@ function tuner(){
 }
 
 export class VehicleRadio{
-  constructor(hud,sound,canvas){
+  constructor(hud,sound,canvas,onOpen){
     this.sound=sound;
+    this.onOpen=onOpen;
     // Private offline copies can include audio. Defer playback until requested.
     this.tracks=(globalThis.MENDOTA_RADIO||[]).filter(t=>t.src.startsWith('data:audio/'));
     this.index=0;
@@ -157,6 +158,7 @@ export class VehicleRadio{
   }
   open(show){
     this.panel.hidden=!show;this.button.setAttribute('aria-expanded',String(show));
+    if(show)this.onOpen?.();
     if(!show&&!this.list.hidden)this.queue(false);
     if(show&&document.pointerLockElement)document.exitPointerLock();
   }

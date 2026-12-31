@@ -146,7 +146,7 @@ const state={
   visited:new Set(Array.isArray(stored.visited)?stored.visited.filter(place):[])
 };
 const audio=new Outdoors(null,stored.sound!==false,settings.bgVolume);
-const radio=new VehicleRadio(hud,audio,canvas);
+const radio=new VehicleRadio(hud,audio,canvas,()=>friends?.chat?.close());
 // The motorcycle in the save as this tab last knew it.
 let savedBike=stored.bike;
 // Every open tab writes this save, so a tab catches up before a change or a save.

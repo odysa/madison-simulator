@@ -104,11 +104,58 @@ try{
   // Mount the local chat view without joining a room or sending any messages.
   await page.evaluate(async()=>{
     const {WorldChat}=await import('/src/world-chat.js');
-    tour.friends.chat=new WorldChat({public:true,status:'live',seat:2,peers:new Map()})
+    const chat=tour.friends.chat=new WorldChat({public:true,status:'live',seat:2,peers:new Map([[3,{}],[4,{}]])});
+    chat.receive({from:3,chat:'Meet by the Terrace?',name:'Mei'});
+    chat.receive({from:4,chat:'Cruising down Langdon right now!',name:'Sam'})
   });
+  const checkChatLayout=async(width,height,chatOpen)=>{
+    await page.setViewportSize({width,height});
+    const issues=await page.evaluate(chatOpen=>{
+      const box=s=>{
+        const el=document.querySelector(s);
+        if(!el||el.hidden)return null;
+        const st=getComputedStyle(el);
+        if(st.display==='none'||st.visibility==='hidden')return null;
+        const r=el.getBoundingClientRect();
+        return r.width&&r.height?r:null
+      };
+      const clash=(a,b)=>a&&b&&a.left+.5<b.right&&a.right>b.left+.5&&a.top+.5<b.bottom&&a.bottom>b.top+.5;
+      const inView=(r,name)=>r&&(r.left<-.5||r.top<-.5||r.right>innerWidth+.5||r.bottom>innerHeight+.5)?[name+' clipped']:[];
+      const problems=[];
+      const radio=box('#radio-button');
+      if(!radio)return ['radio button hidden'];
+      problems.push(...inView(radio,'radio'));
+      const chatSel=chatOpen?'#world-chat':'#chat-preview';
+      const chat=box(chatSel);
+      if(!chat)problems.push(chatSel+' hidden');
+      else{
+        problems.push(...inView(chat,chatSel));
+        if(clash(radio,chat))problems.push('radio overlaps '+chatSel);
+        for(const s of ['#map-thumb','#stick','#hud .modes'])if(clash(chat,box(s)))problems.push(chatSel+' overlaps '+s)
+      }
+      for(const s of ['#map-thumb','#stick','#hud .modes'])if(clash(radio,box(s)))problems.push('radio overlaps '+s);
+      return problems
+    },chatOpen);
+    assert.deepEqual(issues,[],`${width}x${height} chatOpen=${chatOpen}: ${issues.join(', ')}`)
+  };
   await key('/');await panel.waitFor({state:'hidden'});
   await page.keyboard.type('t8[]');assert.equal(await page.inputValue('#world-message'),'t8[]');
-  assert(await button.isHidden());await playing('lake');
+  assert(await button.isVisible(),'opening world chat hid the radio button');await playing('lake');
+  for(const [w,h] of [[1440,900],[1280,720],[1080,680],[390,844],[844,390],[667,375],[568,320]]){
+    await checkChatLayout(w,h,true)
+  }
+  await page.setViewportSize({width:1080,height:680});
+  // Clicking the radio button while world chat is open cleanly swaps to the tuner.
+  await button.click();await panel.waitFor();
+  assert(await page.locator('#world-chat').isHidden(),'opening radio did not close world chat');
+  for(const [w,h] of [[1440,900],[1080,680],[390,844],[844,390],[568,320]]){
+    await key('8');await panel.waitFor({state:'hidden'});
+    await checkChatLayout(w,h,false);
+    await key('8');await panel.waitFor()
+  }
+  await page.setViewportSize({width:1080,height:680});
+  await key('/');await panel.waitFor({state:'hidden'});
+  assert(await button.isVisible());
   await key('Escape');
   await page.evaluate(()=>{tour.friends.chat.dispose();tour.friends.chat=null});
   await button.waitFor();

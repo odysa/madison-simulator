@@ -13,7 +13,6 @@
 #radio-button small:empty,#radio-button[aria-expanded=true] small{display:none}
 #hud #radio-button[aria-expanded=true]{color:#372613;background:var(--sun)}
 #radio-button[aria-expanded=true] svg{color:inherit}
-#hud:has(#world-chat:not([hidden])) #radio-button{display:none}
 #hud:has(#radio-button:not([hidden])) :is(#run-button,#jump-button){display:none}
 #radio-panel{
   --signal:#94dfd1;
@@ -78,12 +77,30 @@
   #hud:has(#radio-button:not([hidden])){--run-clearance:calc(var(--radio-lift) + 54px)}
   #radio-panel button{height:40px;min-width:40px}
 }
+@media(max-width:750px),(max-height:570px){
+  #hud:has(#radio-button:not([hidden])) #world-chat{
+    bottom:calc(var(--btm) + max(var(--stick-y) + 132px,var(--run-clearance,0px)))
+  }
+}
 @media(max-width:665px){
   #hud{--radio-lift:calc(var(--stick-y) + 115px)}
   body:has(#radio-button:not([hidden])) #toast{bottom:calc(var(--btm) + var(--stick-y) + 169px)}
+  #hud:has(#radio-button:not([hidden])) #world-chat-log{
+    max-height:min(288px,34dvh,calc(100dvh - var(--top) - var(--btm) - var(--atlas-diameter) - var(--radio-lift) - 212px))
+  }
 }
 @media(max-width:665px) and (min-height:770px){
   body:has(#radio-panel:not([hidden])) #toast{top:calc(var(--top) + 204px);bottom:auto}
+}
+@media(max-height:480px) and (orientation:landscape){
+  #radio-button{left:var(--edge);bottom:var(--btm);height:44px}
+  #hud:has(#radio-button:not([hidden])) #world-chat{bottom:calc(var(--btm) + 56px)}
+}
+@media(pointer:coarse) and (max-height:480px) and (orientation:landscape){
+  #hud{--radio-lift:calc(var(--stick-y) + 105px)}
+  #radio-button{bottom:calc(var(--btm) + var(--radio-lift));padding:0 10px}
+  #hud:has(#radio-button:not([hidden])){--run-clearance:0px}
+  #hud:has(#radio-button:not([hidden])) #chat-preview{left:calc(var(--edge) + var(--stick-x) + 103px)}
 }
 @media(max-height:600px){
   #radio-panel{left:50%;bottom:50%;translate:-50% 50%;max-height:calc(100% - 20px)}

@@ -74,4 +74,7 @@ with TemporaryDirectory() as temp:
   js=one(js,marker,marker+'((X,Z,size,beds,add)=>{\n'+clearance+'})(t,n,r,c,l);')
   if kind=='lab':
    assert 'function M$(e){if(l$?.interior' in js
+  kerb=part((source/'roadside.js').read_text(),'function babcockCourt(','function trace(')
+  js=one(js,'if(!s.length)return null;let l=function(e,t,n){let r=t-aq*iq,i=n-aq*iq;sq.fill(5);',
+         kerb+'const court=babcockCourt(e,n,r);if(!s.length&&!court)return null;let l=function(e,t,n){let r=t-aq*iq,i=n-aq*iq;sq.fill(5);if(court)courtField(court,sq,r,i,iq,oq);')
   check(name,bloom(js),tmp)

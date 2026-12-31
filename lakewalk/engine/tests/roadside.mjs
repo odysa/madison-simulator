@@ -4,12 +4,15 @@ import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import * as T from 'three';
 import {Roadside} from '../src/roadside.js';
-import {Campus,closest} from '../src/geo.js';
+import {Campus,closest,contains} from '../src/geo.js';
 import {PLACES} from '../src/places.js';
 
 const data=n=>gunzipSync(readFileSync(new URL('../public/world/'+n+'.gz',import.meta.url)));
 const raw=data('height');
 const world=new Campus(JSON.parse(data('campus')),new Int16Array(raw.buffer,raw.byteOffset,raw.byteLength/2));
+// The surveyed asphalt at Babcock is an area in addition to the
+// centerline. A raised profile must sit on the outside of their union.
+const court=world.areasGrid.get(-1024,-90).find(([k,p])=>k===2&&p[0][0]===-1039.6)[1][0];
 const scene=new T.Scene();
 const street=new Roadside(scene,world,{solid:new T.ShaderMaterial()});
 const checked=new WeakSet();
@@ -52,6 +55,10 @@ function inspect(x,z,q){
         if(k===1||k===2)nearest=Math.min(nearest,gap);
         if(k===3||k===5)cross=Math.min(cross,gap);
       }
+      if(a>=-1044&&a<=-1006&&b>=-108&&b<=-71){
+        const edge=closest(court,a,b,true).dist;
+        nearest=Math.min(nearest,contains(court,a,b)?-edge:edge)
+      }
       if(a>-68&&a< -59.75&&b>218.8&&b<233.3&&nearest>2.7){
         assert(h<1.38&&cross>1.42,'stair extends into the crosswalk');
         stairVertices++;
@@ -72,7 +79,7 @@ function inspect(x,z,q){
   peakCalls=Math.max(peakCalls,street.group.children.length);
   assert(street.active.size<=43);
 }
-const corners=[[-49,125],[-51,226],[96,129],[-51,412],[-67,544],[-483,102],
+const corners=[[-1024,-90],[-49,125],[-51,226],[96,129],[-51,412],[-67,544],[-483,102],
   [-732,405],[-1133,741],[-1029,64],[-859,37],[-1530,57]];
 for(let q=0;q<3;q++){
   for(const [a,b] of corners)inspect(a,b,q);

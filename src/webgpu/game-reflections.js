@@ -288,6 +288,27 @@ fn reflections(@builtin(global_invocation_id) gid:vec3u){
   textureStore(result,p,traceSurface(p,size));
 }`;
 
+// Three r188 retains a render object after geometry.dispose(). Each ray
+// pass has its own draw mesh, so disposing the campus source alone cannot
+// release these records. A shared geometry must not keep the owner alive.
+function registerProxy(cache,retirements,source,proxy){
+  const release=()=>{
+    const mesh=source.deref();
+    if(mesh){
+      mesh.removeEventListener('dispose',release);
+      cache.delete(mesh)
+    }
+    proxy.geometry.removeEventListener('dispose',release);
+    retirements.delete(release);
+    proxy.removeFromParent();
+    proxy.dispose()
+  };
+  proxy.release=release;
+  proxy.geometry.addEventListener('dispose',release);
+  source.deref().addEventListener('dispose',release);
+  retirements.add(release)
+}
+
 export class RayReflections{
   constructor(optics){
     this.optics=optics;
@@ -302,6 +323,7 @@ export class RayReflections{
     this.cache=new WeakMap();
     this.proxies=new WeakMap();
     this.solids=new WeakMap();
+    this.retirements=new Set();
     this.frame=0;
     this.params=new Float32Array(164);
     // Materials can compile before the worker returns the first field.
@@ -328,12 +350,13 @@ export class RayReflections{
       prepareGeometry(mesh.geometry);
       mesh.updateWorldMatrix(true,false)
     }
-    if(!proxy||proxy.geometry!==mesh.geometry){
+    if(!proxy||proxy.geometry!==mesh.geometry||proxy.material!==material){
+      proxy?.release();
       cache.set(mesh,proxy=new T.Mesh(mesh.geometry,material));
-      proxy.frustumCulled=mesh.frustumCulled;
+      registerProxy(cache,this.retirements,new WeakRef(mesh),proxy);
       proxy.matrixAutoUpdate=false
     }
-    proxy.material=material;
+    proxy.frustumCulled=mesh.frustumCulled;
     proxy.matrix.copy(mesh.matrixWorld);
     proxy.matrixWorldNeedsUpdate=true;
     scene.add(proxy)
@@ -388,6 +411,7 @@ export class RayReflections{
   release(){
     this.u.rayViewport.value.set(0,0,0,0);
     this.scene.clear();this.opaque.clear();this.gearScene.clear();
+    if(this.retirements.size)for(const release of this.retirements)release();
     if(!this.target)return;
     this.target.dispose();this.occluder.dispose();
     this.target=this.occluder=this.source=this.binding=null;

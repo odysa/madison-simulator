@@ -7,7 +7,7 @@ import {lakeshoreFixtures} from './lakeshore-fields.js';
 import {fieldFixture,fieldWire} from './lakeshore-fixtures.js';
 import {courtFurniture} from './white-site.js';
 import {selleryPosts,selleryHoop,selleryGlass} from './district-sellery.js';
-import {Batch,shade} from './mesh.js';
+import {Batch,release,shade} from './mesh.js';
 import {PI, TAU, RAD, bbox, clamp, closest, dist, Grid, inPolygon, random, wayTo} from './geo.js';
 import {lamp as mallLamp,planter as mallPlanter,furnishMall,shelter} from './mall-furniture.js';
 import {car} from './life-motor.js';
@@ -381,11 +381,10 @@ function renderProps(group,surface,lod,world,small){
 }
 
 function attachPane(obj,pane){
-  obj.add(pane);
-  obj.geometry.addEventListener('dispose',()=>{
-    pane.geometry.dispose();
-    pane.material.dispose()
-  })
+  // The transparent child owns its paint. release() walks both meshes
+  // and retires their geometry, leaving the shared street paint intact.
+  pane.userData.dispose=()=>pane.material.dispose();
+  obj.add(pane)
 }
 
 function nearest(world,x,z,traffic){
@@ -570,7 +569,7 @@ export class Street{
   }
   build(key,items,lod){
     const old=this.visible.get(key)?.mesh;
-    if(old){this.group.remove(old);old.geometry.dispose()}
+    if(old)release(old);
     const mesh=renderProps(items,this.surface,lod,this.world,this.compact||!this.q);
     if(mesh)this.group.add(mesh);
     this.visible.set(key,{mesh,lod,items})
@@ -621,7 +620,7 @@ export class Street{
       }
       this.todo.sort((a,b)=>a.d-b.d);
       for(const [key,entry] of this.visible)if(!keep.has(key)){
-        if(entry.mesh){this.group.remove(entry.mesh);entry.mesh.geometry.dispose()}
+        if(entry.mesh)release(entry.mesh);
         this.visible.delete(key)
       }
     }

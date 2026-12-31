@@ -4,7 +4,7 @@ export async function presenter(device,grade=false,campus=false){
   const module=device.createShaderModule({code:`
     @group(0) @binding(0) var image:texture_2d<f32>;
     @group(0) @binding(1) var reflection:texture_2d<f32>;
-    ${campus?'@group(0) @binding(2) var<uniform> meter:vec2f;':''}
+    ${campus?'@group(0) @binding(2) var<uniform> meter:vec4f;':''}
     @vertex fn vert(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{
       return vec4f(f32(i&1u)*4.-1.,f32(i>>1u)*4.-1.,0.,1.);
     }
@@ -22,7 +22,7 @@ export async function presenter(device,grade=false,campus=false){
       ${campus?`
       // Match optics.js tone() and highlights.js shoulder() in the game's
       // display-referred space. The study has its own independent grade.
-      let c=pow(col,vec3f(1./2.2));
+      var c=pow(col,vec3f(1./2.2));
       // Recover fine print and grass contrast with the bounded four-neighbour
       // detail pass from temporal.js. Keep reflective pixels out of the kernel.
       let limit=vec2i(textureDimensions(image))-1;
@@ -31,7 +31,30 @@ export async function presenter(device,grade=false,campus=false){
       let north=textureLoad(image,max(uv-vec2i(0,1),vec2i(0)),0).rgb;
       let south=textureLoad(image,min(uv+vec2i(0,1),limit),0).rgb;
       let surround=pow(max((west+east+north+south)*.25,vec3f(0.)),vec3f(1./2.2));
-      let detail=clamp(c-surround,vec3f(-.107),vec3f(.107))*(1.-ray.a);
+      var detail=clamp(c-surround,vec3f(-.107),vec3f(.107))*(1.-ray.a);
+      // Use optics.js edge resolve for non-jittered tier zero. Reuse the four
+      // taps above and leave reconstructed frames on the temporal path.
+      if(meter.z>0.){
+        let gamma=vec3f(1./2.2);
+        let a=pow(max(west,vec3f(0.)),gamma);
+        let b=pow(max(east,vec3f(0.)),gamma);
+        let d=pow(max(north,vec3f(0.)),gamma);
+        let e=pow(max(south,vec3f(0.)),gamma);
+        let mean=(a+b+d+e)*.25;
+        let delta=c-mean;
+        let diff=abs(delta);
+        let luma=vec3f(.25,.67,.08);
+        let ridge=max(abs(dot(delta,luma)),.29*max(diff.x,max(diff.y,diff.z)));
+        let across=max(abs(dot(a-b,luma)),abs(dot(d-e,luma)));
+        let shape=ridge/max(.03,ridge+.25*across);
+        let weight=smoothstep(.027,.147,max(across,2.*ridge));
+        let amount=meter.z*(.105+.395*smoothstep(.426,.81,shape));
+        let rms=sqrt(mix(c*c,(a*a+b*b+d*d+e*e)*.25,amount));
+        let filtered=mix(mix(c,mean,amount),rms,.665);
+        let fine=c+clamp(delta*.064,vec3f(-.008),vec3f(.008));
+        c=mix(c,clamp(mix(fine,filtered,weight),vec3f(0.),vec3f(3.28)),1.-ray.a);
+        detail=vec3f(0.);
+      }
       let adjusted=c*(1.+(meter.x-1.)*(1.-.938*smoothstep(vec3f(.43),vec3f(.986),c)));
       let y=dot(adjusted,vec3f(.25,.67,.08));
       let sky=smoothstep(.44,.9,y);
@@ -65,12 +88,12 @@ export async function presenter(device,grade=false,campus=false){
   const pipeline=await device.createRenderPipelineAsync({layout:'auto',vertex:{module,entryPoint:'vert'},
     fragment:{module,entryPoint:'frag',targets:[{format:navigator.gpu.getPreferredCanvasFormat()}]}});
   const cache=new WeakMap();
-  const values=new Float32Array(2);
-  const meter=campus&&device.createBuffer({size:8,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
+  const values=new Float32Array(4);
+  const meter=campus&&device.createBuffer({size:16,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
   let empty;
-  return (encoder,output,{color,reflections},exposure=1,afternoon=0)=>{
-    if(meter&&(values[0]!==exposure||values[1]!==afternoon)){
-      values[0]=exposure;values[1]=afternoon;
+  return (encoder,output,{color,reflections},exposure=1,afternoon=0,spatial=0)=>{
+    if(meter&&(values[0]!==exposure||values[1]!==afternoon||values[2]!==spatial)){
+      values[0]=exposure;values[1]=afternoon;values[2]=spatial;
       device.queue.writeBuffer(meter,0,values)
     }
     reflections??=empty??=device.createTexture({size:[1,1],format:"rgba16float",usage:GPUTextureUsage.TEXTURE_BINDING});

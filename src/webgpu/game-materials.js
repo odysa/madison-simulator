@@ -151,7 +151,19 @@ function litter(m,u,shadow){
   const leaf=texture(u.palette.value,q.mul(.5).add(.5)).depth(form.z.round().toInt());
   m.maskNode=axis.z.mul(7.137).fract().greaterThanEqual(live(u.foliageYear).w);
   m.opacityNode=leaf.a;m.alphaTest=shadow?.1:.4;
-  return shadow?vec3(1).sub(leaf.a.mul(.35)):leaf.rgb.div(leaf.a.max(.167)).mul(tint.rgb)
+  if(shadow)return vec3(1).sub(leaf.a.mul(.35));
+  const phase=axis.z,tilt=phase.sin().mul(.45),twist=phase.mul(2.683).cos().mul(.37);
+  const distance=cameraPosition.sub(root.xyz).length(),fine=distance.smoothstep(2.76,5.12).oneMinus();
+  const grad=q.x.mul(fine.mul(.57).add(1.41)).add(tilt).add(twist.mul(q.y)).mul(axis.w).mul(2).div(form.w);
+  const slope=axis.w.mul(q.x).mul(twist).add(q.y.mul(.132)).add(.03).mul(2);
+  const g=axis.xy.add(right.mul(grad)).add(along.mul(slope));
+  m.normalNode=vec3(g.x.negate(),1,g.y.negate()).normalize().transformDirection(cameraViewMatrix);
+  const age=tint.w.fract(),albedo=leaf.rgb.div(leaf.a.max(.167)).mul(tint.rgb);
+  const dry=vec3(1.113,.787,.492).mul(albedo.dot(vec3(.314,.584,.102)));
+  m.roughnessNode=age.mul(.237).add(.49);
+  m.aoNode=rise.smoothstep(.0009,.021).mul(.11).add(.89);
+  daylight(m,u,float(.36).sub(age.mul(.153)));
+  return mix(albedo,dry,age.mul(.344))
 }
 function turf(m,u){
   const id=attribute('tile','float'),strip=id.greaterThan(.5);
@@ -334,7 +346,8 @@ function translate(mesh,src){
   if(room)return room;
   const u=src.uniforms,skyOnly=src.vertexShader.includes('p.xyww')&&u.skyDome?.value;
   if(u.woods&&mesh.geometry.attributes.blockN)return horizon(u,src);
-  const basic=skyOnly||u.slopes?.value||u.crowns?.value||!mesh.geometry.attributes.normal;
+  const fallen=mesh.geometry.attributes.leafOrigin&&!src.defines?.LEAF_CONTACT;
+  const basic=skyOnly||u.slopes?.value||u.crowns?.value||(!mesh.geometry.attributes.normal&&!fallen);
   const m=basic?new T.MeshBasicNodeMaterial():new T.MeshStandardNodeMaterial({roughness:.82});
   for(const key of ['name','transparent','opacity','side','depthTest','depthWrite','colorWrite',
     'blendSrcAlpha','blendDstAlpha','blendEquationAlpha','premultipliedAlpha','blending','blendSrc','blendDst','blendEquation','polygonOffset','polygonOffsetFactor','polygonOffsetUnits',

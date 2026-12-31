@@ -106,8 +106,9 @@ export class Optics{
     const reflections=!inside&&header?.x>0&&this.tracer.atlas?this.tracer.encode(encoder,
       {depth,inverseViewProjection:this.inv,cameraPosition:camera.position,waterHeight:0}):null;
     const shaded=this.ao.encode(encoder,{camera,color,depth});
+    const spatial=!inside&&q===0&&!this.autoAA&&!this.capture;
     const frame=this.temporal.encode(encoder,{color:shaded,depth,width,height,reprojection:this.motion.elements,historyWeight:.844,movementFalloff:.287,reflections});
-    r.campusPresent(encoder,this.screen.getCurrentTexture(),frame,this.u.exposure.value,light.afternoon?1-light.u.keyLight.value.z:0);
+    r.campusPresent(encoder,this.screen.getCurrentTexture(),frame,this.u.exposure.value,light.afternoon?1-light.u.keyLight.value.z:0,Number(spatial));
     if(this.capture){
       const row=Math.ceil(width/64)*256;
       const read=device.createBuffer({size:row*height,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST});

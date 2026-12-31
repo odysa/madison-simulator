@@ -137,6 +137,9 @@ export class SailingBoat{
     if(!this.kit)return;
     this.root.removeFromParent();
     this.crew.dispose();
+    // Each boat owns a water-mask mesh. The seal geometry and material
+    // live until the last boat sharing this kit has gone.
+    this.seal.dispose();
     this.root.clear();
     this.fabric.geometry.dispose();
     this.lines.geometry.dispose();

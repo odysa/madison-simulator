@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {Batch} from './mesh.js';
+import {Batch,release} from './mesh.js';
 import {guides,tip,crankRadius,reelY} from './fishing-gear.js';
 import {clamp} from './geo.js';
 
@@ -127,7 +127,6 @@ export class Angler{
     this.visible(true)
   }
   dispose(){
-    this.rod.removeFromParent();this.line.removeFromParent();
-    this.rod.geometry.dispose();this.line.geometry.dispose();this.line.material.dispose()
+    release(this.rod);release(this.line);this.line.material.dispose()
   }
 }

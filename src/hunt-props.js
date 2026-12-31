@@ -59,7 +59,7 @@ export class HuntProps{
   prune(visible){
     for(const [id,mesh] of this.models){
       if(visible.has(id))continue;
-      mesh.removeFromParent();
+      mesh.removeFromParent();mesh.dispose();
       this.models.delete(id);
       if(mesh.layers.isEnabled(1))this.game.force=true
     }

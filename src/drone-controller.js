@@ -1,5 +1,5 @@
 import {Vector3,Quaternion,Euler} from 'three';
-import {Batch} from './mesh.js';
+import {Batch,release} from './mesh.js';
 import {clamp} from './geo.js';
 import {shoulderPoint} from './people.js';
 
@@ -82,5 +82,5 @@ export class Controller{
     head.makeRotationFromEuler(this.euler.set(gaze.nod,gaze.turn,0,'YXZ')).setPosition(this.other);
     this.euler.order='XYZ'
   }
-  dispose(){this.mesh.removeFromParent();this.mesh.geometry.dispose()}
+  dispose(){release(this.mesh)}
 }

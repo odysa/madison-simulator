@@ -13,6 +13,9 @@ import {Litter,fallMaterial,leafPockets} from './leaf-fall.js';
 import {identity} from './foliage.js';
 import {WalkDrains,gutterDrifts} from './walk-drain.js';
 
+// At most one step of incoming grass and loose scatter. Keep this
+// bounded even after a long frame in flight or on a fast bike.
+const maxAhead=4;
 const pos=(x,y,z,a,r,h=0)=>[x+r*Math.sin(a),y+h,z+r*Math.cos(a)];
 const litter=[0xd55516,0xf5ab21,0x963a16,0xf39b18,0xd97716,0xffbc30,0xd65914,0xb06621,0x974213,0xeda72b,0xa34314,0xd58b1f,0xdaa935];
 const randColor=(list,r)=>list[Math.floor(r()*list.length)];
@@ -171,29 +174,51 @@ export class Landscape{
   update(x,z,q=1,sync=false){
     // Keep the grass radius ahead of its fade even at riding speed,
     // without rebuilding the shrub and fallen-leaf cells any sooner.
-    if(!sync&&q===this.q&&Math.hypot(x-this.px,z-this.pz)<.969)return false;
-    const all=sync||q!==this.q||Math.hypot(x-this.plantX,z-this.plantZ)>=2.45;
+    const dx=x-this.px,dz=z-this.pz,d=Math.hypot(dx,dz);
+    const continuous=!sync&&q===this.q;
+    const ahead=continuous?this.ahead:null;
+    if(continuous&&d<.969){
+      // Use a frame between refreshes for at most one upcoming patch.
+      // Stop preparing cells if the player stops or turns away.
+      if(ahead?.jobs.length&&d>ahead.progress){
+        if(dx*ahead.dx+dz*ahead.dz<.8*d*ahead.step)this.ahead=null;
+        else{
+          ahead.progress=d;
+          const [key,a,b,size,l]=ahead.jobs.shift();
+          ahead.ready.set(key,square(this.w,this.light,a,b,size,l,q,this.turf,this.fall))
+        }
+      }
+      return false
+    }
+    this.ahead=null;
+    const all=!continuous||Math.hypot(x-this.plantX,z-this.plantZ)>=2.45;
     this.px=x;this.pz=z;this.q=q;
     this.grade.update(this.w,x,z);
     this.drains?.update(x,z,q);
     const jobs=[],seen=new Set();
-    const layer=(size,radius,l)=>{
-      for(let i=Math.floor((x-radius)/size);i<=Math.floor((x+radius)/size);i++){
-        for(let j=Math.floor((z-radius)/size);j<=Math.floor((z+radius)/size);j++){
-          const a=i*size,b=j*size,key=q+'-'+l+'-'+i+'_'+j;
-          if(Math.hypot(x-clamp(x,a,a+size),z-clamp(z,b,b+size))>radius)continue;
-          seen.add(key);
-          if(!this.cells.has(key))jobs.push([key,a,b,size,l]);
+    const layer=(size,radius,l,plan=null)=>{
+      const queue=plan||jobs;
+      const X=plan?x+dx:x,Z=plan?z+dz:z;
+      for(let i=Math.floor((X-radius)/size);i<=Math.floor((X+radius)/size);i++){
+        for(let j=Math.floor((Z-radius)/size);j<=Math.floor((Z+radius)/size);j++){
+          const a=i*size,b=j*size;
+          if(Math.hypot(X-clamp(X,a,a+size),Z-clamp(Z,b,b+size))>radius)continue;
+          const key=q+'-'+l+'-'+i+'_'+j;
+          if(!plan)seen.add(key);
+          if(this.cells.has(key))continue;
+          queue.push([key,a,b,size,l]);
+          if(plan&&queue.length===maxAhead)return
         }
       }
     };
+    const loose=q===0?19:31,grass=[8.6,10.,11.7][q];
     if(all){
       this.plantX=x;this.plantZ=z;
       layer(16,q===0?39:q===1?59:79,0);
-      layer(16,q===0?19:31,1);
+      layer(16,loose,1);
       layer(8,12.24,3)
     }
-    layer(4,[8.6,10.,11.7][q],2);
+    layer(4,grass,2);
     const turfPrefix=q+'-2-';
     for(const [key,m] of this.cells)if((all||key.startsWith(turfPrefix))&&!seen.has(key)){
       if(m)release(m);this.cells.delete(key)
@@ -204,7 +229,10 @@ export class Landscape{
       // pockets. Reserve even the leaves just outside each pocket.
       const parent=l===3?this.cells.get(q+'-1-'+Math.floor(a/16)+'_'+Math.floor(b/16)):null;
       const older=parent?.userData.patch.source;
-      const m=square(this.w,this.light,a,b,size,l,q,this.turf,this.fall,older);
+      // Only use a prepared result when this exact key is requested.
+      // Empty cells are valid hits. A miss always builds synchronously.
+      const m=ahead?.ready.has(key)?ahead.ready.get(key):
+        square(this.w,this.light,a,b,size,l,q,this.turf,this.fall,older);
       this.cells.set(key,m);
       if(m&&l){
         m.userData.patch=patchView(m,l,q);
@@ -213,6 +241,16 @@ export class Landscape{
       if(m){this.scene.add(m);if(!l)changed=true}
     }
     for(const m of this.cells.values())m?.userData.detail?.(x,z);
+    // Forecast one normal step. Skip jumps, forced refreshes and quality changes.
+    // Dense pockets depend on the neighbouring loose scatter and must
+    // stay in the main pass. Unused patches never acquire GPU buffers.
+    if(continuous&&d<1.4){
+      const next=[];
+      layer(4,grass,2,next);
+      if(!all&&next.length<maxAhead&&Math.hypot(x+dx-this.plantX,z+dz-this.plantZ)>=2.45)
+        layer(16,loose,1,next);
+      if(next.length)this.ahead={dx,dz,step:d,progress:.03,jobs:next,ready:new Map()}
+    }
     return changed
   }
 }

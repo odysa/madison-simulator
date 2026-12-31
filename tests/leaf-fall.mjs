@@ -153,3 +153,50 @@ console.log('Species tint and LOD preservation',associated,set.count);
     assert.deepEqual(after.get(key),v,'scatter changed away from the wells')
   }
 }
+
+// Prepare a patch only between refreshes. A player who reverses course,
+// changes quality or teleports still sees the exact synchronous result.
+{
+  const grid=()=>Object.assign(Object.create(Landscape.prototype),{
+    w,light,grade:new LawnGround(),turf:landscape.turf,fall:landscape.fall,
+    scene:new T.Scene(),cells:new Map()
+  });
+  const fast=grid(),direct=grid();
+  let hits=0;
+  const {x,z}=PLACES.find(p=>p.id==='lakeshore');
+  for(let i=0;i<=12;i++){
+    const X=x-(i>8?16-i:i),q=i===11?1:2,force=i===0||i===7;
+    const ready=fast.ahead?.ready;
+    assert.equal(fast.update(X,z,q,force),direct.update(X,z,q,force));
+    assert.deepEqual([...fast.cells.keys()],[...direct.cells.keys()]);
+    assert.equal(fast.scene.children.length,direct.scene.children.length);
+    if(force||i>=11)assert(!fast.ahead);
+    for(const [key,m] of fast.cells){
+      const n=direct.cells.get(key);
+      assert.equal(!!m,!!n);
+      if(!m||!ready?.has(key)||force)continue;
+      assert.equal(m,ready.get(key));
+      assert.deepEqual(m.userData.patch.source,n.userData.patch.source);
+      if(m.instanceColor)assert.deepEqual(m.instanceColor.array,n.instanceColor.array);
+      hits++
+    }
+    if(!fast.ahead)continue;
+    const live=fast.scene.children.length,keys=[...fast.cells.keys()];
+    const plan=fast.ahead;
+    for(let k=1;k<=5;k++){
+      const before=plan.ready.size;
+      const u=X+(i>=8?1:-1)*k*.15;
+      assert.equal(fast.update(u,z,q),false);
+      assert(plan.ready.size<=before+1&&plan.ready.size<=4);
+      const count=plan.ready.size;
+      fast.update(u,z,q);
+      assert.equal(plan.ready.size,count);
+      assert.equal(fast.scene.children.length,live);
+      assert.deepEqual([...fast.cells.keys()],keys);
+      for(const m of plan.ready.values())if(m)assert.equal(m.parent,null)
+    }
+    if(i===8)assert(!fast.ahead)
+  }
+  assert(hits>0);
+  for(const l of [fast,direct])for(const m of l.cells.values())if(m)release(m)
+}

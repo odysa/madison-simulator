@@ -141,17 +141,17 @@ body:has(dialog[open],#photo:not([hidden])) :is(#chat-preview,#chat-bubbles){dis
 /* Keep the roadway visible. The same log scrolls back through all 50 messages. */
 #world-chat{
   position:absolute;left:var(--edge);bottom:calc(var(--btm) + max(var(--atlas-diameter) + 32px,var(--run-clearance,0px)));
-  display:flex;flex-direction:column;z-index:4;pointer-events:auto;width:min(354px,41vw);padding:7px;border-radius:16px;
+  display:flex;flex-direction:column;z-index:4;pointer-events:auto;width:min(398px,40vw);padding:7px;border-radius:16px;
   background:#14241fe8;color:var(--cream);border:1px solid #fff7e646;box-shadow:0 3px 18px #130b0345
 }
 #world-chat-log{
-  list-style:none;padding:0 4px;margin:0;max-height:min(100px,15dvh);font-size:14px;
+  list-style:none;padding:0 4px;margin:0;max-height:min(240px,30dvh);font-size:14px;
   overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;touch-action:pan-y
 }
 #world-chat-log:not(:empty){margin-bottom:6px}
-#world-chat-log li{display:flex;align-items:baseline;gap:6px;padding:3px}
-#world-chat-log strong{color:#ffda95;font-size:13px;max-width:32%;overflow-wrap:anywhere}
-#world-chat-log bdi{flex:1;min-width:0;overflow-wrap:anywhere;user-select:text;white-space:pre-wrap}
+#world-chat-log li{display:flex;align-items:flex-start;gap:8px;line-height:24px}
+#world-chat-log strong{color:#ffda95;font-size:13px;flex:none;max-width:35%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#world-chat-log bdi{flex:1;min-width:0;line-height:19px;padding-block:2.5px;overflow-wrap:anywhere;user-select:text;white-space:pre-wrap}
 #world-chat-log button,.chat-feedback button{color:#ffda95;font-size:12px;min-height:24px;padding:0 3px}
 #world-chat form{display:flex;gap:5px;margin-right:36px}
 #world-chat .chat-exit{position:absolute;right:5px;bottom:8px;width:34px;height:36px}
@@ -172,7 +172,7 @@ body:has(dialog[open],#photo:not([hidden])) :is(#chat-preview,#chat-bubbles){dis
 }
 @media(max-height:480px) and (orientation:landscape){
   #world-chat{bottom:calc(var(--btm) + 56px);width:clamp(232px,40vw,306px)}
-  #world-chat-log{max-height:36px}
+  #world-chat-log{max-height:min(96px,21dvh)}
 }
 @media(pointer:coarse) and (max-height:480px) and (orientation:landscape){
   #world-chat{left:calc(var(--edge) + 103px);width:min(280px,100vw - 2 * var(--edge) - 215px)}

@@ -117,11 +117,13 @@ export class WorldChat{
     author.dir='auto';
     item.style.setProperty('--bird',color);
     author.textContent=self?name+' · You':name;
+    author.title=author.textContent;
     body.textContent=chat;
     item.append(author,body);
     if(!self){
       const button=document.createElement('button');
-      button.textContent='Mute';
+      button.innerHTML=icon('VolumeX',15);
+      button.title='Mute '+name;
       button.setAttribute('aria-label','Mute '+name);
       button.onclick=()=>{
         this.muted.add(from);

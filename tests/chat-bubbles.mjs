@@ -155,9 +155,24 @@ async function exercise(touch){
   assert(!await badge.isVisible());
   assert.equal(await page.locator('#panel[open]').count(),0);
   const dock=await page.locator('#world-chat').boundingBox();
-  assert(dock.x+dock.width<640&&dock.height<216);
+  assert(dock.x+dock.width<640&&dock.height<=300);
   const log=page.locator('#world-chat-log');
   assert.equal(await log.locator('li:last-child strong').textContent(),'Mei');
+  if(!touch){
+    await page.evaluate(()=>{for(let i=0;i<12;i++)say(3,'叫李什么的','巧克力当饭后dessert')});
+    const visible=await log.evaluate(el=>{
+      const {top,bottom}=el.getBoundingClientRect();
+      return [...el.children].filter(row=>{
+        const b=row.getBoundingClientRect();
+        return b.top>=top-1&&b.bottom<=bottom+1
+      }).length
+    });
+    assert(visible>=8,'Expected eight complete short messages on desktop, got '+visible);
+    await log.evaluate(el=>el.scrollTop=0);
+    await page.evaluate(()=>say(3,'complicated','巧克力牛奶享受者'));
+    assert.equal(await log.evaluate(el=>el.scrollTop),0);
+    await log.evaluate(el=>el.scrollTop=el.scrollHeight)
+  }
   await log.locator('li:last-child button').click();
   await page.evaluate(()=>{say(3,'blocked','Mei');chat.close()});
   assert(await feed.isVisible());

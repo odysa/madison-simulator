@@ -67,9 +67,9 @@ try{
       const scene=new T.Scene(),cam=new T.OrthographicCamera(-90,90,22.5,-22.5,.1,700);
       scene.add(new T.DirectionalLight());
       const rt=gpu?new T.RenderTarget(width,height,{type:T.HalfFloatType}):new GL.WebGLRenderTarget(width,height);
-      async function frame(shadow=false){
+      async function frame(shadow=false,eye=cam){
         r.setRenderTarget(rt);r.setClearColor(0,0);
-        r.render(scene,cam);
+        r.render(scene,eye);
         const pixels=gpu?await r.readRenderTargetPixelsAsync(rt,0,0,width,height):new Uint8Array(width*height*4);
         if(!gpu)r.readRenderTargetPixels(rt,0,0,width,height,pixels);
         let pixelsOn=0,sum=0;
@@ -169,6 +169,42 @@ try{
       for(const bare of [0,1]){
         u.foliageYear.value.set(bare,0,0,bare);
         frames.push(await frame(true))
+      }
+      // A pine shoot crossing the perspective cutoff must not create a
+      // long streak towards the world origin when only its tip clips.
+      scene.remove(cards,near);
+      const eye=new T.PerspectiveCamera(16,width/height,.075,320);
+      eye.position.set(9,1,8);
+      const points=[],tint=[],st=[];
+      function vertex(x,y,depth,s,t){
+        points.push(eye.position.x+x,eye.position.y+y,eye.position.z-depth);
+        tint.push(.69,.77,.60);st.push(s,t)
+      }
+      for(let x=-5;x<=1;x++)for(let y=-3;y<=3;y++){
+        const z=Math.sqrt(32.5**2-x*x-y*y);
+        vertex(x-.013,y,z-.075,0,0);vertex(x+.013,y,z-.075,1,0);vertex(x,y+.044,z+.078,.5,1)
+      }
+      // Nearby control needles face the sky and retain their snow cover.
+      for(const [s,t] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]])vertex(3+s*5,4*t-2,23,s,t);
+      const count=points.length/3,normals=new Float32Array(count*3);
+      for(let i=0;i<count;i++)normals.set([0,.8,.6],i*3);
+      const g=new T.BufferGeometry();
+      g.setAttribute('position',new T.Float32BufferAttribute(points,3));
+      g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+      g.setAttribute('uv',new T.Float32BufferAttribute(st,2));
+      g.setAttribute('tint',new T.Float32BufferAttribute(tint,3));
+      g.setAttribute('tile',new T.Float32BufferAttribute(new Float32Array(count).fill(35.25),1));
+      const pine=new T.Mesh(g,source);
+      if(gpu){
+        const m=new T.MeshStandardNodeMaterial({side:T.DoubleSide});
+        m.colorNode=leafSurface(m,source.uniforms,attribute('tint','vec3')).pow(2.2);
+        pine.material=m
+      }
+      scene.add(pine);
+      for(const cover of [0,1]){
+        u.climate.value.set(.1,0,cover,0);
+        u.foliageYear.value.set(cover,0,0,cover);
+        frames.push(await frame(false,eye))
       }
       r.setRenderTarget(null);rt.dispose();light.target.dispose();r.dispose();
       return frames

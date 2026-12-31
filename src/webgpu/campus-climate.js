@@ -100,9 +100,12 @@ fn snowHash(p:vec2f)->f32{
   a+=vec3f(dot(a,a.yzx+vec3f(33.33)));
   return fract((a.x+a.y)*a.z);
 }`);
+export function snowOn(u,n,exposure=float(1),p=positionWorld){
+  return u.climate?snow(p,cameraPosition,n.y,live(u.climate).z,exposure):float(0)
+}
 export function snowed(u,base,n,exposure=float(1),p=positionWorld){
   if(!u.climate)return base;
-  return mix(base,vec3(.902,.921,.951),snow(p,cameraPosition,n.y,live(u.climate).z,exposure))
+  return mix(base,vec3(.902,.921,.951),snowOn(u,n,exposure,p))
 }
 export function dampness(u,n,exposure=float(1)){
   if(!u.climate)return float(0);

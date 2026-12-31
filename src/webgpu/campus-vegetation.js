@@ -1,12 +1,12 @@
 // Trees, shrubs and grasses share the original tiled geometry and measured
 // texture fields from foliage.js. Hinged shoots collapse into their own
 // leader as the projected leaves take over. Keep all distances in metres.
-import {attribute,cameraPosition,cameraProjectionMatrix,float,instanceColor,mat4,mix,output,
-  positionGeometry,referenceAttribute,sampler,texture,uv,varying,
+import {attribute,cameraPosition,cameraProjectionMatrix,cameraViewMatrix,float,instanceColor,mat4,mix,output,
+  positionGeometry,positionLocal,referenceAttribute,sampler,texture,uv,varying,
   vec2,vec3,vec4,wgslFn} from 'three/tsl';
 import {DataArrayTexture,DataTexture,DoubleSide,LinearFilter} from 'three/webgpu';
 import {shootSlope} from '../shoot.js';
-import {fogged,snowed} from './campus-climate.js';
+import {fogged,snowOn} from './campus-climate.js';
 import {litAt,probe} from './campus-daylight.js';
 import {marineLight,noise} from './game-lake.js';
 import {live} from './campus-uniforms.js';
@@ -19,7 +19,7 @@ fn twigRadius(q:f32,zoom:f32,small:bool)->f32{
 }`);
 const motion=wgslFn(`
 fn windPose(position:vec3f,n:vec3f,st:vec2f,id:f32,hinge:vec3f,m:mat4x4f,instanced:bool,
-    eye:vec3f,t:f32,q:f32,bare:f32,zoom:f32,perspective:bool)->mat3x3f{
+    eye:vec3f,t:f32,q:f32,bare:f32,zoom:f32)->mat3x3f{
   let leafy=id>47.5&&id<69.5;
   // A zero-area primitive produces no fragments, even in the depth pass.
   if(leafy&&bare>.5){return mat3x3f(vec3f(0.),n,vec3f(.6,0.,zoom));}
@@ -62,7 +62,6 @@ fn windPose(position:vec3f,n:vec3f,st:vec2f,id:f32,hinge:vec3f,m:mat4x4f,instanc
     pos+=vec3f(.042*sway+.038*wave,.016*sin(phase*1.59),.029*sway+.026*wave)*wind*(.52+1.28*wave);
     normal=normalize(normal+vec3f(sway*.095,0.,-sway*.075)*wave*wind);
   }
-  if(id>35.15&&id<35.4&&perspective&&dot(pos-eye,pos-eye)>1056.25){pos=vec3f(0.);}
   return mat3x3f(pos,normal,vec3f(flush,zoom));
 }
 fn gustWave(p:vec3f,t:f32)->f32{
@@ -335,10 +334,21 @@ export function leafSurface(m,u,base,hinged=false){
   const model=hinged?referenceAttribute('instanceMatrix','mat4'):mat4(1);
   const hinge=hinged?attribute('hinge','vec3'):positionGeometry;
   const lens=cameraProjectionMatrix.element(1).y.mul(.625).clamp(1,8);
-  const perspective=cameraProjectionMatrix.element(3).w.lessThan(.5);
   const pose=motion(positionGeometry,attribute('normal','vec3'),st,tile,hinge,model,hinged,
-    cameraPosition,live(u.time),quality,season.x,lens,perspective);
+    cameraPosition,live(u.time),quality,season.x,lens);
   m.positionNode=pose.element(0);
+  const needle=tile.greaterThan(35.15).and(tile.lessThan(35.4));
+  if(!hinged){
+    // Clip a distant needle by depth alone. A tip that crosses 32.5 m
+    // must keep its XY, W and wind pose or the blade stretches across
+    // the scene. Convert the source clip Z from [-W,W] to [0,W].
+    const clip=cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(positionLocal,1));
+    const perspective=cameraProjectionMatrix.element(3).w.lessThan(.5);
+    const offset=positionLocal.sub(cameraPosition);
+    const clipped=needle.and(perspective).and(offset.dot(offset).greaterThan(1056.25));
+    const beyond=clip.w.abs().add(clip.w.add(1).mul(.5));
+    m.vertexNode=vec4(clip.xy,clipped.select(beyond,clip.z),clip.w)
+  }
   m.shadowSide=DoubleSide;m.alphaToCoverage=true;
   const palette=texture(u.palette.value),woods=texture(u.trees?.value??emptyTree);
   const shoots=texture(u.shoots?.value??emptyShoot),tissue=texture(u.tissue?.value??emptyTissue);
@@ -354,7 +364,6 @@ export function leafSurface(m,u,base,hinged=false){
 
   // The packed shadow pass is much cheaper than the color pass. It keeps
   // the same wind pose and partial shedding, with the source depth cut.
-  const needle=tile.greaterThan(35.15).and(tile.lessThan(35.4));
   const id=tile.add(.5).floor();
   const layer=palette.sample(st).depth(id.clamp(0,75).toInt());
   const mask=shoots.sample(st).depth(id.sub(61).clamp(0,8).toInt()).a;
@@ -366,7 +375,7 @@ export function leafSurface(m,u,base,hinged=false){
   const tree=tile.greaterThan(47.5).and(tile.lessThan(69.5));
   const receiver=tree.select(branch.mul(c).add(sun.mul(c.abs().oneMinus())),n);
   const stem=tile.lessThan(.5),snowNormal=vec3(n.x,n.y.abs().add(.3),n.z);
-  const snow=mix(plant.rgb,snowed(u,plant.rgb,snowNormal),.55);
+  const snow=mix(plant.rgb,vec3(.88,.9,.94),snowOn(u,snowNormal).mul(.55));
   const baseColor=tree.or(stem).or(tile.greaterThan(29.5).and(tile.lessThan(31.5))).select(plant.rgb,snow);
   const late=sun.y.smoothstep(.275637,.601815).oneMinus().mul(live(u.keyLight).z.oneMinus());
   marineLight(m,u,receiver,shade=>{

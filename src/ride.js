@@ -10,11 +10,11 @@ import {bodyRadius,mph,streets} from './streets.js';
 // The engine pushes it, the brakes, the air and the tires hold it back, and hills do either. Every
 // number is in the file of the motorcycle, see motorcycle-sport.js.
 // Player hands over to it as it does to sailing.js, and still owns the position, keys and speed.
-// It turns by leaning, in degrees. Below walking pace the rider paddles it round, also backward and
-// from a stop.
-export function turnRate(speed,lean=30){
+// How fast it turns, in degrees a second: slowly as tight as the bars allow, faster only as far as it
+// leans, in degrees. It never turns on the spot. tight is the radius of the rear wheel's track.
+export function turnRate(speed,lean=30,tight=2.42){
   const v=Math.abs(speed);
-  return (v<1.4?.5:Math.min(v/2.8,gravity*Math.tan(lean*RAD)/v))/RAD
+  return v?Math.min(v/tight,gravity*Math.tan(lean*RAD)/v)/RAD:0
 }
 const notices={
   street:'The motorcycle stays on public streets',
@@ -24,6 +24,11 @@ const notices={
 const obstacle='The way is blocked · Steer around or turn back';
 const nobody={cars:[],people:[]};
 const walkBack=.6;
+// Round with the bars at the lock: with the feet near the road and no other key, and with W, once the
+// turn goes on for longer than a street corner takes. In m/s.
+const paddle=1.6,about=2.8;
+// Without room to roll, in degrees a second.
+const shuffle=20;
 // What a rider asks for in town, m/s2: pulling away, easing off, easing off in a corner, braking.
 const easy=4.2,ease=3,corner=4.5,soft=5;
 // Friends see a bicycle, at the motorcycle's true place and heading. A message holds no speed above
@@ -45,7 +50,7 @@ export class Ride{
   // around() lists the cars, people and friends nearby. The game sets it once its traffic exists.
   // news is true until ride-panel.js has named the street, or said that none is near. beer stays true
   // for the rest of the visit.
-  constructor(player){this.player=player;this.ahead=new Ahead(this);this.over=0;this.around=()=>nobody;this.beer=this.news=false;this.spot=null;this.limit=0;this.reset()}
+  constructor(player){this.player=player;this.ahead=new Ahead(this);this.over=0;this.outside=false;this.around=()=>nobody;this.beer=this.news=false;this.spot=null;this.limit=this.look=this.rest=0;this.reset()}
   get net(){return streets(this.player.world)}
   // The chosen one, see motorcycle-garage.js.
   get bike(){return bikeOf(this.player.state.bike)}
@@ -55,9 +60,11 @@ export class Ride{
     if(this.motor?.bike!==bike){this.motor=new Engine(bike);this.motor.start()}
     return this.motor
   }
+  // A pause or a photo keeps the side from which the rider looks at the motorcycle.
   reset(){
-    this.look=this.rest=0;this.street=null;this.nearby=nobody;
-    this.aim=this.pace=this.held=this.side=this.press=this.stuck=0;this.stop=null;this.reverse=this.back=this.scraped=false;
+    this.street=null;this.nearby=nobody;
+    this.aim=this.pace=this.held=this.side=this.press=this.stuck=this.loose=0;this.stop=null;this.reverse=this.back=this.scraped=this.round=this.wedged=false;
+    this.bars=this.still=0;this.way=1;
     this.lean=this.brake=this.wish=this.grab=this.tuck=this.grade=this.scrub=0;this.most=30;
     this.motor?.reset()
   }
@@ -85,7 +92,7 @@ export class Ride{
     const p=this.player,s=p.state,spot=this.spot=this.berth(x,z,s.mode==='sail'?p.sail.viewYaw:yaw??s.yaw);
     this.news=true;
     if(!spot)return false;
-    p.stop();p.touchDown();
+    p.stop();p.touchDown();this.look=this.rest=0;
     if(s.mode!=='moto')this.engine.start();
     p.chair=null;this.limit=spot.street.mph;
     Object.assign(s,{mode:'moto',x:spot.x,z:spot.z,yaw:spot.yaw,pitch:-4,speed:0,foot:spot.foot});
@@ -93,7 +100,7 @@ export class Ride{
     return true
   }
   // Back on foot, keep looking the same way.
-  leave(){this.player.state.yaw=this.viewYaw;this.news=false;this.reset()}
+  leave(){this.player.state.yaw=this.viewYaw;this.news=false;this.look=this.rest=0;this.reset()}
   tick(dt){
     const p=this.player,s=p.state,w=p.world,{keys}=p,{eye}=this.bike;
     const held=(...names)=>names.some(k=>keys.has(k))?1:0;
@@ -101,29 +108,31 @@ export class Ride{
     const turn=held('ArrowRight','KeyE')-held('ArrowLeft','KeyQ')+(held('KeyD')-held('KeyA')+p.pad[0]);
     this.begin(keys.has('Space')?0:front,turn,held('ShiftLeft','ShiftRight')||p.stickBoost,dt);
     p.base=s.foot;
-    let moved=0,blocked=null,ahead=null;
+    let moved=0,blocked=null,ahead=null,asked=0,kerb=false;const before=s.yaw;
     // Short steps also for the highest speed that this frame can reach.
     const fast=Math.abs(p.forward)+12*dt;
     const steps=Math.max(1,Math.ceil(dt/.018),Math.ceil(fast*dt/.15)),delta=dt/steps;
     // The one place that moves the motorcycle. It keeps the rider and both wheels on a public street.
     const test=(x,z,yaw=s.yaw)=>{
-      const reason=w.collide(x,z,bodyRadius)||bridgeBlocked(x,z,bodyRadius,p.base)&&'bridge'||this.refuse(x,z,yaw);
+      const reason=this.bar(x,z,yaw);
       if(reason){blocked=reason;return false}
       s.x=x;s.z=z;s.yaw=yaw;return true
     };
     for(let n=0;n<steps;n++){
       const lost=Math.min(this.scrub,60*delta);this.scrub-=lost;
-      const was=p.forward-lost*Math.sign(p.forward);p.forward=this.drive(was,delta);
+      const was=p.forward-lost*Math.sign(p.forward);p.forward=this.wedged?0:this.drive(was,delta);
       p.turn=mix(p.turn,clamp(turn,-1,1),1-Math.exp(-7*delta));
-      const angle=this.turning(p.turn,p.forward,delta);
-      if(Math.abs(p.turn)>.0001)this.swing(test,s.yaw+angle);
+      const angle=this.turning(p.turn,p.forward,delta)+(this.wedged?p.turn*shuffle*delta:0);
+      if(Math.abs(angle)>1e-6&&!this.swing(test,s.yaw+angle))kerb=true;
+      asked+=angle;
       s.pitch=clamp(s.pitch+delta*70*(held('PageUp')-held('PageDown')),-76,78);
       const {x,z,foot}=s,go=(was+p.forward)/2*delta,u=Math.sin(s.yaw*RAD)*go,v=-Math.cos(s.yaw*RAD)*go;
       if(Math.abs(u)+Math.abs(v)>.00006&&!test(x+u,z+v)){
         ahead=blocked;
-        let slid=blocked==='street'&&this.slide(test,x+u,z+v,delta);
+        // A rider who turns round stops at the kerb. The next try goes the other way.
+        let slid=blocked==='street'&&!this.round&&this.slide(test,x+u,z+v,delta);
         // Slip along whatever else is in the way.
-        if(!slid&&blocked!=='street')slid=[.54,-.54,.98,-.98].some(a=>{
+        if(!slid&&blocked!=='street'&&!this.round)slid=[.54,-.54,.98,-.98].some(a=>{
           const c=Math.cos(a),t=Math.sin(a);
           return test(x+(u*c-v*t)*c,z+(u*t+v*c)*c)
         });
@@ -135,11 +144,29 @@ export class Ride{
       if(way>1e-4)this.grade=mix(this.grade,clamp((s.foot-foot)/way*Math.sign(go),-.2,.2),1-Math.exp(-way/2));
       p.eye=mix(p.eye,s.foot+eye.y,1-Math.exp(-12*delta))
     }
+    // The street lets it turn hardly at all, however much the rider steers.
+    if((kerb||blocked==='street')&&Math.abs(p.turn)>.5&&wrap((s.yaw-before)*RAD)/RAD*Math.sign(asked)<.4*Math.abs(asked))this.scraped=true;
     this.stuck=ahead&&moved<.7*dt?this.stuck+dt:0;
+    // Between two curbs the rider goes on round backward, and forward again, as often as it takes.
+    // In a corner of the kerb there may be no room either way. There they shuffle round until there is.
+    if(this.loose>0){
+      const ahead=d=>this.net.outside(s.x+d*Math.sin(s.yaw*RAD),s.z-d*Math.cos(s.yaw*RAD),s.yaw,s.foot)<=0;
+      this.loose=Math.max(1,this.loose-Math.abs(wrap((s.yaw-before)*RAD)/RAD));
+      if(this.loose===1&&ahead(1)&&ahead(2)&&ahead(3))this.loose=0
+    }
+    this.still=this.round&&moved<.3*dt&&!(this.wedged&&Math.abs(asked)>1e-4&&!kerb)?this.still+dt:0;
+    if(this.wedged){
+      if(this.free(this.way))this.wedged=false;
+      else if(this.free(-this.way)||this.still>.4){this.way=-this.way;this.wedged=false;this.still=0}
+    }else if(this.still>.4){
+      if(this.free(-this.way))this.way=-this.way;else this.wedged=true;
+      this.still=this.stuck=0
+    }
+    this.steer(turn,dt);
     // Explain it also to a rider who keeps steering into a closed street.
     if(ahead==='street'&&[[3,0],[-3,0],[0,3],[0,-3]].some(([a,b])=>w.collide(s.x+a,s.z+b,0)==='boundary'))ahead='boundary';
     const notice=ahead&&(notices[ahead]??obstacle);
-    if(notice&&(moved<.08*dt||this.stuck>.4||this.press===1)&&performance.now()>p.lastNotice){
+    if(notice&&!this.round&&(moved<.08*dt||this.stuck>.4||this.press===1)&&performance.now()>p.lastNotice){
       p.notice(notice);p.lastNotice=performance.now()+5700
     }
     p.distance+=moved;
@@ -153,6 +180,7 @@ export class Ride{
   wait(dt){this.engine.update({},dt)}
   // From the seat. The motorcycle leans about its own length, whichever way the rider looks.
   view(cam,still,zoom){
+    if(!this.outside)this.look=clamp(this.look,-150,150);
     const p=this.player,s=p.state,look=this.look*RAD,lean=still?0:p.tilt,fast=Math.max(0,p.speed-26);
     const bob=still?0:.003*Math.cos(this.road*Math.PI/.89*.76)*p.bob-this.low;
     cam.position.set(s.x,p.eye+bob,s.z);
@@ -165,7 +193,10 @@ export class Ride{
   // Once per frame, from the keys or the touch stick.
   begin(front,turn,boost,dt){
     const {cornering,lean,braking}=this.bike;
-    const p=this.player,s=p.state,v=p.forward,back=front<-.2;
+    const p=this.player,s=p.state,v=p.forward;
+    // A thumb that holds the stick to one side is rarely quite level. Near a stand that is no throttle.
+    if(front>0&&front<.35*Math.abs(turn)&&Math.abs(v)<paddle+.3)front=0;
+    const back=front<-.2;
     // Space brakes as hard as the tires allow, like S with Shift or a stick pulled past its rim.
     const hard=p.keys.has('Space')||back&&boost;
     this.street=this.net.find(s.x,s.z,s.yaw,s.foot,this.street)??this.street;
@@ -191,13 +222,20 @@ export class Ride{
       if(boost&&pull===1){aim=Infinity;this.pace=1}
       else{
         aim=this.street?this.net.cruise(this.street,s.x,s.z,s.yaw):25*mph;
-        // Ease off through a held turn. At 25 mph no motorcycle gets round a street corner.
-        if(this.held>.35)aim=Math.min(aim,cornering);
+        // Ease off through a held turn. At 25 mph no motorcycle gets round a street corner. To turn
+        // round, it slows down further, until it is on the smallest circle it has.
+        if(this.held>.35)aim=Math.min(aim,this.held>2.5?about:cornering);
         aim*=pull;
         // Keep up with an aim that falls toward a sign or the end of the street.
         if(this.held>.35||aim<this.aim)this.slow=corner
       }
     }
+    // With the nose against something, a rider who steers away from it goes round like that too, until
+    // the way is clear. Then the throttle has it again.
+    if(aim>0&&this.held>.8&&this.stuck>.8)this.loose=30;
+    else if(aim===null&&!this.round||Math.abs(turn)<.3||hard||back)this.loose=0;
+    this.round=(aim===null||this.loose>0)&&!hard&&!back&&Math.abs(turn)>.3&&Math.abs(v)<paddle+.3;
+    if(this.round)aim=paddle*(this.way>0?1:-.6)*Math.min(1,Math.abs(turn)/.9);else{this.way=1;this.wedged=false}
     this.aim=aim;
     // A tire that brakes hard has less left for the bend. Nobody drags a knee round a street corner.
     const full=Math.min(lean[1],44+.5*Math.abs(p.forward));
@@ -206,7 +244,7 @@ export class Ride{
   }
   // The speed after a moment. Backward and out of it the rider pushes with the feet.
   drive(v,delta){
-    if(this.reverse||v<0){
+    if(this.reverse||this.aim<0||v<0){
       this.engine.turn(0,0,delta);this.engine.push(0);this.wish=this.grab=0;
       return v+clamp((this.aim??0)-v,-2*delta,2*delta)
     }
@@ -261,11 +299,21 @@ export class Ride{
   // It turns by leaning, and takes longer to tip into a bend the faster it goes. It comes up more
   // easily. In a street corner the bars do most of it.
   turning(turn,v,delta){
-    const fast=Math.abs(v),rate=turn*turnRate(v,this.most),[calm,quick]=this.bike.ride.tip;
+    const fast=Math.abs(v),{tight}=this.bike,rate=turn*turnRate(v,this.most,tight),[calm,quick]=this.bike.ride.tip;
     const more=(Math.atan(v*rate*RAD/gravity)/RAD-this.lean)*(1-Math.exp(-delta*16));
     const tip=delta*(more*this.lean<0?1.7:1)*(calm+(quick-calm)*Math.exp(-fast/25))/(1+(fast/90)**2);
     this.lean+=clamp(more,-tip,tip);
-    return mix(rate,gravity*Math.tan(this.lean*RAD)/Math.max(fast,1)/RAD*Math.sign(v),clamp((fast-5)/10))*delta
+    this.bend=mix(rate,gravity*Math.tan(this.lean*RAD)/Math.max(fast,1)/RAD*Math.sign(v),clamp((fast-5)/10));
+    return this.bend*delta
+  }
+  // The angle of the bars for everyone who sees them, in radians and positive to the left. In a bend it
+  // is what the bend needs: less when the machine leans, hardly any when it is fast. At a stand the
+  // bars follow the keys to the lock.
+  steer(turn,dt){
+    const {player:{forward:v},bike:{tight,size:{wheelbase,rake,lock}}}=this,fast=Math.abs(v);
+    const bend=v?clamp(wheelbase*(this.bend||0)*RAD/v,-wheelbase/tight,wheelbase/tight):0;
+    const need=Math.atan(bend*Math.cos(this.lean*RAD)/Math.cos(rake)),held=turn*lock*(this.aim<0||v<-.05?-1:1);
+    this.bars=mix(this.bars,-clamp(mix(held,need,clamp(fast*2-.2)),-lock,lock),1-Math.exp(-9*dt))
   }
   // The speed from which the motorcycle can still stop for whatever is ahead, see ride-ahead.js.
   clear(v){return this.ahead.clear(v)}
@@ -290,11 +338,34 @@ export class Ride{
     }
     return null
   }
+  // Where it is after a turn. It turns about the rear wheel, which follows the front one on a tighter
+  // track. on is how far it has gone on from there.
+  pivot(yaw,on=0){
+    const {x,z,yaw:was}=this.player.state,half=this.bike.size.wheelbase/2,[a,b]=[was*RAD,yaw*RAD];
+    return [x-half*Math.sin(a)+(half+on)*Math.sin(b),z+half*Math.cos(a)-(half+on)*Math.cos(b)]
+  }
+  // Whatever keeps it from being there, or null.
+  bar(x,z,yaw){
+    const {world:w,base}=this.player;
+    return w.collide(x,z,bodyRadius)||(bridgeBlocked(x,z,bodyRadius,base)?'bridge':this.refuse(x,z,yaw))
+  }
+  // Is there room to go on round, forward or backward?
+  free(way){
+    const yaw=this.player.state.yaw+this.side*.3/this.bike.tight/RAD;
+    return !this.bar(...this.pivot(yaw,way*.3),yaw)
+  }
   // Turn, and push away from the kerb if a wheel meets it. Between a kerb and a wall, shuffle.
   swing(test,yaw){
     const s=this.player.state,{x,z}=s;
+    // In town it does not turn further into the kerb beside it, which would only push it back, again and
+    // again. Faster it runs into it, at a cost.
+    if(this.player.speed>.5&&this.player.speed<8&&!this.round){
+      const over=to=>this.net.outside(...this.pivot(to,.3),to,s.foot),most=over(yaw);
+      if(most>0&&most>over(s.yaw))return false
+    }
+    const [X,Z]=this.pivot(yaw);
     yaw=(yaw%360+360)%360;
-    if(test(x,z,yaw))return true;
+    if(test(X,Z,yaw)||test(x,z,yaw))return true;
     for(let n=0;n<(this.player.speed<1?17:1);n++){
       const d=n?n<9?.07:.2:0,a=n*Math.PI/4;
       const p=this.net.settle(x+d*Math.sin(a),z-d*Math.cos(a),yaw,s.foot,.35);
@@ -311,7 +382,6 @@ export class Ride{
     const along=(dx*Math.sin(s.yaw*RAD)-dz*Math.cos(s.yaw*RAD))*sign;
     if(along<step*.05||!test(to.x,to.z))return false;
     const angle=wrap(Math.atan2(dx*sign,-dz*sign)-s.yaw*RAD);
-    if(Math.abs(p.turn)>.5&&p.turn*angle<0)this.scraped=true;
     if(p.forward>0&&go>.0001)this.swing(test,s.yaw+clamp(angle/RAD*(1-Math.exp(-delta*7)),-150*delta,150*delta));
     // It is no rail: the faster and the steeper into it, the more speed it takes, over a moment.
     const rest=Math.max(0,Math.abs(p.forward)-this.scrub);
@@ -321,7 +391,9 @@ export class Ride{
   // Looking around never steers. The eyes return to the road after a moment of riding.
   lookAround(dx,dy){
     const s=this.player.state;
-    this.look=clamp(this.look+dx,-150,150);s.pitch=clamp(s.pitch+dy,-60,60);this.rest=0
+    // From outside they go all the way round the motorcycle, see third-person.js.
+    this.look=this.outside?(this.look+dx+540)%360-180:clamp(this.look+dx,-150,150);
+    s.pitch=clamp(s.pitch+dy,-60,this.outside?20:60);this.rest=0
   }
   // The road under the wheels, for all that shakes with it. From 45 mph on it shakes no faster, only
   // stronger. A picture could not follow.
@@ -332,7 +404,7 @@ export class Ride{
     const {state:s,keys,speed}=this.player;
     this.over+=Math.max(0,speed-20.2)*dt;
     this.rest=keys.has('PageUp')||keys.has('PageDown')?0:this.rest+dt;
-    if(this.rest<1.2||speed<2)return;
+    if(this.rest<(this.outside?3:1.2)||speed<2)return;
     const k=1-Math.exp(-dt*2.4);
     this.look=Math.abs(this.look)<.05?0:mix(this.look,0,k);
     s.pitch=mix(s.pitch,-4,k)

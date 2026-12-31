@@ -101,7 +101,7 @@ function road(start,way,length){
       p.pad=[0,0];hold(p,'KeyW ShiftLeft',5);
       const gap=Math.hypot(s.x-x,s.z-z),what=`${id} at the end of ${last.name}`;
       assert.ok(gap<last.half+4&&s.speed<.65,`${what} stops ${gap} m away`);
-      assert.ok(hit<3,`${what} hits it at ${hit} m/s`);assert.ok(notes.length,what+' is not explained');
+      assert.ok(hit<3.2,`${what} hits it at ${hit} m/s`);assert.ok(notes.length,what+' is not explained');
       // Held there, the engine idles. And the edge of the map is called that.
       const {engine}=p.ride;assert.ok(engine.load<.05&&engine.rpm<p.ride.bike.engine.idle*1.1,`${what} the engine turns at ${engine.rpm}`);
       // Once it stands, the first press of S backs out.

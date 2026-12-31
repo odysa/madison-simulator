@@ -90,17 +90,21 @@ The motorcycle keeps to about 51 miles of public streets and alleys. State Stree
 
 There are five motorcycles: a lime green sport bike with two cylinders, a candy red touring machine with cases, a tall screen and six cylinders, a red sport bike with four cylinders in a V, a white, blue and red sport bike with four in a row, and a dark red cruiser with a lot of chrome and a big twin. Each has its own shape, handlebars, dash, sound and way of riding. They have the power, gears, brakes and top speed of the real ones, as far as makers and road tests tell:
 
-| Motorcycle | Power at the crank | 0–60 mph | Top speed |
-| --- | --- | --- | --- |
-| Kawasaki Ninja 650 KRT | 67 hp | 3.5 s | 120 mph |
-| Honda Gold Wing Tour | 125 hp | 4.2 s (estimate) | 112 mph |
-| Ducati Panigale V4 R | 206 hp | 3.1 s (estimate) | 186 mph (estimate) |
-| BMW S 1000 RR | 205 hp | 3.2 s | 188 mph |
-| Harley-Davidson Fat Boy | 103 hp | 3.9 s (estimate) | 118 mph |
+| Motorcycle | Power at the crank | 0–60 mph | Top speed | Turning circle |
+| --- | --- | --- | --- | --- |
+| Kawasaki Ninja 650 KRT | 67 hp | 3.5 s | 120 mph | 5.6 m |
+| Honda Gold Wing Tour | 125 hp | 4.2 s (estimate) | 112 mph | 6.8 m |
+| Ducati Panigale V4 R | 206 hp | 3.1 s (estimate) | 186 mph (estimate) | 7.3 m (estimate) |
+| BMW S 1000 RR | 205 hp | 3.2 s | 188 mph | 6.9 m (estimate) |
+| Harley-Davidson Fat Boy | 103 hp | 3.9 s (estimate) | 118 mph | 6.2 m |
 
 Ducati writes the power of its American version as 208.4 hp, in metric horsepower. The 197 mph it is known for belong to the European version, which has about 10 hp more. The 4.2 s of the Gold Wing are those of the one with an automatic. Nobody has timed the manual one you ride here. All times count from the first foot on, as on a drag strip.
 
 Every dash shows your speed, the gear, the revs, the limit and the time, and the gears change by themselves. The mirrors show the street behind you, with the cars on it. People who walk there are missing unless you have just passed them. On **Performance** and on slow computers the mirrors show an imagined street. The engine follows the sound switch, and **Reduce motion** keeps the motorcycle upright and the view steady.
+
+Press **C**, or tap the standing person on a phone, to see the motorcycle and its rider from outside. Drag to look at it from every side, also from low beside the engine. The mouse wheel brings you closer or further away. The rider leans into bends, looks where the bend goes, puts the left foot down at a stop and lies down behind the screen with an open throttle. The bars turn, and the brake light comes on.
+
+No motorcycle turns on the spot. Hold **A** or **D** at a stop and the rider goes round at walking pace on the smallest circle of the real one. Where the street is too narrow, they back up and go on, until you let go. The circles are those of the front wheel. Kawasaki and Honda publish theirs. The Fat Boy's is the width it needed in a road test, the Panigale's follows from the steering angle in its manual, and the BMW's from a road test of the first version.
 
 Press **7** or tap **Moto** once more to choose a motorcycle, also on the title screen. While you ride, the pause menu names the one you are on and opens the same list. All of them follow the same rules. Your choice stays in this browser. A link can name one too, like `?start=avenue&mode=moto&bike=tourer`. The others are `sport`, `vfour`, `racer` and `cruiser`.
 
@@ -320,7 +324,7 @@ Developers can retake the portraits with `node scripts/portraits.mjs` while a de
 
 ### See yourself from behind
 
-Press **C** or tap the standing person to switch between first-person and third-person view. It works on foot, on both bikes and in the kayak, indoors and outdoors. On the sailboat, use **View** or **C**. Your browser remembers the choice.
+Press **C** or tap the standing person to switch between first-person and third-person view. It works on foot, on both bikes, on the motorcycle and in the kayak, indoors and outdoors. On the sailboat, use **View** or **C**. Your browser remembers the choice.
 
 The camera moves closer when a wall is behind you, and returns to first person where there is no room. Fishing and the drone use their own views. During a flamingo hunt, **C** counts a flamingo, so use the button instead.
 

@@ -355,8 +355,6 @@ function forks(m,level){
   const n=[5,6,13][level],cut=v=>level>1?v:0;
   handlebars(m,level);
   const low=at=>[0,at,fork(at)-.012];
-  // A dark floor between the fork and the tank.
-  if(level)block(m,[0,.800,.350],[.270,.030,.150],0,coal,plastic);
   block(m,low(.790),[.270,.036,.080],-.41,0x17181a,metal,cut(.01));
   both(s=>{
     const at=(y,x=.1)=>[s*x,y,fork(y)];
@@ -402,7 +400,11 @@ const reach=new T.Sphere(new T.Vector3(0,.72,0),1.36);
 // One batch for all solid parts and one for the clear screen.
 export function machine(level=2){
   const m=new Shape();
-  m.on(joints.body,()=>{bodywork(m,level);engine(m,level);exhaust(m,level);rearEnd(m,level);mirrors(m,level);clocks(m,level);forks(m,level)});
+  m.on(joints.body,()=>{bodywork(m,level);engine(m,level);exhaust(m,level);rearEnd(m,level);mirrors(m,level);clocks(m,level);
+    // A dark floor between the fork and the tank.
+    if(level)block(m,[0,.800,.350],[.270,.030,.150],0,coal,plastic)
+  });
+  m.on(joints.steer,()=>forks(m,level));
   m.on(joints.front,()=>wheel(m,front,level));
   m.on(joints.rear,()=>wheel(m,rear,level));
   const g=m.build();g.boundingSphere=reach.clone();return g

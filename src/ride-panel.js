@@ -7,7 +7,7 @@ const controls={
   keys:'W to ride at the limit · Shift for full throttle · Space to brake',
   touch:'Stick up to ride · Further for full throttle · Down to brake'
 };
-const others={keys:'7 again for another motorcycle',touch:'Tap Moto again for another motorcycle'};
+const others={keys:'C to see it from outside · 7 again for another motorcycle',touch:'Tap the standing person to see it from outside · Moto again for another motorcycle'};
 export class RidePanel{
   constructor({hud,player,toast,view,mode,touch}){
     Object.assign(this,{hud,player,toast,view,mode,touch,free:0,limit:0,taught:0});

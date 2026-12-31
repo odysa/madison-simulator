@@ -283,7 +283,7 @@ body:has(#nav:not([hidden])) #toast{top:auto;bottom:calc(var(--btm) + 79px)}
 /* Third-person view, below Gestures and the drone. Sailing has its own. */
 #view-button{position:absolute;right:var(--edge);top:calc(var(--top) + 111px);width:44px;height:44px;z-index:2}
 #view-button[aria-pressed=true]{color:#342816;background:var(--sun)}
-#hud:is(.flying,.fishing,.sail,.moto) #view-button{display:none}
+#hud:is(.flying,.fishing,.sail) #view-button{display:none}
 @media(max-width:990px){
   #view-button{right:calc(var(--edge) + 54px);top:calc(var(--top) + 122px)}
 }

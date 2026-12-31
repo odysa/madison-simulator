@@ -122,7 +122,7 @@ export class WorldStream{
     };
     scan('g',128,q===0?520:q===1?815:1090,[q===0?36:72,238,505]);
     scan('b',this.blocks.step,q===0?580:q===1?875:1190,blockRanges,this.blocks);
-    scan('t',this.stands.step,q===0?413:q===1?690:925,[q===0?23:36,q===0?70:118],this.stands);
+    scan('t',this.stands.step,q===0?413:q===1?690:925,[q===0?23:44,q===0?70:126],this.stands);
     this.jobs.sort((a,b)=>a.d-b.d);
     for(const [id,entry] of this.active){
       if(!needed.has(id))this.drop(id,entry)

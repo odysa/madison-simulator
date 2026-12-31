@@ -11,7 +11,7 @@ export const racer=motorcycle({
   color:'#2459a8',
   load:()=>import('./motorcycle-racer-model.js'),
   // Width over the mirrors, and without them over the ends of the bars.
-  size:{length:2.073,width:.848,body:.727,height:1.205,wheelbase:1.456,seat:.832,rake:23.6*RAD,lock:25*RAD},
+  size:{length:2.073,width:.848,body:.727,height:1.205,wheelbase:1.456,seat:.832,rake:23.6*RAD,lock:27*RAD,circle:3.45},
   nose:1.03,tail:1.055,
   // Axle height, place, tire radius and half the tire's width.
   wheels:{front:{y:.3,z:.728,r:.3,w:.06},rear:{y:.326,z:-.728,r:.326,w:.1}},
@@ -24,7 +24,7 @@ export const racer=motorcycle({
   mirrorsOnBars:false,
   eye:{y:1.434,z:.185},
   // The figure seen from outside, folded forward with the feet under the hips.
-  pose:{hips:[0,.888,-.36],lean:.82,
+  pose:{hips:[0,.888,-.36],lean:.82,tuck:1.18,
     foot:[.228,.521,-.335],toe:[.19,.12],knee:.345,
     rest:[.33,.083,-.13],kneeRest:.26,
     hand:[.265,.945,.308],arm:.30},

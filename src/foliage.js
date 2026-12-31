@@ -66,6 +66,9 @@ void main(){
       vec3 attachment=(instanceMatrix*vec4(hinge,1.)).xyz;
       float phase=dot(attachment,vec3(4.71,2.65,6.1));
       float gust=.64+.36*sin(dot(attachment.xz,vec2(.832,.414))+time*1.51);
+      float g1=sin(dot(attachment.xz,vec2(.048,.033))-time*.95);
+      float g2=sin(dot(attachment.xz,vec2(-.027,.061))-time*.58+1.7);
+      gust*=.55+1.35*(.45+.55*smoothstep(-.55,.85,g1*.65+g2*.35));
       float bend=sin(phase+time*4.29)+.41*sin(phase*.61-time*6.35);
       float flex=max(0.,(uv.y-.043)*1.045);
       float twist=sin(phase*1.342+time*5.17)*(uv.x-.5);
@@ -96,7 +99,12 @@ void main(){
     #else
       float wind=tile>47.5&&tile<60.5&&abs(fract(tile)-.125)<.015?.165*max(0.,uv.y-.043):uv.y;
     #endif
-    pos+=vec3(.042*sway,.016*sin(phase*1.59),.029*sway)*wind;
+    float g1=sin(dot(pos.xz,vec2(.048,.033))-time*.95);
+    float g2=sin(dot(pos.xz,vec2(-.027,.061))-time*.58+1.7);
+    float wave=.42+.58*smoothstep(-.55,.85,g1*.65+g2*.35);
+    float amp=.52+1.28*wave;
+    pos+=vec3(.042*sway+.038*wave,.016*sin(phase*1.59),.029*sway+.026*wave)*wind*amp;
+    vN=normalize(vN+vec3(sway*.095,0.,-sway*.075)*wave*wind);
   }
   // At the west end of the path, neighbouring pixels on a magnified leaf
   // can be less than a millimetre apart on a kilometre-scale coordinate.
@@ -115,6 +123,7 @@ void main(){
   bool distant=vTile>29.5&&vTile<31.5;
   bool spray=vTile>60.5&&vTile<69.5;
   bool projected=spray&&fract(vTile+.0625)>.078125;
+  bool solidNeedle=vTile>35.15&&vTile<35.4;
   vec4 sampleCol;
   if(distant){
     float index=floor(vUv.x*4.);
@@ -122,7 +131,7 @@ void main(){
     vec2 uv=vec2(mod(index,2.),1.-floor(index*.5))*.5+sub*.5;
     sampleCol=texture2D(trees,uv);
     sampleCol.a*=1.-smoothstep(.942,1.,max(abs(sub.x-.5),abs(sub.y-.5))*2.);
-  }else if(vTile<.5)sampleCol=vec4(1.);
+  }else if(vTile<.5||solidNeedle)sampleCol=vec4(1.);
   else if(projected)sampleCol=texture(palette,vec3(vUv,vTile),-.19);
   else sampleCol=tex(vTile,vUv);
   float d=length(vDelta);
@@ -199,12 +208,55 @@ void main(){
     sampleCol*=mix(1.,smoothstep(.092,.417,facing),fade);
     cut+=fade*.054;
   }
-  if(vTile>34.5&&vTile<35.5){
+  bool conifer=vTile>34.5&&vTile<35.15;
+  float pineRib=0.,pineTip=0.;
+  if(solidNeedle){
+    // Real 3D tapered pine needle blades: base dark spruce, tip fresh emerald.
+    sampleCol.rgb=mix(vec3(.18,.29,.12),vec3(.34,.50,.18),vUv.y);
+    pineTip=vUv.y;
+    pineRib=.5;
+  }
+  if(conifer){
     // Suppress the pale matte on the fine outer needles.
     sampleCol.rgb*=vec3(.831,.913,.853)+sampleCol.a*vec3(.168,.095,.138);
     cut=.572-.159*smoothstep(11.,74.,apparent);
+    float closePine=1.-smoothstep(12.,40.,apparent);
+    // Break up conifer bough cards into radiating needle tufts, serrated
+    // needle-tip silhouettes, and grazing-angle edge softening.
+    vec3 px=dFdx(vDelta),py=dFdy(vDelta);
+    vec2 du=dFdx(vUv),dv=dFdy(vUv);
+    vec3 surf=normalize(cross(px,py));
+    float face=abs(dot(surf,view));
+    sampleCol*=mix(1.,smoothstep(.08,.36,face),closePine*.78);
+    vec2 off=vec2(vUv.x-.41016,vUv.y);
+    float sgn=off.x>=0.?1.:-1.;
+    vec2 nDir=normalize(vec2(sgn*.76,.65));
+    vec2 nPerp=vec2(-nDir.y,nDir.x);
+    vec3 org=tex(31.,vUv*2.75).rgb-.5;
+    float across=dot(off,nPerp)+org.x*.042;
+    float along=dot(off,nDir)+org.y*.035;
+    float fine1=sin(across*195.+along*14.+org.z*4.5);
+    float fine2=sin(across*315.-along*22.+org.x*6.2);
+    pineRib=(fine1*.62+fine2*.38)*closePine;
+    pineTip=smoothstep(.12,.85,abs(off.x)*1.9+vUv.y*.45)*closePine;
+    float fringe=smoothstep(.18,.48,sampleCol.a)*(1.-smoothstep(.58,.92,sampleCol.a));
+    cut-=pineRib*.145*fringe+org.y*.055*fringe;
+    cut+=closePine*.038;
+    float lum=dot(sampleCol.rgb,vec3(.25,.67,.08))/max(.12,sampleCol.a);
+    vec3 tA=normalize(px*dv.y-py*du.y+vec3(1e-5)),tB=normalize(py*du.x-px*dv.x+vec3(1e-5));
+    vec3 needleT=normalize(tA*nPerp.x+tB*nPerp.y);
+    vec3 lGrad=tA*dFdx(lum)+tB*dFdy(lum);
+    normal=normalize(normal+needleT*(pineRib*.52)+clamp(lGrad*12.,vec3(-.55),vec3(.55))*closePine);
+    sampleCol.rgb*=mix(vec3(.78,.88,.74),vec3(1.),smoothstep(.35,.88,sampleCol.a));
+    sampleCol.rgb*=.89+.16*pineRib+.08*org.z*closePine;
   }
-  float alpha=maskEdge(sampleCol.a,cut);
+  if((vTile>39.5&&vTile<43.5)||(vTile>73.5&&vTile<75.5)){
+    // Fade riverbank and garden shrubs smoothly before their 16 m landscape
+    // cells stream out (39 / 59 / 79 m) so ground bushes never pop abruptly.
+    float shrubEnd=highQuality<.5?35.:highQuality<1.5?55.:75.;
+    sampleCol.a*=1.-smoothstep(shrubEnd-10.,shrubEnd,d);
+  }
+  float alpha=solidNeedle?smoothstep(32.,18.,d):maskEdge(sampleCol.a,cut);
   if(alpha<.018)discard;
   vec3 vP=vDelta+cameraPosition;
   vec3 leaf=vColor*sampleCol.rgb;
@@ -238,11 +290,22 @@ void main(){
       float sheen=max(0.,dot(normalize(view+sun),faceforward(n,-view,n)));
       float reflection=pow(sheen,22.)*.122*sh;
       float silver=.042*pow(1.-abs(dot(view,n)),3.)*sh;
-      if(tree)leaf=mix(vec3(dot(leaf,vec3(.306,.583,.111))),leaf,.911);
-      leaf*=ambient+sunlit+diffusion;
-      leaf+=vec3(.922,.881,.787)*(reflection+silver);
-      leaf+=vec3(.126,.079,.031)*scatter*sh;
-      if(tree)leaf*=1.-.121*smoothstep(30.,111.,d)*smoothstep(.35,.721,dot(leaf,vec3(.25,.67,.08)));
+      if(conifer||solidNeedle){
+        float innerAO=solidNeedle?(.58+.42*vUv.y):(.66+.34*smoothstep(.08,.75,abs(vUv.x-.41016)*1.8+vUv.y*.55));
+        ambient*=mix(vec3(.76,.88,1.08),vec3(1.02,1.03,.96),innerAO)*innerAO;
+        float needleTrans=(.22+.78*scatter)*sh*(.35+.65*pineTip);
+        leaf=mix(vec3(dot(leaf,vec3(.306,.583,.111))),leaf,1.12);
+        leaf*=ambient+sunlit*(.85+.30*innerAO)+diffusion;
+        leaf+=vec3(.34,.72,.16)*leaf*needleTrans*.62;
+        leaf+=vec3(.92,.95,.84)*(pow(sheen,34.)*.22*sh+silver*1.35)*(.55+.45*max(0.,pineRib));
+        leaf*=1.-.08*smoothstep(35.,120.,d);
+      }else{
+        if(tree)leaf=mix(vec3(dot(leaf,vec3(.306,.583,.111))),leaf,.911);
+        leaf*=ambient+sunlit+diffusion;
+        leaf+=vec3(.922,.881,.787)*(reflection+silver);
+        leaf+=vec3(.126,.079,.031)*scatter*sh;
+        if(tree)leaf*=1.-.121*smoothstep(30.,111.,d)*smoothstep(.35,.721,dot(leaf,vec3(.25,.67,.08)));
+      }
       if((vTile>39.&&vTile<44.)||vTile>73.5)leaf*=.63+.37*smoothstep(0.,.76,vUv.y);
       leaf=leaf/(1.+.75*max(vec3(0.),leaf-.788));
     }
@@ -256,7 +319,7 @@ uniform sampler2DArray shoots;
 varying vec2 vUv;
 varying float vTile;
 void main(){
-  float alpha=texture(palette,vec3(vUv,vTile)).a;
+  float alpha=vTile>35.15&&vTile<35.4?1.:texture(palette,vec3(vUv,vTile)).a;
   if(vTile>60.5&&vTile<69.5&&fract(vTile*4.+.0625)>.3125){
     float mask=texture(shoots,vec3(vUv,floor(vTile+.5)-61.)).a;
     alpha*=.07+.93*mask;
@@ -418,10 +481,13 @@ void main(){
   float t=time*(.73+normal.z*.25);
   float f=fract(phase*.19+t/normal.x);
   vec3 p=position;
-  p.x+=sin(t*2.1+phase)*.572+f*normal.x*.28;
-  p.z+=cos(t*1.57+phase)*.36+f*normal.x*.125;
-  p.y+=normal.x*(1.-f)+sin(t*3.+phase)*.12;
-  float a=phase+t*2.73,b=sin(t*3.8+phase)*1.318+.46;
+  float g1=sin(dot(position.xz,vec2(.048,.033))-time*.95);
+  float g2=sin(dot(position.xz,vec2(-.027,.061))-time*.58+1.7);
+  float gustBoost=smoothstep(-.4,.85,g1*.65+g2*.35);
+  p.x+=sin(t*2.1+phase)*(.572+.35*gustBoost)+f*normal.x*(.28+.24*gustBoost);
+  p.z+=cos(t*1.57+phase)*(.36+.25*gustBoost)+f*normal.x*(.125+.16*gustBoost);
+  p.y+=normal.x*(1.-f)+sin(t*3.+phase)*(.12+.06*gustBoost);
+  float a=phase+t*(2.73+1.4*gustBoost),b=sin(t*3.8+phase)*1.318+.46;
   float d=distance(cameraPosition,p);
   float size=normal.y*smoothstep(.67,1.48,d)*(1.-smoothstep(16.,24.,d))*
     smoothstep(0.,.077,f)*(1.-smoothstep(.922,1.,f));
@@ -439,25 +505,30 @@ void main(){
 export class Drift{
   constructor(scene,world,light){
     this.scene=scene;this.w=world;
-    this.mat=material(light.u,driftVert,common+`
+    this.mat=cutoutMaterial(light.u,driftVert,common+`
       varying vec2 vUv;
       varying vec3 vColor,vPos,vFace;
       varying float vId;
       void main(){
         vec4 l=tex(vId,vUv);
-        if(l.a<.396)discard;
+        float alpha=maskEdge(l.a,.396);
+        if(alpha<.018)discard;
         vec3 view=normalize(cameraPosition-vPos),n=normalize(vFace);
         n=faceforward(n,-view,n);
-        float nl=dot(n,sun),back=pow(max(0.,-dot(view,sun)),3.);
+        float nl=dot(n,sun),fwd=max(0.,-dot(view,sun)),back=pow(fwd,3.);
         float sh=visibility(vPos,vec3(0.,1.,0.));
-        vec3 c=l.rgb*vColor/l.a;
+        vec3 c=l.rgb*vColor/max(.15,l.a);
         vec3 sky=vec3(.559,.611,.686)*(.889+.15*abs(n.y));
         vec3 forward=vec3(.867,.715,.528)*(.35+.65*abs(nl));
         forward+=vec3(.385,.279,.141)*back*max(0.,-nl);
         float late=lowSun();
         vec3 litColor=c*(sky*(1.-.117*late)+forward*sh*mix(vec3(1.),vec3(1.102,.921,.656),late));
         litColor+=pow(max(0.,dot(normalize(view+sun),n)),26.)*sh*vec3(.173,.152,.129);
-        gl_FragColor=vec4(fogged(litColor,vPos),1.);
+        float trans=pow(fwd,2.1);
+        vec3 glow=mix(c*c,c,.55)*vec3(1.36,1.02,.42)*sh*(.14+.62*trans)*(.45+.55*max(0.,-nl));
+        float fres=pow(1.-max(0.,dot(view,n)),3.);
+        litColor=sqrt(max(vec3(0.),litColor*litColor+glow))+sky*(.09*fres);
+        gl_FragColor=vec4(fogged(litColor,vPos),alpha);
       }`);
     this.x=Infinity;this.z=Infinity
   }

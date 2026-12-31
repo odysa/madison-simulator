@@ -8,7 +8,7 @@ export const tourer=motorcycle({
   id:'tourer',name:'Honda Gold Wing Tour',note:'Candy red · 6 cylinders',
   performance:{hp:125,sixty:4.2,top:112},
   color:'#8a1226',load:()=>import('./motorcycle-tourer-model.js'),
-  size:{length:2.615,width:1.074,body:.905,height:1.44,wheelbase:1.695,seat:.745,rake:30.5*RAD,lock:30*RAD},
+  size:{length:2.615,width:1.074,body:.905,height:1.44,wheelbase:1.695,seat:.745,rake:30.5*RAD,lock:30*RAD,circle:3.4},
   nose:1.17,tail:1.45,
   // Axle height, place, tire radius, half the tire's width.
   wheels:{front:{y:.319,z:.8475,r:.319,w:.065},rear:{y:.314,z:-.8475,r:.314,w:.1}},
@@ -19,7 +19,7 @@ export const tourer=motorcycle({
   lever:[[.2505,1.0705,.2041],[.2846,1.065,.2036],[.3445,1.0541,.1848],[.4093,1.0438,.1558],[.443,1.036,.151]],
   mirrorsOnBars:false,
   eye:{y:1.54,z:-.278},
-  pose:{hips:[0,.804,-.402],lean:.085,foot:[.301,.346,-.124],toe:[0,.18],knee:.33,
+  pose:{hips:[0,.804,-.402],lean:.085,tuck:.17,foot:[.301,.346,-.124],toe:[0,.18],knee:.33,
     rest:[.36,.083,-.20],kneeRest:.2,hand:[.3585,1.107,.0325],arm:.30},
   elbow:[.2809,1.0038,-.2427],shoulder:[.309,1.0,-.826],
   view:{y:1.506,z:-.511,down:[-2.97,5.36],back:.644,pivot:.279,end:[.954,-.07],shade:[.80,1.02]},

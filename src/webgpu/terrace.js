@@ -25,7 +25,8 @@ export async function start({state,adapter,status,fallback}){
   status.textContent="Requesting device";
   const device=await adapter.requestDevice({requiredFeatures});
   const renderer=new T.WebGPURenderer({canvas,device,alpha:false,antialias:false});
-  renderer.onDeviceLost=info=>fallback(info.message);
+  let closing=false;
+  renderer.onDeviceLost=info=>{if(!closing)fallback(info.message)};
   await renderer.init();
   if(!renderer.backend.isWebGPUBackend)throw Error('WebGPU backend unavailable');
   device.addEventListener('uncapturederror',e=>fallback(e.error.message));
@@ -168,6 +169,7 @@ export async function start({state,adapter,status,fallback}){
   };
   addEventListener('pagehide',e=>{
     if(e.persisted)return;
+    closing=true;
     canopy?.dispose();district.dispose();
     for(const batch of patches)batch.dispose();
     cancelAnimationFrame(raf);chairs.dispose();temporal.dispose();tracer.dispose();

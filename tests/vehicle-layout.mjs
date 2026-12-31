@@ -71,6 +71,9 @@ try{
             hud.classList.toggle('moto',moto);document.querySelector('#limit').hidden=!moto;controls=bounds('#hud .modes');check(controls,'modes of '+(moto?'a motorcycle':'a bicycle'));
             for(const k of ['#speed','#stick','.shortcuts'])if(overlap(controls,bounds(k)))problems.push('overlap '+k)
           }
+          // The switch to the view from outside is there on every motorcycle.
+          const out=bounds('#view-button');check(out,'view button');if(!out.width)problems.push('no view button');
+          for(const k of ['#speed','#stick','.shortcuts','.modes','#tools','#map-thumb'])if(overlap(out,bounds('#hud '+k)))problems.push('view button over '+k);
           // The gauges of a motorcycle stand in the middle. A phone held sideways keeps them free.
           if(matchMedia('(pointer:coarse)').matches&&w>=780&&h<=450&&controls.left<w/2+30)problems.push('buttons over the gauges');
           // Six buttons take no more room than five did, so whatever stands beside them stays where it was.

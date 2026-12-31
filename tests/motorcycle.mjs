@@ -327,6 +327,73 @@ if(bike===chosen[0]){
   game.character=CHARACTERS[7].id;look();
   assert(dropped===1&&!mesh.parent&&pilot.actor.source.id===CHARACTERS[7].id&&pilot.actor.mesh.visible&&pilot.machine===own,'another character sits down')
 }
+// ---- The same rider under way, seen from outside
+{
+  const scene=new T.Scene(),state={x:12,z:-7,foot:0,yaw:30,mode:'moto',bike:bike.id},ride={lean:0,bars:0,tuck:0,stop:null,values:{brake:0}};
+  const player={eye:eye.y,distance:0,forward:0,turn:0,ride},drone={flying:false},thirdPerson={active:false},settings={reduce:false};
+  const game={scene,light,life:{people},world:{floor:()=>0},state,drone,player,thirdPerson,settings,character:CHARACTERS[2].id},pilot=new MotorcyclePilot(game);
+  const look=(n=1,dt=.05)=>{let top;while(n--)top=pilot.update({position:new V(12-3*.5,1.4,-7+3*.866)},1,dt,1);return top};
+  assert.equal(look(),null);assert(!pilot.wanted,'nothing to see from the seat');
+  thirdPerson.active=true;assert.equal(look(),null);while(!pilot.machine)await new Promise(setImmediate);
+  const top=look(80),{actor,machine:own,shadow}=pilot,{matrices:m,mesh}=actor;assert(top&&own.root.visible&&!pilot.controller.mesh.visible,'a controller while riding');
+  const grips_=(why,most)=>{
+    own.root.updateMatrixWorld(true);
+    for(const [hand,s] of [[13,-1],[14,1]]){
+      const [a,b]=grips.map(([x,y,z])=>new V(s*x,y,z).applyMatrix4(own.moves[joints.steer]));
+      const gaps=parts(actor,hand).map(i=>span(position(actor,i).clone(),a,b)-gripRadius).sort((p,q)=>p-q);
+      assert(gaps[0]<.006&&gaps[gaps.length>>1]<most,`${why}: a hand is ${gaps[gaps.length>>1]} m from its grip`)
+    }
+  };
+  const soles=()=>Math.min(...parts(actor,10).map(i=>position(actor,i).y)),lamp=()=>own.uniforms.stop.value;
+  // Where the lowest points of a wheel are in the world.
+  const tire=name=>{
+    const {position:p,joint}=own.solid.geometry.attributes,q=new V(),low=new V(0,9,0);own.root.updateMatrixWorld(true);
+    for(let i=0;i<p.count;i++)if(joint.getX(i)===joints[name]){q.fromBufferAttribute(p,i).applyMatrix4(own.moves[joints[name]]).applyMatrix4(own.root.matrixWorld);if(q.y<low.y)low.copy(q)}
+    return low
+  };
+  // At a stop: the left foot on the road, the bars to either lock, both hands on them.
+  near(soles(),0,.012,'the left foot at a stop');grips_('at a stop',.012);
+  for(const side of [1,-1]){
+    ride.bars=side*size.lock;look();grips_('at the lock',.02);
+    const ahead=new V(0,0,1).transformDirection(own.moves[joints.steer]);assert(ahead.x*side>.3,'the bars turn the wrong way');
+    const hub=new V(0,wheels.front.y,wheels.front.z);near(hub.clone().applyMatrix4(own.moves[joints.front]).distanceTo(hub.clone().applyMatrix4(own.moves[joints.steer])),0,1e-6,'the wheel leaves the fork');
+    near(tire('front').y,0,.03,'the front tire at the lock')
+  }
+  ride.bars=0;
+  // Under way: both feet up, the wheels turn, the brake light only when it brakes.
+  player.forward=12;const spun=own.moves[joints.rear].clone();look(60);
+  assert(soles()>.1,'a foot stays on the road');assert(!own.moves[joints.rear].equals(spun)&&lamp()<.01);grips_('under way',.012);
+  ride.stop=5;ride.values.brake=.6;look(10);assert(lamp()>.9);ride.stop=null;ride.values.brake=0;player.forward=9;look();look(30);assert(lamp()<.01);
+  // It leans to the side of the bend and its tires stay on the road. The head stays more upright.
+  for(const lean of [40,-40,bike.lean[1]]){
+    ride.lean=lean;look(30);own.root.updateMatrixWorld(true);
+    const up=new V(0,1,0).transformDirection(own.root.matrixWorld),right=new V(Math.cos(Math.PI/6),0,Math.sin(Math.PI/6));
+    near(T.MathUtils.radToDeg(Math.asin(up.dot(right))),lean,.01,'lean');
+    for(const name of ['front','rear'])near(tire(name).y,0,.03,`the ${name} tire at ${lean} degrees`);
+    const head=new V(0,1,0).transformDirection(m.head).applyQuaternion(mesh.quaternion);
+    assert(T.MathUtils.radToDeg(Math.abs(Math.asin(head.dot(right))))<Math.abs(lean)*.65,'the head leans along');grips_('leaning',.012);
+    // Its shadow lies where the sun throws it from there.
+    const {ray}=shadow,[x,y,z]=[0,1.2,-.3],[a,b]=[x+y*ray.x,z+y*ray.y],w=new V(x,y,z).applyMatrix4(own.root.matrixWorld);
+    w.addScaledVector(light.sun,-w.y/light.sun.y);
+    assert(w.distanceTo(own.root.position.clone().setY(0).addScaledVector(right,-a).addScaledVector(new V(.5,0,-Math.cos(Math.PI/6)),b))<.13,'the shadow falls beside it')
+  }
+  ride.lean=0;
+  // Open throttle: down behind the screen, hands and feet where they were.
+  const head=()=>new V().setFromMatrixPosition(m.head);player.forward=15;look(60);const high=head();
+  ride.tuck=1;player.forward=40;look(90);const low=head();grips_('behind the screen',.012);
+  assert(low.y<=high.y+.001&&low.z>=high.z-.001,'sits up against the wind');
+  {
+    const {position:p}=pilot.helmet.shell.geometry.attributes,q=new V();
+    for(let i=0;i<p.count;i++){q.fromBufferAttribute(p,i).applyMatrix4(m.head);assert(Math.abs(q.x)>breadth(q.y,q.z)-.004||q.y>size.height,`the helmet is in the tank at ${q.toArray().map(v=>v.toFixed(2))}`)}
+  }
+  assert.deepEqual([...low.toArray(),...m.lfore.elements].filter(v=>!Number.isFinite(v)),[]);
+  thirdPerson.active=false;assert.equal(look(),null);assert(!mesh.visible&&!own.root.visible&&!shadow.mesh.visible,'stays in the picture from the seat');
+  // Back from the seat, the first picture shows them as they ride by now.
+  Object.assign(player,{forward:0});ride.tuck=0;look(3);thirdPerson.active=true;look();near(soles(),0,.012,'the left foot after a while in the seat');
+  thirdPerson.active=false;look();player.forward=25;look(3);thirdPerson.active=true;look();assert(soles()>.1,'the foot drags along the road');near(pilot.dive,0,1e-6,'a push out of nothing');
+  // Reduced motion keeps the machine upright.
+  ride.lean=30;settings.reduce=true;look(20);own.root.updateMatrixWorld(true);near(new V(0,1,0).transformDirection(own.root.matrixWorld).y,1,1e-6,'leans with reduced motion')
+}
 // Two of them share geometry. Each has its own pose.
 const other=shop.create();other.detail(2);own.detail(2);
 assert.equal(other.solid.geometry,own.solid.geometry);assert.notEqual(other.solid.material,own.solid.material);

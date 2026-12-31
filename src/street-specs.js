@@ -367,11 +367,6 @@ export const streetSpecs=new Map(Object.entries({
       {h:3.4,wall:[P,0x8f6f55],strip:[P,0x7a5e4a],bays:[bay(3.4,2.5,2.1,.4,{c:3})]}],
     crown:{type:'eave',tint:0x5b4b40,d:.8}},
   101606150:extension,
-  // Pres House Apartments: buff brick, tall balcony bays, limestone arcade.
-  338130757:{
-    zones:[{h:5.2,wall:[S,0xd4c19a],n:1,bays:[bay(4,2.3,3.3,.35,{c:2,r:3,arch:0xdfceaa})],sash:I,belt:0xdccba6,beltDepth:.28},
-      {wall:[B,0xd9bf8d],sill:0xcfbb95,bays:[bay(2.8,1.4,1.6),door(4,2.5,{d:1.5,w:3.4,tint:0x35383a,slab:0xcab893}),bay(2.8,1.4,1.6)]}],
-    crown:{type:'coping',tint:0xd9c9a8,h:.5,d:.2,tile:S},extra:gables([[.5,9,3.7,0xd4c39f]])},
   // Saint Paul: banded brick, limestone arches, and the mosaic.
   360719081:{
     pick:e=>e.nz<-.6&&e.len>6?1:0,

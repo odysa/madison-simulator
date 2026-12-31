@@ -314,7 +314,7 @@ export function hardwood(t,ground,lod,trunk,crown,traits,tips,world,layered=fals
         // bare wood. It leans out towards the tip, covering only the
         // supporting chord, with the leader's angle left intact.
         const bridging=near?0:clamp((Math.abs(p[0]-tip[0])+Math.abs(p[1]-tip[1])+Math.abs(p[2]-tip[2])-.67)*.719);
-        const full=clipped?3:4,sprays=near?full:t.crownScale?1:2;
+        const full=clipped?3:4,sprays=near?full:t.crownScale?1:3;
         const ext=Math.min(W,5.41+1.316*maturity);
         const ageColor=age+form*(flush+.13*normal[1]);
         const vigor=1+form*(.024+.063*sunward+.024*normal[1])+.091*maturity;
@@ -324,9 +324,9 @@ export function hardwood(t,ground,lod,trunk,crown,traits,tips,world,layered=fals
           const at=u===0?1:u===1?.598+.235*season()-.368*bridging:u===2?.38+.232*season():.123+.21*season();
           const contact=u===0?p:!near?lerp(tip,p,at):at<.5?lerp(base,joint,at*2):lerp(joint,p,at*2-1);
           const ang=d+u*2.3996+small()*.718;
-          // At medium range let the inner spray fill in for the sheltered
-          // flush. The exposed leader keeps the same shape in silhouette.
-          const spread=u===0?1.041:innerScale;
+          // At medium range let the inner sprays closely match LOD 0 fullness
+          // and shadow density so the 44 m LOD swap barely shifts color or shade.
+          const spread=u===0?1.02:1.14;
           const scale=vigor*(near?1:spread);
           const w=Math.min(2.497+.263*maturity,scale*Math.min(1.89+.213*maturity,.37+ext*(.151+small()*.132)));
           const vertical=.412+(small()-.61)*1.87+normal[1]*.395;

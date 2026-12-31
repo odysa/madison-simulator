@@ -439,9 +439,11 @@ export class Player {
     const speedFov=noMotion?0:recumbent?clamp(this.speed-4,0,22)*.45:clamp(this.speed-4,0,6)*.9;
     const fov=(cam.aspect<.9?77:cam.aspect>2.1?59:64)+(recumbent?5:bike?3:kayak?2:0)+speedFov;
     cam.fov=2*Math.atan(Math.tan(fov*RAD/2)/zoom)/RAD;
-    // A longer focal length magnifies depth quantization along the
-    // skyline. Preserve the close range of the normal walking view.
-    cam.near=.065+Math.max(0,Math.min(7,zoom-1))*.024;
+    // Outdoors (when not sitting in a chair) keep near at 0.25 m for ~4x better
+    // 24-bit depth precision on distant building facades and windows; cockpits
+    // render with their own dedicated near=0.03 camera.
+    const baseNear=(!this.inside&&!this.chair)?.25:.065;
+    cam.near=baseNear+Math.max(0,Math.min(7,zoom-1))*.035;
     cam.updateProjectionMatrix();cam.updateMatrixWorld(true)
   }
 }

@@ -119,7 +119,7 @@ flat varying float vTile;`;
 const vertex=shared+`
 attribute vec3 tint;
 attribute float tile,joint;
-uniform mat4 moves[4];
+uniform mat4 moves[5];
 void main(){
   mat4 m=moves[int(joint+.5)];
   vec4 p=modelMatrix*(m*vec4(position,1.));
@@ -170,6 +170,7 @@ vec3 number(vec2 uv,float e){
 const fragment=paint=>common+shared+surroundings+shady+decor+mirrorFinish+wheels+paint+`
 uniform vec3 dye,stripe; // helmet
 uniform vec4 axles; // y and z of the front one, then of the rear one
+uniform float stop; // the brake light
 void main(){
   int id=int(vTile+.5);
   vec3 n=normalize(vN),b=vColor,p=vP;
@@ -259,6 +260,9 @@ void main(){
       clear*=.35+.65*cut;
       b=mix(mix(vec3(.30,.31,.33),vec3(.68,.70,.73),clear*(.75+.25*fold)),vec3(.86,.05,.04)*(.80+.20*fold),core);glow=.12+.6*core;
     }else glow=.25;
+    // On it is brighter than anything in the sun.
+    float lit=stop*step(b.g*2.,b.r);
+    b=mix(b,vec3(1.45,.20,.13),lit*.85);glow=mix(glow,1.,lit);
     spec=.5;power=120.;coat=.08;
   }else if(id==8){ // turn signals: clear behind, smoked in the fairing
     b=mix(b,vec3(.74,.42,.16),.14*step(.6,b.g));glow=.08;spec=.6;power=170.;coat=.10;

@@ -5,6 +5,7 @@ import {beside,seatOf} from './car-shape.js';
 import {DANCES,DANCE_MS} from './room-dance.js';
 import {danceView,frameDance} from './dance-view.js';
 import {MotorcyclePilot} from './motorcycle-pilot.js';
+import {disguised} from './prop-hunt.js';
 
 const NEAREST=.7,FARTHEST=185;
 
@@ -44,13 +45,14 @@ export class DronePilot{
   }
   update(camera,time,dt,q){
     const {state,player,drone,character,interior,bus}=this.game;
-    this.head=this.rider.update(camera,time,dt,q);
+    // Whoever hides as a chair, a lamp or a planter is only that, see prop-hunt.js.
+    const room=this.game.friends?.room,hidden=disguised(room?.hunt,room?.id);
+    this.head=hidden?this.rider.show(false)||null:this.rider.update(camera,time,dt,q);
     // A sailor is already drawn aboard with both hands on the boat.
-    const following=this.game.thirdPerson.active&&!this.dancing;
+    const following=this.game.thirdPerson.active&&!this.dancing&&state.mode!=='moto';
     const seated=bus?.seated&&!following&&!this.dancing;
     const shown=this.dancing||following||seated||drone.flying&&state.mode!=='sail'&&state.mode!=='moto';
-    const room=this.game.friends?.room,h=room?.hunt;
-    if(!shown||h&&['hide','seek'].includes(h.phase)&&h.players[room.id]>0){
+    if(!shown||hidden){
       if(this.company?.records.size)this.company.remove(this.id);
       return
     }

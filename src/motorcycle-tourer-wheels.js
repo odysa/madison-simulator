@@ -88,11 +88,14 @@ export function fork(m,level=2){
       dial(m,[s*.114,.622,.700],[s,0,0],[[.007,0],[.006,.004],[0,.004]],6,0xb4b5b5,steel)
     }
   });
-  // Joint above the wheel, two pairs of arms and the upright that turns them.
+  // Joint above the wheel, and the upright that turns it.
   hull(m,[[-.128,.045],[-.060,.062],[.060,.062],[.128,.045]].map(([x,h])=>[[x,.590-h*.5,.640],[x,.590+h,.620],[x,.590+h,.575],[x,.590-h*.5,.560]]),0x9d9e9e,metal,{only:1,crease:.5});
   if(!level)return;
   if(fine)hull(m,[[.600,.600,.070,.045],[.690,.590,.045,.040],[.785,.570,.040,.030]].map(([y,z,w,d])=>[[w,y,z+d],[w,y,z-d],[-w,y,z-d],[-w,y,z+d]]),0x232426,metal,{only:1,crease:.5});
-  if(fine)both(s=>{
+}
+// The two pairs of arms behind it. They stay with the frame.
+export function arms(m,level=2){
+  if(level>1)both(s=>{
     for(const [y,z] of [[.770,.560],[.600,.560]])rod(m,[s*.030,y,z],[s*.125,y+.010,.440],.016,0x3a3b3e,metal,6,.020,false);
     rod(m,[s*.105,.545,.600],[s*.130,.500,.470],.015,0x3a3b3e,metal,6,.015,false)
   })

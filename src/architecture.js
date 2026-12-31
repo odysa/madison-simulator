@@ -85,10 +85,12 @@ import {gorhamModels} from './henry-gorham.js';
 import {fuguExterior} from './fugu-exterior.js';
 import {luckysId} from './street-luckys-site.js';
 import {luckys} from './street-luckys.js';
+import {presHouseApartments,presHouseChapel} from './landmark-pres-house.js';
 
 const streetLandmarks=new Map([
   [eastStop,eastCanopy],[lutherId,luther],
   ...northModels,...gorhamModels,[1059739111,olive],
+  [338130757,presHouseApartments],[360719077,presHouseChapel],
   [880849781,ovation],[425416196,globe],[102378509,fuguExterior],
   [98799451,overture],[102744378,frances],[102737839,gritty],
   [39201161,lathrop],[39015616,mcardle],[49982700,kohl],[-18849422,elvehjem],

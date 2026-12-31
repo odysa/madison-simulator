@@ -19,8 +19,8 @@ export function voicePanelMarkup(voice,room){
           :waitingDirect
             ?'Waiting for friends to enable Voice or Direct connection.'
             :mode==='ptt'
-              ?`Hold ${TALK_LABEL} (backquote) or the HUD button to speak within 35 m.`
-              :'Open mic active · Speaks automatically when you talk within 35 m.';
+              ?`Hold ${TALK_LABEL} (backquote) or the HUD button to speak within 35 m. Press Shift+${TALK_LABEL} or click Open mic on the HUD for always-on voice.`
+              :`Open mic active · Speaks automatically when you talk within 35 m. Press Shift+${TALK_LABEL} or click PTT on the HUD for Push-to-Talk.`;
   return `<div class="voice-card" data-voice-panel>
     <div class="voice-card-head">
       <strong>${icon(mode==='off'||deafened?'MicOff':'Mic',16)}Proximity voice</strong>
@@ -36,6 +36,12 @@ export function voicePanelMarkup(voice,room){
       <button type="button" data-voice-mode="open" aria-pressed="${mode==='open'}" ${unsupported?'disabled':''}>Open Mic</button>
     </div>
     <small class="voice-card-note">${note}</small>
+    ${unsupported?'':`<div class="voice-mix">
+      <label><span>Voice<output data-voice-vol-out>${Math.round((voice?.volume??1)*100)}%</output></span>
+        <input type="range" data-voice-volume min="0" max="200" step="5" value="${Math.round((voice?.volume??1)*100)}" aria-label="Voice chat volume"></label>
+      <label><span>Background<output data-bg-vol-out>${Math.round((voice?.audio?.volume??1)*100)}%</output></span>
+        <input type="range" data-bg-volume min="0" max="100" step="5" value="${Math.round((voice?.audio?.volume??1)*100)}" aria-label="Background sound volume"></label>
+    </div>`}
   </div>`
 }
 
@@ -57,6 +63,9 @@ export class VoiceHUD{
       <button type="button" class="glass voice-pill" data-voice="main" aria-pressed="false">
         <span class="voice-icon"></span><span class="voice-label">Voice off</span>
       </button>
+      <button type="button" class="glass voice-mode" data-voice="mode" aria-pressed="false">
+        <span class="voice-mode-label">Open mic</span>
+      </button>
       <button type="button" class="glass voice-deafen" data-voice="deafen" aria-pressed="false"
         aria-label="Deafen" title="Deafen (mute mic & incoming voices)" hidden>
         ${icon('Headphones',17)}
@@ -64,6 +73,8 @@ export class VoiceHUD{
     this.main=root.querySelector('[data-voice="main"]');
     this.iconBox=root.querySelector('.voice-icon');
     this.label=root.querySelector('.voice-label');
+    this.modeBtn=root.querySelector('[data-voice="mode"]');
+    this.modeLabel=root.querySelector('.voice-mode-label');
     this.deafenBtn=root.querySelector('[data-voice="deafen"]');
     this.holdPointer=null;
     this.installEvents();
@@ -71,7 +82,7 @@ export class VoiceHUD{
     this.render()
   }
   installEvents(){
-    if(!this.mounted||!this.main||!this.deafenBtn)return;
+    if(!this.mounted||!this.main||!this.modeBtn||!this.deafenBtn)return;
     const stopHold=()=>{
       if(this.holdPointer===null)return;
       this.holdPointer=null;
@@ -93,8 +104,13 @@ export class VoiceHUD{
       if(v.mode==='off'){v.setMode(v.preferredMode);return}
       if(v.deafened){v.setDeafened(false);return}
       if(v.mode==='listen'){v.setMode(v.preferredMode);return}
-      if(v.mode==='open'){v.setMode('ptt');return}
+      if(v.mode==='open'){v.setMode('off');return}
       // In PTT mode, pointerdown/up already acted as hold-to-talk.
+    });
+    this.modeBtn.addEventListener('click',()=>{
+      const v=this.voice;
+      if(v.mode==='open')v.setMode('ptt');
+      else v.setMode('open')
     });
     this.deafenBtn.addEventListener('click',()=>{
       this.voice.setDeafened(!this.voice.deafened)
@@ -107,7 +123,10 @@ export class VoiceHUD{
     this.root.hidden=!show;
     if(!show)return;
     const mode=v.mode,deaf=v.deafened,talking=v.speaking;
-    let symbol='MicOff',text='Voice off',title='Enable proximity voice';
+    let symbol='MicOff',text='Voice off',
+      title=v.preferredMode==='open'
+        ?'Turn on Open Mic (always-on proximity voice)'
+        :'Enable proximity voice';
     if(deaf){
       symbol='HeadphoneOff';text='Deafened';title='Click to undeafen voice'
     }else if(mode==='ptt'){
@@ -117,7 +136,7 @@ export class VoiceHUD{
     }else if(mode==='open'){
       symbol='Mic';
       text=talking?'Talking':'Open mic';
-      title='Open mic active · Click to switch to Push-to-Talk'
+      title='Open mic active · Click to turn microphone off'
     }else if(mode==='listen'){
       symbol='Headphones';
       text='Listen only';
@@ -131,6 +150,22 @@ export class VoiceHUD{
       this.iconBox.innerHTML=icon(symbol,17)
     }
     if(this.label.textContent!==text)this.label.textContent=text;
+    const showMode=!deaf;
+    this.modeBtn.hidden=!showMode;
+    if(showMode){
+      const toPtt=mode==='open';
+      const mText=toPtt?'PTT':'Open mic';
+      const mTitle=toPtt
+        ?`Switch to Push-to-Talk (Hold ${TALK_LABEL} · Shift+${TALK_LABEL})`
+        :mode==='off'
+          ?'Turn on Open Mic (always-on voice)'
+          :`Switch to Open Mic (always-on voice · Shift+${TALK_LABEL})`;
+      const mLabel=toPtt?'Switch to Push-to-Talk':'Turn on Open Mic';
+      if(this.modeLabel.textContent!==mText)this.modeLabel.textContent=mText;
+      this.modeBtn.title=mTitle;
+      this.modeBtn.setAttribute('aria-label',mLabel);
+      this.modeBtn.setAttribute('aria-pressed',String(mode==='open'))
+    }
     const showDeafen=mode!=='off';
     this.deafenBtn.hidden=!showDeafen;
     this.deafenBtn.setAttribute('aria-pressed',String(deaf));

@@ -393,6 +393,20 @@ export class Runtime{
     this.regattaMarks?.update(this.time);
     this.flock?.render();
     light.u.time.value=this.time;
+    if(!flying&&!this.settings.reduce&&light.u.leafWake){
+      const px=this._wakeX??x,pz=this._wakeZ??z,dx=x-px,dz=z-pz;
+      const dist=Math.hypot(dx,dz);
+      const speed=dt>.001?dist/dt:0;
+      if(dist>.02)light.u.leafVel.value.set(dx/dist,dz/dist);
+      if(speed>.55&&this.time-(this._wakeAt??-1)>.09){
+        const i=this._wakeIdx=((this._wakeIdx??-1)+1)%6;
+        const lead=Math.min(2.6,Math.max(.85,.55+speed*.18));
+        const vx=light.u.leafVel.value.x,vz=light.u.leafVel.value.y;
+        light.u.leafWake.value[i].set(x+vx*lead,z+vz*lead,this.time,Math.min(14,speed));
+        this._wakeAt=this.time
+      }
+      this._wakeX=x;this._wakeZ=z
+    }
     const tables=this.terrace.update(x,z);
     const moto=this.state.mode==='moto'?player.ride.body:undefined;
     const street=this.life.update(camera,this.time,dt,q,moto,walker);

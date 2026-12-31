@@ -365,8 +365,9 @@ export function machine(level=2){
   const m=new Shape();
   m.on(joints.body,()=>{
     fairing(m,level);wings(m,level);tank(m,level);tail(m,level);engine(m,level);rearEnd(m,level);
-    mirrors(m,level);clocks(m,level);frontEnd(m,level)
+    mirrors(m,level);clocks(m,level)
   });
+  m.on(joints.steer,()=>frontEnd(m,level));
   m.on(joints.front,()=>wheel(m,front,level));
   m.on(joints.rear,()=>wheel(m,rear,level));
   const g=m.build();g.boundingSphere=reach.clone();return g

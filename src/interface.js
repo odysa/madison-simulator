@@ -73,6 +73,8 @@ function ridingHelp(touch){
     ${line('Back up','Stop, then pull down again')}
     ${line('Steer','Move the stick sideways')}
     ${line('Look around','Swipe the view')}
+    ${line('Turn round','Stop, then hold the stick to one side')}
+    ${line('See it from outside','Tap the standing person')}
     ${line('Sound the horn','Tap the horn')}
     ${line('Choose another motorcycle','Tap Moto again')}`:`
     ${line('Ride at the posted limit',key('W'))}
@@ -81,6 +83,9 @@ function ridingHelp(touch){
     ${line('Back up','Stop, then hold '+key('S'))}
     ${line('Steer',key('A','D')+' or '+key('Q','E'))}
     ${line('Look around','Drag the view')}
+    ${line('Turn round','Stop, then hold '+key('A')+' or '+key('D'))}
+    ${line('See it from outside',key('C'))}
+    ${line('Closer or further away','Mouse wheel, from outside')}
     ${line('Sound the horn',key('R'))}
     ${line('Choose another motorcycle',key('7')+' again')}`;
   return `<details class="sailing-help" ${$('#hud')?.classList.contains('moto')?'open':''}>
@@ -128,7 +133,7 @@ function controls(touch){
     ${line('Find a landmark','Tap the minimap')}
     ${line('Games & activities','Tap the gamepad')}
     ${line('Invite friends','Tap the two people')}
-    ${line('Proximity voice','Tap Voice pill · Hold to talk')}
+    ${line('Proximity voice','Tap Open mic or Voice pill · Hold to talk')}
     ${line('Field goals','Tap Kick field goals at Camp Randall')}
     ${line('Bowling','Tap Bowl at the Sett at Union South')}
     ${line('Cornhole','Tap Play cornhole on the Alumni Park lawn')}
@@ -162,7 +167,7 @@ function controls(touch){
     ${line('Map / photo',key('M')+' / '+key('P'))}
     ${line('Launch or land a drone',key('U'))}
     ${line('Friends / wave',key('V')+' / '+key('Y'))}
-    ${line('Push-to-talk (Voice)',key(TALK_LABEL))}
+    ${line('Voice: hold to talk / open mic',key(TALK_LABEL)+' / '+key('Shift',TALK_LABEL))}
     ${line('Field goals at Camp Randall',key('Enter'))}
     ${line('Bowling at Union South',key('Enter'))}
     ${line('Cornhole in Alumni Park',key('Enter'))}
@@ -185,6 +190,11 @@ function controls(touch){
 }
 function optionRow(name,sub,action,enabled){
   return `<button class="option" data-do="${action}" role="switch" aria-checked="${enabled}"><span>${name}<small>${sub}</small></span><i></i></button>`
+}
+function volumeRow(id,name,value,max=100){
+  const pct=Math.round((Number.isFinite(value)?value:1)*100);
+  return `<label class="volume-row" for="${id}"><span>${name}<output data-volume-out="${id}">${pct}%</output></span>
+    <input type="range" id="${id}" min="0" max="${max}" step="5" value="${pct}" aria-label="${name} volume"></label>`
 }
 function pauseRow(name,action,image){
   return `<button class="pause-item" data-do="${action}">${icon(image)}${name}${icon('ChevronRight',17)}</button>`
@@ -232,6 +242,8 @@ export function page(key,{origin,settings,audio,touch,area,character,race,flock,
       </label>
       <small id="sunlight-status" role="status"></small>
       ${optionRow('Sound','Lake, birds, footsteps, bike and motorcycle','sound',audio.enabled)}
+      ${volumeRow('bg-volume','Background sound',settings.bgVolume,100)}
+      ${volumeRow('voice-volume','Voice chat',settings.voiceVolume,200)}
       ${optionRow('Summer piers','Add the swim platform and seasonal boat slips','piers',settings.summerPiers)}
       ${optionRow('Reduce motion','Steady camera and no falling leaves','motion',settings.reduce)}
       <button class="primary" data-do="close">Done</button>`];

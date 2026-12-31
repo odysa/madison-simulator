@@ -12,7 +12,7 @@ import {tripStop} from './fishing-trip.js';
 import {decorate,icon,$,all,showPage} from './interface.js';
 import {PLACES} from './places.js';
 import {shoreName} from './waterfront-place.js';
-import {dist,closest} from './geo.js';
+import {dist,closest,clamp} from './geo.js';
 import {Friends} from './room-ui.js';
 import {holdToTalk,TALK_CODE} from './voice-keys.js';
 import {worldAvailable,worldEndpoint} from './world.js';
@@ -92,7 +92,9 @@ const settings={
   character:isCharacter(stored.character)?stored.character:undefined,
   thirdPerson:stored.thirdPerson===true,
   driverView:stored.driverView===true,
-  bike:bikeOf(isBike(link.get('bike'))?link.get('bike'):stored.bike).id
+  bike:bikeOf(isBike(link.get('bike'))?link.get('bike'):stored.bike).id,
+  bgVolume:Number.isFinite(stored.bgVolume)?clamp(stored.bgVolume,0,1):1,
+  voiceVolume:Number.isFinite(stored.voiceVolume)?clamp(stored.voiceVolume,0,2):1
 };
 const bag=new Pocket(stored.pocket);
 let origin=resolveDestination(link.get('start'),VENUES)||resolveDestination(stored.origin,VENUES)||PLACES[0];
@@ -126,7 +128,7 @@ const state={
   ...origin,speed:0,target:null,afternoon:settings.afternoon,mode:allModes.includes(initialMode)?initialMode:'walk',bike:settings.bike,
   visited:new Set(Array.isArray(stored.visited)?stored.visited.filter(place):[])
 };
-const audio=new Outdoors(null,stored.sound!==false);
+const audio=new Outdoors(null,stored.sound!==false,settings.bgVolume);
 // The motorcycle in the save as this tab last knew it.
 let savedBike=stored.bike;
 // Every open tab writes this save, so a tab catches up before a change or a save.
@@ -402,7 +404,13 @@ async function prepare(startsInside=!!initialVisit){
         if(pendingPerf){pendingPerf=false;game.perf.setMode('full')}
       }
       friends=game.friends=new Friends({
-        game,atlas,saveName,activity,ready:leaveVehicle,read:()=>({player,state,profile:playerProfile(settings),paused:view!=='game',interior:game.interior?.id,
+        game,atlas,saveName,activity,ready:leaveVehicle,voiceVolume:settings.voiceVolume,
+        onVolumeChange:({bg,voice,commit})=>{
+          if(bg!==undefined)settings.bgVolume=bg;
+          if(voice!==undefined)settings.voiceVolume=voice;
+          if(commit)persist()
+        },
+        read:()=>({player,state,profile:playerProfile(settings),paused:view!=='game',interior:game.interior?.id,
           dance:friends?.gestures.dance,
           snack:state.mode==='walk'&&!flying()&&!game.fishing?.busy?game.snack?.presence:undefined,
           fishing:game.fishing?.pose?.()}),toast,dismiss,popup,view:()=>view,
@@ -886,7 +894,7 @@ function useCar(){
   return !!kind
 }
 function changeView(){
-  if(view!=='game'||flying()||state.mode==='sail'||state.mode==='moto')return;
+  if(view!=='game'||flying()||state.mode==='sail')return;
   if(game.fishing.busy){toast('Finish fishing to change the view',2100,'PersonStanding');return}
   hintOff();
   if(state.mode==='hotdog'){
@@ -1383,7 +1391,23 @@ panel.addEventListener('click',e=>{
 panel.addEventListener('cancel',e=>{e.preventDefault();dismiss(false,true)});
 // A browser that closes the panel by itself must not leave the game paused.
 panel.addEventListener('close',()=>{if(panelName&&!panel.open)dismiss()});
+const updateVolumeSlider=(target,commit)=>{
+  if(target.id==='bg-volume'){
+    settings.bgVolume=audio.setVolume(Number(target.value)/100);
+    const out=panel.querySelector('[data-volume-out="bg-volume"]');
+    if(out)out.textContent=Math.round(settings.bgVolume*100)+'%';
+    if(commit)persist()
+  }else if(target.id==='voice-volume'){
+    const v=clamp(Number(target.value)/100,0,2);
+    settings.voiceVolume=friends?.voice?friends.voice.setVolume(v):v;
+    const out=panel.querySelector('[data-volume-out="voice-volume"]');
+    if(out)out.textContent=Math.round(settings.voiceVolume*100)+'%';
+    if(commit)persist()
+  }
+};
+panel.addEventListener('input',e=>updateVolumeSlider(e.target,false));
 panel.addEventListener('change',e=>{
+  updateVolumeSlider(e.target,true);
   if(e.target.id==='sunlight')sunlightUpdate=changeSunlight(e.target);
   if(e.target.id==='rays'){
     settings.rays=savedRays=e.target.value;persist();game?.apply()
@@ -1395,6 +1419,8 @@ panel.addEventListener('change',e=>{
 $('#zoom').addEventListener('input',e=>setZoom(e.target.value));
 canvas.addEventListener('wheel',e=>{
   if(view==='photo'){e.preventDefault();setZoom(zoom*Math.exp(-.00152*e.deltaY))}
+  // Closer to the motorcycle, or further away from it.
+  else if(view==='game'&&state.mode==='moto'&&game.thirdPerson.active){e.preventDefault();game.thirdPerson.scale(Math.exp(.0012*e.deltaY))}
 },{passive:false});
 document.addEventListener('fullscreenchange',fullIcon);
 window.addEventListener('keydown',e=>{

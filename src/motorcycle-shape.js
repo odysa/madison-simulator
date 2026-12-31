@@ -8,8 +8,9 @@ import {Batch,rgb,shade,vec,plus,unit,cross} from './mesh.js';
 import {TAU,clamp} from './geo.js';
 export {gripRadius} from './motorcycle-frame.js';
 
-// Moving groups. The vertex shader has one transform for each of them.
-export const joints={body:0,front:1,rear:2,head:3};
+// Moving groups. The vertex shader has one transform for each of them. front is only the wheel,
+// steer is all that turns with the bars.
+export const joints={body:0,front:1,rear:2,head:3,steer:4};
 // Surface numbers read by the shaders. chrome is a mirror when its tint is
 // bright, brushed when it is grayer. steel is dull bare metal. A brake lamp
 // with a light tint has clear glass with a red core. A bright disc has fewer

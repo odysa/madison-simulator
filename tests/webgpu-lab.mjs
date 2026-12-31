@@ -32,6 +32,7 @@ try{
   if(process.env.WALK){
     await page.setViewportSize({width:400,height:240});
     await page.goto(base+'?renderer=webgpu&scale=0.75',{waitUntil:'commit'});
+    await page.waitForURL(u=>u.pathname.endsWith('/gpu.html')&&u.searchParams.has('scale'),{waitUntil:'commit'});
     await page.waitForFunction(()=>window.__madverseRenderer?.ready,null,{timeout:110000});
     const advance=async()=>{
       const from=await page.evaluate(()=>window.__madverseRenderer.frames);
@@ -47,9 +48,14 @@ try{
     await advance();
     assert.equal(await page.evaluate(()=>window.__madverseRenderer.active),'webgpu')
   }
-  await page.addInitScript(()=>Object.defineProperty(navigator,'gpu',{value:undefined}));
-  await page.goto(base+'gpu.html?renderer=webgpu&capture',{waitUntil:'commit'});
-  await page.waitForURL(u=>u.searchParams.get('renderer')==='webgl',{waitUntil:'commit'});
-  await page.waitForSelector('#where svg');
+  await page.close();
+  // Isolate the unsupported-adapter simulation from teardown of the
+  // live WebGPU device and its queued frames.
+  const fallback=await browser.newPage();
+  fallback.on('pageerror',e=>errors.push(e));
+  await fallback.addInitScript(()=>Object.defineProperty(navigator,'gpu',{value:undefined}));
+  await fallback.goto(base+'gpu.html?renderer=webgpu&capture',{waitUntil:'commit'});
+  await fallback.waitForURL(u=>u.searchParams.get('renderer')==='webgl',{waitUntil:'commit'});
+  await fallback.waitForSelector('#where svg');
   assert.deepEqual(errors,[])
 }finally{await browser.close()}

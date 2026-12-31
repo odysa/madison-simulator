@@ -152,6 +152,8 @@ offsets.push(faces.length);
 const vertex=sodHeight+`
 uniform float time;
 uniform vec3 sun;
+uniform vec4 leafWake[6];
+uniform vec2 leafVel;
 attribute vec4 leafOrigin,form,axis,leafColor;
 varying vec3 vP,vN,vTint;
 varying vec2 vUv,contactUV;
@@ -191,13 +193,55 @@ void main(){
   rise=len*(rim+mix(.028,spine,curve));
   float scale=len*.5,span=scale*form.w;
   vec2 base=leafOrigin.xz+right*q.x*span+along*v*scale;
-  vP=vec3(base.x,rest(base)+rise,base.y);
-  vUv=q*.5+.5;kind=form.z;aging=fract(leafColor.w);
-  vTint=leafColor.rgb;
   float grad=2.*fold*(q.x*(1.41+fine*.57)+tilt+twist*v)/form.w;
   float slope=2.*(fold*q.x*twist+.132*v+.03);
   vec2 g=axis.xy+grad*right+slope*along;
-  vN=normalize(vec3(-g.x,1.,-g.y));
+  vec3 localN=normalize(vec3(-g.x,1.,-g.y));
+  if(d<24.){
+    float wakeLift=0.,flankBias=0.;
+    vec2 push=vec2(0.);
+    vec2 side=vec2(-leafVel.y,leafVel.x);
+    for(int i=0;i<6;i++){
+      vec4 w=leafWake[i];
+      float age=time-w.z;
+      if(age<0.||age>2.2||w.w<.5)continue;
+      vec2 rel=leafOrigin.xz-w.xy;
+      float r2=dot(rel,rel);
+      float reach=1.35+min(2.1,w.w*.15);
+      if(r2>reach*reach*2.6)continue;
+      float env=smoothstep(0.,.08,age)*(1.-smoothstep(.36,2.15,age))*
+        exp(-r2/(reach*reach*.48))*clamp(w.w*.16,0.,1.25);
+      float lat=dot(rel,side);
+      float sgn=abs(lat)>.06?(lat>0.?1.:-1.):(fract(phase*3.17)>.5?1.:-1.);
+      float outward=smoothstep(.12,.85,abs(lat));
+      wakeLift+=env;
+      flankBias+=env*outward;
+      vec2 dir=rel*inversesqrt(max(.002,r2));
+      push+=(side*(sgn*(1.15+.65*(1.-outward)))+dir*.32-leafVel*.38)*env;
+    }
+    if(wakeLift>.002){
+      float groundY=rest(leafOrigin.xz);
+      float eyeH=max(.85,cameraPosition.y-groundY);
+      float flank=clamp(flankBias/wakeLift,0.,1.);
+      float cap=min(.78,eyeH*.54)*mix(.58,1.,flank);
+      float lift=min(cap,wakeLift*(.36+.56*fract(phase*1.732)));
+      float spin=phase+time*(10.+7.5*fract(phase*.83));
+      vec2 vortex=vec2(cos(spin),sin(spin));
+      vec2 drift=push*.78+vortex*(lift*.34);
+      float roll=sin(spin)*min(1.65,lift*3.8);
+      float pitch=cos(spin*.79+phase)*min(1.35,lift*3.0);
+      float cr=cos(roll),sr=sin(roll),cp=cos(pitch),sp=sin(pitch);
+      vec2 rot=right*(q.x*span*cr)+along*(v*scale*cp);
+      float vert=q.x*span*sr+v*scale*sp;
+      base=leafOrigin.xz+drift+rot;
+      rise+=lift+max(0.,vert*.55);
+      localN=normalize(localN+vec3(right.x*sr+along.x*sp,cr*cp-1.,right.y*sr+along.y*sp));
+    }
+  }
+  vP=vec3(base.x,rest(base)+rise,base.y);
+  vUv=q*.5+.5;kind=form.z;aging=fract(leafColor.w);
+  vTint=leafColor.rgb;
+  vN=localN;
   #ifdef LEAF_CONTACT
     // Project the curled silhouette along the current sun. A second
     // smaller shadow sits immediately under the paper-thin blade.
@@ -232,6 +276,13 @@ void main(){
   float direct=visibility(vP,normal);
   float occlusion=.89+.11*smoothstep(.0009,.021,rise);
   vec3 lit=daylight(albedo,normal,vP,direct,.49+.237*aging,occlusion,.36-.153*aging);
+  // Warm backlit translucency flash as kicked ground leaves tumble in sunlight.
+  float airborne=smoothstep(.04,.24,rise);
+  if(airborne>.01){
+    vec3 vDir=normalize(cameraPosition-vP);
+    float fwd=pow(max(0.,-dot(vDir,sun)),2.2);
+    lit+=albedo*vec3(1.18,.82,.28)*direct*(.12+.55*fwd)*airborne;
+  }
   gl_FragColor=vec4(fogged(lit,vP),cover);
 }`;
 const shade=common+`

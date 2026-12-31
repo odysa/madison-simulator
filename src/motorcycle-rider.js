@@ -1,12 +1,15 @@
 // A rider for the motorcycle: the game's own visitor in a full-face helmet.
 //   const helmet=new Helmet(machine,bike);       // adds itself to machine.root
 //   animateStudent(actor,entry,floor,time);      // the usual idle pose first
-//   seatRider(actor,bike,{time,resting,upright}); // then hands, feet and head
+//   seatRider(actor,bike,{time,resting,upright,tuck,lean,look,bars}); // then hands, feet and head
 //   helmet.wear(actor); actor.visitor.update(actor,grade);
 // Create the actor with idle and paddling set and ride off, so that it sits
 // upright at the hips and gets no bicycle helmet. Put actor.mesh and machine.root
 // at the same place. resting 0..1 puts the left foot on the road, upright 0..1
-// straightens the back for hands that hold something else than the bars.
+// straightens the back for hands that hold something else than the bars. tuck 0..1 lies down behind
+// the screen. lean is that of the machine, in radians to the right: the rider moves into the bend a
+// little and holds the head up. look turns the head to the right. bars is the matrix that turns the
+// bars, see Motorcycle.moves.
 import * as T from 'three';
 import {Shape,shell,crown,clear,joints} from './motorcycle-shape.js';
 import {reachTarget,shoulderPoint} from './people.js';
@@ -17,24 +20,29 @@ const V=T.Vector3;
 const hips=new V(),target=new V(),axis=new V(),palm=new V(),up=new V();
 const mix=T.MathUtils.lerp;
 
-export function seatRider(actor,{pose,grips:[a,b]},{time=0,resting=0,upright=0}={}){
+export function seatRider(actor,{pose,grips:[a,b]},{time=0,resting=0,upright=0,tuck=0,lean=0,look=0,bars=null}={}){
   const {foot,toe,rest,hand}=pose,m=actor.matrices,{style}=actor,breath=actor.u.motion.value.y;
-  m.body.makeRotationFromEuler(actor.euler.set(mix(pose.lean-.05*resting,.06,upright)+.005*breath,0,0,'YXZ')).setPosition(hips.set(...pose.hips));
+  const back=mix(mix(pose.lean-.05*resting,pose.tuck,tuck),.06,upright)+.005*breath;
+  // The shoulders follow the bars, or one hand would not reach its grip at the lock.
+  const twist=bars?.55*Math.atan2(bars.elements[8],bars.elements[10]):0;
+  m.body.makeRotationFromEuler(actor.euler.set(back,twist,.12*lean,'YXZ')).setPosition(hips.set(...pose.hips).setX(-.05*lean));
   // The neck bends back to keep the eyes on the road.
   const neck=shoulderPoint(actor,0,style,breath);
-  m.head.makeRotationFromEuler(actor.euler.set(.02+.012*Math.sin(.9*time+style),.035*Math.sin(.5*time+style),0,'YXZ')).setPosition(neck);
+  m.head.makeRotationFromEuler(actor.euler.set(.02+.10*tuck+.012*Math.sin(.9*time+style),.035*Math.sin(.5*time+style)-look,-.55*lean,'YXZ')).setPosition(neck);
   for(const [s,j] of [['l',-1],['r',1]]){
     // The ball of the foot is on the peg, the knees are outside the tank.
     const down=j>0?resting:0,[x,y,z]=foot.map((v,i)=>mix(v,rest[i],down));
     target.set(j*x,y,z);
-    reachTarget(m[s+'thigh'],m[s+'shin'],new V(j*.089,hips.y,hips.z),target,.459,.447,1,-j*mix(pose.knee,pose.kneeRest,down));
+    reachTarget(m[s+'thigh'],m[s+'shin'],new V(hips.x+j*.089,hips.y,hips.z),target,.459,.447,1,-j*mix(pose.knee,pose.kneeRest,down));
     m[s+'shoe'].makeRotationFromEuler(actor.euler.set(mix(toe[0],0,down),j*mix(toe[1],.35,down),0,'YXZ')).setPosition(target);
     // Hands close round the grips.
     axis.set(j*(b[0]-a[0]),b[1]-a[1],b[2]-a[2]).normalize();
     target.set(j*hand[0],hand[1],hand[2]);
+    if(bars){axis.transformDirection(bars);target.applyMatrix4(bars)}
     reachTarget(m[s+'arm'],m[s+'fore'],shoulderPoint(actor,j,style,breath),target,.31,.279,-1,j*pose.arm);
     // Palm frame: y from wrist to knuckles, z along the grip to the little finger.
-    palm.set(-j*.02,-.16,1).addScaledVector(axis,-palm.dot(axis)).normalize();up.crossVectors(palm,axis).normalize();
+    palm.set(-j*.02,-.16,1);if(bars)palm.transformDirection(bars);
+    palm.addScaledVector(axis,-palm.dot(axis)).normalize();up.crossVectors(palm,axis).normalize();
     m[j<0?'front':'rear'].makeBasis(up,palm,axis).setPosition(target.set(0,.279,0).applyMatrix4(m[s+'fore']))
   }
 }

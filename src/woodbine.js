@@ -85,7 +85,25 @@ export function overhang(t,path,radius,skin,wood,crown,traits,trail,close,shoot,
   const {s,species}=traits;
   const r=random(s+581);
   const angle=Math.atan2(trail.x-x,trail.z-z);
-  if(r()<.331&&close)climber(crown,wood,path,radius,s,angle,shoot);
+  if(r()<.331){
+    if(close)climber(crown,wood,path,radius,s,angle,shoot);
+    else{
+      // Keep coarse autumn woodbine coloration visible at LOD 1 too so red/green
+      // climbing vines don't abruptly pop onto Lakeshore trunks at 36 m.
+      const cr=random(s+16138);
+      const turns=.948+cr()*2.45,finish=4.918+.849*cr();
+      const red=cr()<.74;
+      const color=red?0xffac89:0xa4b16d;
+      const tile=red?54:58;
+      for(let t=1.4;t<finish;t+=.55){
+        const a=angle+Math.sin(t*turns)*.28;
+        const i=Math.floor(t),R=radius*mix(radii[i],radii[i+1],t-i);
+        const p=drift(through(path,t),a,R*1.08,0);
+        const axis=unit([Math.sin(a),-.5,Math.cos(a)]).map(v=>v*.28);
+        shoot(crown,p,axis,.26,0,shade(color,.95),tile,unit([Math.sin(a),.35,Math.cos(a)]),.1)
+      }
+    }
+  }
   const chance=r();
   if(trail.dist>6.93||h<16.3&&chance>(t.shore?.827:.626)){
     shorelineBoughs(wood,crown,path,null,radius,skin,angle,trail,h,traits,close,shoot,trunkShape);

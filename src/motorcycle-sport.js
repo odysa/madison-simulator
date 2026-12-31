@@ -10,7 +10,7 @@ export const sport=motorcycle({
   color:'#3f8516',                     // in the list, dark enough for a white icon
   load:()=>import('./motorcycle-sport-model.js'),
   // Width over the mirrors, and without them over the ends of the bars.
-  size:{length:2.045,width:.934,body:.74,height:1.14,wheelbase:1.4,seat:.785,rake:24*RAD,lock:32*RAD},
+  size:{length:2.045,width:.934,body:.74,height:1.14,wheelbase:1.4,seat:.785,rake:24*RAD,lock:32*RAD,circle:2.8},
   nose:1.05,tail:.95,                  // from the middle to both ends, for the distance to cars and people
   // Axle height, position along the bike, tire radius and half its width.
   wheels:{front:{y:.3,z:.7,r:.3,w:.06},rear:{y:.312,z:-.7,r:.312,w:.08}},
@@ -22,7 +22,7 @@ export const sport=motorcycle({
   mirrorsOnBars:false,
   eye:{y:1.49,z:.04},                  // where the rider's eyes are, for the figure and the camera
   // The figure as others see it. Left side positive.
-  pose:{hips:[0,.828,-.330],lean:.48,  // a negative lean is backward
+  pose:{hips:[0,.828,-.330],lean:.48,tuck:.88,  // a negative lean is backward, tuck is the lean behind the screen
     foot:[.228,.413,-.274],toe:[.16,.12],knee:.29, // ankle, pitch and turn of the shoe, swing of the knee
     rest:[.33,.083,-.13],kneeRest:.26, // left ankle on the road at a stop
     hand:[.275,1.037,.213],arm:.30},   // wrist and swing of the elbow

@@ -71,7 +71,7 @@ for(const [push,part] of [[.7,1],[.31,.5]]){
 {
   for(let v=-1;v<90;v+=.25){
     const lean=Math.atan(Math.abs(v)*turnRate(v,45)*RAD/9.81)/RAD;
-    assert.ok(lean<=45.001);assert.ok(turnRate(v)<=90&&turnRate(v)>=(v<21?15:3.5))
+    assert.ok(lean<=45.001);assert.ok(turnRate(v)<=90&&turnRate(v)>=(Math.abs(v)<1?20*Math.abs(v):v<21?15:3.5))
   }
   const [s,p]=rider(-60,560,180);let most=0,early=0;
   hold(p,'KeyW',4);
@@ -80,6 +80,25 @@ for(const [push,part] of [[.7,1],[.31,.5]]){
   // W eases off in a held turn, to get round a street corner. Shift does not.
   near(p.ride.most,45,.01,'lean in a held turn');near(p.ride.aim,6.7,.01,'W in a held turn');
   hold(p,'KeyW ShiftLeft KeyD',.1);assert.equal(p.ride.aim,Infinity,'Shift in a held turn')
+}
+// Each one turns on the circle of the real one: held at the lock with no other key, it creeps round on
+// it. The front wheel draws the figure of the makers, the rear wheel stays inside. W gets there too, once
+// the turn goes on. Nothing turns on the spot.
+for(const bike of chosen)for(const [keys,side] of [['KeyD',1],['KeyA',-1],['KeyW KeyD',1]]){
+  const [s,p]=rider(-160,414,270,'moto',undefined,bike.id),{size:{circle,wheelbase,lock}}=bike,half=wheelbase/2,front=[],rear=[];
+  p.tick(1/60);const still=s.yaw;p.tick(1/60);assert.equal(s.yaw,still,bike.id+' turns without a key');
+  // On open ground, so that no kerb is in the way.
+  Object.defineProperty(p.ride,'net',{value:Object.create(net,{outside:{value:()=>0}})});let turned=0,last=s.yaw;
+  hold(p,keys,24,t=>{
+    const step=(s.yaw-last+540)%360-180,u=Math.sin(s.yaw*RAD)*half,v=-Math.cos(s.yaw*RAD)*half;last=s.yaw;
+    if(s.speed<.01)assert.ok(Math.abs(step)<.2,bike.id+' turns on the spot');
+    if(t<8)return;
+    turned+=step;front.push([s.x+u,s.z+v]);rear.push([s.x-u,s.z-v])
+  });
+  const wide=points=>[0,1].map(k=>Math.max(...points.map(p=>p[k]))-Math.min(...points.map(p=>p[k]))).reduce((a,b)=>(a+b)/2);
+  assert.ok(turned*side>360,`${bike.id} gets ${turned} degrees round with ${keys}`);
+  near(wide(front),2*circle,.06*circle,`${bike.id} circle with ${keys}`);near(wide(rear),2*Math.sqrt(circle**2-wheelbase**2),.06*circle,bike.id+' rear wheel');
+  assert.ok(-p.ride.bars*side>.8*lock,`${bike.id} bars at ${p.ride.bars}`)
 }
 // Each motorcycle leans as far as its own numbers say, gets round a street corner of 5.45 m in a held
 // turn, and stops in the distance of its own brakes. Its rider sits at the height of its own seat.
@@ -155,6 +174,33 @@ for(const bike of chosen){
   near(wrap((s.yaw-yaw)*RAD),0,.02,'heading');
   p.turnView(70,0);const seen=p.ride.viewYaw;p.ride.leave();assert.equal(s.yaw,seen,'the view turns when getting off')
 }
+// From outside the rider looks all the way round the motorcycle, and a little longer. Back in the seat no
+// head turns that far.
+{
+  const [s,p]=rider(-160,409,270);p.ride.outside=true;for(let i=0;i<10;i++)p.turnView(200,0);
+  const all=p.ride.look;assert.ok(all>=-180&&all<180);p.ride.look=179;p.ride.lookAround(5,900);near(p.ride.look,-176,1e-9,'stops behind the motorcycle');near(s.pitch,20,1e-9,'no lower than the road');
+  hold(p,'KeyW',2.5);assert.ok(p.ride.look<-120,'looks ahead too soon');hold(p,'KeyW',5);near(p.ride.look,0,.5);
+  p.ride.look=90;p.stop();assert.equal(p.ride.look,90,'a pause or a photo looks from another side');
+  p.ride.look=-175;p.ride.outside=false;p.camera(new T.PerspectiveCamera(),false);assert.equal(p.ride.look,-150)
+}
+// Along a kerb it still turns away from it.
+{
+  const [s,p]=rider(-2060.7,265.5,270,'moto',undefined,'tourer');hold(p,'KeyW',.55);hold(p,'KeyW KeyD',.27);hold(p,'KeyW',3.58);
+  const was=s.yaw;assert.ok(p.forward>4&&p.forward<8,'along the kerb at '+p.forward);hold(p,'KeyW KeyA',1);
+  assert.ok(wrap((was-s.yaw)*RAD)/RAD>20,'the kerb holds on to it')
+}
+// Round in a corner of the kerb without room either way, and with a thumb that is not quite level.
+for(const [x,z,yaw,id,pad] of [[-2352.8,423.42,170.9,'sport',[1,0]],[-2949.07,330.13,13.5,'tourer',[1,0]],[-2060.7,265.5,270,'sport',[.97,.1]],[-2060.7,265.5,270,'tourer',[-.94,.3]]]){
+  const [s,p]=rider(x,z,yaw,'moto',undefined,id);Object.assign(s,{x,z,yaw});p.pad=pad;
+  let turned=0,t=0,flips=0,last=s.yaw,{way}=p.ride;
+  for(;turned<180&&t<20;t+=1/60){p.tick(1/60);turned+=wrap((s.yaw-last)*RAD)/RAD*Math.sign(pad[0]);last=s.yaw;if(way!==p.ride.way){flips++;way=p.ride.way}}
+  assert.ok(turned>=180&&flips<7,`${id} at ${x}, ${z}: ${turned.toFixed()} degrees in ${t.toFixed(1)} s, back and forth ${flips} times`)
+}
+// With the nose against the kerb and the throttle held, steering is enough to get away.
+for(const [x,z,yaw,id,keys] of [[-3472.87,183.5,271.67,'racer','KeyW'],[-3472.87,183.5,271.67,'racer','KeyW ShiftLeft'],[68.45,949.56,3.5,'tourer','KeyW']]){
+  const [s,p]=rider(x,z,yaw,'moto',undefined,id);Object.assign(s,{x,z,yaw});hold(p,keys,3);assert.ok(p.speed<.3&&Math.hypot(s.x-x,s.z-z)<1,'not at the kerb');
+  hold(p,keys+' KeyD',12,()=>Math.hypot(s.x-x,s.z-z)<4);assert.ok(Math.hypot(s.x-x,s.z-z)>=4,`the ${id} stays at the kerb at ${x}, ${z}`)
+}
 // From a boat, it faces the way the sailor looks.
 for(const look of [0,180]){
   const [s,p]=rider(216,262,3,'walk');s.mode='sail';p.sail.look=look;
@@ -181,12 +227,13 @@ for(const keys of ['KeyW','KeyW KeyD','KeyW ShiftLeft KeyD']){
   assert.deepEqual(notes,keys==='KeyW'?[]:['The motorcycle stays on public streets'],keys)
 }
 // Highland Avenue is open below the hospital's skywalk. Streets have dead ends. The motorcycle stops
-// there at any speed. Its rider reads why, turns round on the spot and rides away.
+// there at any speed. Its rider reads why, turns round, back and forth if the
+// street is narrow, and rides away.
 {
   const speeds=['KeyW','KeyW ShiftLeft'];
   const leave=(p,text)=>{
     const s=p.state;let angle=0,last=s.yaw;
-    hold(p,'KeyD',8,()=>{angle+=wrap((s.yaw-last)*RAD)/RAD;last=s.yaw;return angle<180});
+    hold(p,'KeyD',30,()=>{angle+=wrap((s.yaw-last)*RAD)/RAD;last=s.yaw;return angle<180});
     assert.ok(angle>=180,`${text}: turned only ${angle}`);
     const {x,z}=s;hold(p,'KeyW',4);assert.ok(Math.hypot(s.x-x,s.z-z)>3,text+': cannot ride away')
   };

@@ -101,16 +101,23 @@ float outsideShadow(vec3 pos,vec3 normal){
   q.z-=.00029+.00052*(1.-max(0.,dot(normal,sun)));
   float cover=texture(outsideMap,q);
   if(highQuality>.5){
-    vec2 v=vec2(farPixel*.95,farPixel*.34);
+    vec2 v=vec2(farPixel*1.15,farPixel*.42);
     cover=(cover+texture(outsideMap,q+vec3(v,0.))+
-      texture(outsideMap,q-vec3(v,0.)))*.333333;
+      texture(outsideMap,q-vec3(v,0.))+
+      texture(outsideMap,q+vec3(-v.y,v.x,0.))+
+      texture(outsideMap,q+vec3(v.y,-v.x,0.)))*.2;
   }
-  return mix(.13+.87*cover,1.,fade);
+  return mix(.04+.96*cover,1.,fade);
 }
 float visibility(vec3 pos,vec3 normal){
   if(shadeOn<.5)return 1.;
   vec3 q=(sunVP*vec4(pos+normal*.023,1.)).xyz*.5+.5;
-  float fade=smoothstep(.338,.483,max(abs(q.x-.5),abs(q.y-.5)));
+  // Drive the near->far shadow blend from continuous camera distance so
+  // 8 m shadow-box snaps never teleport the crossfade across walls ahead.
+  float camDist=length(pos.xz-cameraPosition.xz);
+  float distFade=highQuality>.5?smoothstep(42.,58.,camDist):0.;
+  float boxFade=smoothstep(highQuality>.5?.43:.338,.495,max(abs(q.x-.5),abs(q.y-.5)));
+  float fade=max(distFade,boxFade);
   if(fade>=1. || q.z<0.||q.z>1.)return outsideShadow(pos,normal);
   float distant=fade>0.?outsideShadow(pos,normal):1.;
   float bias=.000109+.000241*(1.-max(0.,dot(normal,sun)));
@@ -134,7 +141,7 @@ float visibility(vec3 pos,vec3 normal){
     float stir=sin(phase)+.54*cos(time*1.89+pos.z*1.17);
     q.xy+=vec2(.000372*stir,.000189*sin(phase*1.61))*leafWeight;
   }
-  float spread=.00465*max(0.,gap-.106)/72.;
+  float spread=.00465*max(0.,gap-.106)/(highQuality>.5?128.:72.);
   float base=highQuality>1.5?.861:.743;
   float r=texel*base+spread*(highQuality>1.5?.631:.827);
   vec2 v=vec2(.813,.309)*r;
@@ -313,7 +320,9 @@ export class Light {
       rayAtlas:{value:null},rayMoving:{value:new T.Vector2()},rayHeader:{value:new T.Vector4(0,0,0,0)},
       skyField:field,probeRect:rect,microContrast:{value:1},
       palette:{value:palette},closeTex:{value:options.closeTex},reliefMap:{value:options.reliefMap},skyDome:{value:options.skies},sun:{value:this.sun},time:{value:0},sunVP:{value:new T.Matrix4()},
-      shadows:{value:null},blockers:{value:null},texel:{value:0},shadeOn:{value:1},haze:{value:.00114},highQuality:{value:1}
+      shadows:{value:null},blockers:{value:null},texel:{value:0},shadeOn:{value:1},haze:{value:.00114},highQuality:{value:1},
+      leafWake:{value:Array.from({length:6},()=>new T.Vector4(0,0,-999,0))},
+      leafVel:{value:new T.Vector2(0,0)}
     };
     this.distant=new DistantShadow(world,this.u);
     this.solid=material(this.u,objVert,objFrag);
@@ -376,6 +385,10 @@ export class Light {
   }
   setQuality(q){
     this.distant.setQuality(q);
+    const half=q>0?64:36;
+    this.shadowCamera.left=-half;this.shadowCamera.right=half;
+    this.shadowCamera.top=half;this.shadowCamera.bottom=-half;
+    this.shadowCamera.updateProjectionMatrix();
     const s=q===2?3072:q===1?2048:1536;
     this.target?.dispose();
     const d=new T.DepthTexture(s,s,T.UnsignedIntType);
@@ -390,7 +403,8 @@ export class Light {
   updateShadow(scene,pos,force=false){
     // The sun is stationary, so the depth map only needs redrawing when
     // the player travels. Anchoring its center avoids shivering edges.
-    const x=Math.round(pos.x/9)*9,z=Math.round(pos.z/9)*9,y=Math.round(pos.y/6)*6;
+    const step=this.u.highQuality.value>.5?8:9;
+    const x=Math.round(pos.x/step)*step,z=Math.round(pos.z/step)*step,y=Math.round(pos.y/6)*6;
     const key=x+','+y+','+z;
     if(this.last===key&&!force)return;
     this.last=key;

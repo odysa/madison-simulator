@@ -15,7 +15,8 @@ export class Runtime{
     Object.assign(this,{canvas,state,settings,audio,toast});
     this.optics={temporal:{reset(){}},rays:{reset(){}}};this.rays={generation:0};
     this.camera=new T.PerspectiveCamera(64,innerWidth/innerHeight,.065,11200);
-    this.lake={fleet:[]};this.traffic={cars:[],people:[]};this.moto={horn(){}}
+    this.lake={fleet:[]};this.traffic={cars:[],people:[]};this.moto={horn(){}};
+    this.thirdPerson={active:false,zoom:1,scale(by){this.zoom*=by}}
   }
   async prepare(){
     this.world=this.audio.world=await readCampus();
@@ -25,7 +26,7 @@ export class Runtime{
     this.ready=true;return this
   }
   async arrive(p,progress){this.player.relocate(p);progress(1)}
-  render(){this.force=false;this.player.camera(this.camera,true)}
+  render(){this.force=false;this.thirdPerson.active=this.settings.thirdPerson;this.player.camera(this.camera,true)}
   launchDrone(){this.drone.launch(this.settings.reduce)}
   async landDrone(){this.drone.land()}
   setPiers(on){this.world.setPiers(on)}
@@ -274,7 +275,14 @@ try{
     await key('7');s=await get();assert.deepEqual([s.panel,s.speed],['bikes',0]);await page.keyboard.up('w');
     await hit(`[data-bike=${other.id}]`);assert.ok(await onStreet(page));
     // The second time someone gets on, a line tells about the others. After that nothing does.
-    await key('1');await key('7');await says(/^7 again for another motorcycle$/);
+    await key('1');await key('7');await says(/^C to see it from outside · 7 again for another motorcycle$/);
+    // C shows it from outside, also after choosing another one, and the mouse wheel brings it closer.
+    const outside=()=>page.evaluate(()=>[tour.settings.thirdPerson,document.querySelector('#view-button').getAttribute('aria-pressed'),tour.game.thirdPerson.zoom]);
+    await page.mouse.move(700,350);await page.mouse.wheel(0,-400);assert.deepEqual(await outside(),[false,'false',1]);
+    await key('c');await says(/^Third-person view$/);await page.waitForFunction(()=>tour.game.thirdPerson.active);
+    await page.mouse.wheel(0,-400);await page.waitForFunction(()=>tour.game.thirdPerson.zoom<.9);
+    await key('7');await hit(`[data-bike=${usual.id}]`);assert.deepEqual((await outside()).slice(0,2),[true,'true']);
+    await key('7');await hit(`[data-bike=${other.id}]`);await key('c');await says(/^First-person view$/);assert.deepEqual((await outside()).slice(0,2),[false,'false']);
     // The pause menu names the one in use and leads to the same list. Going back leads to the menu.
     const row=page.locator('.pause-item',{hasText:'Motorcycle · '});
     await key('Escape');assert.match(await row.textContent(),new RegExp('Motorcycle · '+other.name));
@@ -296,7 +304,8 @@ try{
     await start();await hit('#hud [data-do=moto]');let s=await get();assert.deepEqual([s.panel,s.bike],['bikes',usual.id]);
     await hit(`[data-bike=${other.id}]`);s=await get();assert.deepEqual([s.panel,s.view,s.bike,s.save],[null,'game',other.id,other.id]);
     await says(/^Stick up to ride/);await hit('#hud [data-do=walk]');await hit('#hud [data-do=moto]');
-    await says(/^Tap Moto again for another motorcycle$/);await context.close()
+    await says(/^Tap the standing person to see it from outside · Moto again for another motorcycle$/);
+    await hit('#view-button');await says(/^Third-person view$/);assert.equal(await page.locator('#view-button').getAttribute('aria-pressed'),'true');await context.close()
   }
   // A link chooses one, alone or with the mode, and is remembered. Nobody gets lost over a wrong one.
   for(const [query,saved,want,kept] of [

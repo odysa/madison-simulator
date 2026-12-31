@@ -6,11 +6,14 @@ import {CarSound} from './car-sound.js';
 import {HotdogAudio} from './hotdog-audio.js';
 
 const always=['steps','bell','bike','lake','grove'];
+export const VOICE_DUCK=0.55;
 
 /** Coordinate-based environmental mix. No audio context is opened until a gesture. */
 export class Outdoors {
-  constructor(world,enabled){
+  constructor(world,enabled,volume=1){
     this.world=world;this.enabled=enabled;
+    this.volume=clamp(Number.isFinite(volume)?volume:1,0,1);
+    this.duck=1;
     this.buffers={};this.tracks={};this.due={};this.prev=-1;this.bankDist=0;
     this.px=Infinity;this.pz=Infinity;this.zone='title';
     this.layers=new Map();
@@ -54,12 +57,25 @@ export class Outdoors {
     if(raw)return this.ctx.decodeAudioData(raw).catch(()=>null);
     this.due[name]=performance.now()+8000
   }
+  setVolume(volume){
+    this.volume=clamp(Number.isFinite(volume)?volume:1,0,1);
+    this.fade();
+    return this.volume
+  }
+  setVoiceDuck(active){
+    const next=active?VOICE_DUCK:1;
+    if(next===this.duck)return;
+    this.duck=next;
+    this.fade()
+  }
   fade(){
     if(!this.mix)return;
     const t=this.ctx.currentTime;
-    this.mix.gain.setTargetAtTime(!this.enabled||document.hidden?0:this.zone==='game'?.87:this.zone==='title'?.47:.22,t,.11);
+    const hidden=typeof document!=='undefined'&&document.hidden;
+    const base=this.zone==='game'?.87:this.zone==='title'?.47:.22;
+    this.mix.gain.setTargetAtTime(!this.enabled||hidden?0:base*this.volume*this.duck,t,.11);
     this.tracks.grove?.gain.setTargetAtTime(this.indoor?.046:.61,t,.55);
-    if(this.zone!=='game'||!this.enabled||document.hidden){
+    if(this.zone!=='game'||!this.enabled||hidden){
       for(const key of this.layers.keys())this.layer(key,0);
       this.motor?.engine(false);
       this.hotdog.stop();

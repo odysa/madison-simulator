@@ -42,6 +42,9 @@ export function motorcycle(b){
     bar,grip:{centre,along,above,back},
     // Where the glove ends, on the right.
     cuff:bar(1,[0,-14,88]),
+    // How tight it turns with the bars at the lock. circle is the radius of the front wheel's track, as
+    // makers and road tests give it for an upright motorcycle. The rear wheel cuts inside it.
+    tight:Math.sqrt(size.circle**2-size.wheelbase**2),
     // Half as wide as cars and people see it. Mirrors do not count.
     half:Math.max(.4,(size.body??size.width)/2),
     // Sideways a sport tire holds more than it can push: g in a bend, and the lean in degrees, in passing

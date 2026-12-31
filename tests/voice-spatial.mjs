@@ -4,12 +4,15 @@ import assert from 'node:assert/strict';
 import {
   VOICE_FULL,
   VOICE_RANGE,
+  VOICE_GAIN_BOOST,
+  VOICE_MAX_VOLUME,
   VOICE_RATE,
   VOICE_FRAME_SAMPLES,
   VOICE_VERSION,
   VOICE_CODEC_ULAW,
   VOICE_CLIENT_HEADER,
   VOICE_SERVER_HEADER,
+  SpatialVoiceMixer,
   voiceMix,
   encodeUlaw,
   decodeUlaw,
@@ -17,6 +20,8 @@ import {
   unpackClientVoiceFrame,
   unpackServerVoiceFrame
 } from '../src/voice-spatial.js';
+import {VoiceController} from '../src/voice.js';
+import {Outdoors,VOICE_DUCK} from '../src/audio.js';
 import {validSignal} from '../src/room-wire.js';
 
 const approx=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<=eps,`expected ${a} ≈ ${b} (±${eps})`);
@@ -186,4 +191,72 @@ const approx=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<=eps,`expected ${a} ≈ ${b
   assert.equal(validSignal([peer,6,'offer',dataAndAudio+'a=x\r\n'.repeat(5000)]),false);
 }
 
-console.log('Spatial voice attenuation, stereo pan, floor/interior isolation, mu-law SNR, packet framing and audio SDP checks passed.');
+// 7. Boosted default voice gain, soft compressor, volume scaling, and background ducking.
+{
+  assert.ok(VOICE_GAIN_BOOST>=2,'default voice boost should lift speech over ambient noise');
+  assert.equal(VOICE_MAX_VOLUME,2);
+  let compressed=false;
+  const mockCtx={
+    state:'running',currentTime:0,destination:{},
+    createGain(){
+      const gain={value:1,setTargetAtTime(v){this.value=v}};
+      return {gain,connect(){},disconnect(){}}
+    },
+    createDynamicsCompressor(){
+      compressed=true;
+      return {
+        threshold:{value:0},knee:{value:0},ratio:{value:0},attack:{value:0},release:{value:0},
+        connect(){},disconnect(){}
+      }
+    }
+  };
+  const mixer=new SpatialVoiceMixer({ctx:mockCtx,enabled:true});
+  await mixer.ensureContext();
+  assert.equal(compressed,true,'mixer should route boosted voice through a dynamics compressor');
+  approx(mixer.master.gain.value,VOICE_GAIN_BOOST);
+  assert.equal(mixer.setVolume(1.5),1.5);
+  approx(mixer.master.gain.value,1.5*VOICE_GAIN_BOOST);
+  assert.equal(mixer.setVolume(5),VOICE_MAX_VOLUME);
+  approx(mixer.master.gain.value,VOICE_MAX_VOLUME*VOICE_GAIN_BOOST);
+  assert.equal(mixer.setVolume(-1),0);
+  approx(mixer.master.gain.value,0);
+  mixer.setVolume(1);
+  mixer.setMuted(true);
+  approx(mixer.master.gain.value,0);
+  mixer.dispose();
+
+  // Outdoors background volume + automatic voice ducking.
+  const outdoors=new Outdoors(null,true,0.8);
+  outdoors.zone='game';
+  outdoors.ctx={currentTime:0};
+  outdoors.mix={gain:{value:0,setTargetAtTime(v){this.value=v}}};
+  outdoors.fade();
+  approx(outdoors.mix.gain.value,0.87*0.8);
+  outdoors.setVoiceDuck(true);
+  approx(outdoors.mix.gain.value,0.87*0.8*VOICE_DUCK);
+  outdoors.setVolume(0.5);
+  approx(outdoors.mix.gain.value,0.87*0.5*VOICE_DUCK);
+  outdoors.setVoiceDuck(false);
+  approx(outdoors.mix.gain.value,0.87*0.5);
+  assert.equal(outdoors.setVolume(2),1);
+  assert.equal(outdoors.setVolume(-1),0);
+
+  // VoiceController automatically ducks background audio while listening and restores on off/deafen/detach.
+  const voice=new VoiceController({audio:outdoors,volume:1.25});
+  assert.equal(voice.volume,1.25);
+  const room={public:true,closed:false,voiceSupported:true,setVoiceListen(){}};
+  voice.attach(room);
+  assert.equal(outdoors.duck,1);
+  voice.mode='listen';
+  voice.syncAudioState();
+  assert.equal(outdoors.duck,VOICE_DUCK);
+  voice.setDeafened(true);
+  assert.equal(outdoors.duck,1);
+  voice.setDeafened(false);
+  assert.equal(outdoors.duck,VOICE_DUCK);
+  voice.detach();
+  assert.equal(outdoors.duck,1);
+  voice.dispose()
+}
+
+console.log('Spatial voice attenuation, stereo pan, floor/interior isolation, mu-law SNR, packet framing, volume mix and audio SDP checks passed.');

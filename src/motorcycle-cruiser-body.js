@@ -156,9 +156,9 @@ export function machine(level){
   m.on(joints.front,m=>wheel(m,'front',level));
   m.on(joints.rear,m=>wheel(m,'rear',level));
   m.on(joints.body,m=>{
-    fender(m,fenders.front,level);fender(m,fenders.rear,level);
-    tank(m,level);clocks(m,level);shellLamp(m,level);fork(m,level);handlebars(m,level);mirrors(m,level);
+    fender(m,fenders.rear,level);tank(m,level);clocks(m,level);
     engine(m,level);seats(m,level);tail(m,level);guards(m,level)
   });
+  m.on(joints.steer,m=>{for(const part of [shellLamp,fork,handlebars,mirrors])part(m,level);fender(m,fenders.front,level)});
   const g=m.build();g.computeBoundingSphere();return g
 }

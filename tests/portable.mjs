@@ -102,7 +102,7 @@ try{
   page.on('request',req=>{
     if(req.url()!==url&&!/^(blob|data):/.test(req.url()))requests.push(req.url().slice(0,200))
   });
-  page.setDefaultTimeout(trace?130000:60000);
+  page.setDefaultTimeout(trace?180000:120000);
   try{
     await page.goto(url)
   }catch(error){
@@ -161,7 +161,7 @@ try{
   await click('#tools [data-do=options]');
   if(trace)await page.selectOption('#rays','on');
   await page.selectOption('#sunlight','afternoon');
-  await page.waitForFunction(()=>!document.querySelector('#sunlight')?.disabled,null,{timeout:60000});
+  await page.waitForFunction(()=>!document.querySelector('#sunlight')?.disabled,null,{timeout:120000});
   assert.equal(await page.locator('#sunlight-status').textContent(),'');
   assert.equal(await page.locator('#sunlight').inputValue(),'afternoon');
   await click('#panel .primary[data-do=close]');

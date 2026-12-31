@@ -97,8 +97,8 @@ function groupArrivals(peers,records){
   }
 }
 export class Friends{
-  constructor({game,read,ready=()=>true,atlas,travel,toast,dismiss,popup,view,saveName,activity}){
-    Object.assign(this,{game,read,ready,atlas,travel,toast,dismiss,popup,view,saveName});
+  constructor({game,read,ready=()=>true,atlas,travel,toast,dismiss,popup,view,saveName,activity,voiceVolume=1,onVolumeChange}){
+    Object.assign(this,{game,read,ready,atlas,travel,toast,dismiss,popup,view,saveName,onVolumeChange});
     this.endpoint=roomEndpoint(location);
     this.worldEndpoint=worldEndpoint(location);
     this.invite=invitation(location.hash);
@@ -110,6 +110,7 @@ export class Friends{
     this.gestures=new Gestures(this,activity);
     this.voice=new VoiceController({
       audio:game?.audio,
+      volume:voiceVolume,
       toast:toast||(()=>{}),
       onChange:()=>this.voiceChanged()
     });
@@ -126,6 +127,27 @@ export class Friends{
       if(!b)return;
       this.action(b.dataset.room,b)
     });
+    const handleMix=(e,commit)=>{
+      if(!this.open)return;
+      const el=e.target;
+      if(el?.matches?.('[data-voice-volume]')){
+        const v=Number(el.value)/100;
+        const out=this.query('[data-voice-vol-out]');
+        if(out)out.textContent=Math.round(v*100)+'%';
+        this.voice.setVolume(v);
+        this.onVolumeChange?.({voice:this.voice.volume,commit});
+        return
+      }
+      if(el?.matches?.('[data-bg-volume]')){
+        const v=Number(el.value)/100;
+        const out=this.query('[data-bg-vol-out]');
+        if(out)out.textContent=Math.round(v*100)+'%';
+        this.game?.audio?.setVolume?.(v);
+        this.onVolumeChange?.({bg:this.game?.audio?.volume??v,commit})
+      }
+    };
+    this.panel.addEventListener('input',e=>handleMix(e,false));
+    this.panel.addEventListener('change',e=>handleMix(e,true));
     this.panel.addEventListener('submit',e=>{
       if(e.target.id!=='friend-code')return;
       e.preventDefault();this.action('join')
@@ -306,9 +328,25 @@ export class Friends{
     const slot=this.query('#voice-panel-slot');
     if(!slot)return;
     const key=[this.voice.mode,this.voice.deafened,r.public,r.voiceSupported,r.peers.size>0,r.fast>0].join(':');
-    if(key===this.voicePanelKey)return;
-    this.voicePanelKey=key;
-    slot.innerHTML=voicePanelMarkup(this.voice,r)
+    if(key!==this.voicePanelKey){
+      this.voicePanelKey=key;
+      slot.innerHTML=voicePanelMarkup(this.voice,r);
+      return
+    }
+    const vInput=slot.querySelector('[data-voice-volume]');
+    if(vInput&&document.activeElement!==vInput){
+      const pct=String(Math.round(this.voice.volume*100));
+      if(vInput.value!==pct)vInput.value=pct;
+      const out=slot.querySelector('[data-voice-vol-out]');
+      if(out&&out.textContent!==pct+'%')out.textContent=pct+'%'
+    }
+    const bInput=slot.querySelector('[data-bg-volume]');
+    if(bInput&&document.activeElement!==bInput){
+      const pct=String(Math.round((this.game?.audio?.volume??1)*100));
+      if(bInput.value!==pct)bInput.value=pct;
+      const out=slot.querySelector('[data-bg-vol-out]');
+      if(out&&out.textContent!==pct+'%')out.textContent=pct+'%'
+    }
   }
   refresh(){
     if(!this.open)return;

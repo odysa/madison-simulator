@@ -10,14 +10,15 @@ import {fairing,mirrors,screen} from './motorcycle-tourer-fairing.js';
 import {clocks} from './motorcycle-tourer-dash.js';
 import {tank,pulpit,luggage} from './motorcycle-tourer-luggage.js';
 import {engine,exhaust,chassis} from './motorcycle-tourer-engine.js';
-import {wheel,fork} from './motorcycle-tourer-wheels.js';
+import {wheel,fork,arms} from './motorcycle-tourer-wheels.js';
 import {bars} from './motorcycle-tourer-bars.js';
 
 const reach=new T.Sphere(new T.Vector3(0,.70,-.12),1.62);
 function finish(m){const g=m.build();g.boundingSphere=reach.clone();return g}
 export function machine(level=2){
   const m=new Shape(),{front,rear}=tourer.wheels;
-  m.on(joints.body,()=>{for(const part of [fairing,mirrors,clocks,bars,tank,pulpit,luggage,engine,exhaust,chassis,fork])part(m,level)});
+  m.on(joints.body,()=>{for(const part of [fairing,mirrors,clocks,tank,pulpit,luggage,engine,exhaust,chassis,arms])part(m,level)});
+  m.on(joints.steer,()=>{bars(m,level);fork(m,level)});
   m.on(joints.front,()=>wheel(m,front,true,level));
   m.on(joints.rear,()=>wheel(m,rear,false,level));
   return finish(m)

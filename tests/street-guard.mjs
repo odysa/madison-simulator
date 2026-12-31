@@ -78,7 +78,7 @@ for(let seed=first;seed<first+rides;seed++){
   for(let i=0;i<400&&s.speed>0;i++)p.tick(.05);
   p.keys.clear();p.keys.add(seed%2?'KeyD':'KeyA');
   let angle=0,last=s.yaw;
-  for(let i=0;i<600&&Math.abs(angle)<180;i++){p.tick(1/30);angle+=((s.yaw-last+540)%360)-180;last=s.yaw}
+  for(let i=0;i<1800&&Math.abs(angle)<180;i++){p.tick(1/30);angle+=((s.yaw-last+540)%360)-180;last=s.yaw}
   assert.ok(Math.abs(angle)>=180,`stuck after ${angle.toFixed(0)} degrees at ${s.x.toFixed(2)},${s.z.toFixed(2)}`);
   turned++
 }

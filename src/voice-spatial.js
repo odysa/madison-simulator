@@ -5,6 +5,8 @@ import {together} from './indoor-level.js';
 
 export const VOICE_RANGE=35;
 export const VOICE_FULL=5;
+export const VOICE_GAIN_BOOST=2.4;
+export const VOICE_MAX_VOLUME=2;
 export const VOICE_RATE=16000;
 export const VOICE_FRAME_MS=40;
 export const VOICE_FRAME_SAMPLES=VOICE_RATE*VOICE_FRAME_MS/1000; // 640
@@ -167,35 +169,56 @@ function setParam(param,value,now,decay=.03){
  * (Friend Rooms) and decoded 16 kHz mu-law PCM streams (Public Campus).
  */
 export class SpatialVoiceMixer{
-  constructor(audio=null){
+  constructor(audio=null,volume=1){
     this.audio=audio;
     this.ownCtx=null;
     this.ctx=null;
     this.master=null;
+    this.compressor=null;
     this.peers=new Map();
     this.muted=false;
     this.deafened=false;
+    this.volume=clamp(Number.isFinite(volume)?volume:1,0,VOICE_MAX_VOLUME);
     this.probe=new Float32Array(256);
   }
   get active(){
     return !this.muted&&!this.deafened
+  }
+  masterGain(){
+    return this.active?this.volume*VOICE_GAIN_BOOST:0
+  }
+  setVolume(volume){
+    this.volume=clamp(Number.isFinite(volume)?volume:1,0,VOICE_MAX_VOLUME);
+    this.syncMaster();
+    return this.volume
   }
   async ensureContext(){
     if(this.ctx&&this.ctx.state!=='closed'){
       if(this.ctx.state==='suspended')await this.ctx.resume().catch(()=>{});
       return this.ctx
     }
-    if(typeof window==='undefined'||typeof AudioContext==='undefined')return null;
     if(this.audio?.enabled&&!this.audio.ctx){
       await this.audio.init?.().catch(()=>{});
     }
-    const ctx=this.audio?.ctx&&this.audio.ctx.state!=='closed'
-      ?this.audio.ctx
-      :(this.ownCtx=new AudioContext());
+    const existing=this.audio?.ctx&&this.audio.ctx.state!=='closed'?this.audio.ctx:null;
+    if(!existing&&(typeof window==='undefined'||typeof AudioContext==='undefined'))return null;
+    const ctx=existing||(this.ownCtx=new AudioContext());
     this.ctx=ctx;
     this.master=ctx.createGain();
-    this.master.gain.value=this.active?1:0;
-    this.master.connect(ctx.destination);
+    this.master.gain.value=this.masterGain();
+    if(typeof ctx.createDynamicsCompressor==='function'){
+      const comp=ctx.createDynamicsCompressor();
+      comp.threshold.value=-18;
+      comp.knee.value=12;
+      comp.ratio.value=4;
+      comp.attack.value=0.005;
+      comp.release.value=0.12;
+      this.master.connect(comp);
+      comp.connect(ctx.destination);
+      this.compressor=comp
+    }else{
+      this.master.connect(ctx.destination)
+    }
     if(ctx.state==='suspended')await ctx.resume().catch(()=>{});
     return ctx
   }
@@ -209,8 +232,7 @@ export class SpatialVoiceMixer{
   }
   syncMaster(){
     if(!this.master||!this.ctx)return;
-    const target=this.active?1:0;
-    setParam(this.master.gain,target,this.ctx.currentTime)
+    setParam(this.master.gain,this.masterGain(),this.ctx.currentTime)
   }
   setListener(pose){
     const ctx=this.ctx;
@@ -396,6 +418,7 @@ export class SpatialVoiceMixer{
   dispose(){
     for(const id of [...this.peers.keys()])this.removePeer(id);
     if(this.master){try{this.master.disconnect()}catch{}this.master=null}
+    if(this.compressor){try{this.compressor.disconnect()}catch{}this.compressor=null}
     if(this.ownCtx){
       this.ownCtx.close().catch(()=>{});
       this.ownCtx=null

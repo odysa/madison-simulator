@@ -10,7 +10,7 @@ export const vfour=motorcycle({
   performance:{hp:206,sixty:3.1,top:186},
   color:'#b3201a',load:()=>import('./motorcycle-vfour-model.js'),
   // Width over the mirrors, and without them over the ends of the bars.
-  size:{length:2.112,width:.82,body:.748,height:1.188,wheelbase:1.477,seat:.859,rake:24*RAD,lock:24*RAD},
+  size:{length:2.112,width:.82,body:.748,height:1.188,wheelbase:1.477,seat:.859,rake:24*RAD,lock:26*RAD,circle:3.65},
   nose:1.04,tail:1.075,
   wheels:{front:{y:.2995,z:.7385,r:.2995,w:.062},rear:{y:.336,z:-.7385,r:.336,w:.099}},
   trail:.098,
@@ -22,7 +22,7 @@ export const vfour=motorcycle({
   mirrorsOnBars:false,
   eye:{y:1.462,z:.175},
   // Leans far over the tank, with the feet high and behind the knees.
-  pose:{hips:[0,.93,-.385],lean:.85,
+  pose:{hips:[0,.93,-.385],lean:.85,tuck:1.2,
     foot:[.257,.549,-.3475],toe:[.45,.12],knee:.22,
     rest:[.32,.083,-.20],kneeRest:.26,
     hand:[.309,.920,.340],arm:.55},

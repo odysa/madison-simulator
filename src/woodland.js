@@ -10,17 +10,25 @@ import {physicallyBased} from './surface.js';
 
 const vertex=`
 uniform float time;
+uniform vec2 woodReach;
 attribute float source;
 varying vec3 vP,vN,vColor;
 varying vec2 st;
 varying float id,level;
 void main(){
-  vec3 p=(instanceMatrix*vec4(position,1.)).xyz;
   id=source;st=uv;level=position.y;
+  float instScale=length(instanceMatrix[0].xyz);
+  float cap=id<2.5?woodReach.x:(abs(id-6.)<.5?woodReach.y+5.:min(woodReach.y,9.+instScale*22.));
+  float instDist=length(instanceMatrix[3].xz-cameraPosition.xz);
+  // Smoothly grow ground plants & stones out of the lawn over the outer 5.5 m
+  // of their draw range so vegetation never pops into view in a single frame.
+  float grow=smoothstep(cap,max(3.,cap-5.5),instDist);
+  vec3 local=position*grow;
+  vec3 p=(instanceMatrix*vec4(local,1.)).xyz;
   if((id>=3.&&id<6.)||id>6.5){
     float lean=sin(p.x*.93+p.z*.79+time*1.461)+.54*sin(p.z*1.83-time*2.637);
-    p.x+=.043*lean*level*level;
-    p.z+=.027*lean*level;
+    p.x+=.043*lean*level*level*grow;
+    p.z+=.027*lean*level*grow;
   }
   vP=p;
   mat3 basis=mat3(instanceMatrix);
@@ -223,7 +231,8 @@ function cell(w,X,Z,assets){
 export class Woodland{
   constructor(scene,world,light,{assets,texture}){
     this.scene=scene;this.world=world;this.assets=assets;
-    const u={...light.u,nature:{value:texture}};
+    this.reachUniform={value:new T.Vector2(39,24)};
+    const u={...light.u,nature:{value:texture},woodReach:this.reachUniform};
     this.surface=cutoutMaterial(u,vertex,shade);
     this.depth=material(u,vertex,depth);
     this.cells=new Map();this.active=new Map();
@@ -232,7 +241,8 @@ export class Woodland{
   update(x,z,q,sync=false){
     if(!sync&&this.q===q&&Math.hypot(this.x-x,this.z-z)<3.37)return false;
     this.x=x;this.z=z;this.q=q;
-    const reach=[29,39,51][q],close=[6.5,10.,14.2][q],cover=[14.,19.,26.][q];
+    const reach=[29,39,51][q],close=[6.5,10.,14.2][q],cover=[16.,24.,30.][q];
+    this.reachUniform.value.set(reach,cover);
     const batches=new Map(),seen=new Set();
     for(let i=Math.floor((x-reach)/size);i<=Math.floor((x+reach)/size);i++){
       for(let j=Math.floor((z-reach)/size);j<=Math.floor((z+reach)/size);j++){
@@ -246,7 +256,9 @@ export class Woodland{
           const {k,variant,scale}=point;
           const distance=Math.hypot(point.x-x,point.z-z);
           const maximum=k<3?reach:k===6?cover+5:Math.min(cover,9.+scale*22);
-          if(distance>maximum)continue;
+          // Keep a 4 m CPU spawn margin outside the shader's grow-in cap so
+          // the 3.37 m update stride never introduces a plant already mid-size.
+          if(distance>maximum+4.)continue;
           const lod=distance<close*(k<3?1.:.864)?0:1;
           const id=k*32+variant*2+lod;
           if(!batches.has(id))batches.set(id,{k,geo:this.assets[k][variant].lods[lod],items:[]});

@@ -13,6 +13,7 @@ import {People} from '../src/people.js';
 import {Shape} from '../src/motorcycle-shape.js';
 import {MotorcycleSeat} from '../src/motorcycle-seat.js';
 import {MotorcyclePilot} from '../src/motorcycle-pilot.js';
+import {DronePilot} from '../src/drone-pilot.js';
 import {each} from './motorcycles.mjs';
 import {drawn} from './motorcycle-dash-ink.mjs';
 
@@ -102,20 +103,41 @@ const renderer={autoClear:true,getRenderTarget:()=>null,setRenderTarget(){},clea
   getPixelRatio:()=>1,getSize:v=>v.set(1280,720),getViewport:v=>v.set(0,0,1280,720),render(){draws++},compileAsync:async()=>{}};
 const seat=new MotorcycleSeat(light,null),pilot=new MotorcyclePilot(game),eye=new T.Vector3(drone.x,drone.y,drone.z);
 const step=()=>{seat.render(renderer,camera,player,1/60,false,false);pilot.update({position:eye},1,.05,2)};
-const settle=async()=>{for(let n=0;n<400&&!(step(),seat.view&&pilot.machine?.root.visible);n++)await turn();assert(seat.view&&pilot.machine,'nothing to see of '+state.bike)};
+const settle=async()=>{for(let n=0;n<400&&!(step(),seat.view&&pilot.bike?.id===state.bike&&pilot.machine.root.visible);n++)await turn();assert(seat.view&&pilot.machine,'nothing to see of '+state.bike)};
 const made=()=>[seat.view.solid,seat.view.glass,pilot.machine.solid,pilot.machine.glass,pilot.helmet.shell,pilot.helmet.shield,pilot.shadow.mesh]
   .filter(Boolean).flatMap(m=>[m.geometry,m.material]).concat(seat.view.uniforms.swatch.value,seat.view.dash.texture,seat.view.arms.visitor.shader);
 const kept=new Set(),watch=()=>{for(const thing of made())if(!kept.has(thing)){kept.add(thing);thing.addEventListener('dispose',()=>kept.delete(thing))}return kept.size};
 seat.wear(game.character);await settle();
 const one=watch(),things=scene.children.length;
 for(let round=0;round<3;round++)for(const b of [...BIKES.slice(1),first]){
-  const old=[...kept];state.bike=b.id;step();
-  assert(!kept.size&&!seat.view&&!pilot.machine,old.filter(o=>kept.has(o)).map(o=>o.type)+' stays behind before '+b.id);
+  // The seat shows nothing of the old one. From outside it stays in the picture until the new one is there.
+  const old=[...kept],last=pilot.machine;state.bike=b.id;step();
+  assert(!seat.view&&pilot.machine===last&&last.root.visible,'nothing to see before '+b.id);
   assert(seat.bike===b&&seat.engine.bike===b&&seat.sound.bike===b,'the sound still belongs to the old one');
-  await settle();assert(seat.view.bike===b&&pilot.bike===b);watch();
+  await settle();assert(seat.view.bike===b&&pilot.bike===b);
+  const left=old.filter(o=>kept.has(o));assert(!left.length,left.map(o=>o.type)+' stays behind after '+b.id);watch();
   assert.equal(scene.children.length,things,'more and more things in the world')
 }
 assert(kept.size<=one+4);
+// Whoever chose another one in the seat waits there until its picture is ready, and never sees the old one.
+{
+  drone.flying=false;step();assert(!pilot.machine.root.visible);
+  for(const b of [BIKES[2],first]){
+    state.bike=b.id;for(let n=0;n<10;n++){step();await turn()}
+    assert(pilot.bike!==b,'built without need');assert(!pilot.ready(b),'the old one instead of '+b.id);
+    for(let n=0;n<400&&!pilot.ready(b);n++)await turn();
+    assert(pilot.bike===b);watch()
+  }
+  drone.flying=true;await settle();watch()
+}
+
+// Someone who hides as a chair in Prop Hunt is no rider at the same time.
+{
+  const all=new DronePilot({...game,thirdPerson:{active:false},friends:{room:{id:'7',hunt:{phase:'hide',players:{7:1}}}}}),{hunt}=all.game.friends.room,look=()=>{all.update({position:eye},1,.05,2);return !!all.rider.machine?.root.visible};
+  hunt.phase='over';for(let n=0;n<400&&!look();n++)await turn();assert(look()&&all.head);
+  for(const phase of ['hide','seek']){hunt.phase=phase;assert(!look()&&all.head===null,'a rider and a chair')}
+  hunt.players[7]=0;assert(look(),'the seeker rides');all.rider.clear();all.rider.actor.mesh.removeFromParent()
+}
 
 // Whoever changes their mind gets the last choice, however late the others arrive.
 {
@@ -142,7 +164,7 @@ assert(kept.size<=one+4);
   b.load=async()=>{asked++;throw new Error('offline')};state.bike=b.id;
   for(let n=0;n<30;n++){step();await turn()}
   assert.deepEqual([asked,said],[2,2],'once for the seat and once for the drone');draws=0;step();
-  assert(!draws&&!seat.view&&!pilot.machine&&seat.engine.bike===b&&seat.engine.rpm>0);
+  assert(!draws&&!seat.view&&pilot.bike!==b&&seat.engine.bike===b&&seat.engine.rpm>0);
   b.load=load;ahead=4000;for(let n=0;n<5;n++){step();await turn()}
   assert(!seat.view,'asks again at once');ahead=5100;await settle();assert(seat.view.bike===b);
   Object.assign(console,{warn});performance.now=now

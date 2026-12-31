@@ -2,7 +2,7 @@
 // shadow of a car it sweeps a few boxes from a lower to an upper place. They are
 // in the numbers of the motorcycle.
 //   const shadow=new MotorcycleShadow(scene,light,bike);
-//   shadow.place(world,{x,z,dx,dz,grade,resting});     // again when something moved
+//   shadow.place(world,{x,z,dx,dz,grade,resting,lean}); // again when something moved, lean in radians to the right
 // resting is 1 while the rider has a foot down. That leg is the box which starts on the road
 // beside the machine. Without a rider, or with both feet up, nothing touches the road there.
 //   shadow.dispose();
@@ -66,11 +66,13 @@ export class MotorcycleShadow{
       forceSinglePass:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1.17,polygonOffsetUnits:-3}));
     mesh.name='Motorcycle shadow';mesh.renderOrder=9;mesh.frustumCulled=false;scene.add(mesh)
   }
-  place(world,{x,z,dx,dz,grade,resting=0}){
+  place(world,{x,z,dx,dz,grade,resting=0,lean=0}){
     this.resting.value=resting;
     const {sun,ray,position,local,wide,long,tall}=this,ahead=-sun.x*dx-sun.z*dz;
     // Uphill the light meets the road sooner.
-    ray.set(sun.z*dx-sun.x*dz,ahead).divideScalar(Math.max(.17,sun.y+grade*ahead));
+    ray.set(sun.z*dx-sun.x*dz,ahead).divideScalar(Math.max(.17,sun.y+grade*ahead)).multiplyScalar(Math.cos(lean));
+    // What leans over stands further aside the higher it is.
+    ray.x-=Math.sin(lean);
     const u=ray.x*tall,v=ray.y*tall,left=-wide+Math.min(0,u),back=-long+Math.min(0,v);
     for(let i=0,k=0;i<=rows;i++)for(let j=0;j<=columns;j++,k++){
       const a=left+(2*wide+Math.abs(u))*j/columns,b=back+(2*long+Math.abs(v))*i/rows,X=x+a*dz+b*dx,Z=z-a*dx+b*dz;

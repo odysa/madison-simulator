@@ -5,7 +5,7 @@ import {computePipeline,prepareCompute} from './campus-pipelines.js';
 // fit one attachment. Preserve the primary depth in this attachment too
 // when the kayak's different projection clears the hardware depth buffer.
 import * as T from 'three/webgpu';
-import {attribute,cameraPosition,cameraProjectionMatrix,cameraViewMatrix,float,modelWorldMatrix,positionView,positionWorld,texture,
+import {attribute,cameraPosition,cameraProjectionMatrix,cameraViewMatrix,float,highpModelViewMatrix,modelWorldMatrix,positionGeometry,positionWorld,texture,
   vec2,vec4,varying} from 'three/tsl';
 import {prepareGeometry} from './game-materials.js';
 import {rayKernel} from './game-rays.js';
@@ -26,7 +26,7 @@ function facet(mesh,src,kind){
   m.name='Reflective surface · '+kind;
   const u=src.uniforms,tile=attribute('tile','float'),id=tile.add(.5).floor();
   const delta=cameraPosition.sub(positionWorld),d=delta.length();
-  let n;
+  let n,accepted;
   if(kind==='water'){
     const water=waterFacet(m,u);
     n=water.xyz;
@@ -39,11 +39,12 @@ function facet(mesh,src,kind){
   }else{
     n=varying(modelWorldMatrix.mul(vec4(attribute('normal','vec3'),0)).xyz).normalize();
     if(kind==='glass'){
-      const glass=any(id,-1,-13,-14,-26).or(tile.greaterThanEqual(16).and(tile.lessThanEqual(19))).or(tile.greaterThanEqual(100));
+      accepted=any(id,-1,-13,-14,-26).or(tile.greaterThanEqual(16).and(tile.lessThanEqual(19))).or(tile.greaterThanEqual(100));
       const pane=rayPane(mesh,u,id,n,delta.normalize());
-      m.maskNode=glass.and(positionWorld.sub(live(u.rayHeader).yzw).length().lessThanEqual(34)).and(pane.mask);
+      m.maskNode=positionWorld.sub(live(u.rayHeader).yzw).length().lessThanEqual(34).and(pane.mask);
       n=pane.normal
     }else if(kind==='enamel'){
+      accepted=tile.lessThan(48);
       const rim=stamp(tile),punched=tile.greaterThan(29.5);
       const chamfer=punched.select(rim.smoothstep(.001,.007).oneMinus(),float(0));
       m.maskNode=d.lessThanEqual(14).and(tile.lessThan(48)).and(punched.not().or(rim.greaterThanEqual(0)));
@@ -51,23 +52,35 @@ function facet(mesh,src,kind){
       const dust=texture(u.palette.value,mark).depth(37).r;
       n=n.dot(delta).greaterThan(0).select(n,n.negate());
       n=emboss(n,dust.mul(.14).sub(chamfer),float(.00107),.273)
-    }else m.maskNode=any(tile,1,3,18)
+    }else{
+      // Match the source's exact interpolated ID test. Rounding only
+      // this pass changes the water visible through the paddle gaps.
+      m.maskNode=any(tile,1,3,18)
+    }
   }
   // Source geometry applies model to position before projection*view.
   // Keep that order even on thin, nearly coplanar trim and blade layers.
-  m.vertexNode=cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(positionWorld,1));
-  m.outputNode=vec4(n.mul(kinds[kind]),positionView.z.negate());
+  // Reject opaque facade and trim batches before running pane/relief math.
+  // On both perspective lenses clip.w is the positive view depth. Carry it
+  // directly instead of inverting the projection again in every fragment.
+  const clip=cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(positionWorld,1));
+  m.vertexNode=accepted?accepted.select(clip,vec4(2,2,2,1)):clip;
+  m.outputNode=vec4(n.mul(kinds[kind]),varying(clip.w));
   return m
 }
 
 function occluder(kind){
   const m=new T.MeshBasicNodeMaterial({colorWrite:false,depthWrite:true,side:T.DoubleSide});
+  const clip=cameraProjectionMatrix.mul(highpModelViewMatrix).mul(vec4(positionGeometry,1));
+  m.vertexNode=clip;
   if(kind==='wall'){
     const tag=attribute('tile','float').add(.5).floor();
-    m.maskNode=any(tag,-1,-13,-14,-15,-26,-56,-12,-50).or(tag.greaterThanEqual(16))
-      .or(tag.lessThanEqual(-16).and(tag.greaterThanEqual(-29))).not()
+    const excluded=any(tag,-1,-13,-14,-15,-26,-56,-12,-50).or(tag.greaterThanEqual(16))
+      .or(tag.lessThanEqual(-16).and(tag.greaterThanEqual(-29)));
+    m.vertexNode=excluded.select(vec4(2,2,2,1),clip)
   }
   if(kind==='ground'){
+    m.vertexNode=cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(positionWorld,1));
     const p=positionWorld,end=p.x.greaterThan(64).select(float(10.22),float(40));
     const edge=p.x.greaterThanEqual(-24).and(p.x.lessThanEqual(144)).and(p.z.greaterThanEqual(-20)).and(p.z.lessThan(end));
     m.maskNode=p.y.greaterThanEqual(.001).and(edge.not())
@@ -112,6 +125,7 @@ struct ReflectionView{
   beamAt:array<vec4f,6>,
   beamTo:array<vec4f,6>,
   gearWorld:mat4x4f,
+  gearOffset:vec2f,
 }
 @group(0) @binding(0) var<uniform> params:ReflectionView;
 @group(0) @binding(1) var surfaces:texture_2d<f32>;
@@ -251,11 +265,11 @@ fn traceSurface(cell:vec2i,size:vec2i)->vec4f{
   var n=normalize(surface.xyz);
   var v=vec3f((ndc+params.depth.xy)*params.projection.zw,-1.)*surface.w;
   if(id==5){
-    let local=vec3f(ndc*params.gear.xy,-1.)*surface.w;
+    let local=vec3f((ndc+params.gearOffset)*params.gear.xy,-1.)*surface.w;
     v=turn((params.gearWorld*vec4f(local,1.)).xyz);
     n=turn(n);
     eye=params.rider.xyz;
-    viewEye=vec3f(0.);
+    viewEye=params.gearWorld[3].xyz;
   }else{v=(params.world*vec4f(v,0.)).xyz;}
   let bounds=array<vec2f,5>(vec2f(.024,24.),vec2f(.064,44.),vec2f(.047,16.),vec2f(.109,30.),vec2f(.027,23.))[id-1];
   let incident=normalize(v);
@@ -289,7 +303,7 @@ export class RayReflections{
     this.proxies=new WeakMap();
     this.solids=new WeakMap();
     this.frame=0;
-    this.params=new Float32Array(160);
+    this.params=new Float32Array(164);
     // Materials can compile before the worker returns the first field.
     // Keep a stable texture object while toggling the feature and resizing.
     const result=this.u.rayReflection.value=new T.StorageTexture(1,1);
@@ -308,16 +322,18 @@ export class RayReflections{
     if(!paints.has(key))paints.set(key,facet(mesh,base,kind));
     return paints.get(key)
   }
-  attach(scene,mesh,material,cache=this.proxies){
+  attach(scene,mesh,material,cache=this.proxies,prepared=false){
     let proxy=cache.get(mesh);
-    prepareGeometry(mesh.geometry);
+    if(!prepared){
+      prepareGeometry(mesh.geometry);
+      mesh.updateWorldMatrix(true,false)
+    }
     if(!proxy||proxy.geometry!==mesh.geometry){
       cache.set(mesh,proxy=new T.Mesh(mesh.geometry,material));
       proxy.frustumCulled=mesh.frustumCulled;
       proxy.matrixAutoUpdate=false
     }
     proxy.material=material;
-    mesh.updateWorldMatrix(true,false);
     proxy.matrix.copy(mesh.matrixWorld);
     proxy.matrixWorldNeedsUpdate=true;
     scene.add(proxy)
@@ -332,10 +348,12 @@ export class RayReflections{
     if(!kind&&!wall&&!ground)return;
     const g=mesh.geometry,a=g.attributes;
     const d=g.boundingSphere?.distanceToPoint(eye)??0;
+    let solid;
     if((wall||ground)&&d<=45&&!mesh.isInstancedMesh&&!mesh.isSkinnedMesh&&(mesh.layers.mask&1)&&
       !base.transparent&&!base.alphaToCoverage&&!a.joint&&!a.leafOrigin&&!a.actor&&!a.who){
-      if(wall&&a.tile)this.attach(this.opaque,mesh,this.wall,this.solids);
-      else if(ground)this.attach(this.opaque,mesh,base.defines?.GROUND_CLIP?this.ground:this.solid,this.solids)
+      if(wall&&a.tile)solid=this.wall;
+      else if(ground)solid=base.defines?.GROUND_CLIP?this.ground:this.solid;
+      if(solid)this.attach(this.opaque,mesh,solid,this.solids)
     }
     if(!kind)return;
     if(kind==='traffic'){
@@ -346,7 +364,7 @@ export class RayReflections{
       // materials still rely on the zero-coverage texture in this case.
       if(dryShore(base.uniforms,eye)){this.dry=true;return}
     }else if(d>(kind==='glass'?42:14))return;
-    this.attach(this.scene,mesh,this.material(mesh,base,kind))
+    this.attach(this.scene,mesh,this.material(mesh,base,kind),this.proxies,!!solid)
   }
   allocate(w,h,reuse){
     const result=this.u.rayReflection.value;
@@ -369,6 +387,7 @@ export class RayReflections{
   }
   release(){
     this.u.rayViewport.value.set(0,0,0,0);
+    this.scene.clear();this.opaque.clear();this.gearScene.clear();
     if(!this.target)return;
     this.target.dispose();this.occluder.dispose();
     this.target=this.occluder=this.source=this.binding=null;
@@ -377,8 +396,8 @@ export class RayReflections{
   render(world,cam,quality,still=-1){
     const {renderer:r,software,compact,image,rayBudget,field}=this.optics,u=this.u;
     u.rayViewport.value.x=0;
-    this.scene.clear();this.opaque.clear();this.gearScene.clear();
     if(!u.rayHeader.value.x||!field.atlas){this.release();return}
+    this.scene.clear();this.opaque.clear();this.gearScene.clear();
     this.dry=false;
     world.traverseVisible(mesh=>this.classify(mesh,cam.position));
     const boat=this.boat;
@@ -450,7 +469,7 @@ export class RayReflections{
     if(boat?.afloat){
       boat.cam.matrixWorld.toArray(a,144);
       const g=boat.cam.projectionMatrix.elements;
-      a[56]=1/g[0];a[57]=1/g[5];
+      a[56]=1/g[0];a[57]=1/g[5];a[160]=g[8];a[161]=g[9];
       boat.mat.uniforms.direction.value.toArray(a,58);
       boat.mat.uniforms.rider.value.toArray(a,60);a[61]-=.2
     }

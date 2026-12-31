@@ -129,6 +129,13 @@ try{
       }
       surface('glass',-1);
       await shot('glass');
+      // TAA offsets and view rotation must be included in the reconstructed
+      // ray origins, including a view in which the witness wall is offscreen.
+      cam.setViewOffset(width,height,1.4,-.25,width,height);
+      cam.position.set(.34,2.1,-.17);cam.rotation.set(-.046,.155,.026);
+      cam.updateMatrixWorld(true);
+      await shot('turned');
+      cam.clearViewOffset();cam.position.set(0,2,0);cam.rotation.set(0,0,0);cam.updateMatrixWorld(true);
       const model=rigidModel(new Float32Array([-2,0,1,2,0,1,2,4,1,-2,4,1]),
         new Float32Array(Array(4).fill([.1,.1,.91]).flat()),new Uint16Array([0,1,2,2,3,0]));
       const matrix=new T.Matrix4();
@@ -144,7 +151,25 @@ try{
       u.climate.value.set(.32,.82,.4,.58);
       u.keyLight.value.set(.7,.5,.36,.0012);
       await shot('night');
+      const fieldMap=new T.DataTexture(new Uint8Array([128,204,0,0]),1,1);
+      fieldMap.needsUpdate=true;
+      u.lampMap.value=fieldMap;u.lampRect.value.set(-6,-6,.083,.083);
+      u.beamAt.value[0].set(0,2,0,.9);u.dusk.value.set(.8,.6,.57,0);
+      await shot('lit');
+      u.beamAt.value[0].w=0;u.dusk.value.set(0,1,0,0);
+      u.lampMap.value=null;u.lampRect.value.set(0,0,0,0);
       u.climate.value.set(0,0,0,0);u.keyLight.value.set(0,0,0,0);
+      // Mark both witness quads as leaf cards. Reuse the same uploaded
+      // geometry and palette through the fall-to-spring pigment transition.
+      const faces=u.rayHeader.value.x*4;
+      for(let i=0;i<4;i++)atlas.image.data[faces+16*i+7]=48;
+      atlas.userData.generation++;atlas.needsUpdate=true;
+      await shot('fall');
+      u.foliageYear.value.set(0,1,.86,1);
+      await shot('spring');
+      u.foliageYear.value.set(0,0,0,0);
+      for(let i=0;i<4;i++)atlas.image.data[faces+16*i+7]=0;
+      atlas.userData.generation++;atlas.needsUpdate=true;
       scene.clear();surface('enamel',30);
       await shot('enamel');
       scene.clear();surface('traffic',-2);
@@ -167,6 +192,12 @@ try{
       boatScene.add(gear);
       reflections.boat={afloat:true,mat:boatMat,scene:boatScene,cam:boatCam};
       await shot('gear');
+      // Keep the planar witness parallel to the synthetic lens. WebGL
+      // compares interpolated vTile IDs with exact equality in the gear
+      // pass, leaving rasterizer-dependent stripes on large tilted planes.
+      // Compare the real tilted kayak and paddle in motion below.
+      boatCam.setViewOffset(width,height,4.75,-1.5,width,height);
+      await shot('paddleOffset');
       reflections.boat=null;
       optics.rayBudget.reflection=()=>width*height*.25;
       await shot('scaled');
@@ -174,11 +205,23 @@ try{
       cam.position.y=.86;
       await shot('nearWater');
       const boat=reflections.boat=new Kayak(light);
+      for(const mesh of [boat.hull,boat.paddle]){
+        const {attributes:{tile},index}=mesh.geometry;
+        for(let k=0;k<index.count;k+=3){
+          const id=tile.getX(index.getX(k));
+          if(!Number.isInteger(id)||id!==tile.getX(index.getX(k+1))||id!==tile.getX(index.getX(k+2)))
+            throw Error('Mixed kayak material IDs in a triangle')
+        }
+      }
       boat.raising=1;
       const player={state:{mode:'kayak',yaw:22,pitch:-9},forward:4.8,speed:4.8,turn:.03,waveTime:0};
       boat.preparePose(cam,player,.12,false,false);
       await shot('paddle');
       await primary('kayak',boat.scene,boat.cam,true);
+      player.state.pitch=-20;player.state.yaw=47;
+      boat.preparePose(cam,player,.4,false,false);
+      await shot('paddleTurn');
+      await primary('kayakTurn',boat.scene,boat.cam,true);
       reflections.boat=null;
       cam.position.y=2;
       optics.rayBudget.level=1;
@@ -219,6 +262,11 @@ try{
   assert.deepEqual(values.shaders,[]);
   assert.equal(values.error,undefined);
   const {glass,moving,moved,hidden,noTracing,restored,lakeScaled,lakeResized}=values.compare;
+  const {night,lit,fall,spring,turned,paddleOffset,gear}=values.compare;
+  assert.ok(lit.color[1][0]>night.color[1][0]*1.5,'night lamp and beam must light reflected surfaces');
+  assert.ok(spring.color[1][1]>fall.color[1][1]*1.2,'reflected foliage turns green');
+  assert.notEqual(turned.coverage[1],glass.coverage[1]);
+  assert.notDeepEqual(paddleOffset.color[1],gear.color[1]);
   assert.ok(hidden.coverage[0]<glass.coverage[0]*.6,'solid occluder rejects hidden glass');
   assert.ok(moving.color[1][2]>glass.color[1][2]*2,'rigid blue geometry must be closer than static wall');
   assert.notEqual(moving.color[1][2],moved.color[1][2],'refitted motion data reaches the GPU');

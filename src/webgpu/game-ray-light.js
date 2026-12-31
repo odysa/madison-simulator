@@ -200,7 +200,8 @@ export class RayLight{
   release(){
     this.reset();
     for(const t of this.targets??[])t.destroy();
-    this.targets=null;this.groups=null;this.atlas=null;
+    this.targets=this.groups=this.atlas=null;
+    this.color=this.depth=this.sunDepth=null;
     this.optics.u.rayStrength.value=0
   }
   warmup(){

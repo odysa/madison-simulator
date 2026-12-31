@@ -49,7 +49,7 @@ try{
       bladeWaves:Array.from({length:4},()=>new T.Vector4(0,0,0,0)),sailShadeU:new T.Vector4(0,0,0,0),sailShadeV:new T.Vector4(),
       skyDome:tex(),time:1,climate:new T.Vector4(),keyLight:new T.Vector4(),dusk:new T.Vector4(),
       skyTurn:new T.Vector2(0,1),sun:new T.Vector3(1,0,0),shore:tex(),seating:tex(),
-      soundings:tex(),slopes:tex(128,128),focusField:tex(),lakeBed:tex(),
+      soundings:tex(),slopes:tex(128,128),focusField:tex(),lakeBed:tex(20,220,40),
       reflection:tex(255,0,0),mirrorVP:new T.Matrix4(),hasMirror:0,
       shoreUV:new T.Vector4(1,1,.5,.5),soundingsUV:new T.Vector4(1,1,.5,.5)
     };
@@ -79,10 +79,13 @@ try{
     const sail=await pixel();
     inputs.boatState.set(0,0);
     inputs.climate.y=1;
+    const awaitingLamps=await pixel();
     u.lampMap.value=tex(0,0,0);
     const dark=await pixel();
     u.lampMap.value=tex(0,255,0);
     const lit=await pixel();
+    u.lampMap.value=null;
+    const unlit=await pixel();
     inputs.climate.y=0;
     // Occlude the sample from the sun without blocking the overhead camera.
     const sun=new T.DirectionalLight();
@@ -153,6 +156,7 @@ try{
     // GLSL at the same eye, time and lens before either presentation pass.
     const GL=await import('three');
     const {Weather}=await import('/src/weather.js');
+    const {conditions,DEFAULT_CLIMATE}=await import('/src/climate.js');
     const {Light}=await import('/src/light.js');
     const {Lake}=await import('/src/lake.js');
     const {Wildlife}=await import('/src/wildlife.js');
@@ -203,6 +207,27 @@ try{
         return luma
       }
       const still=await sample(12,0),moved=await sample(12.41,0);
+      const climates={};
+      // Keep the same live material through moving, offset lenses and
+      // under all weather controls. Freeze time at one real Madison date.
+      const now=new Date('2026-10-15T12:00:00Z');
+      cam.setViewOffset(width,height,.31,-.43,width,height);
+      for(const [name,season,weather,time] of [
+        ['dusk','fall','clear','sunset'],['moon','fall','clear','night'],
+        ['lit','fall','clear','night'],['rain','spring','rain','morning'],
+        ['fog','summer','fog','noon'],['snow','winter','snow','night']
+      ]){
+        light.setScene(conditions({season,weather,time},now));
+        if(name==='lit'){
+          field.lampMap.value=tex(128,235,128);
+          field.lampRect.value.set(120,-100,.02,.01)
+        }else field.lampMap.value=null;
+        cam.rotation.set(-.137,.24,.023);cam.updateMatrixWorld(true);
+        climates[name]=await sample(12.73,0)
+      }
+      light.setScene(conditions(DEFAULT_CLIMATE,now));
+      field.lampRect.value.set(0,0,0,0);
+      cam.clearViewOffset();cam.rotation.set(-.24,0,0);cam.updateMatrixWorld(true);
       const landmark=new T.Mesh(new T.BoxGeometry(11,13,4),new T.MeshBasicMaterial({color:0xff0000}));
       landmark.position.copy(cam.position).add(new T.Vector3(0,3,-15));
       scene.add(landmark);
@@ -354,7 +379,7 @@ try{
       w.rt.dispose();
       light.target.dispose();
       if(!gpu)r.dispose();
-      return {still,moved,plain,reflected,displayed,enabled,marine,first,second,coverage}
+      return {still,moved,climates,plain,reflected,displayed,enabled,marine,first,second,coverage}
     }
     const gl=await lake(false),native=await lake(true);
     function rms(a,b,start,end){
@@ -372,6 +397,8 @@ try{
     }
     const compare={
       skyRms:rms(gl.still,native.still,0,23),waterRms:rms(gl.still,native.still,42,height),
+      climates:Object.fromEntries(Object.keys(gl.climates).map(k=>[k,rms(gl.climates[k],native.climates[k],0,height)])),
+      lampChanges:[gl,native].map(a=>rms(a.climates.moon,a.climates.lit,50,height)),
       waveDetail:[contrast(gl.still),contrast(native.still)],
       movement:[gl,native].map(a=>rms(a.still,a.moved,42,height)),
       mirrorRms:rms(gl.reflected,native.reflected,49,height),
@@ -389,7 +416,7 @@ try{
     const error=(await device.popErrorScope())?.message;
     target.dispose();
     renderer.dispose();
-    return {error,compare,receiver,day,night,clear,mirror,kayak,sail,dark,lit,shore,openWater,shadedWater,distantClear,distantShadow,highShadow,highClear}
+    return {error,compare,receiver,day,night,clear,mirror,kayak,sail,awaitingLamps,dark,lit,unlit,shore,openWater,shadedWater,distantClear,distantShadow,highShadow,highClear}
   });
   console.dir(values,{depth:4});
   assert.deepEqual(errors,[]);
@@ -398,6 +425,8 @@ try{
   // Check the motion/texture response too: a flat lake can have similar mean luma.
   const {compare}=values;
   assert.ok(compare.skyRms<1&&compare.waterRms<2&&compare.mirrorRms<2&&compare.displayRms<2);
+  for(const [name,delta] of Object.entries(compare.climates))assert.ok(delta<2,name+' RMS');
+  assert.ok(compare.lampChanges[0]>5&&Math.abs(compare.lampChanges[1]/compare.lampChanges[0]-1)<.05);
   assert.deepEqual(compare.enabled,[.91,.91]);
   assert.ok(compare.marineWorstDelta<2);
   assert.ok(compare.wakeAlpha.every(v=>v>30));
@@ -417,6 +446,8 @@ try{
   assert.ok(values.mirror[0]>values.clear[0]);
   assert.notDeepEqual(values.clear,values.kayak);
   assert.notDeepEqual(values.clear,values.sail);
+  assert.deepEqual(values.awaitingLamps,values.dark);
+  assert.deepEqual(values.unlit,values.dark);
   assert.ok(values.lit[1]>values.dark[1]);
   assert.ok(values.mirror[2]<=values.clear[2])
 }finally{await browser.close()}

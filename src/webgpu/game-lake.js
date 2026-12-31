@@ -20,10 +20,19 @@ export const air=wgslFn(`
 fn lakeAir(clear:vec3f,ray:vec3f,weather:vec4f,dusk:vec4f)->vec3f{
   let cloud=mix(clear,vec3f(.702,.735,.768),weather.x);
   let night=mix(cloud,mix(vec3f(.082,.094,.158),vec3f(.212,.19,.178),weather.x),weather.y);
+  if(dusk.z<=.001){return night;}
   let side=dot(normalize(ray.xz+vec2f(.00001)),dusk.xy)*.5+.5;
   let glow=mix(vec3f(.61,.36,.42),vec3f(1.,.56,.27),side*side);
   return mix(night,glow,dusk.z*exp(-max(0.,ray.y)*4.6)*(.18+.62*side*side)*(1.-.45*weather.y));
 }`);
+const throughFog=wgslFn(`
+fn lakeFog(sky:vec3f,ray:vec3f,weather:vec4f,dusk:vec4f,density:f32)->vec3f{
+  var color=sky;
+  if(dusk.z>.001){color=mix(sky,lakeAir(sky,ray,weather,dusk),dusk.z);}
+  if(density==0.){return color;}
+  let fog=1.-exp(-density*420./(max(0.,ray.y)*2.4+.35));
+  return mix(color,lakeAir(vec3f(.79,.83,.86),ray,weather,dusk),fog);
+}`,[air]);
 const hash=wgslFn(`
 fn lakeHash(p:vec2f)->f32{
   var a=fract(p.xyx*vec3f(.1031,.1030,.0973));
@@ -76,10 +85,8 @@ fn lakeSkybox(ray:vec3f,sun:vec3f,turn:vec2f,t:f32,weather:vec4f,key:vec4f,dusk:
     let city=mix(vec3f(.212,.19,.178),vec3f(.125,.117,.128),smoothstep(.02,.6,up));
     color=mix(color,mix(night,city,weather.x*.94),weather.y);
   }
-  color=mix(color,lakeAir(color,ray,weather,dusk),dusk.z);
-  let fog=1.-exp(-key.w*420./(up*2.4+.35));
-  return mix(color,lakeAir(vec3f(.79,.83,.86),ray,weather,dusk),fog);
-}`,[clearSky,air]);
+  return lakeFog(color,ray,weather,dusk,key.w);
+}`,[clearSky,throughFog]);
 const dome=wgslFn(`
 fn lakeSky(ray:vec3f,sun:vec3f,turn:vec2f,t:f32,weather:vec4f,key:vec4f,dusk:vec4f,
   skyTex:texture_2d<f32>,skySampler:sampler)->vec3f{
@@ -101,20 +108,27 @@ fn lakeSky(ray:vec3f,sun:vec3f,turn:vec2f,t:f32,weather:vec4f,key:vec4f,dusk:vec
     let q=ray*104.;
     let cell=floor(q);
     let seed=lakeHash(cell.xy+cell.z*vec2f(17.13,41.71));
-    let at=cell+vec3f(.25)+.5*vec3f(lakeHash(cell.yz+vec2f(3.1)),lakeHash(cell.zx+vec2f(7.7)),lakeHash(cell.xy+vec2f(11.3)));
-    let stars=step(.93,seed)*(1.-smoothstep(.05,.21,distance(q,at)))*(.3+.7*fract(seed*61.7));
+    var stars=0.;
+    if(seed>=.93){
+      let at=cell+vec3f(.25)+.5*vec3f(lakeHash(cell.yz+vec2f(3.1)),lakeHash(cell.zx+vec2f(7.7)),lakeHash(cell.xy+vec2f(11.3)));
+      stars=(1.-smoothstep(.05,.21,distance(q,at)))*(.3+.7*fract(seed*61.7));
+    }
     var night=mix(vec3f(.071,.086,.15),vec3f(.018,.028,.069),smoothstep(0.,.62,up))+vec3f(.16,.105,.062)*exp(-up*7.);
     night+=vec3f(.8,.86,1.)*stars*smoothstep(.03,.24,up);
-    night+=key.y*(vec3f(.92,.93,.89)*smoothstep(.99992,.99996,side)*(.8+.2*lakeNoise(ray.xy*230.))
-      +vec3f(.16,.19,.25)*pow(side,900.)+vec3f(.03,.037,.055)*pow(side,24.));
-    let city=mix(vec3f(.212,.19,.178),vec3f(.125,.117,.128),smoothstep(.02,.6,up));
-    let folds=.86+.28*lakeNoise(ray.xz/(up+.3)*2.1);
-    color=mix(color,mix(night,city*folds,weather.x*.94),weather.y);
+    if(side>0.){
+      var disc=smoothstep(.99992,.99996,side);
+      if(disc>0.){disc*=.8+.2*lakeNoise(ray.xy*230.);}
+      night+=key.y*(vec3f(.92,.93,.89)*disc+vec3f(.16,.19,.25)*pow(side,900.)+vec3f(.03,.037,.055)*pow(side,24.));
+    }
+    if(weather.x>0.){
+      let city=mix(vec3f(.212,.19,.178),vec3f(.125,.117,.128),smoothstep(.02,.6,up));
+      let folds=.86+.28*lakeNoise(ray.xz/(up+.3)*2.1);
+      night=mix(night,city*folds,weather.x*.94);
+    }
+    color=mix(color,night,weather.y);
   }
-  color=mix(color,lakeAir(color,ray,weather,dusk),dusk.z);
-  let fog=1.-exp(-key.w*420./(up*2.4+.35));
-  return mix(color,lakeAir(vec3f(.79,.83,.86),ray,weather,dusk),fog);
-}`,[clearSky,air,noise]);
+  return lakeFog(color,ray,weather,dusk,key.w);
+}`,[clearSky,throughFog,noise]);
 export function environment(u){
   return [live(u.sun),live(u.skyTurn),live(u.time),live(u.climate),live(u.keyLight),live(u.dusk),...pair(u.skyDome)]
 }
@@ -467,10 +481,6 @@ class LakeLighting extends LightingModel{
 
 export function water(u,m,displayMirror=false){
   const swell=lakeMotion(m,u);
-  // NightLights only paints the field after dusk. Give it an independent
-  // binding from the first draw so a day-to-night transition can replace it.
-  const lamps=texture(u.lampMap.value??u.lakeBed.value).onRenderUpdate(()=>u.lampMap.value??u.lakeBed.value);
-  lamps.mergeable=false;
   const sails=u.nearSails?list(u.nearSails):[vec4(0),vec4(0)];
   const rays=u.rayReflection?.value?[rayInfluence(u,positionWorld,1),screenCoordinate,live(u.rayViewport),rayMap(u)]:
     [float(0),screenCoordinate,vec4(0),texture(u.lakeBed.value)];
@@ -478,7 +488,7 @@ export function water(u,m,displayMirror=false){
     ...pair(u.shore),live(u.shoreUV),...pair(u.seating),...pair(u.soundings),live(u.soundingsUV),
     ...pair(u.slopes),...pair(u.reflection),live(u.mirrorVP),live(u.hasMirror),bool(displayMirror),
     ...pair(u.focusField),...pair(u.lakeBed),live(u.boatPose),live(u.boatState),live(u.sailShadeU),
-    live(u.sailShadeV),...list(u.bladeWaves),lamps,sampler(lamps),live(u.lampRect),...sails,...rays];
+    live(u.sailShadeV),...list(u.bladeWaves),...delayed(u.lampMap),live(u.lampRect),...sails,...rays];
   const shade=visibility=>surface(visibility,...inputs).max(0).pow(2.2);
   // Weather's ring mesh has no normal attribute. The GLSL visibility()
   // lookup uses world up for the normal bias even on steep wave facets.
@@ -595,11 +605,12 @@ fn farShore(pos:vec3f,eye:vec3f,baseHeight:f32,id:f32,uv:vec2f,tint:vec3f,lighti
   return mix(lit,lakeAir(sky,dir,weather,dusk),haze);
 }`,[noise,air]);
 
-// The plant atlas can arrive after the first outdoor draw. Bind a fully
-// transparent texel until then to avoid drawing opaque billboard rectangles.
+// Night lights and the plant atlas can arrive after the first outdoor
+// draw. Bind transparent black until then. The lamp field reads green
+// intensity even at (0,0), so a placeholder with real texture data leaks light.
 let emptyAtlas;
 function delayed(wrapper={value:null}){
-  if(!wrapper.value&&!emptyAtlas){
+  if(!emptyAtlas){
     emptyAtlas=new DataTexture(new Uint8Array(4),1,1);
     emptyAtlas.minFilter=emptyAtlas.magFilter=LinearFilter;
     emptyAtlas.needsUpdate=true

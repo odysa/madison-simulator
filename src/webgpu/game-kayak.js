@@ -12,7 +12,7 @@ import {traceReflection} from './game-rays.js';
 
 // Same joint interpolation and cuff roll as kayak-arms.js. Both arms
 // share the paddle's draw, including the short cuff in dressed mode.
-const sleeves=wgslFn(`
+export const sleeves=wgslFn(`
 fn paddlerPose(p:vec3f,n:vec3f,tile:f32,dressed:f32,
     left:mat4x4f,leftUpper:mat4x4f,right:mat4x4f,rightUpper:mat4x4f)->mat3x3f{
   if(tile!=10.&&tile!=11.){return mat3x3f(p,n,vec3f(0));}

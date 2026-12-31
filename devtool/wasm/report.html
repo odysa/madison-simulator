@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Madverse · WebAssembly 性能实验</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f3eb;color:#17362f;font:15px/1.6 system-ui,sans-serif}
+main{max-width:1160px;padding:32px 5vw 60px;margin:auto}header{border-top:4px solid #194438;padding-top:18px}
+h1{font:600 clamp(29px,4.8vw,46px)/1.22 system-ui,sans-serif;letter-spacing:-1px;margin:22px 0 12px}h2{font-size:21px;margin:36px 0 8px}
+strong,small{letter-spacing:.07em;color:#883823}small{font-size:12px}p{max-width:860px;margin:8px 0 16px}
+aside{display:flex;flex-wrap:wrap;gap:12px;align-items:center;position:sticky;top:0;background:#f5f3eb;padding:15px 0;z-index:1;border-block:1px solid #bbbfb5}
+select{background:#fffdf8;color:inherit;font:inherit;border-radius:5px;border:1px solid #a7b3a6;padding:5px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;white-space:nowrap}
+th,td{padding:11px 8px;text-align:right;border-bottom:1px solid #ced3c9;font-weight:400}
+td:first-child,th:first-child{text-align:left;padding-left:0}thead{font-size:13px;color:#546b5c}
+td:nth-child(n+2):nth-child(-n+5){min-width:92px;background:linear-gradient(to right,#dce5d9 var(--v),transparent var(--v));background-size:100% 63%;background-repeat:no-repeat;background-position:center}
+td.fast{font-weight:bold;color:#065d40}td.loss{color:#9f3a2d;font-weight:bold}.scroller{overflow-x:auto}
+figure{margin:18px 0}img{width:100%;display:block;border-radius:6px}em{font-style:normal;color:#5f7365;margin-left:auto}
+figcaption{color:#51695c;font-size:13px;margin:6px 0 2px}.shots{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.proof{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:18px 0}
+.proof div{border-left:3px solid #96ae97;padding:5px 12px;background:#e8eadf;line-height:1.4}
+.proof b{font-size:20px;display:block;font-variant-numeric:tabular-nums}
+.group-note{color:#51695c;font-size:13px}
+#finding{background:#17362f;color:#f9f7ee;padding:18px 22px;margin:16px 0;border-radius:8px}
+#finding h2{color:#cde2bb;margin:0 0 8px;font-size:16px}#finding p{margin:6px 0}
+#finding:empty{display:none}summary{cursor:pointer;font-size:14px;color:#36644c}
+summary:hover{color:#883823}details[open]{background:#e8eadf;padding:12px}
+.scroller{scrollbar-width:thin}.scroller thead th{font-weight:600}
+@media(max-width:760px){.proof{grid-template-columns:1fr 1fr}table td:first-child,table th:first-child{position:sticky;left:0;background:#f5f3eb;white-space:normal;min-width:131px}main{overflow-wrap:anywhere}aside{position:static}}
+footer{border-top:1px solid #9daaa2;margin-top:32px;font-size:13px;padding-top:16px}
+@media(max-width:600px){main{padding:20px 15px}.shots{grid-template-columns:1fr}em{margin:0}aside{gap:7px;font-size:13px}td,th{font-size:13px}}
+</style>
+<main><header><strong>MADVERSE</strong> &nbsp; / &nbsp; <small>WEBASSEMBLY LAB</small>
+<h1>Madverse 的哪些计算值得用 WASM？</h1>
+<p id="environment"></p><div id="finding"></div><div id="proof" class="proof"></div>
+<p>同一批地形、道路和三角形分别交给四种实现。浅绿色条越短，耗时越低。深色数字标出该行最快的实现。耗时单位为毫秒。</p>
+</header>
+<aside><label>计时方式 <select id="clock"><option value="cpu">线程 CPU</option><option value="wall">实际经过时间</option></select></label>
+<label>统计量 <select id="metric"><option value="p50">P50</option><option value="p95">P95</option><option value="p99">P99</option><option value="mean">平均值</option></select></label>
+<label>对比 <select id="target"><option value="simd">Rust SIMD</option><option value="scalar">Rust 标量</option><option value="tuned">优化 JS</option></select></label>
+<label>基线 <select id="ref"><option value="js">main JS</option><option value="tuned">优化 JS</option></select></label>
+<em>共享云机 · 未测游戏 FPS</em></aside>
+<div id="tables"></div><section id="cost"></section><section id="photos"></section>
+<footer id="details"></footer></main>
+<script>
+const data=/*LAB_JSON*/null;
+const $=id=>document.getElementById(id),meta=data.meta;
+$('environment').textContent=meta.cpu+' · Chromium '+meta.chromium+' · main '+meta.head.slice(0,8);
+const exhaustive=meta.checks?.exhaustive;
+function card(n,label){
+  const box=document.createElement('div'),value=document.createElement('b');
+  value.textContent=n;box.append(value,label);$('proof').append(box);
+}
+if(exhaustive){
+  card(exhaustive.tiles.toLocaleString('en-US'),'地块 × 精度组合');
+  card(exhaustive.native.toLocaleString('en-US'),'WASM 处理的组合');
+  card(exhaustive.special,'特殊地形保留 JS');
+}
+if(data.images.length)card(data.images.reduce((n,c)=>n+c.different,0),data.images.length+' 处镜头的差异像素');
+const baseline=data.ready.find(t=>t.id==='terrace-q2-replaced');
+const ground=data.rows.find(t=>t.group==='ground');
+const lake=data.ready.find(t=>t.id==='lakeshore-q2-replaced');
+if(baseline&&ground){
+  const h=document.createElement('h2');h.textContent='实测摘要 · 以原版 JS 为基准';
+  const a=document.createElement('p'),b=document.createElement('p');
+  const js=ground.modes.js.cpu,simd=ground.modes.simd.cpu;
+  a.textContent='Terrace High 全量重建光追贴图，CPU 侧就绪时间中位数从 '+baseline.js.p50.toFixed(1)+' ms 变为 '+baseline.simd.p50.toFixed(1)+' ms。'+baseline.js.n+' 次配对中 SIMD 有 '+baseline.wins+' 次更快。';
+  b.textContent='完整地块构建每轮均摊 CPU 时间的中位数从 '+js.p50.toFixed(2)+' 变为 '+simd.p50.toFixed(2)+' ms，P95 从 '+js.p95.toFixed(2)+' 变为 '+simd.p95.toFixed(2)+' ms。以上都不能直接换算成游戏帧率。';
+  $('finding').append(h,a,b);
+  if(lake){
+    const c=document.createElement('p');
+    c.textContent='Lakeshore High 全量重建的 P95 从 '+lake.js.p95.toFixed(1)+' 变为 '+lake.simd.p95.toFixed(1)+' ms。样本来自共享云机，尾部波动大。';
+    $('finding').append(c);
+  }
+}
+const modes={js:'main JS',tuned:'优化 JS',scalar:'Rust 标量',simd:'Rust SIMD'};
+const groups=[
+ ['stream','地形和人行道','每次地块或贴图更新的均摊时间。每轮包含 70 块普通地形、336 块混合地形、12 次整图刷新或 192 次增量刷新。P95 和 P99 属于各轮均值。'],
+ ['ground','地块构建 · 包含贴图与材质',meta.ground&&'在 12 个地点分别向东移动 32 米，按 Balanced 的加载范围筛出 '+meta.ground.jobs+' 个地块任务，其中 '+meta.ground.nonempty+' 个生成可见网格，'+meta.ground.special+' 个沿用 JS。计时含 Canvas 绘制提交、材质与网格准备，不含 GPU 上传、呈现和释放。'],
+ ['field','光追 Worker · 筛选、材质打包和建树','使用实际校园数据构造场景子集。时间包含 JS 和 WASM 间的复制，不含消息排队、场景采集和 GPU 上传。'],
+ ['bvh','光追 Worker · 仅建树','取上一步中的建树阶段，含输入输出复制。每轮重建一次。不能和上一表相加。']
+];
+function render(){
+  $('tables').replaceChildren();
+  const target=$('target').value,ref=$('ref').value,clock=$('clock').value;
+  const fmt=n=>n.toFixed(n<10?3:1);
+  for(const [id,label,desc] of groups){
+    const rows=data.rows.filter(row=>row.group===id);
+    if(!rows.length)continue;
+    const title=document.createElement('h2');title.textContent=label;
+    const p=document.createElement('p');p.textContent=desc+' 每种实现 '+rows[0].modes.js.cpu.n+' 轮。';
+    const scroller=document.createElement('div');scroller.className='scroller';
+    const table=document.createElement('table');scroller.appendChild(table);
+    const head=table.createTHead().insertRow();
+    for(const t of ['场景',...Object.values(modes),'耗时变化']){
+      const th=document.createElement('th');th.textContent=t;head.appendChild(th);
+    }
+    const body=table.createTBody();
+    for(const row of rows){
+      const tr=body.insertRow();
+      const label=tr.insertCell();label.textContent=row.title+(row.count?' · '+row.count.toLocaleString('en-US'):'');
+      const v=['js','tuned','scalar','simd'].map(k=>row.modes[k][$('clock').value][$('metric').value]);
+      for(const n of v){
+        const c=tr.insertCell();c.textContent=n.toFixed(n<10?3:1);
+        c.style.setProperty('--v',(n/Math.max(...v)*100).toFixed(1)+'%');
+        if(n===Math.min(...v))c.className='fast';
+      }
+      const pct=(v[Object.keys(modes).indexOf(target)]/v[Object.keys(modes).indexOf(ref)]-1)*100,c=tr.insertCell();
+      c.textContent=(pct>0?'+':'')+pct.toFixed(1)+'%';
+      if(pct>0)c.className='loss';
+    }
+    const note=document.createElement('p');
+    note.className='group-note';
+    note.textContent=modes[target]+' 相对 '+modes[ref]+' 的耗时变化，负数表示用时更短。';
+    const details=document.createElement('details');
+    const summary=document.createElement('summary');summary.textContent='各次独立测试的 P50 与配对样本';details.appendChild(summary);
+    for(const row of rows){
+      const key=clock==='cpu'?'passes':'wallPasses',opts=row.modes[target];
+      const evidence=document.createElement('p');
+      const series=k=>row.modes[k][key].map(fmt).join(' / ');
+      evidence.textContent=row.title+' · '+modes[ref]+' '+series(ref)+' ms，'+modes[target]+' '+series(target)+' ms。'+
+        (ref==='js'?'同轮比较有 '+opts.paired[clock].wins+' / '+opts[clock].n+' 次耗时更短。':'');
+      details.append(evidence);
+    }
+    $('tables').append(title,p,scroller,note,details);
+  }
+  for(const batch of [data.ready,data.trips]){
+    if(!batch.length)continue;
+    const live=batch===data.ready;
+    const h=document.createElement('h2');h.textContent=live?'游戏内光追贴图就绪 · 仅实际经过时间':'光追 Worker 往返 · 仅实际经过时间';
+    const desc=document.createElement('p');
+    desc.textContent=(live?'完整场景下，从强制刷新到 CPU 侧贴图就绪，计入几何采集、遮罩提取、Worker 往返和动态物体更新。每次核对整张贴图。未计最终绘制和 GPU 上传。':'在场景子集上，从发送任务计时到收到光追贴图。包含调度、筛选、打包、建树和贴图补齐，未计几何采集和 GPU 上传。')+'全量传入会转移新的几何数据，缓存复用只发索引和参数。传入量按几何缓冲区和位图的数据大小计，不包含消息元数据。固定比较 main JS 和 Rust SIMD，每种实现 '+batch[0].js.n+' 轮，均已预热。';
+    const scroller=document.createElement('div');scroller.className='scroller';
+    const table=document.createElement('table');scroller.appendChild(table);
+    const head=table.createTHead().insertRow();
+    for(const t of ['场景','main JS','Rust SIMD','耗时变化','传入 MiB','返回 MiB','SIMD 更快']){
+      const th=document.createElement('th');th.textContent=t;head.appendChild(th);
+    }
+    const body=table.createTBody();
+    for(const t of batch){
+      const metric=$('metric').value,a=t.js[metric],b=t.simd[metric];
+      const tr=body.insertRow();tr.insertCell().textContent=t.title;
+      for(const n of [a,b]){
+        const cell=tr.insertCell();cell.textContent=fmt(n);
+        cell.style.setProperty('--v',n/Math.max(a,b)*100+'%');
+        if(n===Math.min(a,b))cell.className='fast';
+      }
+      const pct=(b/a-1)*100,c=tr.insertCell();
+      c.textContent=(pct>0?'+':'')+pct.toFixed(1)+'%';if(pct>0)c.className='loss';
+      tr.insertCell().textContent=(t.inputBytes/1048576).toFixed(2);
+      tr.insertCell().textContent=(t.outputBytes/1048576).toFixed(2);
+      tr.insertCell().textContent=t.wins+' / '+t.js.n;
+    }
+    $('tables').append(h,desc,scroller);
+    if(live){
+      const detail=document.createElement('details');
+      const summary=document.createElement('summary');summary.textContent='场景来源与任务提交耗时';detail.appendChild(summary);
+      for(const t of batch){
+        const p=document.createElement('p'),metric=$('metric').value;
+        p.textContent=t.title+' · '+t.source.toLocaleString('en-US')+' 个候选三角形，选中 '+t.count.toLocaleString('en-US')+' 个。提交耗时 JS '+fmt(t.submit.js[metric])+' ms，SIMD '+fmt(t.submit.simd[metric])+' ms。';
+        detail.append(p);
+      }
+      $('tables').appendChild(detail);
+    }
+  }
+}
+for(const id of ['clock','metric','target','ref'])$(id).onchange=()=>{
+  if($('target').value===$('ref').value){
+    if(id==='target')$('ref').value='js';else $('target').value='simd';
+  }
+  render();
+};
+render();
+if(meta.initialization){
+  const init=meta.initialization,miB=n=>(n/1048576).toFixed(2)+' MiB';
+  const h=document.createElement('h2');h.textContent='加载与内存成本';
+  const p=document.createElement('p'),q=document.createElement('p');
+  p.textContent='SIMD 模块 '+(meta.startup.simd.bytes/1024).toFixed(1)+' KiB。复用已编译的模块，创建实例、生成步道查找表并复制 '+miB(meta.elevationBytes)+' 高程数据，'+init.stats.simd.n+' 次实测的经过时间中位数为 '+init.stats.simd.p50.toFixed(2)+' ms。未计入网络和首次编译。';
+  q.textContent='SIMD 实例初始化后线性内存为 '+miB(init.linearMemory.simd)+'。独立光追 Worker 处理 86,000 个三角形后为 '+miB(meta.workerHeap.simd)+'。只开光追 Worker 的模式省去主线程 WASM 实例和额外高程复制。这些值仅表示 WASM 内存容量，不能推算浏览器总内存或显存变化。';
+  $('cost').append(h,p,q);
+}
+if(data.images.length){
+  const header=document.createElement('h2');header.textContent='游戏画面核对';$('photos').appendChild(header);
+  const info=document.createElement('p');
+  info.textContent='Chromium 无头浏览器，'+data.frame.quality+' 画质，光追开启。冻结镜头和时间，连续渲染两帧 JS 核对稳定性，再替换几何、步道与光追数据。对比完整 RGBA 缓冲区。';
+  $('photos').append(info);
+  for(const shot of data.images){
+    const fig=document.createElement('figure');
+    const cap=document.createElement('figcaption');
+    cap.textContent=shot.id+' · '+shot.width+' × '+shot.height+' · '+shot.different+' 个不同像素 · '+shot.triangles+' 个光追三角形';
+    const images=document.createElement('div');images.className='shots';
+    for(const key of ['js','simd']){
+      const div=document.createElement('div'),img=document.createElement('img');img.src=shot[key];img.alt=shot.id+' '+key;
+      div.textContent=key==='js'?'main JS':'Rust SIMD';div.appendChild(img);images.appendChild(div);
+    }
+    fig.append(images,cap);$('photos').appendChild(fig);
+  }
+}
+const v=meta.verification;
+$('details').textContent='计时前的抽样检查逐字节核对 '+v.tiles+' 组地形，其中 '+v.wasmTiles+' 组使用 WASM，特殊高程回退 JS。步道 '+v.walkChecks+' 次坐标检查，'+v.walkUpdates+' 次刷新。每次都保留原有精度。统计采用最近秩分位数，样本少时 P99 接近最大值。线程时间来自 Chromium 主线程或 Worker 的 CPU 时钟，经过时间包括其他任务导致的等待。JS 优化对照使用预分配数组、道路缓存或 BVH 临时数组复用。地形全图核验和计时前抽样分开进行。';
+if(meta.fallback)$('details').textContent+=' 另有 '+meta.fallback.length+' 次模块选择和加载失败回退检查。';
+</script></html>

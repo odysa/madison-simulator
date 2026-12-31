@@ -1,0 +1,33 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><base href="/">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Madverse WASM replay</title>
+<style>body{margin:7vh auto;padding:0 5vw;max-width:68rem;background:#f5f1e7;color:#162f28;font:16px system-ui}
+h1{font:normal clamp(2rem,5vw,4rem) Georgia;margin:.4em 0}strong{color:#973327;letter-spacing:.1em}
+button{padding:.7rem 1.2rem;background:#164439;color:white;font:inherit;border-radius:2rem;border:none;cursor:pointer}
+button:disabled{opacity:.45}pre{white-space:pre-wrap;line-height:1.7;font-size:.84rem}p{max-width:52rem;line-height:1.55}
+a{margin:1rem;color:#19573f}</style></head>
+<body><strong>MADVERSE / ENGINEERING</strong>
+<h1>Campus CPU replay</h1>
+<p>Compare main, tuned JavaScript, Rust and Rust SIMD with the same campus geometry.
+The replay checks array bytes before timing. Results are in milliseconds per operation.
+No frames are drawn during timing.</p>
+<button id="run">Run comparison</button><a hidden download="madverse-wasm.json" id="save">Save results</a>
+<pre id="log"></pre>
+<script type="module">
+import {run} from '/devtool/wasm/bench.mjs';
+const button=document.querySelector('#run'),log=document.querySelector('#log'),save=document.querySelector('#save');
+window.runExperiment=async(options={})=>{
+  button.disabled=true;
+  if(save.href)URL.revokeObjectURL(save.href);
+  log.textContent=''; save.hidden=true;
+  const progress=line=>{console.log(line);log.textContent+=line+'\n';};
+  try{
+    const report=await run({...options,progress});
+    progress('Finished. Median elapsed milliseconds are shown above.');
+    save.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));
+    save.hidden=false;
+    return report;
+  }catch(e){progress(String(e.stack||e));throw e;}
+  finally{button.disabled=false;}
+};
+button.onclick=()=>window.runExperiment();
+</script></body></html>

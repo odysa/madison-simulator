@@ -1,0 +1,72 @@
+// A separate dev-only Vite server. Rebind kernels in memory and leave all
+// application files and production output untouched. Use the original GLSL,
+// geometry settings, weather and texture uploads on both sides.
+import {createServer} from 'vite';
+import {fileURLToPath} from 'node:url';
+import {readFileSync} from 'node:fs';
+
+const root=fileURLToPath(new URL('../../',import.meta.url));
+
+function insert(source,find,next){
+  if(source.split(find).length!==2)throw Error('Recheck main at '+find);
+  return source.replace(find,()=>next);
+}
+
+export async function serve(port=0){
+  const binary='/devtool/wasm/dist/';
+  for(const variant of ['scalar','simd'])readFileSync(root+binary+variant+'.wasm');
+  const plugin={
+    name:'madverse-local-wasm-replay',
+    apply:'serve',
+    enforce:'pre',
+    transform(source,id){
+      const file=id.split('?')[0];
+      if(file===root+'src/main.js'){
+        return insert(source,'async function prepare(startsInside=!!initialVisit){',`
+          import {configure} from '/devtool/wasm/session.mjs';
+          const loaded=configure(location.search);
+          async function prepare(startsInside=!!initialVisit){
+            await loaded;
+          `);
+      }
+      if(file===root+'src/ground.js'){
+        return insert(source,'const g=terrainGeo(w,x,z,step,scale);',
+          'const g=(globalThis.wasmLab?.terrain || terrainGeo)(w,x,z,step,scale);');
+      }
+      if(file===root+'src/walk-surface.js'){
+        if(source.split('writeWalk(this.data,').length!==6)throw Error('Check WalkField against main');
+        return source.replaceAll('writeWalk(this.data,','(globalThis.wasmLab?.paint || writeWalk)(this.data,');
+      }
+      if(file===root+'src/ray-worker.js'&&!id.includes('worker&url')){
+        const withInit=insert(source,"import {buildField} from './ray-bvh.js';",`
+          import {buildField} from '/devtool/wasm/dist/ray-bvh.mjs';
+          import {rayKernel} from '/devtool/wasm/ray-bridge.mjs';
+          let native=null, kind='js';`);
+        const handler=insert(withInit,'self.onmessage=({data:job})=>{',`
+          self.onmessage=({data:job})=>{
+            if(job.wasmModule && kind!==job.wasmKind){
+              native=rayKernel(new WebAssembly.Instance(job.wasmModule).exports);
+              kind=job.wasmKind;
+            }`);
+        return insert(handler,'job.distance,job.extraRows);',
+          'job.distance,job.extraRows,job.wasmModule?native:undefined);result.wasmKind=job.wasmModule?kind:"js";');
+      }
+      if(file===root+'src/ray-world.js'){
+        return insert(source,'worker.postMessage({eye:point.toArray(),',
+          'worker.postMessage({wasmModule:globalThis.wasmLab?.module,wasmKind:globalThis.wasmLab?.kind,eye:point.toArray(),');
+      }
+    }
+  };
+  const server=await createServer({root,logLevel:'error',plugins:[plugin],
+    server:{host:'127.0.0.1',port,hmr:false}});
+  await server.listen();
+  const url='http://127.0.0.1:'+server.httpServer.address().port;
+  return {url,server};
+}
+if(process.argv[1]===fileURLToPath(import.meta.url)){
+  const {url}=await serve(Number(process.env.PORT||5189));
+  console.log('Unmodified calculations',url+'/?wasm=off');
+  console.log('Rust ray worker only',url+'/?wasm=bvh&rt=on');
+  console.log('Rust calculations',url+'/?wasm=auto');
+  console.log('CPU benchmark',url+'/devtool/wasm/');
+}

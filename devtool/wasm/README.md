@@ -1,0 +1,69 @@
+# Madverse WebAssembly experiment
+
+This is an isolated developer tool built against Madverse main at `e7cd322394c7770408c8bf147f3ec1169202ffcb`. It keeps the original browser renderer, geometry budgets, materials and multiplayer code. There is no change to `src/`, Vite's production configuration, npm dependencies or server code.
+
+## Try it locally
+
+Use Node 24, the repository's npm dependencies, Chromium and a recent Rust toolchain. The experiments here used Rust 1.101.0 and Node 24.22.3. Run from the root of a Madverse checkout containing this directory. The downloadable package includes prebuilt files under `devtool/wasm/dist/` for the recorded baseline. To rebuild from source, run all four commands.
+
+```sh
+npm ci
+rustup target add wasm32-unknown-unknown
+node devtool/wasm/build.mjs
+node devtool/wasm/live.mjs
+```
+
+The loopback server prints the actual port. The default port is 5189. Open these paths on that server.
+
+| Path | Purpose |
+| --- | --- |
+| `/?wasm=off&rt=on` | Original JS calculations with ray tracing enabled |
+| `/?wasm=bvh&rt=on` | Use Rust only in the static ray Worker. Recommended first trial |
+| `/?wasm=auto&rt=on` | Use Rust for all three kernels |
+| `/?wasm=simd&rt=on` | Request the SIMD module explicitly |
+| `/?wasm=scalar&rt=on` | Request the scalar module explicitly |
+| `/devtool/wasm/` | Run a four-way CPU replay in the browser and download elapsed samples |
+
+Omitting the parameter or specifying `off` leaves WASM unloaded. The `auto` and `bvh` options try SIMD, then scalar, then JS if loading or compilation fails. A failed forced module reverts directly to JS. This fallback covers startup. Unexpected runtime errors during a kernel call are surfaced by the experiment. Both modules are required for the four-way benchmark. `window.wasmLab` shows the active module. In the game, check `window.tour.game.rays.stats.wasmKind` after the ray field is ready. The parameter only works on the experimental server. Standard `npm run dev` and `npm run build` keep their usual behavior.
+
+## Reproduce the comparison
+
+Browser commands use `/usr/bin/chromium` by default. Set `CHROME` to a Chromium executable on other systems. For example, on macOS use `export CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"`. Run the measurements sequentially. Use `--smoke` for a short wiring check and keep smoke outputs separate.
+
+```sh
+node devtool/wasm/test.mjs --full
+node devtool/wasm/fallback.mjs
+ROUNDS=32 TAG=cpu-first node devtool/wasm/run.mjs --cpu
+RAY_ROUNDS=16 TAG=ray-first node devtool/wasm/run.mjs --rays
+ROUNDS=32 RAY_ROUNDS=16 TAG=repeat node devtool/wasm/run.mjs
+ROUNDS=24 TAG=ground-first node devtool/wasm/run.mjs --ground
+ROUNDS=24 TAG=ground-repeat node devtool/wasm/run.mjs --ground
+RAY_ROUNDS=16 TAG=transfer-first node devtool/wasm/run.mjs --transfer
+RAY_ROUNDS=16 TAG=transfer-repeat node devtool/wasm/run.mjs --transfer
+node devtool/wasm/scene.mjs
+node devtool/wasm/game-tests.mjs ray-stream
+WIDTH=384 HEIGHT=216 FRAMES=3 node devtool/wasm/game-tests.mjs ray-motion
+RAY_ROUNDS=12 TAG=ready-first node devtool/wasm/ready.mjs
+RAY_ROUNDS=12 TAG=ready-repeat node devtool/wasm/ready.mjs
+node devtool/wasm/report.mjs cpu-first.json ray-first.json repeat.json ground-first.json ground-repeat.json transfer-first.json transfer-repeat.json ready-first.json ready-repeat.json
+```
+
+The report processor reads the listed Chromium JSON files in `devtool/wasm/results/`. It includes optional `checks.json`, `fallback.json`, `frames.json` and matching PNGs when present. The resulting `report.html` works offline. `summary.json` retains aggregate measurements and individual pass medians. Raw samples are in the input JSON files. Keep each comparison on the same source revision, CPU and Chromium build. The report rejects mismatched environments and differing Worker workloads. The browser GUI only records elapsed times. The CLI additionally requires Chromium with per-thread CPU timestamps in the trace.
+
+## What is being measured
+
+- **Terrain.** The bridge copies the finished Int16 survey once, computes grids, normals, UVs, indices, perimeter skirts and the early depth flag in Rust, then copies the resulting typed arrays into Three.js-owned buffers. The original JS sampler handles special grades near the waterfront, summit and Henry extension. A pure JS control preallocates typed arrays, reuses edge normals and bypasses special-grade tests on ordinary tiles.
+- **Ground construction.** Replay the Balanced ground rings at twelve viewpoints before and after a 32 m eastward move. Build the changed tiles through the game's `buildGround`, including Canvas drawing calls, material creation and trail masks. Compare every mesh, ground texture byte and material define before timing. Resource retirement, GPU uploads and final draws are outside this clock. Increments in the position are a deterministic workload, not a recorded player's trajectory.
+- **Sidewalks.** Retain the original road search, ordering, 512 × 512 texture, rolling update and 8 m threshold. Rust paints the changed rectangles from cached segment data. Include input gathering and copying the painted pixels back. The JS control caches the same segment records. The roads and survey are assumed to be immutable after world preparation.
+- **Ray field.** Keep candidate selection, material packing, moving actors, vehicle refits, shader code and the texture format in JS. Rust replaces the static 10-bin SAH BVH construction inside the existing Worker. Measure the build alone and the enclosing `buildField` separately. The latter includes the former. A JS control reuses temporary arrays. Both WASM timings include copying selected triangles into linear memory and copying the packed result out to a transferable buffer.
+- **Worker round trip.** The kernel replay uses campus subsets generated with the game's building, tree, terrain, Terrace and geometry collectors. The core comparison holds 32 extra atlas rows fixed across all implementations. The transfer replay switches to the game's quality-specific moving-geometry reservation, worker cache and texture padding. It measures a warm postMessage until the response arrives, both with all input geometry transferred and with cached geometry. It excludes gathering the scene and preparing transferable buffers.
+- **In-game readiness.** A separate replay freezes a fully loaded scene and forces a rebuild at the same viewpoint. Time begins just before `RayWorld.update(true)` and ends after `RayWorld.ready()`. Every iteration checks the complete CPU-side atlas against JS, including the moving geometry. A cleared known-geometry set forces fresh collection. The cached case still rebuilds the structure. This test disables final drawing like the project's ray-stream test. It measures how soon the field can be used for drawing, without GPU completion or frame scheduling.
+- **Correctness.** Node checks the whole streaming grid at all four LODs, including empty and fallback tiles. Browser tests cover selected terrain positions, walk patches, duplicate triangles, empty trees and real scene inputs. For pixel comparisons, first require two original fixed-camera frames to match, then replace the ground data, sidewalk field and Worker output. Compare all four channels for every pixel and save the two images. The three low-resolution software-rendered views do not establish parity across every GPU or scene.
+
+## Timing and interpretation
+
+The harness alternates the order and reverses every cycle. It excludes three warm-up rounds for the terrain and sidewalk replays and two for the other cases. Percentiles use nearest rank over all recorded samples without dropping outliers. For batched work each sample is a round's total divided by its operation count. Those percentiles describe batches. A Worker sample is a single rebuild. Asynchronous readiness and messaging use elapsed time only.
+
+The CLI uses matching `blink.user_timing` marks on one Chromium process and thread per synchronous measurement. It checks both trace timestamps and fails on missing CPU clocks. Thread time excludes time descheduled and work performed by other threads. Elapsed times can be noisy on shared machines. Initialization records elapsed time for fresh instances of a compiled module, including height copy and the walk lookup table. It excludes download and compilation. Linear memory capacities are separate from JS allocations, process RSS and GPU memory.
+
+`dist/` contains the two Rust binaries and generated JS fixtures with narrow function substitutions. `live.mjs` applies only in-memory replacements for a separate Vite server. If the game changes, rebuild and review the replacement checks, special grading bounds and streamed job rules before reusing this lab. No release integration, new backend protocol, GPU acceleration claim or FPS forecast is implied.

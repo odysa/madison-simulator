@@ -7,7 +7,20 @@ trees="""for(const [x,z,height,X,Z] of [[-1223,405,11.8,-1222.1,408.8],[-1128,10
       const t=this.trees.find(t=>t[0]===x&&t[1]===z&&t[2]===height&&!t[3]);
       if(t){t[0]=X;t[1]=Z}
     }"""
+def homes(s):
+ # Use the exact movement methods in both entries and the district worker.
+ geo=(P(__file__).resolve().parents[2]/'engine/src/geo.js').read_text()
+ helpers=geo[geo.index('  chamberlainFloor('):geo.index('  floor(x,z){')]
+ floor='floor(e,t){let n=this.altitude(e,t);'
+ collide='collide(e,t,n=.26){'
+ s=one(s,floor,helpers+floor+'if(e>=-3024.55&&e<=-3017.15&&t>=718.595&&t<=721)return this.chamberlainFloor(e,t,n);')
+ s=one(s,collide,collide+'if(e>=-3025-n&&e<=-3017+n&&t>=719-n&&t<=721+n&&this.chamberlainWall(e,t,n))return `wall`;')
+ # 't' is shadowed by the outline inside the roof branch. Use it as
+ # the building only after leaving that block.
+ crown='e.flat([i],o,b,13,4)}'
+ return one(s,crown,crown+'if(t[0]===439630183&&!v&&!_){e.at(d.x,0,d.z,d.angle);e.box(d.w*.17,a+x*.62+.77,d.d*.2,.72,2.46,.72,0x8a5a49,-54,0,true)}')
 def ground(s):
+ s=homes(s)
  s=one(s,'_=d.fill>.7,v=u===','_=d.fill>.7&&r!==439630183,v=u===')
  rail,shade=re.findall(r'([\w$]+)\(e,d,t\?f:S,n\+\.02,c-\.08,0,`picket`,([\w$]+)\)',s)[0]
  s=one(s,'function '+rail+'(e,t,n,r,i,a,o,s){','function '+rail+'(e,t,n,r,i,a,o,s,right=n){')

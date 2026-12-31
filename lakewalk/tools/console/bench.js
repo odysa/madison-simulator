@@ -1,6 +1,6 @@
 // Runtime extensions scoped to the existing lab. No eval or arbitrary property writes.
 const skies=['sunny','clear','overcast','mist','drizzle','rain','flurries','snow'];
-const usage=['sweep 6 · sweep -6 · stop (walk only)','go r19c37/S  ·  turn 90  ·  here','time 18.5  ·  weather rain  ·  bloom on|off','day  ·  night  ·  rain  ·  snow  ·  reset','view 11  ·  gain 2  ·  final  ·  step','freeze  ·  resume  ·  stop  ·  channels','save A  ·  load A  ·  save B  ·  load B','stats  ·  near  ·  report  ·  help','Alt J / backquote · console    Alt F · freeze','Alt [ ] · jump    ↑ ↓ · command history'].join('\n');
+const usage=['sweep 6 hd · sweep -6 · pan 20 · stop (walk only)','glass r18c21/W r20c25/N · panes 0','go r19c37/S  ·  turn 90  ·  here','time 18.5  ·  weather rain  ·  bloom on|off','day  ·  night  ·  rain  ·  snow  ·  reset','view 11  ·  gain 2  ·  final  ·  step','freeze  ·  resume  ·  stop  ·  channels','save A  ·  load A  ·  save B  ·  load B','stats  ·  near  ·  report  ·  help','Alt J / backquote · console    Alt F · freeze','Alt [ ] · jump    ↑ ↓ · command history'].join('\n');
 const slots=new Map(),history=[],events=[],timings=[];
 let settings={},lastFrame=0,historyPos=0,installed=false;
 const round=n=>Math.round(n*100)/100;
@@ -101,18 +101,95 @@ function exportReport(data=report()){
  a.href=url;a.download='madison-frame-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);
  return 'Saved a local frame report'
 }
+// Raw channels are copied in the same task as replay, before presentation.
+// Report pixel counts, never infer a material defect from the ratio alone.
+let glassRows=[],scanning=false;
+async function glassCheck(keys){
+ const [l,g]=writable();
+ if(scanning||!keys.length||keys.length>300)throw Error('Choose 1–300 locations');
+ for(const key of keys)target(key);
+ modeId(l,62);modeId(l,60);
+ const probe=document.createElement('canvas'),ctx=probe.getContext('2d',{willReadFrequently:true});
+ if(!ctx)throw Error('No diagnostic canvas');
+ const prev=l.mode,was=l.hold,ticket=++seq;
+ const read=id=>{
+  l.change(id);check(g);
+  if(g.canvas.width!==probe.width||g.canvas.height!==probe.height)throw Error('Resolution changed');
+  ctx.drawImage(g.canvas,0,0);
+  return ctx.getImageData(0,0,probe.width,probe.height).data
+ };
+ scanning=true;glassRows=[];
+ try{
+  for(const key of keys){
+   if(ticket!==seq||document.hidden)break;
+   const n=await go(key,{freeze:true,view:0});
+   const w=probe.width=g.canvas.width,h=probe.height=g.canvas.height;
+   const mask=read(62),detail=read(60);
+   const stride=w*4;
+   let inner=0,nonzero=0,peak=0,lit=0;
+   for(let y=1;y<h-1;y++)for(let x=1,i=y*stride+4;x<w-1;x++,i+=4){
+    if(detail[i]>5)lit++;
+    if(mask[i]<250||mask[i-4]<250||mask[i+4]<250||mask[i-stride]<250||mask[i+stride]<250)continue;
+    inner++;if(detail[i]>5)nonzero++;peak=Math.max(peak,detail[i])
+   }
+   glassRows.push([key,inner,nonzero,peak,lit,w,h,n.backend]);
+   status('Glass '+glassRows.length+' / '+keys.length+' · '+key);
+   await new Promise(resolve=>requestAnimationFrame(resolve))
+  }
+  return 'Glass '+glassRows.length+' / '+keys.length+' · use panes 0 for results'
+ }finally{
+  scanning=false;l.hold=true;
+  try{if(!fault)l.change(prev)}finally{l.hold=was;l.refresh?.();el('#hold').textContent=was?'Resume':'Freeze'}
+ }
+}
+// Track runs of 1–6 very dark samples bounded by bright frames. The
+// horizontal extent helps distinguish isolated noise from larger flashes.
+function makeProbe(g,hd){
+ const c=document.createElement('canvas');
+ const scale=hd?Math.min(1,1920/g.canvas.width,1080/g.canvas.height):1;
+ const w=c.width=hd?Math.round(g.canvas.width*scale):160,h=c.height=hd?Math.round(g.canvas.height*scale):90;
+ const ctx=c.getContext('2d',{willReadFrequently:true});
+ const ages=new Uint8Array(w*h),maxByLength=[0,0,0,0,0,0];
+ let maxRun=0,probed=0,invalid=false,peakAll=0;
+ return {
+  sample(){
+   if(!ctx||invalid)return;
+   try{
+    ctx.drawImage(g.canvas,0,0,w,h);
+    const data=ctx.getImageData(0,0,w,h).data,counts=[0,0,0,0,0,0];
+    let lit=0,run=0;
+    for(let i=0,j=0;i<ages.length;i++,j+=4){
+     const y=(data[j]+2*data[j+1]+data[j+2])>>2,a=ages[i];
+     if(y>20)lit++;
+     if(i%w===0)run=0;
+     if(y>72&&a>=2){counts[a-2]++;maxRun=Math.max(maxRun,++run)}else run=0;
+     ages[i]=y>72?1:y<24&&a>0&&a<7?a+1:0
+    }
+    if(lit<100){invalid=true;return}
+    for(let k=0;k<6;k++)maxByLength[k]=Math.max(maxByLength[k],counts[k]);
+    peakAll=Math.max(peakAll,counts.reduce((a,b)=>a+b));probed++
+   }catch{invalid=true}
+  },
+  result(){
+   const valid=!invalid&&probed>=3;
+   return {samples:probed,probe:[w,h],peakDarkReturn:valid?maxByLength[0]:null,
+    peakByDuration:valid?maxByLength:null,peakAll:valid?peakAll:null,longestRow:valid?maxRun:null}
+  }
+ }
+}
 // Drive the normal player and stream. Never teleport between samples.
 let cancelSweep;
-async function sweep(arg){
- const meters=finite(arg,-14,14),[l,g]=writable(),p=g.player;
- if(Math.abs(meters)<.5)throw Error('Use sweep 0.5 to 14 metres, negative for reverse');
+async function sweep(arg,hd=false,pan=false){
+ const limit=pan?90:14;
+ const meters=finite(arg,-limit,limit),[l,g]=writable(),p=g.player;
+ if(Math.abs(meters)<.5)throw Error(pan?'Use pan ±0.5 to 90 degrees':'Use sweep 0.5 to 14 metres, negative for reverse');
  if(l.hold||g.state.mode!=='walk'||!p?.keys||p.keys.size||p.goal||p.chair||document.hidden)throw Error('Stand still in a live outdoor walking view');
  const key=meters>0?'KeyW':'KeyS',start=pos(),render=g.render,tick=p.tick,hadTick=Object.hasOwn(p,'tick');
- const probe=document.createElement('canvas');probe.width=160;probe.height=90;
- const ctx=probe.getContext('2d',{willReadFrequently:true});
+ const probe=makeProbe(g,hd);
+ let turned=0;
  const tiles=new Set();
- let frames=0,transitions=0,peak=0,probed=0,prior,older,stopped=false,invalid=false;
- const distance=()=>Math.hypot(g.state.x-start.x,g.state.z-start.z);
+ let frames=0,transitions=0,stopped=false;
+ const distance=()=>pan?Math.abs(turned):Math.hypot(g.state.x-start.x,g.state.z-start.z);
  const cancel=()=>{stopped=true};
  const valid=()=>!stopped&&!l.hold&&!document.hidden&&!g.interior&&g.state.mode==='walk'&&!p.keys.size&&!g.friends?.room&&!g.network?.connected;
  const sample=()=>{
@@ -120,26 +197,18 @@ async function sweep(arg){
   let activeFade=false;
   for(const id of g.stream?.fades?.pending?.keys()||[])if(String(id).startsWith('t')){tiles.add(id);activeFade=true}
   if(activeFade)transitions++;
-  if(!ctx||invalid)return;
-  try{
-   ctx.drawImage(g.canvas,0,0,160,90);
-   const data=ctx.getImageData(0,0,160,90).data;
-   const gray=new Uint8Array(160*90);
-   let dark=0,lit=0;
-   for(let i=0,j=0;i<gray.length;i++,j+=4){
-    const y=gray[i]=(data[j]+2*data[j+1]+data[j+2])>>2;
-    if(y>20)lit++;
-    if(older&&older[i]>72&&prior[i]<24&&y>72)dark++;
-   }
-   if(lit<100){invalid=true;return}
-   peak=Math.max(peak,dark);older=prior;prior=gray;probed++;
-  }catch{invalid=true}
+  probe.sample()
  };
- busy=true;cancelSweep=cancel;status('Walking '+meters+' m · Stop to cancel');
+ busy=true;cancelSweep=cancel;status((pan?'Turning '+meters+'°':'Walking '+meters+' m')+' · Stop to cancel');
  const deadline=performance.now()+12000;
  try{
   p.tick=function(...args){
    if(!valid()||distance()>=Math.abs(meters)||performance.now()>deadline)return tick.apply(this,args);
+   if(pan){
+    turned+=Math.sign(meters)*Math.min(.35,Math.abs(meters-turned));
+    g.state.yaw=(start.yaw+turned+360)%360;
+    return tick.apply(this,args)
+   }
    this.keys.add(key);
    try{return tick.apply(this,args)}finally{this.keys.delete(key)}
   };
@@ -147,7 +216,7 @@ async function sweep(arg){
   while(valid()&&distance()<Math.abs(meters)&&performance.now()<deadline){
    await new Promise(resolve=>requestAnimationFrame(resolve));check(g);ready();
   }
-  return {metres:round(distance()),completed:distance()>=Math.abs(meters),frames,fadeFrames:transitions,treeCells:[...tiles],samples:probed,peakDarkReturn:invalid||probed<3?null:peak};
+  return {...(pan?{degrees:round(turned)}:{metres:round(distance())}),completed:distance()>=Math.abs(meters),frames,fadeFrames:transitions,treeCells:[...tiles],...probe.result()};
  }finally{
   if(hadTick)p.tick=tick;else delete p.tick;
   g.render=render;busy=false;cancelSweep=undefined;
@@ -157,10 +226,18 @@ async function sweep(arg){
 }
 async function command(line){
  const text=String(line).trim();
- if(!text||text.length>160)throw Error('Enter a command or help');
+ if(!text||text.length>(/^glass\s/i.test(text)?4096:160))throw Error('Enter a command or help');
  const [op,...args]=text.split(/\s+/),name=op.toLowerCase(),arg=args.join(' ');
  if(name==='help')return usage;
- if(name==='sweep')return sweep(arg);
+ if(name==='panes'){
+  const offset=finite(arg||0,0,300);
+  if(!Number.isInteger(offset))throw Error('Use a whole row number');
+  return JSON.stringify(glassRows.slice(offset,offset+50))
+ }
+ if(scanning&&name!=='stop')throw Error('Glass check in progress');
+ if(name==='glass')return glassCheck(args);
+ if(name==='sweep')return args.length===2&&args[1]==='hd'?sweep(args[0],true):sweep(arg);
+ if(name==='pan')return sweep(arg,true,true);
  if(name==='stop'){cancelSweep?.();seq++;return 'Queue stopped after current position'}
  if(name==='go')return go(arg);
  if(name==='load')return load(arg.toUpperCase());

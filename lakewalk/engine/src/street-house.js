@@ -218,6 +218,12 @@ export function houseSpec(b,w,o={}){
           if(lod<2)m.quad([o[k],Y-.4,o[k+1]],[o[j],Y-.4,o[j+1]],[o[j],Y-.16,o[j+1]],[o[k],Y-.16,o[k+1]],white,ENAMEL)
         }
         m.flat([i],t,cover,13,4)
+        // Retain the original North Prospect chimney on the flat crown
+        // through all three LODs. The lower 46 cm are inside the roof.
+        if(id===439630183){
+          m.at(q.x,0,q.z,q.angle);
+          m.box(q.w*.17,t+.77,q.d*.2,.72,2.46,.72,0x8a5a49,STREET_BRICK,0,true)
+        }
       }
       if(stack&&lod<2&&!flat&&box){
         m.at(q.x,0,q.z,q.angle);

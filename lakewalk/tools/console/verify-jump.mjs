@@ -68,5 +68,28 @@ assert.equal(player.keys.size,0);assert.equal(player.tick,baseTick);assert.equal
 const back=api.command('sweep -1');player.tick();await api.command('stop');
 assert.equal((await back).completed,false);assert.equal(player.keys.size,0);assert.equal(player.tick,baseTick);
 console.log('Sweep, cancellation and control restoration OK');
+g.canvas={width:32,height:16};
+l.available.push(60,62);
+let signal=255;
+document.createElement=()=>({getContext:()=>({drawImage(){},getImageData(){
+ const data=new Uint8Array(32*16*4).fill(l.mode===60?0:signal);
+ if(l.mode===60)data[(32+2)*4]=10;
+ if(l.mode===0&&signal===1)data.fill(255,4*7);
+ return {data}
+}})});
+await assert.rejects(api.command('glass r0c99/N'));
+await assert.rejects(api.command('panes -1'));
+await assert.rejects(api.command('pan 100'));
+const prevView=l.mode;await api.command('glass r18c21/W r20c25/N');
+const rows=JSON.parse(await api.command('panes 0'));
+assert.deepEqual(rows.map(a=>a.slice(1,5)),[[420,1,10,1],[420,1,10,1]]);
+assert.equal(l.mode,prevView);assert(!l.hold);api.view(0);
+const spin=api.command('pan 1.4');
+for(const v of [255,1,1,255]){signal=v;player.tick();g.render(1/60)}
+const resultSpin=await spin;
+assert.equal(resultSpin.completed,true);assert.deepEqual(resultSpin.probe,[32,16]);
+assert.equal(resultSpin.peakDarkReturn,0);assert.equal(resultSpin.peakByDuration[1],7);assert.equal(resultSpin.longestRow,7);
+assert.equal(g.render,baseRender);assert.equal(player.tick,baseTick);
+console.log('Glass interior mask, HD multi-frame dark return, yaw sweep and state cleanup OK');
 fail=true;await assert.rejects(api.go('r10c2/S'));fail=false;faultHandler();await assert.rejects(api.go('r10c2/N'));
 console.log('mock runtime: startup, heading, view, freeze, queue, cancellation, busy lock, context loss OK');

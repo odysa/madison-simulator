@@ -241,8 +241,33 @@ export class Campus {
     for(const o of this.piersGrid.get(x,z))if(inPolygon(o,x,z))return o===this.swimPier?swim.level:.86;
     return 0;
   }
+  // Chamberlain Avenue, house 442675605. The walkable deck starts
+  // behind the pickets. Leave the terrain sample under the front edge
+  // intact because the porch builder uses it to measure both risers.
+  chamberlainFloor(x,z,y){
+    const deck=22.66+.45;
+    if(z>=719.23)return Math.max(y,deck);
+    if(x< -3024.4||x> -3022.233333333333)return y;
+    if(z>=718.87)return Math.max(y,deck);
+    const ground=this.altitude(-3020.85,719.15);
+    return Math.max(y,(deck+ground)*.5)
+  }
+  chamberlainWall(x,z,r){
+    // The two returns meet the wall. Keep the western stair bay open,
+    // including the passage behind the first post leading to the door.
+    const west=-3024.55,east=-3017.15,bay=(east-west)/3;
+    const front=719.23,gate=west+bay;
+    if(z>front-r&&z<721+r&&
+       (Math.abs(x-west)<r+.025||Math.abs(x-east)<r+.025))return true;
+    if(Math.abs(z-front)<r+.025&&x>gate-r&&x<east+r)return true;
+    if(Math.abs(z-719.25)<r+.075){
+      for(let i=0;i<3;i++)if(Math.abs(x-(east-.09-i*bay))<r+.075)return true
+    }
+    return false
+  }
   floor(x,z){
     const y=this.altitude(x,z);
+    if(x>=-3024.55&&x<=-3017.15&&z>=718.595&&z<=721)return this.chamberlainFloor(x,z,y);
     if(x> -115&&x< -108&&z>44&&z<55)return courtFloor(x,z,y);
     if(x> -1790&&x< -1726&&z> -106&&z<178)return creekLevel(x,z,y);
     return unionFloor(x,z,driveFloor(x,z,Math.max(y,this.deck(x,z))));
@@ -251,6 +276,7 @@ export class Campus {
     const v=r+.46;this.solid.insert({x,z,r,type},x-v,z-v,x+v,z+v)
   }
   collide(x,z,r=.26){
+    if(x>=-3025-r&&x<=-3017+r&&z>=719-r&&z<=721+r&&this.chamberlainWall(x,z,r))return 'wall';
     if(x<this.minX||z<this.minZ||z>this.maxZ)return 'boundary';
     if(x>this.maxX&&(!this.east||z<this.east.north||z>this.east.south||x>this.east.east))return 'boundary';
     if(this.floor(x,z)<.14)return 'lake';

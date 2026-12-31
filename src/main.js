@@ -1,4 +1,4 @@
-import {track} from './posthog.js';
+import {initAnalytics,track} from './posthog.js';
 import './style.css';
 import './hud.css';
 import {profiling} from '../devtool/perf/enabled.js';
@@ -802,6 +802,7 @@ async function travel(destination=origin,to,activity){
   if(view==='loading')return;
   if(backToSeat())return;
   const launch=!activity&&view==='title';
+  const launchMode=panelName==='online'||invitation(location.hash)?'online':'solo';
   const hunt=activity?.hunt||launch&&onLand(state.mode)&&!invitation(location.hash)&&initialFlock;
   // The online join waits for a playable frame before opening the socket.
   // Leave its hunt accessible from the counter without pausing that join.
@@ -850,7 +851,10 @@ async function travel(destination=origin,to,activity){
       // Direct interior links should not start a district build or spend
       // a frame compiling the outdoor scene just to cover it immediately.
       view='title';
-      if(await enter(visit)){friends.welcome();if(table)playPool();return}
+      if(await enter(visit)){
+        if(launch)track('game_entered',{mode:launchMode});
+        friends.welcome();if(table)playPool();return
+      }
       view='loading';loading.hidden=false;
       loading.querySelector('strong').textContent=destination.name
     }
@@ -868,6 +872,7 @@ async function travel(destination=origin,to,activity){
     loading.style.setProperty('--progress',1);
     await frame();
     screen('game');
+    if(launch)track('game_entered',{mode:launchMode});
     if(seating&&indoors.seat)indoors.sit();
     if(!course&&!flock.hunt&&!play)firstWalk();
     friends.welcome();
@@ -1445,8 +1450,15 @@ function dispatch(what){
   if(view==='loading')return;
   if(what!=='sound'&&audio.enabled&&audio.ctx?.state!=='running')audio.init();
   switch(what){
-    case 'play':travel();break;
-    case 'online':if(view==='title'&&!$('#play-online').disabled)popup('online');break;
+    case 'play':
+      if(view==='title')track('play_clicked',{mode:invitation(location.hash)?'online':'solo'});
+      travel();break;
+    case 'online':
+      if(view==='title'&&!$('#play-online').disabled){
+        track('play_clicked',{mode:'online'});
+        popup('online')
+      }
+      break;
     case 'join-world':joinWorld();break;
     case 'start-prop-hunt':
       if(panelName==='activities'){
@@ -1770,6 +1782,7 @@ canvas.addEventListener('webglcontextlost',e=>{
 
 decorate();
 featureGames($('#featured'));
+initAnalytics();
 launchChoices();
 window.addEventListener('hashchange',()=>{if(view==='title')launchChoices()});
 window.addEventListener('online',()=>{if(view==='title'&&!panelName)launchChoices()});

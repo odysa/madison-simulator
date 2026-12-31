@@ -161,7 +161,6 @@ export function page(key,{origin,settings,audio,touch,area,character,race,flock}
     case 'flock':return [flock.hunt.complete?'Flock reunited':'Find the flock',flock.info()];
     case 'regatta':return [race.run.course.name,race.info()];
     case 'market':return ['Food & shops','<section id="market"></section>'];
-    case 'chat':return ['Campus chat','<section id="world-chat"></section>'];
     case 'online':return ['Public campus',`
       ${characterPanel(settings.character,true)}
       <p class="note">${worldPrivacy}</p>

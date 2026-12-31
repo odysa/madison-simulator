@@ -127,7 +127,24 @@ try{
   await game.keyboard.type('pmvb');
   assert.equal(await message.inputValue(),'wpmvb');
   assert.equal(await game.evaluate(()=>tour.state.mode),'walk');
-  assert.equal(await game.locator('#panel[open][data-name=chat]').count(),1);
+  assert.equal(await game.locator('#panel[open]').count(),0);
+  assert.equal(await game.evaluate(()=>tour.view()),'game');
+  // Chat owns letters and IME candidate selection. Driving still receives
+  // arrows, including releases, while the input has keyboard focus.
+  assert.deepEqual(await game.evaluate(()=>{
+    const {state,player}=tour,mode=state.mode;
+    const key=(type,isComposing=false)=>document.activeElement.dispatchEvent(
+      new KeyboardEvent(type,{code:'ArrowLeft',bubbles:true,cancelable:true,isComposing}));
+    try{
+      state.mode='hotdog';
+      key('keydown',true);
+      const composing=player.keys.has('ArrowLeft');
+      key('keydown');
+      const steering=player.keys.has('ArrowLeft');
+      key('keyup');
+      return [composing,steering,player.keys.has('ArrowLeft')]
+    }finally{state.mode=mode}
+  }),[false,true,false]);
   const hello='你好，湖边见！',reply='<em>马上到！</em>';
   await message.fill(hello);
   await game.keyboard.press('Enter');

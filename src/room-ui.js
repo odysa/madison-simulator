@@ -307,7 +307,6 @@ export class Friends{
     if(room.status!=='live')this.gestures.reset();
     this.updateButton();
     if(room.closed){
-      if(this.panel.open&&this.panel.dataset.name==='chat')this.dismiss();
       this.cleanup();
       if(this.open)this.mount();
       else if(room.status==='unavailable'){

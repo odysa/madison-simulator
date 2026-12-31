@@ -258,6 +258,7 @@ function mode(to){
 }
 function unlock(){if(document.pointerLockElement)document.exitPointerLock?.()}
 function stop(){
+  friends?.chat?.close();
   friends?.gestures.reset();
   game?.snack?.quiet();
   game?.fishing?.suspend();
@@ -308,6 +309,7 @@ async function joinWorld(){
   })
 }
 function screen(to,{unavailable=false}={}){
+  if(to!=='game')friends?.chat?.close();
   photoSession.reset();
   view=to;title.hidden=to!=='title';hud.hidden=to!=='game';
   $('#photo').hidden=to!=='photo';$('#tools').hidden=to==='photo';
@@ -967,13 +969,20 @@ function rayOptions(){
   }
 }
 function popup(name,error){
+  if(name==='chat'&&friends?.chat){
+    if(panelName)dismiss();
+    if(view==='game'){
+      unlock();
+      friends.chat.mount()
+    }
+    return
+  }
   previous=panelName==='pause'&&name!=='pause'&&name!=='error'?'pause':'';
   if(view==='game'){view='pause';stop()}
   panelName=name;
   showPage(name,{origin,settings,audio,touch,area,error,character:game?.character??settings.character??defaultCharacter(),race,flock},!!previous);
   if(name==='friends')friends?.mount();
   if(name==='gestures')friends.gestures.mount();
-  if(name==='chat')friends.chat.mount();
   if(name==='options')rayOptions()
 }
 function dismiss(silent=false,back=false){
@@ -1230,11 +1239,22 @@ window.addEventListener('keydown',e=>{
     if((key==='KeyH'||e.key==='?')&&panelName==='help'&&!e.repeat)dismiss(false,true);
     return
   }
+  if(friends?.chat?.open){
+    if(e.isComposing||e.keyCode===229)return;
+    if(key==='Escape'){
+      e.preventDefault();friends.chat.close();canvas.focus({preventScroll:true});return
+    }
+    if(friends.chat.view.contains(e.target)){
+      // Leave text editing and IME selection alone. Only steering keys
+      // reach the normal movement handler while driving.
+      if(state.mode!=='hotdog'||!key.startsWith('Arrow')||e.shiftKey)return
+    }
+  }
   if(view==='map'){
     if(key==='Escape'||key==='KeyM'){e.preventDefault();if(!e.repeat)atlas.close()}
     return
   }
-  if(e.target instanceof HTMLInputElement&&key!=='Escape'&&key!=='KeyP'&&key!=='Enter')return;
+  if(e.target instanceof HTMLInputElement&&e.target!==friends?.chat?.input&&key!=='Escape'&&key!=='KeyP'&&key!=='Enter')return;
   if(key==='Slash'&&!e.shiftKey&&!e.repeat&&view==='game'&&friends?.chat){
     e.preventDefault();dispatch('chat');return
   }

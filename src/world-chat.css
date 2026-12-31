@@ -136,34 +136,45 @@ body:has(dialog[open],#photo:not([hidden])) :is(#chat-preview,#chat-bubbles){dis
   width:100%;min-height:42px;border:1px solid var(--edge-line);border-radius:12px;
   color:#234a3d;font-size:15px;margin-top:12px
 }
-#panel[data-name=chat]{width:min(480px,calc(100% - 24px))}
-#panel[data-name=chat] header{margin-bottom:10px}
-#world-chat p{font-size:14px}
+/* Keep the roadway visible. The same log scrolls back through all 50 messages. */
+#world-chat{
+  position:absolute;left:var(--edge);bottom:calc(var(--btm) + max(var(--atlas-diameter) + 32px,var(--run-clearance,0px)));
+  display:flex;flex-direction:column;z-index:4;pointer-events:auto;width:min(354px,41vw);padding:7px;border-radius:16px;
+  background:#14241fe8;color:var(--cream);border:1px solid #fff7e646;box-shadow:0 3px 18px #130b0345
+}
 #world-chat-log{
-  list-style:none;padding:0;margin:15px 0;height:clamp(110px,40dvh,365px);
-  overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
-  border-block:1px solid var(--edge-line);font-size:15px
+  list-style:none;padding:0 4px;margin:0;max-height:min(100px,15dvh);font-size:14px;
+  overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;touch-action:pan-y
 }
-#world-chat-log:empty:after{
-  content:"Say hello to campus";display:grid;place-items:center;height:100%;
-  font:500 21px var(--serif);color:#756758
-}
-#world-chat-log li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;padding:10px 4px}
-#world-chat-log li+li{border-top:1px solid var(--edge-line)}
-#world-chat-log strong{display:flex;align-items:center;gap:6px;font-size:13px;overflow-wrap:anywhere}
-#world-chat-log strong:before{content:"";background:var(--bird);width:9px;height:9px;border-radius:50%;flex:none}
-#world-chat-log bdi{grid-row:2;grid-column:1/-1;overflow-wrap:anywhere;user-select:text;white-space:pre-wrap}
-#world-chat-log button,.chat-feedback button{color:#7c3227;font-size:13px;min-height:24px;padding:0 6px}
-#world-chat form{display:flex;gap:9px}
-.chat-feedback [role=status]{overflow-wrap:anywhere}
+#world-chat-log:not(:empty){margin-bottom:6px}
+#world-chat-log li{display:flex;align-items:baseline;gap:6px;padding:3px}
+#world-chat-log strong{color:#ffda95;font-size:13px;max-width:32%;overflow-wrap:anywhere}
+#world-chat-log bdi{flex:1;min-width:0;overflow-wrap:anywhere;user-select:text;white-space:pre-wrap}
+#world-chat-log button,.chat-feedback button{color:#ffda95;font-size:12px;min-height:24px;padding:0 3px}
+#world-chat form{display:flex;gap:5px;margin-right:36px}
+#world-chat .chat-exit{position:absolute;right:5px;bottom:8px;width:34px;height:36px}
 #world-message{
-  flex:1;min-width:0;user-select:text;border-radius:12px;border:1px solid #5435134d;
-  padding:10px 12px;color:var(--ink);font:500 16px 'DM Sans Variable',sans-serif;background:#fffef9
+  flex:1;min-width:0;user-select:text;border-radius:10px;border:1px solid #fff5;
+  padding:7px 9px;color:white;font:500 16px 'DM Sans Variable',sans-serif;background:#0b1716b3
 }
-#world-chat form button{width:44px;height:44px;color:var(--cream);background:#234a3d;border-radius:12px}
+#world-message::placeholder{color:#f5f2dfc9}
+#world-chat form button{width:38px;height:38px;color:#31251c;background:var(--sun);border-radius:10px}
 #world-chat form button:disabled{opacity:.55;cursor:default}
-.chat-feedback{display:flex;justify-content:space-between;gap:6px;margin-top:7px;color:#7c3227;font-size:13px}
-.chat-feedback small{font-size:12px;color:#695d50;white-space:nowrap}
+.chat-feedback{display:flex;gap:5px;justify-content:space-between;font-size:13px;color:#ffda95}
+.chat-feedback [role=status]{overflow-wrap:anywhere}
+.chat-feedback small{white-space:nowrap}
+.chat-feedback:has([role=status]:empty) small:not(.near-limit){display:none}
+#world-chat .chat-feedback{order:-1}
+@media(max-width:750px),(max-height:570px){
+  #world-chat{bottom:calc(var(--btm) + 132px);width:min(306px,100vw - 2 * var(--edge))}
+}
+@media(max-height:480px) and (orientation:landscape){
+  #world-chat{bottom:var(--btm);width:clamp(232px,40vw,306px)}
+  #world-chat-log{max-height:36px}
+}
+@media(pointer:coarse) and (max-height:480px) and (orientation:landscape){
+  #world-chat{left:calc(var(--edge) + 103px);width:min(280px,100vw - 2 * var(--edge) - 215px)}
+}
 @media(max-width:920px){
   body:has(#tools [data-do=chat]:not([hidden])) #compass{display:none}
 }

@@ -21,7 +21,7 @@ import '/src/drone.css';
 import '/src/gestures.css';
 import {SailingPanel} from '/src/sailing-panel.js';
 import '/src/indoors.css';
-import {decorate,showPage,$} from '/src/interface.js';
+import {decorate,$} from '/src/interface.js';
 import {WorldChat} from '/src/world-chat.js';
 decorate();
 document.body.classList.add('playing','still');
@@ -39,7 +39,7 @@ $('#tools [data-do=pause]').hidden=$('#tools [data-do=friends]').hidden=false;
 const room=window.room={public:true,status:'live',seat:2,peers:new Map(),chat(text){this.sent=text;return true}};
 for(const seat of [1,3,4,5])room.peers.set(String(seat),{seat});
 const chat=window.chat=new WorldChat(room);
-$('#tools [data-do=chat]').onclick=()=>{showPage('chat',{});chat.mount()};
+$('#tools [data-do=chat]').onclick=()=>chat.mount();
 window.anchor=(id='3',x=Math.round(innerWidth*.58),y=Math.round(innerHeight*.51))=>{
   const label=$('.friend-label')||document.createElement('span');
   label.className='friend-label';
@@ -82,6 +82,15 @@ async function exercise(touch){
     await page.setViewportSize({width,height});
     await page.evaluate(()=>chat.hud.read());
     await checkIcon();
+    const fits=await page.evaluate(()=>{
+      chat.mount();
+      const r=chat.view.getBoundingClientRect(),stick=document.querySelector('#stick').getBoundingClientRect();
+      const fits=r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&
+        (r.left>=stick.right||r.bottom<=stick.top)&&chat.view.scrollWidth<=chat.view.clientWidth+1;
+      chat.close();
+      return fits
+    });
+    assert(fits,'Chat obscures controls at '+width+'x'+height);
     await page.evaluate(()=>{
       anchor();
       say(9,'Anyone biking to Picnic Point?');
@@ -136,16 +145,19 @@ async function exercise(touch){
   await bubble.waitFor();
   assert.equal(await bubble.textContent(),'<em>您好 🌊</em>');
   assert.equal(await page.locator('#hud em').count(),0);
-  // Pressing the message itself opens the normal chat dialog.
+  // Pressing the message itself opens the chat beside the game.
   const rect=await rows.last().boundingBox();
   const point=[rect.x+rect.width*.55,rect.y+rect.height/2];
   if(touch)await page.touchscreen.tap(...point);else await page.mouse.click(...point);
   await page.locator('#world-message:focus').waitFor();
   assert(!await badge.isVisible());
+  assert.equal(await page.locator('#panel[open]').count(),0);
+  const dock=await page.locator('#world-chat').boundingBox();
+  assert(dock.x+dock.width<640&&dock.height<216);
   const log=page.locator('#world-chat-log');
   assert.equal(await log.locator('li:last-child strong').textContent(),'Mei');
   await log.locator('li:last-child button').click();
-  await page.evaluate(()=>{say(3,'blocked','Mei');document.getElementById('panel').close()});
+  await page.evaluate(()=>{say(3,'blocked','Mei');chat.close()});
   assert(!await feed.isVisible());
   assert.equal(await page.locator('[data-sender="3"]').count(),0);
   await page.evaluate(()=>{
@@ -170,7 +182,7 @@ async function exercise(touch){
   await page.evaluate(()=>say(2,'Nice day'));
   assert.equal(await page.inputValue('#world-message'),'');
   await page.evaluate(()=>{
-    document.getElementById('panel').close();
+    chat.close();
     say(1,'The Union is on your right','Ari');
     say(4,'Over here by the steps','Ari');
     chat.project([{id:'1',x:503,y:346,half:33},{id:'4',x:631,y:345,half:33}])

@@ -11,14 +11,16 @@ export class WorldChat{
     this.button=document.querySelector('#tools [data-do=chat]');
     this.button.hidden=false;
     this.hud=new ChatHUD(room,this.button);
-    this.panel=document.getElementById('panel');
-    this.view=document.createElement('div');
+    this.view=document.createElement('section');
+    this.view.id='world-chat';
+    this.view.setAttribute('aria-label','Public campus chat');
+    this.button.setAttribute('aria-expanded','false');
     this.view.innerHTML=`
-      <p>Everyone on campus can read your messages. Keep personal details private.</p>
+      <button class="chat-exit" aria-label="Close chat" aria-keyshortcuts="Escape">${icon('X',17)}</button>
       <ol id="world-chat-log" role="log" aria-label="Campus messages"></ol>
       <form>
         <input id="world-message" aria-label="Message everyone" autocomplete="off" maxlength="${2*CHAT_LIMIT}"
-          enterkeyhint="send" placeholder="Message everyone…">
+          enterkeyhint="send" placeholder="Message everyone…" title="Public campus chat. Keep personal details private.">
         <button aria-label="Send message">${icon('ArrowUp',21)}</button>
       </form>
       <div class="chat-feedback"><span role="status"></span><small></small></div>`;
@@ -27,13 +29,26 @@ export class WorldChat{
     this.status=this.view.querySelector('[role=status]');
     this.count=this.view.querySelector('small');
     this.form=this.view.querySelector('form');
+    this.view.querySelector('.chat-exit').onclick=()=>{
+      this.close();document.getElementById('game').focus({preventScroll:true})
+    };
+    this.view.hidden=true;
+    document.getElementById('hud').append(this.view);
+    this.hud.resize.observe(this.view);
     this.input.oninput=()=>this.updateCount();
     this.form.onsubmit=e=>{e.preventDefault();this.send()};
     room.onChat=packet=>this.receive(packet);
     this.sync()
   }
+  get open(){return !this.view.hidden}
+  close(){
+    if(!this.open)return;
+    this.view.hidden=true;
+    this.button.setAttribute('aria-expanded','false')
+  }
   mount(){
-    document.getElementById('world-chat').append(this.view);
+    this.view.hidden=false;
+    this.button.setAttribute('aria-expanded','true');
     this.hud.read();
     this.log.scrollTop=this.log.scrollHeight;
     this.input.focus({preventScroll:true})
@@ -54,6 +69,7 @@ export class WorldChat{
   }
   updateCount(){
     const n=Array.from(this.input.value.trim()).length;
+    this.count.classList.toggle('near-limit',n>=CHAT_LIMIT-20);
     this.count.textContent=n+' / '+CHAT_LIMIT;
     this.status.textContent=this.state!=='live'?'Connecting…':n>CHAT_LIMIT?'Shorten your message.':'';
     this.form.querySelector('button').disabled=!n||n>CHAT_LIMIT||this.state!=='live'
@@ -117,7 +133,7 @@ export class WorldChat{
     log.append(item);
     if(log.childElementCount>50)log.firstElementChild.remove();
     this.hud.speak(String(from),chat,self);
-    if(!this.panel.open||!this.view.isConnected){
+    if(!this.open){
       if(!self)this.hud.incoming(String(from),name,color,chat)
     }else if(follow||self)log.scrollTop=log.scrollHeight
   }
@@ -125,7 +141,7 @@ export class WorldChat{
     clearTimeout(this.timeout);
     this.room.onChat=null;
     this.state='left';
-    this.hud.dispose();
+    this.close();this.hud.dispose();
     this.button.hidden=true;
     this.log.replaceChildren();this.muted.clear();
     this.view.remove()

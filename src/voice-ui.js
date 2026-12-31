@@ -35,10 +35,10 @@ export function voicePanelMarkup(voice,room){
     </div>
     <small class="voice-card-note">${note}</small>
     ${unsupported?'':`<div class="voice-mix">
-      <label><span>Voice<output data-voice-vol-out>${Math.round((voice?.volume??1)*100)}%</output></span>
-        <input type="range" data-voice-volume min="0" max="200" step="5" value="${Math.round((voice?.volume??1)*100)}" aria-label="Voice chat volume"></label>
-      <label><span>Background<output data-bg-vol-out>${Math.round((voice?.audio?.volume??1)*100)}%</output></span>
-        <input type="range" data-bg-volume min="0" max="100" step="5" value="${Math.round((voice?.audio?.volume??1)*100)}" aria-label="Background sound volume"></label>
+      <label><span>Voice chat<output data-voice-vol-out>${Math.round((voice?.volume??1)*100)}%</output></span>
+        <input type="range" data-voice-volume min="0" max="200" step="5" value="${Math.round((voice?.volume??1)*100)}" aria-label="Voice chat volume" aria-description="Other players’ voices only. Your microphone stays unchanged."></label>
+      <label><span>Game sounds<output data-bg-vol-out>${Math.round((voice?.audio?.volume??1)*100)}%</output></span>
+        <input type="range" data-bg-volume min="0" max="100" step="5" value="${Math.round((voice?.audio?.volume??1)*100)}" aria-label="Game sounds volume" aria-description="Lake, birds, footsteps and vehicles."></label>
     </div>`}
   </div>`
 }

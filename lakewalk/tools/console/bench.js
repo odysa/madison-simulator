@@ -1,6 +1,6 @@
 // Runtime extensions scoped to the existing lab. No eval or arbitrary property writes.
 const skies=['sunny','clear','overcast','mist','drizzle','rain','flurries','snow'];
-const usage=['go r19c37/S  ·  turn 90  ·  here','time 18.5  ·  weather rain  ·  bloom on|off','day  ·  night  ·  rain  ·  snow  ·  reset','view 11  ·  gain 2  ·  final  ·  step','freeze  ·  resume  ·  stop  ·  channels','save A  ·  load A  ·  save B  ·  load B','stats  ·  near  ·  report  ·  help','Alt J / backquote · console    Alt F · freeze','Alt [ ] · jump    ↑ ↓ · command history'].join('\n');
+const usage=['sweep 6 · sweep -6 · stop (walk only)','go r19c37/S  ·  turn 90  ·  here','time 18.5  ·  weather rain  ·  bloom on|off','day  ·  night  ·  rain  ·  snow  ·  reset','view 11  ·  gain 2  ·  final  ·  step','freeze  ·  resume  ·  stop  ·  channels','save A  ·  load A  ·  save B  ·  load B','stats  ·  near  ·  report  ·  help','Alt J / backquote · console    Alt F · freeze','Alt [ ] · jump    ↑ ↓ · command history'].join('\n');
 const slots=new Map(),history=[],events=[],timings=[];
 let settings={},lastFrame=0,historyPos=0,installed=false;
 const round=n=>Math.round(n*100)/100;
@@ -101,12 +101,67 @@ function exportReport(data=report()){
  a.href=url;a.download='madison-frame-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);
  return 'Saved a local frame report'
 }
+// Drive the normal player and stream. Never teleport between samples.
+let cancelSweep;
+async function sweep(arg){
+ const meters=finite(arg,-14,14),[l,g]=writable(),p=g.player;
+ if(Math.abs(meters)<.5)throw Error('Use sweep 0.5 to 14 metres, negative for reverse');
+ if(l.hold||g.state.mode!=='walk'||!p?.keys||p.keys.size||p.goal||p.chair||document.hidden)throw Error('Stand still in a live outdoor walking view');
+ const key=meters>0?'KeyW':'KeyS',start=pos(),render=g.render,tick=p.tick,hadTick=Object.hasOwn(p,'tick');
+ const probe=document.createElement('canvas');probe.width=160;probe.height=90;
+ const ctx=probe.getContext('2d',{willReadFrequently:true});
+ const tiles=new Set();
+ let frames=0,transitions=0,peak=0,probed=0,prior,older,stopped=false,invalid=false;
+ const distance=()=>Math.hypot(g.state.x-start.x,g.state.z-start.z);
+ const cancel=()=>{stopped=true};
+ const valid=()=>!stopped&&!l.hold&&!document.hidden&&!g.interior&&g.state.mode==='walk'&&!p.keys.size&&!g.friends?.room&&!g.network?.connected;
+ const sample=()=>{
+  frames++;
+  let activeFade=false;
+  for(const id of g.stream?.fades?.pending?.keys()||[])if(String(id).startsWith('t')){tiles.add(id);activeFade=true}
+  if(activeFade)transitions++;
+  if(!ctx||invalid)return;
+  try{
+   ctx.drawImage(g.canvas,0,0,160,90);
+   const data=ctx.getImageData(0,0,160,90).data;
+   const gray=new Uint8Array(160*90);
+   let dark=0,lit=0;
+   for(let i=0,j=0;i<gray.length;i++,j+=4){
+    const y=gray[i]=(data[j]+2*data[j+1]+data[j+2])>>2;
+    if(y>20)lit++;
+    if(older&&older[i]>72&&prior[i]<24&&y>72)dark++;
+   }
+   if(lit<100){invalid=true;return}
+   peak=Math.max(peak,dark);older=prior;prior=gray;probed++;
+  }catch{invalid=true}
+ };
+ busy=true;cancelSweep=cancel;status('Walking '+meters+' m · Stop to cancel');
+ const deadline=performance.now()+12000;
+ try{
+  p.tick=function(...args){
+   if(!valid()||distance()>=Math.abs(meters)||performance.now()>deadline)return tick.apply(this,args);
+   this.keys.add(key);
+   try{return tick.apply(this,args)}finally{this.keys.delete(key)}
+  };
+  g.render=function(...args){const result=render.apply(this,args);if(valid())sample();return result};
+  while(valid()&&distance()<Math.abs(meters)&&performance.now()<deadline){
+   await new Promise(resolve=>requestAnimationFrame(resolve));check(g);ready();
+  }
+  return {metres:round(distance()),completed:distance()>=Math.abs(meters),frames,fadeFrames:transitions,treeCells:[...tiles],samples:probed,peakDarkReturn:invalid||probed<3?null:peak};
+ }finally{
+  if(hadTick)p.tick=tick;else delete p.tick;
+  g.render=render;busy=false;cancelSweep=undefined;
+  if(!p.keys.size&&g.state.mode==='walk'&&!g.interior)p.stop();
+  resetTiming()
+ }
+}
 async function command(line){
  const text=String(line).trim();
  if(!text||text.length>160)throw Error('Enter a command or help');
  const [op,...args]=text.split(/\s+/),name=op.toLowerCase(),arg=args.join(' ');
  if(name==='help')return usage;
- if(name==='stop'){seq++;return 'Queue stopped after current position'}
+ if(name==='sweep')return sweep(arg);
+ if(name==='stop'){cancelSweep?.();seq++;return 'Queue stopped after current position'}
  if(name==='go')return go(arg);
  if(name==='load')return load(arg.toUpperCase());
  const [l,g]=writable();

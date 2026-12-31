@@ -1,53 +1,134 @@
-// Gears and revs of the motorcycle, for its sound and its dash. The gearbox
-// shifts by itself, so there is nothing to learn.
-//   engine.update({speed,throttle,brake},dt);  // every frame: m/s, 0..1, 0..1
-//   engine.gear is 0 in neutral, engine.rpm, engine.load is 0 shut to 1 wide open
-import {TAU,clamp,mix} from './geo.js';
-import {wheels} from './motorcycle-shape.js';
+// Engine, clutch and gearbox of the motorcycle. ride.js moves it with their push, and its sound and
+// its dash follow them. The gearbox shifts by itself, so there is nothing to learn.
+//   const engine=new Engine(bike);                  // bike from motorcycle-garage.js
+//   engine.turn(speed,pace,dt);                     // a small step: gear, clutch, revs. m/s and s
+//   engine.push(force);                             // open the throttle for this push of the rear
+//                                                   // wheel, in N. Returns what comes of it
+//   engine.update({speed,throttle,brake,pace},dt);  // both, where the speed is given
+// pace is 0 in town, 1 with an open throttle and -1 for braking hard.
+// To read: rpm, gear (0 neutral), load (0 shut to 1 wide open), clutch (0 open to 1 closed), cut (1
+// while a shift cuts the spark), limiting, running (false while the starter turns), speed, and
+// flap (1 open) in the silencer.
+import {clamp,mix} from './geo.js';
+import {growth} from './motorcycle-frame.js';
 
-// Overall gearing typical of a midweight twin, as crank rpm at 1 m/s.
-export const ratios=[15.66,11.02,8.57,7.14,6.2,5.47];
-export const perMeter=[0,...ratios.map(r=>r*60/(TAU*wheels.rear.r))];
-export const idle=1300,redline=10000;
-// Shift up here at an easy pace, later with an open throttle, and back down
-// well below, so that a steady speed never hunts between two gears.
-const shiftUp=[-1,20,33,47,60,75].map(v=>v/3.6),settle=.4;
+// Straight between the points of a table, level beyond its ends.
+const at=(table,x)=>{
+  let i=1;while(i<table.length-1&&x>table[i][0])i++;
+  const [a,b]=table[i-1],[c,d]=table[i];
+  return mix(b,d,clamp((x-a)/(c-a)))
+};
+// Seconds between two shifts in town, so that a steady speed never hunts between two gears.
+const settle=.4;
 
 export class Engine{
-  constructor(){this.reset()}
-  reset(){
-    this.gear=0;this.rpm=idle;
-    this.load=this.pull=this.last=this.rest=this.hold=this.time=0
+  constructor(bike){
+    this.bike=bike;this.gears=bike.engine.ratios.length;this.up=[-1,...bike.engine.shift].map(v=>v/3.6);
+    this.running=true;this.reset()
   }
-  update({speed=0,throttle=0,brake=0}={},dt=0){
+  // Getting on: the starter turns for a second.
+  start(){this.running=false;this.whirr=1;this.reset()}
+  reset(){
+    this.gear=this.load=this.clutch=this.cut=this.speed=this.open=0;
+    this.slip=true;this.wanted=this.limiting=this.blip=false;
+    this.gap=this.hold=this.since=this.rest=this.pull=this.time=0;this.drive=1;
+    this.rpm=this.turns=this.running?this.bike.engine.idle:0;this.flap=this.bike.engine.flap?0:1
+  }
+  // Revs in a gear while the clutch holds.
+  revs(v,gear){return v*this.bike.perMeter[gear]/(1+growth*v*v)}
+  // Turning the crank faster takes push, as if this much more weight had to move, in kg. The dyno
+  // has already taken off what it takes in the gear of its run.
+  get inertia(){
+    const {bike:{engine:{ratios,inertia:[crank,dyno]},ride:{radius}},gear,speed:v}=this;
+    return this.slip||!gear?0:crank*(ratios[gear-1]**2-ratios[dyno-1]**2)/(radius*(1+growth*v*v))**2
+  }
+  turn(speed,pace,dt){
+    const {idle,clutch:[launch,ramp,bite],flap}=this.bike.engine,v=Math.abs(speed),last=this.speed;
+    this.speed=v;this.pace=pace;this.dt=dt;this.time+=dt;
+    if(!this.running){
+      this.rpm=mix(this.rpm,300+40*Math.sin(this.time*25),1-Math.exp(-dt*12));
+      if((this.whirr-=dt)>0)return;
+      this.running=true
+    }
+    this.pull=mix(this.pull,clamp((v-last)/dt,-9,9),1-Math.exp(-dt*7));
+    this.hold=Math.max(0,this.hold-dt);
+    this.rest=v<.3&&!this.wanted?this.rest+dt:0;
+    this.choose(v,last,pace,dt);
+    // No drive while it shifts.
+    const off=Math.min(this.gap,dt);this.gap-=off;this.drive=1-off/dt;
+    const geared=this.revs(v,this.gear),shifting=off>0;
+    // Pulling away, the clutch slips at steady revs until the wheel has caught up.
+    if(geared<idle*1.1&&!this.slip||!this.gear){this.slip=true;this.since=0}
+    const held=pace>0?launch:idle*1.35+200;
+    if(this.slip&&geared>=held)this.slip=false;
+    this.since=this.slip&&this.wanted?this.since+dt:0;
+    this.bite=!this.slip?1:this.since?Math.min(1,bite+(1-bite)*this.since/ramp):0;
+    this.clutch=shifting&&!this.quiet?0:this.bite;
+    this.turns=!this.slip?geared:this.since?held:Math.max(idle,geared);
+    const lope=this.gear?0:14*Math.sin(this.time*6.3)+9*Math.sin(this.time*15.1);
+    this.rpm=mix(this.rpm,this.turns+lope,1-Math.exp(-dt*(shifting?3/this.span:this.slip?12:60)));
+    this.cut=shifting&&!this.blip?1:0;
+    if(flap)this.flap=mix(this.flap,clamp((this.rpm-flap[0])/(flap[1]-flap[0])),1-Math.exp(-dt*9))
+  }
+  choose(v,last,pace,dt){
+    const {gears,up,gear}=this,{best,redline}=this.bike.engine;
+    if(this.rest>1.4||!gear&&this.rest){this.gear=0;return}
+    // After a jump to a new speed, find the gear at once.
+    if(!gear||v<.3||Math.abs(v-last)>2){
+      let g=1;while(g<gears&&v>up[g])g++;
+      if(g!==gear){this.gear=g;this.gap=this.hold=0}
+      return
+    }
+    if(this.gap)return;
+    if(pace>0){
+      if(gear<gears&&this.revs(v,gear)>=best)return this.shift(gear+1);
+      // Down to where it pulls hardest.
+      let g=1;while(g<gear&&this.revs(v,g)>.85*best)g++;
+      if(g<gear)this.shift(g);
+      return
+    }
+    // Rolling off from a high speed, first out of the highest revs.
+    this.high=this.revs(v,gear)>.6*redline?(this.high??0)+dt:0;
+    if(this.hold)return;
+    const late=1+.6*clamp((this.pull-2.5)/3);
+    if(gear<gears&&(this.high>.7||this.pull>-1.5&&v>up[gear]*late))this.shift(gear+1);
+    else if(gear>1&&(v<up[gear-1]*.72||pace<0&&this.revs(v,gear-1)<.5*redline))this.shift(gear-1)
+  }
+  shift(gear){
+    const {gap,quick}=this.bike.engine;
+    this.blip=gear<this.gear;this.quiet=quick&&!this.blip;
+    this.gap=this.span=gap*(this.gear-gear>1?1.4:1);
+    this.hold=this.pace<0?this.gap+.1:settle;this.high=0;this.gear=gear;this.slip=false
+  }
+  // What the rear wheel gets with a throttle wide open and shut, in N. Shut, the engine brakes.
+  // Close to idle that ends, because the fuel comes back.
+  get ends(){
+    const {gear,gears,turns:n,bike:{engine:{idle,limiter,ratios,torque,shut,fuel:[,back],gearCut},ride:{radius}}}=this;
+    const most=limiter[gear<gears?0:1],k=ratios[gear-1]/radius/(1+growth*this.speed**2);
+    this.limiting=n>=most||this.limiting&&n>most*.985;
+    const least=this.slip?0:-k*at(shut,n)*clamp((n-idle)/(back-idle));
+    if(this.limiting)return [least,least];
+    return [k*this.bite*at(torque,n)*(gearCut?.gears.includes(gear)?at(gearCut.share,n):1),least]
+  }
+  push(force){return this.give(force>0,(full,least)=>(force-least)/Math.max(1,full-least))}
+  give(wanted,hand){
+    this.wanted=wanted;
+    if(!this.running||!this.gear){this.open=this.load=0;return 0}
+    const {dt,pace,drive}=this,[full,least]=this.ends,to=clamp(hand(full,least));
+    // The hand takes a moment, longer in town. It lets go for a shift.
+    if(drive<1)this.open=pace>0?to:0;
+    else this.open=clamp(to,this.open-dt/.06,this.open+dt/(pace>0?.08:.2));
+    this.load=mix(this.load,drive===1||this.quiet?this.open:this.blip?.35:0,1-Math.exp(-dt*40));
+    return mix(least,full,this.open)*drive
+  }
+  update({speed=0,throttle=0,brake=0,pace=0}={},dt=0){
     dt=Math.min(dt,.1);
     if(!dt)return this;
-    const v=Math.abs(speed);
-    this.time+=dt;this.hold=Math.max(0,this.hold-dt);
-    this.pull=mix(this.pull,clamp((v-this.last)/dt,-9,9),1-Math.exp(-dt*7));this.last=v;
-    const late=1+.6*clamp((this.pull-2.5)/3);
-    this.rest=v<.3&&throttle<.05?this.rest+dt:0;
-    if(this.rest>1.4)this.gear=0;
-    else if(!this.gear&&!this.rest)this.shift(1);
-    // After a jump to a new speed, find the gear at once.
-    const fits=g=>v<(shiftUp[g]??99)*1.8&&v>shiftUp[g-1]*.5;
-    if(this.gear&&!fits(this.gear)){
-      let g=1;while(g<6&&v>shiftUp[g])g++;
-      if(Math.abs(g-this.gear)>1)this.gear=g
+    const from=this.speed,to=Math.abs(speed),n=Math.abs(to-from)>2?1:Math.ceil(dt/.01);
+    for(let i=1;i<=n;i++){
+      this.turn(mix(from,to,i/n),brake>.7?-1:pace,dt/n);
+      this.give(throttle>.03&&brake<=.2,()=>brake>.2?0:throttle)
     }
-    if(this.gear&&!this.hold){
-      if(this.gear<6&&v>shiftUp[this.gear]*late)this.shift(this.gear+1);
-      else if(this.gear>1&&v<shiftUp[this.gear-1]*.72)this.shift(this.gear-1)
-    }
-    // Shut for a moment while the box changes gear.
-    const open=throttle<.03||brake>.2?0:clamp(.28+.2*throttle+.13*Math.max(0,this.pull));
-    this.load=mix(this.load,this.hold>settle-.13?open*.2:open,1-Math.exp(-dt*16));
-    // Below walking pace the clutch slips and the revs stay above idle.
-    const slip=this.gear===1?this.load*1700*clamp(1-v/6):0;
-    const lope=this.gear?0:14*Math.sin(this.time*6.3)+9*Math.sin(this.time*15.1);
-    const want=Math.max(idle+slip+lope,v*perMeter[this.gear]);
-    this.rpm=mix(this.rpm,Math.min(want,redline),1-Math.exp(-dt*15));
     return this
   }
-  shift(gear){this.gear=gear;this.hold=settle}
 }

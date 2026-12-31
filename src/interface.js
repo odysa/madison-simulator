@@ -10,6 +10,7 @@ import {
 import {TALK_LABEL} from './voice-keys.js';
 import {RecumbentIcon} from './ride-icons.js';
 import {activityPanel,loadActivityPictures} from './activities.js';
+import {BIKES,bikeOf,figures} from './motorcycle-garage.js';
 import {characterPanel,mountProfile} from './character-panel.js';
 import {PLACES} from './places.js';
 
@@ -67,19 +68,21 @@ function sailingHelp(touch){
 function ridingHelp(touch){
   const keys=touch?`
     ${line('Ride at the posted limit','Push the stick up')}
-    ${line('Go up to 45 mph','Drag past the stick')}
+    ${line('Open the throttle all the way','Drag past the stick')}
     ${line('Brake','Pull the stick down, further to brake hard')}
     ${line('Back up','Stop, then pull down again')}
     ${line('Steer','Move the stick sideways')}
     ${line('Look around','Swipe the view')}
-    ${line('Sound the horn','Tap the horn')}`:`
+    ${line('Sound the horn','Tap the horn')}
+    ${line('Choose another motorcycle','Tap Moto again')}`:`
     ${line('Ride at the posted limit',key('W'))}
-    ${line('Go up to 45 mph','Hold '+key('W','Shift'))}
+    ${line('Open the throttle all the way','Hold '+key('W','Shift'))}
     ${line('Brake / brake hard',key('S')+' / '+key('Space'))}
     ${line('Back up','Stop, then hold '+key('S'))}
     ${line('Steer',key('A','D')+' or '+key('Q','E'))}
     ${line('Look around','Drag the view')}
-    ${line('Sound the horn',key('R'))}`;
+    ${line('Sound the horn',key('R'))}
+    ${line('Choose another motorcycle',key('7')+' again')}`;
   return `<details class="sailing-help" ${$('#hud')?.classList.contains('moto')?'open':''}>
     <summary>Riding the motorcycle</summary>
     <p>The motorcycle stays on public streets and public alleys. State Street, Library Mall, paths, service drives and parking lots are closed to it. You start in the nearest clear lane within 200 m.</p>
@@ -187,7 +190,7 @@ function pauseRow(name,action,image){
   return `<button class="pause-item" data-do="${action}">${icon(image)}${name}${icon('ChevronRight',17)}</button>`
 }
 export const worldPrivacy='Nearby players see your nickname, character, location, activity and anything you hold. Campus chat is public. Keep personal details private.';
-export function page(key,{origin,settings,audio,touch,area,character,race,flock}){
+export function page(key,{origin,settings,audio,touch,area,character,race,flock,moto}){
   switch(key){
     case 'flock':return [flock.hunt.complete?'Flock reunited':'Find the flock',flock.info()];
     case 'regatta':return [race.run.course.name,race.info()];
@@ -203,6 +206,9 @@ export function page(key,{origin,settings,audio,touch,area,character,race,flock}
     case 'activities':return ['Games & activities',activityPanel()];
     case 'locations':return ['Starting point',`<div class="choices">${PLACES.map(p=>`
       <button data-start="${p.id}" aria-pressed="${p===origin}"><i>${icon(p.icon,21)}</i>${p.name}${p===origin?icon('Check',18,2.5):''}</button>`).join('')}</div>`];
+    case 'bikes':return ['Motorcycles',`<div class="choices bikes">${BIKES.map(b=>`
+      <button data-bike="${b.id}" aria-pressed="${b.id===settings.bike}"><i style="--paint:${b.color}">${icon('Motorbike',21)}</i><span>${b.name}<small>${b.note.replace(/(\d) /,'$1&nbsp;')}</small><small>${figures(b)}</small></span>${b.id===settings.bike?icon('Check',18,2.5):''}</button>`).join('')}</div>
+      <p class="note">Figures of the real ones, power at the crank, some estimated. All of them stay on public streets.</p>`];
     case 'help':return ['Controls',controls(touch)];
     case 'options':return ['Settings',`
       <label class="quality">Graphics
@@ -233,6 +239,7 @@ export function page(key,{origin,settings,audio,touch,area,character,race,flock}
       <button class="primary" data-do="resume">${icon('Play',18)}Resume</button>
       ${flock?.hunt?pauseRow('Find the flock · '+flock.hunt.count+'/7','flock','Bird'):''}
       ${race?.run?pauseRow(race.run.course.name,'regatta','Sailboat'):''}
+      ${moto?pauseRow(`<span>Motorcycle · <span>${bikeOf(settings.bike).name}</span></span>`,'bikes','Motorbike'):''}
       ${pauseRow('Games & activities','activities','Gamepad2')}
       ${pauseRow('Campus map','map','Map')}
       ${pauseRow('Food, shops & bag','market','ShoppingBag')}

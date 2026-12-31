@@ -2,14 +2,15 @@ import './ride.css';
 import {icon} from './interface.js';
 
 // What the rider of the motorcycle sees and reads: the limit beside the speed, the horn, the street
-// when getting on, and the controls the first time. ride.js moves the motorcycle.
+// when getting on, the controls the first time and the way to other motorcycles the second time. ride.js moves the motorcycle.
 const controls={
-  keys:'W to ride at the limit · Shift for 45 mph · Space to brake',
-  touch:'Stick up to ride · Further for 45 mph · Down to brake'
+  keys:'W to ride at the limit · Shift for full throttle · Space to brake',
+  touch:'Stick up to ride · Further for full throttle · Down to brake'
 };
+const others={keys:'7 again for another motorcycle',touch:'Tap Moto again for another motorcycle'};
 export class RidePanel{
   constructor({hud,player,toast,view,mode,touch}){
-    Object.assign(this,{hud,player,toast,view,mode,touch,free:0,limit:0,taught:false});
+    Object.assign(this,{hud,player,toast,view,mode,touch,free:0,limit:0,taught:0});
     this.horn=hud.querySelector('#speed button');
     const sign=this.sign=document.createElement('span');
     sign.id='limit';sign.setAttribute('role','img');
@@ -53,7 +54,7 @@ export class RidePanel{
       (spot.distance<10?'':', '+Math.round(spot.distance)+' m away'),3600,'Motorbike');
     this.free=performance.now()+2800;
     if(ride.beer)this.hint(()=>toast('You’ve had a beer · Maybe walk this time?',3600,'Footprints'));
-    else if(!this.taught)this.hint(()=>{this.taught=true;toast(controls[this.touch?'touch':'keys'],5200,'Motorbike')});
+    else if(this.taught<2)this.hint(()=>toast((this.taught++?others:controls)[this.touch?'touch':'keys'],5200,'Motorbike'));
     else return;
     this.free+=2800
   }

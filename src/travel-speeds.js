@@ -13,7 +13,6 @@ export function travelSpeed(mode,boost=false){
   // What an ordinary car can do, not what the signs allow.
   if(mode==='car')return (boost?120:80)*mph;
   if(mode==='bike')return (boost?23:16)*mph;
-  if(mode==='moto')return (boost?45:25)*mph;
   return boost?4.54:2.23
 }
 export function steeringRate(mode,speed){

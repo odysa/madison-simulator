@@ -684,13 +684,20 @@ function pass(pt,agent,x,z,dt,from){
 // walk around it once it stands. It stops for those who cross in front, so they just walk on.
 const hearing=moto=>3.4+moto.speed*1.4,earshot=moto=>Math.max(6,hearing(moto));
 function giveWay(pt,agent,x,z,dt,from,moto){
-  const {dx,dz}=pt,X=pt.x-x,Z=pt.z-z,ahead=X*moto.u+Z*moto.v;
-  const along=dx*moto.u+dz*moto.v,cross=dz*moto.u-dx*moto.v,still=moto.speed<1.5;
-  const reach=hearing(moto),far=Math.hypot(X,Z);
+  const {dx,dz}=pt,X=pt.x-x,Z=pt.z-z,reach=hearing(moto),far=Math.hypot(X,Z),still=moto.speed<1.5;
   if(far>=earshot(moto))return 0;
+  let {u,v}=moto,ahead=X*u+Z*v,side=Z*u-X*v;
+  // A fast one is heard from beyond the next bend. It comes along the street, not straight at them, and
+  // whoever is not on its way stays there.
+  if(moto.speed>15&&moto.on&&ahead>0){
+    const at=moto.on(pt.x,pt.z);
+    if(!at||at[0]<=0)return from;
+    const [,,q,way]=at;[ahead,side]=at;u=way*q.u;v=way*q.v
+  }
+  const along=dx*u+dz*v,cross=dz*u-dx*v;
   if(!still&&Math.abs(along)<.5)return from*clamp((reach-far)/3);
   const wait=clamp(ahead/Math.max(.5,moto.speed-agent.speed*along),0,3);
-  const offset=still?Z*dx-X*dz:(Z*moto.u-X*moto.v+agent.speed*cross*wait)/along;
+  const offset=still?Z*dx-X*dz:(side+agent.speed*cross*wait)/along;
   const room=still?1.25+.6*Math.abs(cross):1.25/Math.abs(along);
   // It can ride past them in photo mode as well.
   if(!dt||!(Math.abs(from)>.2))agent.passSide=offset+from<0?-1:1;
@@ -824,11 +831,16 @@ export class People{
   // from it. It is not where the camera is while its rider flies a drone.
   update(camera,time,dt,quality,moto,walker=camera.position){
     const {x,z}=camera.position,{x:mx,z:mz}=moto??walker,w=this.w,yielding=moto?earshot(moto):6;
+    const range=[67,96,108][quality]||96,max=[9,15,21][quality]||15;
+    // A fast rider has to stop for people on the street a long way ahead, so those come first.
+    const far=moto?.far>range?moto.far:0,ahead=pt=>{const at=far&&moto.on(pt.x,pt.z);return at&&at[0]>0&&Math.abs(at[1])<9};
     camera.getWorldDirection(forward);
     if(dist(x,z,this.lastX,this.lastZ)>18){
       this.lastX=x;this.lastZ=z;this.routes=[];
       if(dist(x,z,37,9)<134)this.routes.push(this.terrace);
-      for(const road of w.street.near(x,z,122)){
+      const roads=new Set(w.street.near(x,z,122));
+      if(far)for(const [{a,b,c,d},on] of moto.way)if(on>90)for(const road of w.street.near((a+c)/2,(b+d)/2,8))roads.add(road);
+      for(const road of roads){
         if(w.overhead?.has(road[4]))continue;
         if(!this.paths.has(road)){
           const p=road[4];
@@ -838,7 +850,6 @@ export class People{
         if(path)this.routes.push(path)
       }
     }
-    const range=[67,96,108][quality]||96,max=[9,15,21][quality]||15;
     const visible=[];
     const width=Math.atan(Math.tan(camera.fov*PI/360)*camera.aspect);
     const facing=Math.cos(width+.51);
@@ -848,7 +859,7 @@ export class People{
       const travel=rider?rider.travel:agent.start+agent.speed*time;
       const pt=rider||(agent.idle?{x:agent.x,z:agent.z,dx:agent.dx,dz:agent.dz}:lanePoint(path,agent,travel));
       let d=dist(x,z,pt.x,pt.z),near=dist(mx,mz,pt.x,pt.z);
-      const reach=agent.seated?Math.min(range,quality===0?32:44):range;
+      const first=ahead(pt),reach=agent.seated?Math.min(range,quality===0?32:44):first?far:range;
       if(d>reach)continue;
       const was=agent.stood,slide=agent.slide;
       if((near<yielding||agent.slide)&&!agent.idle){
@@ -869,10 +880,10 @@ export class People{
       beside=Math.min(beside,d);
       if(beside<(moto?.4:.64))continue;
       const X=pt.x,Z=pt.z;
-      const ahead=((X-x)*forward.x+(Z-z)*forward.z)/d;
+      const front=((X-x)*forward.x+(Z-z)*forward.z)/d;
       // A rider who looks aside still has to stop for whoever is on the street ahead.
       const onward=moto&&near<45&&(X-mx)*moto.u+(Z-mz)*moto.v>.9*near;
-      if(d>7&&ahead<facing&&!onward){
+      if(d>7&&front<facing&&!onward){
         // A nearby student may remain just outside the field of view
         // while their long afternoon shadow is still on the path.
         if(!late||d>18)continue;
@@ -894,9 +905,9 @@ export class People{
       const grade=(w.floor(X+.48*dx,Z+.48*dz)-w.floor(X-.48*dx,Z-.48*dz))/.96;
       if(Math.abs(grade)>.43)continue;
       const fade=clamp((reach-d)*.083)*clamp(moto?(beside-.4)*5:(beside-.64)*2.91);
-      visible.push({agent,path,travel,...pt,ride:agent.ride,d,y,grade,fade})
+      visible.push({agent,path,travel,...pt,ride:agent.ride,d,y,grade,fade,rank:first?d-999:d})
     }
-    visible.sort((a,b)=>a.d-b.d);
+    visible.sort((a,b)=>a.rank-b.rank);
     const current=[];let fine=0;
     // A long photo lens can enlarge a distant person enough to see
     // their face. Reserve up to two close meshes for in-frame portraits.

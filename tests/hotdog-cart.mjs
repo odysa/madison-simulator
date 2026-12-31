@@ -126,6 +126,70 @@ player.keys.add('Space');
 for(let i=0;i<20;i++)player.tick(.05);
 assert(player.hotdogTravel>1,'Expected hot dog truck to drive forward smoothly');
 
+// Chase camera pulls in immediately at walls and eases back out without >2.5 m snaps.
+{
+  let blocked=false;
+  const wallWorld={
+    collide:()=>blocked?'building':null,
+    floor:()=>0
+  };
+  const s={x:0,z:0,yaw:0,pitch:-6,foot:0,mode:'hotdog',speed:0};
+  const p=new Player(wallWorld,s,{step(){}},()=>{});
+  const c=new T.PerspectiveCamera(65,16/9,.1,1000);
+  p.camera(c,false,1,.016);
+  assert(Math.abs(c.position.z-7.2)<.01,'starts at full 7.2 m chase distance');
+  blocked=true;
+  p.camera(c,false,1,.016);
+  assert(c.position.z<3.0,'pulls in immediately when wall is behind truck');
+  const tight=c.position.z;
+  blocked=false;
+  p.camera(c,false,1,1/60);
+  const delta=c.position.z-tight;
+  assert(delta>0&&delta<.5,`expected smooth ease-out delta, got ${delta}`);
+  for(let i=0;i<180;i++)p.camera(c,false,1,1/60);
+  assert(Math.abs(c.position.z-7.2)<.05,'converges smoothly back to 7.2 m');
+  // noMotion snaps immediately for Photo Mode / reduced motion.
+  blocked=true;p.camera(c,false,1,1/60);
+  blocked=false;p.camera(c,true,1,1/60);
+  assert(Math.abs(c.position.z-7.2)<.01,'noMotion snaps directly to unobstructed target');
+}
+
+// RayWorld anchors BVH rebuilds to vehicle state in hotdog mode (immune to 7.2 m
+// trailing camera swing) and allows relaxed hysteresis while driving < 8 m/s.
+{
+  const {registerHooks}=await import('node:module');
+  const hooks=registerHooks({load:(url,ctx,next)=>url.endsWith('?worker&url')?
+    {format:'module',source:"export default ''",shortCircuit:true}:next(url,ctx)});
+  const {RayWorld}=await import('../src/ray-world.js');
+  hooks.deregister();
+  const s={x:10,z:20,foot:5,mode:'hotdog',speed:5};
+  const cam=new T.PerspectiveCamera(65,16/9,.1,1000);
+  const game={
+    state:s,camera:cam,q:1,compact:false,software:false,settings:{rays:'on'},
+    drone:{flying:false},kayak:{afloat:false},
+    light:{u:{rayHeader:{value:new T.Vector4()},rayMoving:{value:new T.Vector2()},rayAtlas:{value:null}}}
+  };
+  const rays=new RayWorld(game);
+  let runs=0;
+  rays.run=()=>{runs++;rays.stats={totalMs:40}};
+  cam.position.set(10,8,27.2);
+  rays.update();
+  assert.equal(runs,1);
+  assert.deepEqual(rays.requested.point.toArray(),[10,6.6,20],'anchored to hotdog vehicle state');
+  // Swinging the 7.2 m chase camera 180° around a stationary truck triggers 0 rebuilds.
+  cam.position.set(10,8,12.8);
+  rays.update();
+  assert.equal(runs,1,'camera lever-arm swing must not trigger BVH rebuild');
+  // Slow hotdog driving (< 8 m/s) uses relaxed q=1 hysteresis (90 = 9.48 m > 8.5 m).
+  s.x=18.5;
+  rays.update();
+  assert.equal(runs,1,'slow hotdog driving keeps relaxed BVH hysteresis (< 9.48 m)');
+  // Fast hotdog driving (>= 8 m/s) tightens headroom back to 58 (7.61 m < 8.5 m).
+  s.speed=10;
+  rays.update();
+  assert.equal(runs,2,'fast hotdog driving reverts to tight BVH headroom');
+}
+
 // 6. Wire protocol supports hidden mode=5 ('hotdog') while keeping public MODES unchanged.
 assert(!MODES.includes('hotdog'),'Hotdog must stay hidden from public MODES');
 assert.equal(WIRE_MODES[5],'hotdog');

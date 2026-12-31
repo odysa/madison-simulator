@@ -138,8 +138,17 @@ export class RayWorld{
     this.atlasSlot=0;
     this.band=new T.DataTexture(null,1,1,T.RGBAFormat,T.FloatType);
     this.offset=new T.Vector2();
+    this.anchor=new T.Vector3();
     this.generation=0;
     this.invalidate()
+  }
+  focus(out=this.anchor){
+    const {game}=this;
+    if(!game.drone?.flying&&game.state?.mode==='hotdog'){
+      const s=game.state;
+      return out.set(s.x,(s.foot??0)+1.6,s.z)
+    }
+    return out.copy(game.camera.position)
   }
   invalidate(){this.requested=null}
   get automatic(){
@@ -192,7 +201,7 @@ export class RayWorld{
       if(this.worker)this.stop();
       return
     }
-    const eye=game.camera.position;
+    const eye=this.focus();
     const q=game.compact?0:game.q;
     // Finish before fast movement leaves the active field. A completed
     // upload already refitted the moving meshes for this frame.
@@ -205,7 +214,7 @@ export class RayWorld{
     // Keep the original headroom under the 16.6 m cutoff for fast
     // travel, a slow worker, or a field that is still being built.
     const relaxed=!this.busy&&this.stats?.totalMs<300&&!game.drone?.flying&&
-      game.state?.mode!=='hotdog'&&game.state?.speed<8;
+      game.state?.speed<8;
     const rebuildDist2=relaxed?(q===2?110:q===1?90:58):(q>0?58:47);
     if(requested&&requested.q===q&&eye.distanceToSquared(requested.point)<rebuildDist2)return;
     this.requested=this.next={point:eye.clone(),q};
@@ -228,7 +237,7 @@ export class RayWorld{
     if(!job)return;
     // A queued position can be several metres behind a cyclist by the
     // time the worker is free. Keep the submitted point fixed on retries.
-    if(job.started==null)job.point.copy(this.game.camera.position);
+    if(job.started==null)this.focus(job.point);
     let start=performance.now(),bitmaps;
     try{
       if(!this.worker){
@@ -341,7 +350,7 @@ export class RayWorld{
     if(this.next){
       // A result can still bridge the gap to the next field on a slow
       // device. Never replace a closer field with a stale one after a turn.
-      const eye=this.game.camera.position,d2=eye.distanceToSquared(job.point);
+      const eye=this.focus(),d2=eye.distanceToSquared(job.point);
       if(d2>cutoff2||(this.active&&eye.distanceToSquared(this.center)<d2))return this.run()
     }
     const {data,width,rows,...counts}=result;

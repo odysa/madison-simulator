@@ -240,6 +240,15 @@ cam.position.set(-49.3,8.72,125.2);
 cam.lookAt(-49.3,8.62,126.2);
 weather.reflect(renderer,scene,cam,8.26,1,true);
 assert.equal(u.hasMirror.value,0);assert.equal(renderer.calls,frameCount+1);
+// South-facing views on Terrace deck, Lakeside Steps, and Lakeshore Path
+// also keep the lake behind the camera and must skip the mirror pass.
+for(const [x,y,z] of [[49.2,2.6,6.67],[45.2,2.2,2.49],[-697,4.2,-100.7]]){
+  cam.position.set(x,y,z);cam.lookAt(x,y-.2,z+10);
+  weather.reflect(renderer,scene,cam,8.27,1,true);
+  assert.equal(u.hasMirror.value,0,`expected mirror culled facing south at (${x},${z})`);
+  assert.equal(renderer.calls,frameCount+1);
+}
+cam.position.set(-49.3,8.72,125.2);
 cam.lookAt(-49.3,8.62,124.2);
 renderer.render=()=>{throw Error('intentional prepass failure')};
 assert.throws(()=>weather.reflect(renderer,scene,cam,8.5,2,true),/intentional/);

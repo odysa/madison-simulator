@@ -7,6 +7,12 @@ import {clamp,mix,RAD} from './geo.js';
 export const FEET=3.28084;
 // US rules keep small drones within 400 ft of the ground.
 export const CEILING=400/FEET;
+export const AERIAL_REACH=1.9;
+const REACH_LOW=12,REACH_HIGH=38;
+export function droneReach(agl){
+  const t=clamp((agl-REACH_LOW)/(REACH_HIGH-REACH_LOW),0,1);
+  return Math.round((1+(AERIAL_REACH-1)*t)*10)/10
+}
 const CRUISE=16,FAST=38,CLIMB=9,FAST_CLIMB=16;
 const GROUND_CLEARANCE=1.6,ROOF_CLEARANCE=2.4,BODY_RADIUS=.9;
 const STEERING=['KeyW','KeyA','KeyS','KeyD','KeyE','KeyQ','ArrowUp','ArrowDown'];
@@ -45,6 +51,7 @@ export class Drone{
   takeOver(){this.homing=null;this.rest()}
   get moving(){return !!this.takeoff||!!this.homing||Math.hypot(this.forward,this.side,this.lift)>.02}
   get height(){return this.y-this.ground(this.x,this.z)}
+  get reach(){return droneReach(this.height)}
   ground(x,z){return Math.max(0,this.world.floor(x,z))}
   roof(x,z,margin=0){
     const r=BODY_RADIUS+margin;

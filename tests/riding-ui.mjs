@@ -1,7 +1,9 @@
-// Get on and off the motorcycle through the real main.js: buttons, keys, links, map and panels.
+// Get on and off the motorcycle and choose one through the real main.js: buttons, keys, links, map
+// and panels.
 // Only the renderer is replaced, so this needs no WebGL. Run it against a Vite dev server.
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
+import {BIKES} from '../src/motorcycle-garage.js';
 
 const base=(process.env.URL||process.env.GAME_URL||'http://127.0.0.1:5174').replace(/\/$/,'');
 const stub=`
@@ -30,8 +32,8 @@ export class Runtime{
 }`;
 const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',args:['--no-sandbox','--disable-gpu']});
 const errors=[],sent=[];
-async function open(query,{touch=false,saved}={}){
-  const context=await browser.newContext({hasTouch:touch,isMobile:touch,viewport:touch?{width:390,height:844}:{width:1280,height:760}});
+async function open(query,{touch=false,saved,hash='',beside}={}){
+  const context=beside??await browser.newContext({hasTouch:touch,isMobile:touch,viewport:touch?{width:390,height:844}:{width:1280,height:760}});
   const page=await context.newPage();
   page.setDefaultTimeout(20000);
   page.on('pageerror',e=>errors.push(e.message));
@@ -41,16 +43,17 @@ async function open(query,{touch=false,saved}={}){
     return route.fulfill({contentType:'application/javascript',body:three+'\n'+stub})
   });
   if(saved)await page.addInitScript(s=>{if(!localStorage.length)localStorage.setItem('mendota.v1',JSON.stringify(s))},saved);
-  await page.goto(base+'/'+query);await page.waitForSelector('#where svg');
+  await page.goto(base+'/'+query+hash);await page.waitForSelector('#where svg');
   const hit=q=>touch?page.locator(q).first().tap():page.locator(q).first().click();
-  const get=()=>page.evaluate(()=>{
+  const get=()=>page.waitForFunction(()=>window.tour).then(()=>page.evaluate(()=>{
     const {state:s,player:p}=tour,q=x=>document.querySelector(x);
     return {mode:s.mode,x:s.x,z:s.z,yaw:s.yaw,speed:s.speed,look:p.ride.look,view:tour.view(),
       pressed:[...document.querySelectorAll('#hud .modes [aria-pressed=true]')].map(b=>b.dataset.do).join(),
       text:q('#toast').classList.contains('visible')?q('#toast').textContent:'',
+      bike:s.bike,panel:q('#panel').open?q('#panel').dataset.name:null,save:JSON.parse(localStorage.getItem('mendota.v1')||'{}').bike,
       limit:q('#limit').hidden?null:+q('#limit strong').textContent,bell:q('#speed button').getAttribute('aria-label'),
       nav:q('#nav').hidden?null:q('#nav-info').textContent}
-  });
+  }));
   const start=async()=>{await hit('#play');await page.waitForFunction(()=>window.tour?.view()==='game')};
   const says=text=>page.waitForFunction(([text,flags])=>{
     const t=document.querySelector('#toast');return t.classList.contains('visible')&&new RegExp(text,flags).test(t.textContent)
@@ -69,7 +72,7 @@ try{
     await start();
     let s=await get();
     assert.equal(s.mode,'moto');await says(/^Motorcycle · Langdon Street, \d+ m away$/);
-    await says(/^W to ride at the limit · Shift for 45 mph · Space to brake$/);
+    await says(/^W to ride at the limit · Shift for full throttle · Space to brake$/);
     assert.equal(s.limit,25);assert.equal(s.bell,'Sound horn');assert.ok(await onStreet(page));
     // W rides, a drag looks aside without steering, R sounds the horn and nothing rings the bell.
     await page.evaluate(()=>{const {audio,game}=tour;window.heard=[];audio.ring=()=>heard.push('bell');game.moto.horn=()=>heard.push('horn')});
@@ -94,6 +97,10 @@ try{
     await page.keyboard.up('w');
     for(const k of ['b','1','r'])await key(k);
     s=await get();assert.deepEqual([s.x,s.z,s.mode,s.speed],[x,z,'moto',0]);
+    await key('u');await key('u');await page.waitForFunction(()=>!tour.game.drone.flying&&tour.view()==='game');
+    await page.keyboard.down('w');await page.waitForFunction(()=>tour.state.speed>5);await page.keyboard.up('w');
+    // Launched on the move, it stands below and its engine idles.
+    await key('u');await page.waitForFunction(()=>{const {engine:e}=tour.player.ride;return !e.gear&&!e.speed&&Math.abs(e.rpm-e.bike.engine.idle)<60});
     await key('u');await key('u');await page.waitForFunction(()=>!tour.game.drone.flying&&tour.view()==='game');
     await page.keyboard.down('w');await page.waitForFunction(()=>tour.state.speed>5);await page.keyboard.up('w');
     await page.keyboard.down('Space');await page.waitForFunction(()=>!tour.state.speed);await page.keyboard.up('Space');
@@ -186,7 +193,7 @@ try{
     await start();
     await page.evaluate(()=>tour.state.visited.delete('stadium'));
     let s=await get();assert.equal(s.mode,'moto');await says(/^Motorcycle · North Breese Terrace, \d+ m away$/);
-    await says(/^Stick up to ride · Further for 45 mph · Down to brake$/);await says(/^Discovered · Camp Randall Stadium$/);
+    await says(/^Stick up to ride · Further for full throttle · Down to brake$/);await says(/^Discovered · Camp Randall Stadium$/);
     await hit('#hud [data-do=walk]');assert.equal((await get()).mode,'walk');
     await hit('#hud [data-do=moto]');s=await get();assert.equal(s.mode,'moto');assert.ok(await onStreet(page));
     const box=await page.locator('#stick').boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
@@ -232,6 +239,99 @@ try{
   for(const [query,saved,want] of [['?start=terrace',{mode:'recumbent',sound:false},'recumbent'],['?start=terrace&mode=car',{mode:'hover'},'walk']]){
     const {context,get,start}=await open(query,{saved});
     await start();assert.equal((await get()).mode,want);await context.close()
+  }
+  // 7 or Moto once more shows the motorcycles, on the title and in play. A choice counts at once.
+  const [usual]=BIKES,other=BIKES.at(-1),chosen=page=>page.locator('.bikes [aria-pressed=true]').getAttribute('data-bike');
+  {
+    const {page,context,hit,get,start,says,key}=await open('?start=library',{saved:{mode:'walk',sound:false}});
+    await key('7');let s=await get();assert.deepEqual([s.mode,s.panel,s.bike],['moto',null,usual.id]);
+    await key('7');s=await get();assert.equal(s.panel,'bikes');
+    assert.deepEqual(await page.locator('.bikes button').evaluateAll(list=>list.map(b=>b.dataset.bike)),BIKES.map(b=>b.id));
+    assert.deepEqual(await page.locator('.bikes button span').evaluateAll(list=>list.map(b=>b.firstChild.data)),BIKES.map(b=>b.name));
+    // A narrow list breaks a line between words, not between a number and its word.
+    const notes=await page.locator('.bikes small:first-of-type').allTextContents();
+    assert(notes.every(t=>/\d\u00a0cylinders/.test(t)),notes.join());
+    assert.deepEqual(notes.map(t=>t.replace('\u00a0',' ')),BIKES.map(b=>b.note));
+    assert.equal(await chosen(page),usual.id);
+    for(const shut of ['7','Escape']){await key(shut);assert.equal((await get()).panel,null);await key('7')}
+    await hit('.panel-x');s=await get();assert.deepEqual([s.panel,s.bike,s.view],[null,usual.id,'title']);
+    await hit('#title [data-do=moto]');await hit(`[data-bike=${other.id}]`);
+    s=await get();assert.deepEqual([s.panel,s.bike,s.save,s.mode,s.view],[null,other.id,other.id,'moto','title']);
+    // In play the first press gets on. A key that is held down does not open the list.
+    await key('1');await start();await page.keyboard.down('7');
+    for(let n=0;n<4;n++)await page.keyboard.down('7');
+    await page.keyboard.up('7');s=await get();assert.deepEqual([s.mode,s.panel,s.view],['moto',null,'game']);
+    await says(/^W to ride at the limit/);
+    const {x,z}=s;
+    await page.keyboard.down('7');s=await get();assert.deepEqual([s.panel,s.view],['bikes','pause']);
+    await page.keyboard.down('7');assert.equal((await get()).panel,'bikes');await page.keyboard.up('7');
+    assert.equal(await chosen(page),other.id);
+    await key('7');s=await get();assert.deepEqual([s.panel,s.view,s.bike],[null,'game',other.id]);
+    // The keyboard alone is enough to choose one. Riding goes on from the same spot.
+    await key('7');await page.locator(`[data-bike=${usual.id}]`).focus();await key('Enter');
+    s=await get();assert.deepEqual([s.panel,s.view,s.bike,s.save,s.x,s.z],[null,'game',usual.id,usual.id,x,z]);
+    await page.keyboard.down('w');await page.waitForFunction(()=>tour.state.speed>5);
+    await key('7');s=await get();assert.deepEqual([s.panel,s.speed],['bikes',0]);await page.keyboard.up('w');
+    await hit(`[data-bike=${other.id}]`);assert.ok(await onStreet(page));
+    // The second time someone gets on, a line tells about the others. After that nothing does.
+    await key('1');await key('7');await says(/^7 again for another motorcycle$/);
+    // The pause menu names the one in use and leads to the same list. Going back leads to the menu.
+    const row=page.locator('.pause-item',{hasText:'Motorcycle · '});
+    await key('Escape');assert.match(await row.textContent(),new RegExp('Motorcycle · '+other.name));
+    await row.click();assert.equal((await get()).panel,'bikes');
+    await key('7');assert.equal((await get()).panel,'pause');await row.click();await key('Escape');assert.equal((await get()).panel,'pause');
+    await row.click();await hit(`[data-bike=${usual.id}]`);s=await get();assert.deepEqual([s.panel,s.view,s.bike],[null,'game',usual.id]);
+    await key('1');await key('Escape');assert.equal(await row.count(),0,'a walker needs no motorcycle');await key('Escape');
+    // The drone keeps 7 for itself, and photo mode too.
+    await key('7');await key('u');await key('7');s=await get();assert.deepEqual([s.mode,s.panel],['moto',null]);
+    await key('u');await key('u');await page.waitForFunction(()=>!tour.game.drone.flying&&tour.view()==='game');
+    await key('p');await key('7');assert.equal((await get()).panel,null);await key('Escape');
+    // The choice is still there after a reload.
+    await key('7');await hit(`[data-bike=${other.id}]`);await page.reload();await page.waitForSelector('#where svg');
+    s=await get();assert.deepEqual([s.bike,s.save,s.mode],[other.id,other.id,'moto']);
+    await context.close()
+  }
+  {
+    const {page,context,hit,get,start,says}=await open('?start=library&mode=moto',{touch:true,saved:{sound:false}});
+    await start();await hit('#hud [data-do=moto]');let s=await get();assert.deepEqual([s.panel,s.bike],['bikes',usual.id]);
+    await hit(`[data-bike=${other.id}]`);s=await get();assert.deepEqual([s.panel,s.view,s.bike,s.save],[null,'game',other.id,other.id]);
+    await says(/^Stick up to ride/);await hit('#hud [data-do=walk]');await hit('#hud [data-do=moto]');
+    await says(/^Tap Moto again for another motorcycle$/);await context.close()
+  }
+  // A link chooses one, alone or with the mode, and is remembered. Nobody gets lost over a wrong one.
+  for(const [query,saved,want,kept] of [
+    [`?start=library&mode=moto&bike=${other.id}`,{sound:false},other.id,other.id],
+    [`?start=library&bike=${other.id}`,{sound:false,bike:usual.id},other.id,other.id],
+    ['?start=library&mode=moto&bike=hovercraft',{sound:false,bike:other.id},other.id,other.id],
+    ['?start=library&mode=moto',{sound:false,bike:'hovercraft'},usual.id,usual.id],
+    ['?start=library&mode=moto',{sound:false,character:'f09'},usual.id,usual.id]
+  ]){
+    const {page,context,get,start,key}=await open(query,{saved});
+    assert.equal((await get()).bike,want,query);await start();assert.equal((await get()).bike,want,query);
+    // An invitation leads to the place and the mode. Which motorcycle is up to the guest.
+    const link=await page.evaluate(async()=>(await import('/src/room-meet.js')).inviteURL('ABCDEFGHJKLMNPQR',tour.friends.read().state));
+    assert.equal(new URL(link).searchParams.has('bike'),false);
+    // The page saves with the next thing that changes.
+    await key('1');assert.equal((await get()).save,kept,query);await context.close()
+  }
+  // A guest with an invitation keeps their own for later.
+  {
+    const {page,context,get,start,hit,key}=await open(`?start=library&mode=moto&bike=${other.id}`,{saved:{sound:false,bike:usual.id,mode:'walk'},hash:'#room=ABCDEFGHJKLMNPQR'});
+    await start();let s=await get();assert.deepEqual([s.bike,s.mode],[other.id,'moto']);
+    await key('1');s=await get();assert.equal(s.save,usual.id);
+    await key('7');await key('7');await hit(`[data-bike=${other.id}]`);assert.equal((await get()).save,other.id);await context.close()
+  }
+  // Two tabs. Each keeps the one it rides, and the last one chosen stays saved, also beside a tab
+  // that came from a link or from an invitation.
+  for(const [query,hash] of [['?start=library&mode=moto',''],[`?start=library&mode=moto&bike=${BIKES[1].id}`,''],[`?start=library&mode=moto&bike=${BIKES[1].id}`,'#room=ABCDEFGHJKLMNPQR']]){
+    const a=await open(query,{hash,saved:{sound:false,bike:usual.id,mode:'moto'}});await a.start();
+    const b=await open('?start=library',{beside:a.context}),own=(await a.get()).bike;
+    await b.key('7');await b.hit(`[data-bike=${other.id}]`);assert.equal((await b.get()).save,other.id);
+    await a.page.waitForTimeout(100);await a.key('1');const s=await a.get();
+    assert.deepEqual([s.bike,s.save],[own,other.id],query+hash+' undoes the choice of another tab');
+    // A choice in the first tab is newer again.
+    await a.key('7');await a.key('7');await a.hit(`[data-bike=${BIKES[2].id}]`);assert.equal((await a.get()).save,BIKES[2].id);
+    await a.context.close()
   }
   assert.deepEqual(errors,[])
 }finally{await browser.close()}

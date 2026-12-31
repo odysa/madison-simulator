@@ -17,8 +17,10 @@ const suites={
   flock:{node:'flamingo-hunt flamingo-flock flamingo-map flamingo-trail',browser:'flamingo-layout'},
   lake:{node:'regatta regatta-log regatta-marks sailing sailing-geometry sailing-traffic fishing-sim fishing-view fishing-water fishing-trip fishing-tactics',
     browser:'regatta-map sailing-layout'},
-  travel:{node:'jump drone third-person cars bus-ride characters riding-speeds ride street-guard guide kayak-guide launch-touch sound-recovery',
+  travel:{node:'jump drone third-person cars bus-ride characters riding-speeds ride ride-fast street-guard guide kayak-guide launch-touch sound-recovery',
     browser:'launch-pad-dom vehicle-layout riding-ui'},
+  // A motorcycle at up to 200 mph needs people, cars, curbs and the street far ahead.
+  fast:{node:'ride-fast'},
   rides:{node:'recumbent-fit paddler',browser:'recumbent kayak'},
   layout:{node:'launch-touch',browser:'madverse launch-pad-dom indoor-layout vehicle-layout sailing-layout flamingo-layout two-tabs'},
   directory:{browser:'directory-ui'},
@@ -27,13 +29,13 @@ const suites={
     browser:'ray-shaders facade-fallback auto-quality'},
   point:{node:'progress-point'},
   alumni:{node:'alumni-steps'},
-  roads:{node:'roadside roadside-signals stops life-traffic henry road-rules street-guard ride ride-traffic'},
+  roads:{node:'roadside roadside-signals stops life-traffic henry road-rules street-guard ride ride-traffic motorcycle-performance'},
   shaders:{node:'shader-warmup',browser:'ray-shaders'},
   optics:{browser:'optics'},
   indoors:{node:'dining-doors indoor indoor-stairs college-upper running snack-life bake-flags redgym rathskeller rathskeller-visit college-access snack-fit',browser:'indoor-layout'},
-  foliage:{node:'tree-view street-canopy',browser:'leaf-lighting ray-shaders'},
-  visitors:{node:'motorcycle motorcycle-cockpit motorcycle-sound human-gait visitor-arrival visitor-wardrobe visitor-cast visitor-attention visitor-accessories visitor-reflections visitor-lens world-avatars characters',
-    browser:'visitor-grip'}
+  foliage:{node:'tree-view street-canopy leaf-fall',browser:'leaf-lighting ray-shaders'},
+  visitors:{node:'motorcycle motorcycle-garage motorcycle-sport motorcycle-tourer motorcycle-vfour motorcycle-racer motorcycle-cruiser motorcycle-cockpit motorcycle-mirrors motorcycle-sound human-gait visitor-arrival visitor-wardrobe visitor-cast visitor-attention visitor-accessories visitor-reflections visitor-lens world-avatars characters',
+    browser:'visitor-grip motorcycle-livery'}
 };
 // Keep the map directory and opt-in developer HUD out of broad client sweeps.
 const client=Object.keys(suites).filter(name=>name!=='directory'&&name!=='perf').join(' ');
@@ -79,6 +81,8 @@ const rules=[
   [/^(scripts\/(activities|menu-guide)\.mjs|tests\/(seasons|share)\.mjs)$/, 'entry travel layout'],
   [/^(scripts\/portraits\.mjs|tests\/friends-)/, 'rooms visitors'],
   [/^src\/character/, 'rooms travel rides visitors layout'],
+  // How long, wide and quick each motorcycle is.
+  [/^src\/motorcycle-(frame|garage|engine|sport|tourer|vfour|racer|cruiser)\.js$/, 'travel rides visitors roads'],
   [/^src\/(motorcycle|cockpit-gloves)/, 'travel rides visitors'],
   [/^src\/(travel-speeds|bicycle|recumbent|commuter|cockpit-|ride-icons)/, 'travel rides'],
   [/^src\/(kayak|lake\.)/, 'travel rides lake shaders'],
@@ -86,7 +90,7 @@ const rules=[
   [/^src\/(cars?[.-]|street-parking\.|bus-(ride|riders)\.|solid-traffic\.)/, 'travel roads rooms'],
   [/^src\/guide\./, 'travel flock'],
   [/^src\/(ride|riding|streets)[.-]/, 'travel roads'],
-  [/^src\/life\.js$/, 'visitors rooms roads'],
+  [/^src\/life\.js$/, 'visitors rooms roads fast'],
   [/^src\/atlas/, 'travel layout flock directory'],
   [/^src\/(drone|wayfinding)/, 'travel layout'],
   [/^src\/pool[.-]/, 'pool indoors'],
@@ -94,7 +98,7 @@ const rules=[
   [/^src\/indoor-visitors\.js$/, 'indoors layout rooms'],
   [/^src\/(indoor|college-|redgym|rathskeller|snack|servings|counters|directory-)/, 'indoors layout'],
   [/^src\/life-(enamel|traffic-surface)\.js$/, 'roads shaders'],
-  [/^(src\/(road|oneway|stops|signals|life-traffic|crossings)|scripts\/(oneway|stops|road-rules)\.mjs)/, 'roads'],
+  [/^(src\/(road|oneway|stops|signals|life-traffic|crossings)|scripts\/(oneway|stops|road-rules)\.mjs)/, 'roads fast'],
   [/^src\/(progress-point|progress-overlook)\.js$/, 'point campus travel'],
   [/^src\/(alumni-steps|terrace-steps)\.js$/, 'alumni campus travel'],
   [/^src\/(landmark-floor|terrace)\.js$/, 'alumni campus'],

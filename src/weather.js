@@ -256,17 +256,40 @@ void main(){
   gl_FragColor=vec4(color,.111);
 }
 `;
-// Mark 32 m cells containing any mapped water. A full reflection pass is
-// expensive on an inland street where the lake is behind the camera.
+// Mark 32 m cells (and 4 m shoreline subcells) containing any mapped water.
+// A full reflection pass is expensive when the lake lies behind the camera.
 class ReflectionArea{
   constructor(world,field){
     this.bounds=world.bounds;
     const {width,height,data}=field.image;
     if(width===1)return;
+    const [x0,z0]=this.bounds;
     this.cols=Math.ceil(width/16);this.rows=Math.ceil(height/16);
-    this.cells=new Uint8Array(this.cols*this.rows);
+    const total=this.cols*this.rows;
+    // 0 = dry, 1 = shoreline (check 4 m subcells), 2 = completely wet.
+    this.cells=new Uint8Array(total);
+    this.fine=new Uint8Array(total*8);
+    const counts=new Uint16Array(total);
     for(let j=0;j<height;j++)for(let i=0;i<width;i++){
-      if(data[j*width+i])this.cells[(j>>4)*this.cols+(i>>4)]=1;
+      if(!data[j*width+i])continue;
+      const idx=(j>>4)*this.cols+(i>>4);
+      counts[idx]++;
+      this.fine[(idx<<3)|((j>>1)&7)]|=1<<((i>>1)&7);
+    }
+    for(let idx=0;idx<total;idx++){
+      if(counts[idx])this.cells[idx]=counts[idx]===256?2:1;
+    }
+    // Include the analytic Terrace/Alumni Park seating edge where shoal()
+    // overrides the 2 m raster.
+    for(let x=-24;x<=144;x+=2){
+      const line=x<=55.7?3.2+(x-55.7)*.19687875:waterline(x);
+      const i=Math.floor((x-x0)/2),jMax=Math.round((line-z0)/2);
+      if(i<0||i>=width)continue;
+      for(let j=Math.max(0,jMax-2);j<=Math.min(height-1,jMax);j++){
+        const idx=(j>>4)*this.cols+(i>>4);
+        if(!this.cells[idx])this.cells[idx]=1;
+        this.fine[(idx<<3)|((j>>1)&7)]|=1<<((i>>1)&7);
+      }
     }
     this.vp=new T.Matrix4();
     this.frustum=new T.Frustum();
@@ -280,10 +303,24 @@ class ReflectionArea{
     this.frustum.setFromProjectionMatrix(this.vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
     for(let v=Math.max(0,j-6);v<=Math.min(this.rows-1,j+6);v++)
       for(let u=Math.max(0,i-6);u<=Math.min(this.cols-1,i+6);u++){
-        if(!this.cells[v*this.cols+u])continue;
-        const x=x0+u*32,z=z0+v*32;
-        this.box.min.set(x-3,-.1,z-3);this.box.max.set(x+35,.1,z+35);
-        if(this.box.distanceToPoint(p)<166&&this.frustum.intersectsBox(this.box))return true;
+        const idx=v*this.cols+u,state=this.cells[idx];
+        if(!state)continue;
+        const cx=x0+u*32,cz=z0+v*32;
+        this.box.min.set(cx-1.2,-.15,cz-1.2);this.box.max.set(cx+31.2,.15,cz+31.2);
+        if(this.box.distanceToPoint(p)>=165||!this.frustum.intersectsBox(this.box))continue;
+        if(state===2)return true;
+        const base=idx<<3;
+        for(let sv=0;sv<8;sv++){
+          let bits=this.fine[base+sv];
+          if(!bits)continue;
+          const fz=cz+sv*4;
+          for(let su=0;bits;su++,bits>>=1){
+            if(!(bits&1))continue;
+            const fx=cx+su*4;
+            this.box.min.set(fx-1.2,-.15,fz-1.2);this.box.max.set(fx+3.2,.15,fz+3.2);
+            if(this.box.distanceToPoint(p)<165&&this.frustum.intersectsBox(this.box))return true;
+          }
+        }
       }
     return false;
   }

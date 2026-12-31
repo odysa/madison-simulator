@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {Batch,shade} from './mesh.js';
-import {clamp,dist} from './geo.js';
+import {clamp,dist,wayTo} from './geo.js';
 import {SurfaceBridges} from './creek.js';
 import {nearOverpass,upperLevel} from './overpasses.js';
 import {crossingTreatment} from './crossings.js';
@@ -932,15 +932,15 @@ export class Roadside {
     this.jobs=[];
     this.x=Infinity;this.z=Infinity;
   }
-  schedule(x,z,q){
+  schedule(x,z,q,[u,v]){
     const near=[20,32,43][q],far=[52,70,88][q];
     const needed=new Set();
     this.jobs.length=0;
-    for(let i=Math.floor((x-far)/size);i<=Math.floor((x+far)/size);i++)
-      for(let j=Math.floor((z-far)/size);j<=Math.floor((z+far)/size);j++){
+    for(let i=Math.floor((x+Math.min(0,u)-far)/size);i<=Math.floor((x+Math.max(0,u)+far)/size);i++)
+      for(let j=Math.floor((z+Math.min(0,v)-far)/size);j<=Math.floor((z+Math.max(0,v)+far)/size);j++){
         const a=i*size,b=j*size;
         const d=dist(x,z,clamp(x,a,a+size),clamp(z,b,b+size));
-        if(d>far)continue;
+        if(wayTo(x,z,[u,v],a,b,size)>far)continue;
         const key=i+','+j,old=this.active.get(key);
         const fine=d<near+(old?.fine?4:0);
         needed.add(key);
@@ -962,9 +962,10 @@ export class Roadside {
     }
     this.active.delete(key);
   }
-  update(x,z,q=1){
-    const distance=dist(x,z,this.x,this.z);
-    let changed=distance>7||q!==this.q?this.schedule(x,z,q):false;
+  // lead is how far ahead a fast rider needs curbs already, as [x,z].
+  update(x,z,q=1,lead=[0,0]){
+    const distance=dist(x,z,this.x,this.z),jump=distance>18+Math.hypot(...lead);
+    let changed=distance>7||q!==this.q?this.schedule(x,z,q,lead):false;
     if(!this.jobs.length)return changed;
     const start=performance.now();
     do{
@@ -975,7 +976,7 @@ export class Roadside {
       if(mesh)this.group.add(mesh);
       this.active.set(key,{mesh,fine});
       if(mesh||old?.mesh)changed=true;
-    }while(this.jobs.length&&(distance>18||performance.now()-start<1.8));
+    }while(this.jobs.length&&(jump||performance.now()-start<1.8));
     return changed;
   }
 }

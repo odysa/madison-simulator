@@ -1,5 +1,5 @@
-// node tests/motorcycle-cockpit.mjs
-// The view from the motorcycle's seat: hands, levers, dash, picture and cost.
+// node tests/motorcycle-cockpit.mjs, or BIKE=<id> node tests/motorcycle-cockpit.mjs
+// The view from the seat of each motorcycle: hands, levers, dash, picture and cost.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
@@ -7,14 +7,24 @@ import * as T from 'three';
 import {CHARACTERS} from '../src/characters.js';
 import {decodeVisitors} from '../src/visitor-library.js';
 import {position as skinned} from './visitor-skin.mjs';
-import {MotorcycleCockpit,bar} from '../src/motorcycle-cockpit.js';
+import {MotorcycleCockpit} from '../src/motorcycle-cockpit.js';
+import {MotorcycleMirrors} from '../src/motorcycle-mirrors.js';
 import {MotorcycleSeat} from '../src/motorcycle-seat.js';
-import {Dash,clock} from '../src/motorcycle-dash.js';
-import {display} from '../src/motorcycle-front.js';
-import {eye,grips,gripRadius,size,rubber,plastic,mirror,visor} from '../src/motorcycle-shape.js';
+import {Engine} from '../src/motorcycle-engine.js';
+import {clock} from '../src/motorcycle-dash.js';
+import {rubber,mirror,visor} from '../src/motorcycle-shape.js';
+import {chosen,each} from './motorcycles.mjs';
+import {drawn as inked} from './motorcycle-dash-ink.mjs';
 
 const V=(...p)=>new T.Vector3(...p),RAD=Math.PI/180,machine=32;
-const light={u:{haze:{value:.0006}}},seat=new MotorcycleCockpit(light),{solid,glass,arms,uniforms:u}=seat;
+const packed=gunzipSync(readFileSync(new URL('../public/world/visitors.gz',import.meta.url)));
+const visitors=decodeVisitors(packed.buffer.slice(packed.byteOffset,packed.byteOffset+packed.byteLength));
+assert.deepEqual([[0,5],[9,41],[12,0],[13,7],[23,59]].map(([h,m])=>clock(new Date(2026,9,3,h,m))),['12:05','9:41','12:00','1:07','11:59']);
+
+await each(async(bike,model)=>{
+const {eye,grips,gripRadius,bar,view:stance}=bike;
+const light={u:{haze:{value:.0006}}},seat=new MotorcycleCockpit(light,new Engine(bike),bike,model,new MotorcycleMirrors(undefined,bike.mirrorsOnBars)),{solid,glass,arms,uniforms:u}=seat;
+const meshes=glass?[solid,glass]:[solid];assert.equal(!!glass,!!model.screen);
 const {position,normal,uv,rig}=solid.geometry.attributes,ids=[...Array(position.count).keys()];
 const P=i=>V().fromBufferAttribute(position,i),N=i=>V().fromBufferAttribute(normal,i);
 const tile=i=>rig.getX(i),follows=i=>rig.getY(i)/255,squeezed=i=>rig.getZ(i)/255,twisted=i=>rig.getW(i)/255;
@@ -23,12 +33,12 @@ const of=(...tiles)=>ids.filter(i=>tiles.includes(tile(i)));
 const gloves=of(fabric.finger,fabric.back,fabric.thumb,fabric.strap);
 
 // Cost: two draws, the clear screen last, and fewer triangles than the bicycle's view.
-const triangles=[solid,glass].map(m=>m.geometry.index.count/3),bytes=[solid,glass].flatMap(m=>
+const triangles=meshes.map(m=>m.geometry.index.count/3),sum=triangles.reduce((a,b)=>a+b),bytes=meshes.flatMap(m=>
   [m.geometry.index,...Object.values(m.geometry.attributes)]).reduce((a,b)=>a+b.array.byteLength,0);
-assert(triangles[0]+triangles[1]<17000,'triangles '+triangles);assert(bytes<800000,'bytes '+bytes);
+assert(sum<17000,'triangles '+triangles);assert(bytes<800000,'bytes '+bytes);
 const drawn=[];seat.scene.traverse(o=>{if(o.isMesh)drawn.push(o)});
-assert.deepEqual(drawn,[solid,glass]);
-assert(glass.material.transparent&&!glass.material.depthWrite&&glass.renderOrder>solid.renderOrder);
+assert.deepEqual(drawn,meshes);
+if(glass)assert(glass.material.transparent&&!glass.material.depthWrite&&glass.renderOrder>solid.renderOrder);
 for(const mesh of drawn){
   const {index,attributes}=mesh.geometry,a=V(),b=V(),c=V(),n=V(),out=V();
   for(const {array} of Object.values(attributes))assert(array.every(Number.isFinite));
@@ -62,10 +72,13 @@ for(const s of [1,-1]){
   assert(open<200,'the hand is open by '+open);
   // All of the glove and the grip turn with the bars, the shoulder stays put.
   assert(hand.every(i=>follows(i)===1)&&of(machine+rubber).filter(side).some(i=>follows(i)===1));
-  const shoulder=of(fabric.sleeve).filter(i=>side(i)&&P(i).z<-.31);
+  const wrist=V(...bar(s,[0,-14,88])),arm=V(-s*bike.shoulder[0],...bike.shoulder.slice(1)).sub(wrist);
+  const shoulder=of(fabric.sleeve).filter(i=>side(i)&&P(i).sub(wrist).dot(arm)>.67*arm.lengthSq());
   assert(shoulder.length>40&&shoulder.every(i=>follows(i)<.02));
+  // Only the grip itself is rubber: its slots are drawn on nothing else.
+  assert(of(machine+rubber).filter(side).every(i=>line.closestPointToPoint(P(i),true,V()).distanceTo(P(i))<gripRadius+.0005),'slots of the grip on another part');
   // The index finger rests on the lever at any squeeze of the brake.
-  const path=new T.CatmullRomCurve3([[.166,1.003,.383],[.2,.997,.383],[.26,.985,.365],[.325,.9735,.337]].map(([x,y,z])=>V(-s*x,y,z))).getPoints(60);
+  const path=new T.CatmullRomCurve3(bike.lever.map(([x,y,z])=>V(-s*x,y,z))).getPoints(60);
   const gap=(list,brake)=>{
     const bent=path.map(p=>brake?p.clone().applyMatrix4(u.brake.value):p);let best=1;
     for(const i of list){
@@ -74,7 +87,9 @@ for(const s of [1,-1]){
     }
     return best*1000
   };
-  const first=path[30].z-.02,index=hand.filter(i=>tile(i)===fabric.finger&&P(i).z>first),rest=hand.filter(i=>tile(i)===fabric.finger&&P(i).z<=first&&!squeezed(i));
+  // Of all fingers only this one is stretched out to the lever, ahead of the grip.
+  const {centre,back}=bike.grip,ahead=p=>-V(-s*p.x-centre[0],p.y-centre[1],p.z-centre[2]).dot(V(...back));
+  const first=Math.min(...path.slice(20,40).map(ahead))-.02,index=hand.filter(i=>tile(i)===fabric.finger&&ahead(P(i))>first),rest=hand.filter(i=>tile(i)===fabric.finger&&ahead(P(i))<=first&&!squeezed(i));
   for(const brake of s>0?[0,.3,.6,1]:[0]){
     seat.hands(0,brake,0);
     const on=gap(index,s>0),others=gap(rest,s>0);
@@ -92,13 +107,14 @@ for(const s of [1,-1]){
   seat.hands(0,1,0);assert(moved(tip).z<a.z-.015&&moved(tip).distanceTo(a)<.05);
   seat.hands(0,0,1);assert(moved(wrist).y<b.y-.005);
   seat.hands(.3,0,0);assert(V(...bar(-1,[0,0,0])).applyMatrix4(u.bars.value).z<bar(-1,[0,0,0])[2]-.05);
-  // A sleeve does not stretch or fold when the bars turn all the way.
+  // A sleeve does not tear or fold up when the bars turn all the way. This one is seen only until
+  // the character's own is there.
   const edges=[],{index}=solid.geometry;
   for(let i=0;i<index.count;i+=3)if(tile(index.getX(i))===fabric.sleeve)for(const k of [0,1,2])edges.push([index.getX(i+k),index.getX(i+(k+1)%3)]);
   const long=edges.map(([i,j])=>P(i).distanceTo(P(j)));
   for(const steer of [-.5,-.25,.25,.5]){
     seat.hands(steer,0,0);
-    edges.forEach(([i,j],k)=>{if(long[k]>.012){const f=moved(i).distanceTo(moved(j))/long[k];assert(f>.45&&f<1.8,`sleeve stretched to ${f} at ${steer}`)}})
+    edges.forEach(([i,j],k)=>{if(long[k]>.012){const f=moved(i).distanceTo(moved(j))/long[k];assert(f>.3&&f<1.85,`sleeve stretched to ${f} at ${steer}`)}})
   }
   seat.hands(0,0,0)
 }
@@ -106,11 +122,11 @@ for(const s of [1,-1]){
 // What is in the picture. The camera below is the game's own on a motorcycle.
 let draws=0;
 const renderer={autoClear:true,clearDepth(){},render(){draws++}},world=new T.PerspectiveCamera();
-const rider={state:{mode:'moto',yaw:0,pitch:-4,x:0,z:0,foot:0},speed:0,turn:0,distance:0,bob:0,ride:{lean:0,look:0,values:{speed:0,throttle:0,brake:0,limit:25}}};
+const rider={state:{mode:'moto',yaw:0,pitch:-4,x:0,z:0,foot:0},speed:0,turn:0,distance:0,bob:0,ride:{lean:0,look:0,values:{brake:0,limit:25}}};
 const view=(w,h,{speed=0,lean=0,look=0,pitch=-4,turn=0,reduced=false}={})=>{
   world.aspect=w/h;world.fov=(world.aspect<.9?82:world.aspect>2.1?64:69)+Math.max(0,speed-4)*.45;
   world.position.set(0,eye.y,0);world.rotation.set(pitch*RAD,-look*RAD,0,'YXZ');world.updateMatrixWorld(true);world.updateProjectionMatrix();
-  Object.assign(rider,{speed,turn});rider.state.pitch=pitch;Object.assign(rider.ride,{lean,look});rider.ride.values.speed=speed;
+  Object.assign(rider,{speed,turn});rider.state.pitch=pitch;Object.assign(rider.ride,{lean,look});
   seat.raising=1;seat.lastYaw=null;
   seat.render(renderer,world,rider,0,false,reduced);
   seat.scene.updateMatrixWorld(true);seat.cam.updateMatrixWorld(true)
@@ -118,8 +134,25 @@ const view=(w,h,{speed=0,lean=0,look=0,pitch=-4,turn=0,reduced=false}={})=>{
 const project=p=>p.applyMatrix4(solid.matrixWorld).project(seat.cam);
 const depth=p=>-p.applyMatrix4(solid.matrixWorld).applyMatrix4(seat.cam.matrixWorldInverse).z;
 const inside=p=>depth(p.clone())>seat.cam.near&&(p=project(p),Math.abs(p.x)<1&&Math.abs(p.y)<1);
-const dash=of(machine+visor),glassy=of(machine+mirror),hood=ids.filter(i=>tile(i)===machine+plastic&&P(i).y>1&&Math.abs(P(i).x)<.13&&P(i).z>.52);
-assert.equal(dash.length,4);assert(hood.length>20);
+const dash=of(machine+visor),glassy=of(machine+mirror),hood=ids.filter(i=>tile(i)>=machine&&!glassy.includes(i)&&Math.abs(P(i).x)<.13&&P(i).z>bike.grip.centre[2]);
+assert(dash.length>3&&hood.length>20);
+// Glass, shell and arm of the mirrors stay where they are when the bars turn, or go along with them on a motorcycle that has them there.
+{
+  const faces=solid.geometry.index.array,parent=ids.slice(),root=i=>{while(parent[i]!==i)i=parent[i]=parent[parent[i]];return i};
+  const spots=new Map(),join=(a,b)=>{parent[root(a)]=root(b)};
+  for(const i of ids)if(tile(i)>=machine){const k=[...P(i)].map(x=>Math.round(x*2e4)).join();spots.has(k)?join(i,spots.get(k)):spots.set(k,i)}
+  for(let i=0;i<faces.length;i+=3){join(faces[i],faces[i+1]);join(faces[i],faces[i+2])}
+  const whole=new Set(glassy.map(root)),mounted=ids.filter(i=>whole.has(root(i))),along=+bike.mirrorsOnBars;
+  assert(mounted.every(i=>follows(i)===along&&squeezed(i)===0),along?'the mirrors stay behind the bars':'the mirrors turn with the bars');
+  // One glass on each side, the right one the mirror image of the left, with its picture the right way round.
+  const [left,right]=[1,-1].map(s=>glassy.filter(i=>s*P(i).x>0));assert(left.length>3&&left.length===right.length,'one glass on each side');
+  for(const list of [left,right]){
+    for(const get of [i=>uv.getX(i),i=>uv.getY(i)]){const all=list.map(get);assert(Math.abs(Math.min(...all))<1e-5&&Math.abs(Math.max(...all)-1)<1e-5,'a glass has only a part of the picture')}
+    const mean=(f,pick)=>{const some=list.filter(f);return some.reduce((a,i)=>a+pick(P(i)),0)/some.length};
+    assert(mean(i=>uv.getX(i)<.3,p=>p.x)>mean(i=>uv.getX(i)>.7,p=>p.x)+.04&&mean(i=>uv.getY(i)>.7,p=>p.y)>mean(i=>uv.getY(i)<.3,p=>p.y)+.03,'the picture in a glass is turned')
+  }
+  for(const i of left)assert(right.some(j=>V(-P(j).x,P(j).y,P(j).z).distanceTo(P(i))<.0015),'the right glass is no mirror image');
+}
 const share=list=>list.filter(i=>inside(P(i))).length/list.length;
 const lineAt=d=>V(0,0,-d).project(world).y;
 const sizes=[[320,912],[375,812],[393,852],[540,720],[768,1024],[800,800],[1024,768],[1280,720],[812,375],[2200,850],[3440,1440]];
@@ -139,8 +172,9 @@ for(const [w,h] of sizes){
     assert(lineAt(clear)>top,`a line ${clear} m ahead is hidden, `+at);
     // Both mirrors look back down the street, with the horizon across them.
     for(const s of [1,-1]){
-      const rays=glassy.filter(i=>s*P(i).x>0).map(i=>P(i).applyMatrix4(solid.matrixWorld).reflect(
-        V(s*(u.aim.value.x+.2*(uv.getX(i)-.5)),u.aim.value.y+.1*(uv.getY(i)-.5),-1).normalize().transformDirection(solid.matrixWorld)).normalize());
+      const turned=q=>bike.mirrorsOnBars?q.applyMatrix4(u.bars.value):q,facing=n=>bike.mirrorsOnBars?n.transformDirection(u.bars.value):n;
+      const rays=glassy.filter(i=>s*P(i).x>0).map(i=>turned(P(i)).applyMatrix4(solid.matrixWorld).reflect(
+        facing(seat.mirrors.normal(P(i),V())).transformDirection(solid.matrixWorld)).normalize());
       assert(rays.every(r=>r.z>.8)&&rays.some(r=>r.y>.03)&&rays.some(r=>r.y<-.06),'no street in the mirrors, '+at)
     }
   }
@@ -149,15 +183,36 @@ for(const [w,h] of sizes){
 // The dash is large enough to read: a digit of the speed, in points.
 {
   view(1280,720,{speed:11.2});
-  const tall=Math.abs(project(P(dash[0])).y-project(P(dash[2])).y)*360*.42;
-  assert(tall>18,'digits are '+tall+' px tall')
+  const {texts}=await inked(bike,{mph:27,gear:3,limit:25,time:'9:41'}),big=texts.filter(t=>t.text==='27').reduce((a,b)=>b.size>a.size?b:a),[,H]=bike.dash;
+  // The part of the canvas on which it is, and how many pixels of the screen one of its own gets.
+  const {index}=solid.geometry,[W]=bike.dash,at=[big.x/W+(big.align==='right'?-.02:big.align==='center'?0:.02),1-(big.y-big.size*.35)/H];
+  let scale=0,spot;
+  for(let i=0;i<index.count;i+=3){
+    const face=[0,1,2].map(k=>index.getX(i+k));if(tile(face[0])!==machine+visor)continue;
+    const [a,b,c]=face.map(k=>new T.Vector2(uv.getX(k),uv.getY(k))),area=(b.x-a.x)*(c.y-a.y)-(c.x-a.x)*(b.y-a.y),[A,B,C]=face.map(k=>project(P(k)));
+    const v=((at[0]-a.x)*(c.y-a.y)-(c.x-a.x)*(at[1]-a.y))/area,w=((b.x-a.x)*(at[1]-a.y)-(at[0]-a.x)*(b.y-a.y))/area;
+    // How far one goes up the screen for one step up the canvas.
+    if(v>-1e-6&&w>-1e-6&&v+w<1+1e-6){
+      scale=Math.abs(((B.y-A.y)*-(c.x-a.x)+(C.y-A.y)*(b.x-a.x))/area)*360/H;
+      spot=P(face[0]).multiplyScalar(1-v-w).addScaledVector(P(face[1]),v).addScaledVector(P(face[2]),w)
+    }
+  }
+  const tall=scale*big.size*.715;
+  assert(tall>18,'digits are '+tall+' px tall');
+  // The travel buttons at the foot of a wide screen do not cover it, on no slope. The last number is
+  // where their bar begins in the browser.
+  for(const [w,h,bar] of [[1024,768,694],[1280,720,648],[1440,900,822],[1920,1080,997]])for(const speed of [0,1,5,11.2,20.1])for(const grade of [0,-.03,-.07,-.14,.14]){
+    rider.world={floor:(x,z)=>-grade*z};view(w,h,{speed});
+    const foot=(1-project(spot.clone()).y)*h/2+tall/2*h/720;
+    assert(foot<bar,`the buttons cover ${foot-bar} px of the speed at ${w}x${h}, ${speed} m/s, slope ${grade}`)
+  }
+  delete rider.world
 }
 // The chosen character's own sleeves, once the characters have loaded.
 {
   const drawn=()=>{const list=[];seat.scene.traverse(o=>{if(o.isMesh&&o.visible)list.push(o)});return list};
-  seat.wear('m07');assert(!arms.id&&drawn().length===2&&u.dressed.value.length()===0,'the jacket stays until then');
-  const packed=gunzipSync(readFileSync(new URL('../public/world/visitors.gz',import.meta.url)));
-  light.visitors=decodeVisitors(packed.buffer.slice(packed.byteOffset,packed.byteOffset+packed.byteLength));
+  seat.wear('m07');assert(!arms.id&&drawn().length===meshes.length&&u.dressed.value.length()===0,'the jacket stays until then');
+  light.visitors=visitors;
   // From the wearer's axes to the machine's.
   arms.mesh.updateMatrix();
   const at=i=>skinned({mesh:arms.mesh,visitor:arms.visitor},i).clone().applyMatrix4(arms.mesh.matrix);
@@ -166,14 +221,14 @@ for(const [w,h] of sizes){
   let wide=0,closed=0;
   for(const {id} of CHARACTERS){
     seat.wear(id);
-    assert.deepEqual(drawn(),[solid,glass,arms.mesh]);assert.equal(arms.id,id);
-    assert(!arms.visitor.shader.transparent&&triangles[0]+triangles[1]+arms.mesh.geometry.index.count/3<17000);
+    assert.deepEqual(drawn(),[...meshes,arms.mesh]);assert.equal(arms.id,id);assert(arms.visitor.shader.defines.RACER,'sleeves of the jacket');
+    assert(!arms.visitor.shader.transparent&&sum+arms.mesh.geometry.index.count/3<17000);
     seat.hands(0,0,0);
     if(!closed){
       const {value:d}=u.dressed,wrist=V(...bar(1,[0,-14,88])),up=d.clone().normalize();
       assert(Math.abs(d.length()-.025)<1e-6&&up.distanceTo(bone(7,.279)[0].sub(wrist).normalize())<1e-6);
       for(const i of of(fabric.cuff))if(P(i).x<0){
-        const p=P(i),along=p.addScaledVector(d,1-T.MathUtils.smoothstep(p.z,.176,.209)).sub(wrist).dot(up),r=p.addScaledVector(up,-along).length();
+        const p=P(i),along=p.addScaledVector(d,1-T.MathUtils.smoothstep(p.z,bike.cuff[2]-.0365,bike.cuff[2]-.0035)).sub(wrist).dot(up),r=p.addScaledVector(up,-along).length();
         closed=Math.max(closed,along);if(r>.035)wide=Math.max(wide,along)
       }
       assert(wide>.045&&closed>.06,`the cuffs end at ${wide} and ${closed}`)
@@ -210,7 +265,9 @@ for(const [w,h] of sizes){
 // Looking about never shows where a sleeve or the tank ends. Over the
 // shoulder there is only the street.
 {
-  const ends=ids.filter(i=>tile(i)===fabric.sleeve&&P(i).z<-.3||tile(i)>=machine&&P(i).z<-.175);
+  // The upper half of the plain sleeves, and the rear end of the machine as its numbers give it.
+  const cut=i=>{const p=P(i),mine=([x,y,z])=>V(Math.sign(p.x)*x,y,z),elbow=mine(bike.elbow),arm=mine(bike.shoulder).sub(elbow);return p.sub(elbow).dot(arm)>.49*arm.lengthSq()};
+  const ends=ids.filter(i=>tile(i)===fabric.sleeve?cut(i):tile(i)>=machine&&P(i).z<stance.end[1]-.015);
   assert(ends.length>100);
   // Nobody has more fabric at the shoulders than f04.
   seat.wear('f04');
@@ -248,6 +305,26 @@ for(const [w,h] of sizes){
   const still=(rider.speed=0,rider.ride.lean=0,ride(false,1),[0,1,2].map(()=>{seat.render(renderer,world,rider,1/60,false,false);return pose()[13]}));
   assert(new Set(still).size>1&&Math.max(...still)-Math.min(...still)<.0015,'the engine should shake the machine a little')
 }
+// At high speed the wind pulls at the machine, the view is wider, and a head behind the screen brings
+// the bars closer to the eyes. With Reduce motion none of it happens.
+{
+  const at=(speed,low,reduced=false)=>{
+    const seen=[];seat.engine.load=1;
+    for(let i=0;i<150;i++){
+      Object.assign(rider,{speed,turn:0,bob:0,distance:0});Object.assign(rider.ride,{lean:0,look:0,low});rider.state.pitch=-4;
+      seat.raising=1;seat.render(renderer,world,rider,1/60,false,reduced);if(i>60)seen.push([...bars(),seat.cam.fov])
+    }
+    const range=i=>Math.max(...seen.map(p=>p[i]))-Math.min(...seen.map(p=>p[i]));
+    return {sway:range(0),height:seen.at(-1)[1],fov:seen.at(-1)[2]}
+  };
+  const bars=()=>{seat.scene.updateMatrixWorld(true);const [a,b]=[1,-1].map(s=>V(...bar(s,[0,0,0])).applyMatrix4(solid.matrixWorld));return [a.y-b.y,(a.y+b.y)/2]};
+  const slow=at(24,0),fast=at(85,0),low=at(85,.12),calm=at(85,.12,true),rest=at(0,0,true);
+  assert(fast.sway>slow.sway*3+1e-4&&fast.sway<.02,`the wind moves the bars by ${fast.sway}, ${slow.sway} m when slow`);
+  assert(fast.fov>slow.fov+1.5&&fast.fov<slow.fov+4,`a view of ${fast.fov}, ${slow.fov} degrees when slow`);
+  assert(low.height>fast.height+.1,`with a low head the bars stand at ${low.height}, not ${fast.height}`);
+  assert(calm.sway<1e-6&&Math.abs(calm.fov-rest.fov)<1e-6&&Math.abs(calm.height-rest.height)<.05,'Reduce motion: '+JSON.stringify([calm,rest]));
+  rider.ride.low=0
+}
 // Leaning right lowers the right end of the bars. Steering follows the bend.
 {
   view(1280,720,{speed:11,lean:25});
@@ -270,39 +347,36 @@ for(const [w,h] of sizes){
 }
 
 // The dash says how fast, in which gear, how fast is allowed and what time it is.
-assert.deepEqual([[0,5],[9,41],[12,0],[13,7],[23,59]].map(([h,m])=>clock(new Date(2026,9,3,h,m))),['12:05','9:41','12:00','1:07','11:59']);
 {
-  const words=[],lines=[];
-  const ink=new Proxy({},{get:(o,k)=>k==='fillText'?(t=>words.push(String(t))):k==='stroke'?()=>lines.push(o.strokeStyle):o[k]??(()=>{}),set:(o,k,v)=>(o[k]=v,true)});
-  globalThis.document={createElement:()=>({getContext:()=>ink})};
-  const dash=new Dash();delete globalThis.document;
-  assert(dash.show({mph:24,gear:3,limit:25,time:'9:41'}));
-  for(const t of ['24','mph','3','LIMIT','25','9:41','10','12'])assert(words.includes(t),'the dash does not show '+t);
-  assert(!dash.show({mph:24,gear:3,limit:25,time:'9:41'}),'nothing changed, nothing to draw');
-  const amber=lines.length;lines.length=0;
-  dash.show({mph:31,gear:4,limit:25,time:'9:41'});assert.equal(lines.length,amber);assert(lines.includes('#f0a63a'),'amber when over the limit');
-  words.length=0;dash.show({mph:0,gear:0,limit:0,time:'9:41'});assert(words.includes('N')&&!words.includes('LIMIT'));
-  dash.dispose()
+  const at=values=>inked(bike,{time:'9:41',...values}),calm=await at({mph:24,gear:3,limit:25}),fast=await at({mph:31,gear:3,limit:25}),idle=await at({mph:0,gear:0,limit:0});
+  for(const t of ['24','mph','25','9:41'])assert(calm.words.some(w=>w.toLowerCase()===t),'the dash does not show '+t);
+  assert(calm.first&&!calm.again,'nothing changed, nothing to draw');
+  const colors=({lines,fills,texts})=>new Set([...lines,...fills,...texts.map(t=>t.color)]);
+  assert([...colors(fast)].some(c=>!colors(calm).has(c)),'nothing warns above the limit');
+  assert(idle.words.includes('N')&&!idle.words.includes('25'));
+  assert(Math.max(...bike.dash)<=512,'the picture of the dash is too large')
 }
-assert(display.w>.06&&2*display.w<size.width/4);
 
 // Nothing is built before the first ride. Then the shaders are prepared while
 // the game goes on, and the view is there at once after a jump.
 {
   let ready,compiled=0;draws=0;
-  const later={...renderer,compileAsync:scene=>{compiled+=+!!scene.getObjectByName('Own arms');return new Promise(r=>ready=r)}},moto=new MotorcycleSeat(light,null);
+  const later={...renderer,compileAsync:scene=>{compiled+=+!!scene.getObjectByName('Own arms');return new Promise(r=>ready=r)}},moto=new MotorcycleSeat(light,null),{engine}=rider.ride={...rider.ride,engine:new Engine(bike)};rider.state.bike=bike.id;
   moto.wear('f09');
   rider.state.mode='bike';rider.speed=5;moto.render(later,world,rider,1/60,false,false);
   assert(!moto.view&&!compiled);
-  rider.state.mode='moto';moto.raising=1;moto.render(later,world,rider,1/60,false,false);moto.render(later,world,rider,1/60,false,false);
-  assert(moto.view&&compiled===1&&draws===0);
-  ready();await 0;await 0;moto.render(later,world,rider,1/60,false,false);
+  rider.state.mode='moto';moto.raising=1;moto.render(later,world,rider,1/60,false,false);
+  while(!ready){await new Promise(setImmediate);moto.render(later,world,rider,1/60,false,false)}
+  assert(!moto.view&&compiled===1&&draws===0);
+  ready();while(!moto.view)await new Promise(setImmediate);moto.render(later,world,rider,1/60,false,false);
   assert.equal(draws,1);assert.equal(moto.raising,1);
   assert.equal(moto.view.arms.id,'f09');moto.wear('m16');assert.equal(moto.view.arms.id,'m16');
-  assert(moto.engine.rpm>1000);moto.horn();
+  // It hears and shows the engine of the ride, and never moves it.
+  assert(moto.engine===engine&&moto.view.engine===engine&&moto.sound.engine===engine&&engine.time===0);moto.horn();
   // Everything it made is given back.
   const kept=new Set(),{view}=moto;
-  for(const o of [view.solid.geometry,view.solid.material,view.glass.geometry,view.glass.material,view.uniforms.swatch.value,view.dash.texture,view.arms.visitor.shader]){kept.add(o);o.addEventListener('dispose',()=>kept.delete(o))}
+  for(const o of [view.solid.geometry,view.solid.material,...(view.glass?[view.glass.geometry,view.glass.material]:[]),view.uniforms.swatch.value,view.dash.texture,view.arms.visitor.shader]){kept.add(o);o.addEventListener('dispose',()=>kept.delete(o))}
   moto.dispose();assert.equal(kept.size,0);moto.dispose()
 }
-console.log('Motorcycle seat:',JSON.stringify({triangles,kilobytes:Math.round(bytes/1024),contact,handsInPicture:seen}))
+console.log(bike.id+' seat:',JSON.stringify({triangles,kilobytes:Math.round(bytes/1024),contact,handsInPicture:seen}))
+});

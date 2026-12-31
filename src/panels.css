@@ -30,7 +30,7 @@
 .about .note{margin:17px 0}
 .sources{border-top:1px solid var(--edge-line);padding-top:15px;color:#675944;font-size:13px;line-height:1.65}
 .about a{color:#8c271e;text-underline-offset:3px}
-#panel[data-name=locations]{width:min(703px,calc(100% - 32px))}
+#panel[data-name=locations],#panel[data-name=bikes]{width:min(703px,calc(100% - 32px))}
 .choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .choices button{
   gap:12px;min-height:50px;text-align:left;justify-content:flex-start;border-radius:12px;
@@ -41,6 +41,8 @@
 .choices button:hover,.pause-item:hover{background:#ecdcc474}
 .choices button[aria-pressed=true]{color:#a31425;background:#f5e7db}
 .choices button[aria-pressed=true] i{color:#fffdf8;background:var(--wine)}
+.choices.bikes button i{color:#fffdf8;background:var(--paint)}
+.choices small{display:block;margin-top:2px;font-size:13px;font-weight:500;color:#6d6356}
 #panel[data-name=help]{width:min(487px,calc(100% - 32px))}
 .tabs{display:flex;background:#eee7d9;border-radius:11px;padding:4px;gap:4px;margin-bottom:13px}
 .tabs button{flex:1;min-height:38px;font-size:15px;border-radius:8px}
@@ -67,6 +69,9 @@
 .pauseloc svg{color:var(--wine);flex:none}
 .pause-item{justify-content:flex-start;width:100%;border-radius:10px;padding:13px 10px;gap:14px;font-size:15px;font-weight:590}
 .pause-item svg:last-child{margin-left:auto}
+.pause-item[data-do=bikes]{text-align:left}
+/* A long name moves to the next line as a whole. */
+.pause-item[data-do=bikes] span span{display:inline-block}
 .pause-item svg{color:#605546}
 @media(max-width:650px){
   .panel-inner{padding:19px}

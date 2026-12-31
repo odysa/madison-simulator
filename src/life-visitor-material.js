@@ -287,6 +287,27 @@ float service(inout vec3 color,vec3 original){
 }
 #endif
 
+#ifdef RACER
+uniform vec3 jacket[3]; // cloth, band and line
+// A motorcycle rider's jacket: dark, with a colored and a light band round the
+// upper arm. The arms are spread in bind space, so one slanted axis finds them.
+// Short sleeves grow down to the wrist, which lies further out on tall figures.
+// Whatever skin is left beyond it wears a black glove, as in the view from the seat.
+vec3 racer(vec3 cloth,float cover,float body){
+  vec2 q=vec2(abs(rest.x),eye.y-rest.y);
+  float along=dot(q,vec2(.74,.67)),across=dot(q,vec2(.67,-.74)),arm=step(-.16,across),wrist=1.47*eye.y-1.637;
+  cloth=mix(cloth,vec3(.030,.030,.033)+.07*dot(cloth,vec3(.30,.55,.15)),body*arm*step(wrist,along));
+  cover=max(cover,body*arm*step(.36,along)*step(along,wrist));
+  vec4 e=clamp((along-vec4(.405,.450,.458,.468))/max(fwidth(along),.001)+.5,0.,1.);
+  // The bands stop short of the folds in the armpit.
+  arm=clamp((across+.135)/max(fwidth(across),.001)+.5,0.,1.);
+  vec3 dyed=jacket[0]+.10*dot(cloth,vec3(.30,.55,.15));
+  dyed=mix(dyed,jacket[1],arm*(e.x-e.y));
+  dyed=mix(dyed,jacket[2],arm*(e.z-e.w));
+  return mix(cloth,dyed,cover);
+}
+#endif
+
 // The same UV stream carries the physical size of a rib,
 // zip or cord. Filter the weave before it starts to shimmer in motion.
 void layer(inout vec3 color,inout vec3 surface,inout float gloss,float fade){
@@ -324,6 +345,9 @@ void main(){
   float eyeWet=face*cornea*(1.-expression.x);
   float coatWeight=trim.a*smoothstep(-.08,.022,rest.y-coatY);
   vec3 base=piece<-.5?trim.rgb:mix(albedo.rgb,coat*albedo.rgb,coatWeight);
+  #ifdef RACER
+    base=racer(base,piece<-.5?step(-3.5,piece):coatWeight,step(abs(piece),.5));
+  #endif
   float sole=smoothstep(-.012,.057,rest.y);
   float shadow=(.755+.245*sole)*contact.y;
   #ifdef INDOOR_VISITOR
@@ -441,6 +465,15 @@ void main(){
 // red henley is rolled up, while the other still reaches the wrist.
 const cuffs={m06:[1.167,0],m20:[1.18,1.18],m09:[1.364,1.364],
   m11:[1.378,1.378],m16:[1.364,1.364]};
+
+// Puts one figure into the jacket of a motorcycle rider.
+export function race(shader,jacket){
+  if(!shader||shader.jacket===jacket)return;
+  const {uniforms,defines}=shader,dyes=['cloth','band','line'].map(part=>new T.Vector3(...jacket[part]));
+  shader.jacket=jacket;
+  if(uniforms.jacket)uniforms.jacket.value=dyes;else uniforms.jacket={value:dyes};
+  if(!defines.RACER){defines.RACER=1;shader.needsUpdate=true}
+}
 
 export function visitorMaterial(asset,rig,actor,coat,{cup,helmet,fit,bind}){
   const [x,y,z]=asset.joints.REye;

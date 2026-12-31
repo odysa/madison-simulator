@@ -77,7 +77,7 @@
         if((base!==pages&&base!==site)||![base,base+'index.html'].includes(home.origin+home.pathname))return;
         const other=new URL(base===pages?site:pages);
         const fields={start:'terrace bascom lakeshore mendota steps redgym library science carillon observatory capitol garden boathouse picnic avenue union stadium',
-          mode:'walk bike recumbent kayak sail moto',light:'morning afternoon'};
+          mode:'walk bike recumbent kayak sail moto',bike:'sport tourer vfour racer cruiser',light:'morning afternoon'};
         for(const [key,values] of Object.entries(fields)){
           const value=home.searchParams.get(key);
           if(values.split(' ').includes(value))other.searchParams.set(key,value)
@@ -240,7 +240,7 @@
       <button data-do="recumbent" aria-pressed="false" aria-label="Recumbent bike" title="Recumbent bike (3)"><i data-icon="RecumbentIcon"></i><span>Recumbent</span></button>
       <button data-do="kayak" aria-pressed="false" aria-label="Kayak" title="Kayak on Lake Mendota (4)"><i data-icon="Kayak"></i><span>Kayak</span></button>
       <button data-do="sail" aria-pressed="false" aria-label="Sail" title="Sail on Lake Mendota (5)"><i data-icon="Sailboat"></i><span>Sail</span></button>
-      <button data-do="moto" aria-pressed="false" aria-label="Motorcycle" title="Motorcycle (7)"><i data-icon="Motorbike"></i><span>Moto</span></button>
+      <button data-do="moto" aria-pressed="false" aria-label="Motorcycle" title="Motorcycle (7), again to choose"><i data-icon="Motorbike"></i><span>Moto</span></button>
     </div>
     <div id="speed" class="glass" hidden><span><b>0</b> mph</span><button data-do="bell" title="Ring bell (R)" aria-label="Ring bike bell"><i data-icon="BellRing"></i></button></div>
     <div class="shortcuts">

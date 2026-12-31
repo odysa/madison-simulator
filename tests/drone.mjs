@@ -6,7 +6,7 @@ import * as T from 'three';
 import {Batch} from '../src/mesh.js';
 import {building} from '../src/architecture.js';
 import {Campus} from '../src/geo.js';
-import {Drone,CEILING} from '../src/drone.js';
+import {Drone,CEILING,AERIAL_REACH,droneReach} from '../src/drone.js';
 
 const read=name=>gunzipSync(readFileSync(new URL(`../public/world/${name}.gz`,import.meta.url)));
 const raw=read('height');
@@ -190,3 +190,26 @@ for(const [x,z,a,b,yaw,peak] of [
   }
 }
 console.log('Drone roofs: three mesh levels, low wings and return flights pass');
+
+// Altitude-scaled reach stays at walking range below 12 m AGL, ramps smoothly
+// in 0.1 steps up to AERIAL_REACH by 38 m AGL, and holds full aerial reach above.
+{
+  assert.equal(droneReach(0),1);
+  assert.equal(droneReach(6),1);
+  assert.equal(droneReach(12),1);
+  let prev=1;
+  for(let h=12;h<=38;h+=.5){
+    const r=droneReach(h);
+    assert(r>=prev&&r<=AERIAL_REACH,`monotonic reach at ${h} m: ${r} < ${prev}`);
+    assert(Math.abs(r*10-Math.round(r*10))<1e-9,`0.1 quantization at ${h} m: ${r}`);
+    prev=r
+  }
+  assert.equal(droneReach(38),AERIAL_REACH);
+  assert.equal(droneReach(CEILING),AERIAL_REACH);
+  const {drone}=pilot(...terrace);
+  drone.launch(true);
+  assert.equal(drone.reach,1,'low launch hover keeps walking reach');
+  drone.y=drone.ground(drone.x,drone.z)+45;
+  assert.equal(drone.reach,AERIAL_REACH,'high altitude reaches full AERIAL_REACH');
+}
+console.log('Drone altitude-scaled reach passes');

@@ -63,7 +63,6 @@ function softwareRasterizer(){
   gl.getExtension('WEBGL_lose_context')?.loseContext();
   return soft
 }
-const AERIAL_REACH=1.9;
 export class Runtime{
   constructor(canvas,state,settings,audio,toast){
     Object.assign(this,{canvas,state,settings,audio,toast});
@@ -174,7 +173,7 @@ export class Runtime{
     this.bike=new Bicycle(light);
     await breathe();
     this.recumbent=new Recumbent(light);
-    this.moto=new MotorcycleSeat(light,this.audio);
+    this.moto=new MotorcycleSeat(light,this.audio);this.moto.game=this;
     this.kayak=new Kayak(light);
     this.hotdog=new HotdogVehicle(this.scene,this.world,light);
     this.optics.reflections.boat=this.kayak
@@ -291,7 +290,7 @@ export class Runtime{
     this.droneCatch.stop();
     this.player.settle();
     this.drone.launch(this.settings.reduce);
-    this.stream.setReach(AERIAL_REACH);
+    this.stream.setReach(this.drone.reach);
     this.cutView()
   }
   // The visitor's surroundings may have been unloaded during a long flight.
@@ -395,19 +394,21 @@ export class Runtime{
     this.flock?.render();
     light.u.time.value=this.time;
     const tables=this.terrace.update(x,z);
-    const street=this.life.update(camera,this.time,dt,q,this.state.mode==='moto'?player.ride.body:undefined,walker);
+    const moto=this.state.mode==='moto'?player.ride.body:undefined;
+    const street=this.life.update(camera,this.time,dt,q,moto,walker);
     this.solidTraffic.makeWay(dt);
     this.cars.update(camera,this.time,dt,q);
     this.busRiders.update(camera,this.time,dt,q);
     this.lake.update(this.time,camera);
     this.wildlife.update(camera,this.time,dt,q);
-    const planted=this.landscape.update(x,z,q,force);
+    const planted=this.landscape.update(x,z,q,force,photo||flying?0:moto?.speed);
     this.woodland.update(x,z,q,force);
     const signs=this.signs.update(x,z,q);
-    const curbs=this.roads.update(x,z,q);
+    const curbs=this.roads.update(x,z,q,moto?.lead);
     const bridge=this.bridge.update(x,z,q);
     perf?.endCpu('sim');
     perf?.beginCpu('stream');
+    if(flying)this.stream.setReach(drone.reach);
     const changed=this.stream.step(x,z,settle||(force&&!primed),camera);
     perf?.endCpu('stream');
     perf?.beginCpu('sim');
@@ -432,7 +433,8 @@ export class Runtime{
     this.optics.rayBudget.update(camera,dt,this.rays.active,this.settings.quality==='auto',this.software);
     perf?.endCpu('raybvh');
     // Center the sun map on the ground below, where its shadows land.
-    const shaded=flying?this.shadowEye.set(x,drone.ground(x,z),z):camera.position;
+    const shaded=flying?this.shadowEye.set(x,drone.ground(x,z),z):
+      this.state.mode==='hotdog'?this.shadowEye.set(x,this.state.foot??0,z):camera.position;
     perf?.beginPass('shadow');
     light.updateShadow(scene,shaded,force||changed||tables||street||planted||signs||curbs||bridge);
     perf?.endPass('shadow');
@@ -447,7 +449,7 @@ export class Runtime{
     perf?.beginPass('overlay');
     this.bike.render(renderer,camera,player,dt,hideCockpit,this.settings.reduce);
     this.recumbent.render(renderer,camera,player,dt,hideCockpit,this.settings.reduce);
-    this.moto.render(renderer,camera,player,dt,hideCockpit,this.settings.reduce);
+    this.moto.render(renderer,camera,player,dt,hideCockpit,this.settings.reduce,photo);
     if(showBoat)this.kayak.draw(renderer);
     if(fishing)this.fishing.draw(renderer);
     this.snack?.render(renderer,camera,dt,{photo,save,indoor:false,seated:!!player.chair,

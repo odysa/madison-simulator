@@ -168,7 +168,7 @@ export class Company{
     const dx=Math.sin(heading),dz=-Math.cos(heading);
     const step=r.hidden?0:Math.hypot(r.x-x,r.z-z);
     const delta=bearing(heading,r.heading);
-    const jump=r.hidden||step>Math.max(1.3,Math.abs(dt)*22)||Math.abs(delta)>.68;
+    const jump=r.hidden||step>Math.max(1.3,Math.abs(dt)*Math.max(22,1.5*speed))||Math.abs(delta)>.68;
     const moving=!s.paused&&(speed>.14||!jump&&step>.019);
     const dance=peer.dance;
     const beat=dance&&danceBeat(dance,mode==='walk'&&!peer.snack&&!chair&&!s.fishing&&!s.piloting,

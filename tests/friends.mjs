@@ -86,6 +86,56 @@ for(const [forward,paused] of [[20.1168,false],[0,false],[-.6,false],[11.2,true]
   assert(validSample(s));assert.deepEqual(s,send('bike'));
   assert.equal(at.mode,'bike');assert(Math.abs(at.forward-(paused?0:forward))<.006)
 }
+// At every speed a motorcycle has, the same server takes the message. The place stays true and so
+// does the player. Friends see it glide on, at its true speed, whatever way the messages take.
+for(const v of [20,34,50,70,89]){
+  const input={state:{...state,mode:'moto',x:0,z:0,yaw:90},player:{...player,forward:v,side:0,sail:{pose:()=>sailing}}};
+  const {player:p}=forFriends(input);
+  assert.equal(input.player.forward,v);assert.equal(p.forward,Math.min(35,v));assert.equal(p.sail,input.player.sail);
+  for(const [every,direct,behind] of [[60,true,112],[100,true,112],[250,false,310]]){
+    const friend=new FriendMotion();let last=null,sent=0,n=0,off=0,back=0,slow=0;const uneven=[0,14,-9,6,-13,3];
+    for(let now=0;now<6000;now+=1000/60){
+      // From the third second on, two messages in a row get lost.
+      while(now>=sent*every+(uneven[sent%6])+20){
+        const t=sent++*every,lost=t>3000&&t<3000+2.5*every;
+        input.state.x=v*t/1000;
+        const s=sample(sent,forFriends(input).state,forFriends(input).player,0,0,false,direct);
+        assert(validSample(s));if(!lost)friend.receive(s,now,direct)
+      }
+      const at=friend.read(now);
+      if(at&&now>2000){
+        off=Math.max(off,Math.abs(at.x-v*(now-behind-20)/1000)/v);back=Math.max(back,(last-at.x)/v);slow=Math.max(slow,Math.abs(at.forward/v-1));n++
+      }
+      last=at?.x??-1
+    }
+    // In seconds of riding, the same as at the speed of a bicycle.
+    assert(n>200&&off<.24&&back<.01&&slow<.11,`${v} m/s every ${every} ms: ${off} s off, ${back} s back, ${slow} too slow`)
+  }
+}
+// A message through the room can be a quarter of a second late and the next one on time. The friend
+// rides on and does not start over in another place, at any speed only a motorcycle has.
+for(const v of [22,34,36,60,89]){
+  const friend=new FriendMotion(),late=[30,40,260,30,90,210,20,280,60],mail=[];
+  for(let n=0;n<40;n++)mail.push([n*275+late[n%late.length],n+1,v*n*.275]);
+  let last=null,step=0;
+  for(let now=0;now<10500;now+=1000/60){
+    while(mail[0]?.[0]<=now){
+      const [,n,x]=mail.shift(),count=friend.samples.length,{player:p,state:s}=forFriends({state:{...state,mode:'moto',x,z:0,yaw:90},player:{...player,forward:v,side:0}});
+      friend.receive(sample(n,s,p,0,0,false,false),now,false);assert(friend.samples.length>=Math.min(14,count+1),`${v} m/s: starts over at message ${n}`)
+    }
+    const at=friend.read(now);
+    if(now>1500&&last!==null)step=Math.max(step,Math.abs(at.x-last)/v);
+    last=at?.x??null
+  }
+  // Catching up after a late message is the same in seconds at every speed. Starting over takes .3.
+  assert(step<.15,`${v} m/s: ${step} s in one picture`)
+}
+// Whoever travels to another place does not glide there, not even from a fast motorcycle.
+{
+  const friend=new FriendMotion(),at=(n,x,forward,ms)=>friend.receive(sample(n,forFriends({state:{...state,mode:'moto',x,z:0}}).state,{forward,side:0},0,0,false,true),ms,true);
+  at(1,0,35,1000);at(2,5,35,1060);assert.equal(friend.samples.length,2);
+  at(3,60,0,1120);assert.equal(friend.samples.length,1)
+}
 assert.equal(new URL(inviteURL(code,{...state,mode:'moto'},link)).searchParams.get('mode'),'moto');
 for(const invalid of [first.slice(1),first.concat(0),first.with(0,0),first.with(6,Infinity),first.with(5,6),
   first.with(2,-179201),first.with(5,19),sail.with(5,3),sail.with(13,156),
@@ -248,6 +298,19 @@ for(const mode of ['walk','bike','recumbent','kayak']){
     assert.equal(formats.size,4);
     company.end()
   }
+}
+// On a motorcycle a friend covers up to 1.5 m from one picture to the next. The wheels keep rolling and
+// the friend does not start over. Someone who travels away does.
+for(const v of [12,60,89])for(const fps of [30,60]){
+  let last=null;const far=v/fps,z=frame=>24-far*frame;
+  for(let frame=0;frame<40;frame++){
+    company.begin();company.draw(peers[1],{mode:'bike',x:35.4,z:z(frame),y:0,yaw:0,forward:v,side:0},frame/fps,frame/fps,1/fps,8,1);company.end();
+    const {travel}=company.records.get(peers[1].id);
+    if(frame>1)assert(Math.abs(travel-last-far)<1e-6,`a friend at ${v} m/s rolls ${travel-last} m in a picture, not ${far}`);
+    last=travel
+  }
+  company.begin();company.draw(peers[1],{mode:'bike',x:35.4,z:z(40)-80,y:0,yaw:0,forward:v,side:0},9,9,1/fps,8,1);company.end();
+  assert.equal(company.records.get(peers[1].id).travel,last,'a trip rolls the wheels')
 }
 // The blade in the water moves aft to drive ahead and forward to back up.
 // Heading 0 points the bow to -z.

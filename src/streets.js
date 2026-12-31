@@ -172,10 +172,11 @@ export class Streets{
     }
     return best
   }
-  // The way straight on, as pieces and the distance to each. No piece where the street ends for good.
-  *ahead(s,f,sign){
+  // The way straight on, as pieces with the distance to each and 1 or -1 for the direction along it.
+  // No piece where the street ends for good.
+  *ahead(s,f,sign,reach=60){
     let d=sign>0?s.length-f:f;
-    while(d<60){
+    while(d<reach){
       const joint=s.ends[sign>0?1:0];
       let next=null,most=.6;
       for(const [p,end] of joint){
@@ -188,7 +189,7 @@ export class Streets{
         return
       }
       [s,sign]=next;
-      yield [s,d];
+      yield [s,d,sign];
       d+=s.length
     }
   }

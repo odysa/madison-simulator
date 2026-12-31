@@ -6,10 +6,10 @@ import {RAD,closest,random,wrap} from '../src/geo.js';
 import {oneWay} from '../src/oneway.js';
 import {bridgeDeck} from '../src/park-bridge.js';
 import {PLACES} from '../src/places.js';
-import {seat} from '../src/ride.js';
 import {roadRule} from '../src/road-rules.js';
 import {turnRate} from '../src/ride.js';
 import {mph} from '../src/streets.js';
+import {chosen} from './motorcycles.mjs';
 import {bearing,course,hold,net,notes,rider,steer,w} from './riding.mjs';
 
 const near=(a,b,e,text='')=>assert.ok(Math.abs(a-b)<=e,`${text} ${a} is not near ${b}`);
@@ -21,7 +21,8 @@ function follow(name,x,z,length,each,way=1){
   assert.ok(!more,name+' was not ridden to the end')
 }
 
-// W holds the posted limit, Shift goes to 45, and the bike stops as a motorcycle does.
+// W holds the posted limit, Shift opens the throttle, and the bike stops as a motorcycle does. How
+// fast it is and how hard it brakes is measured in motorcycle-performance.mjs.
 {
   const [s,p]=rider(-160,409,270);
   assert.equal(p.ride.berth(-160,409,270).name,'University Avenue');
@@ -30,12 +31,18 @@ function follow(name,x,z,length,each,way=1){
   // Run on foot stays switched on, but it never takes the motorcycle past the limit.
   p.keys.add('KeyW');for(let i=0;i<120;i++)p.tick(1/60,true);
   p.keys.clear();near(s.speed,25*mph,.01,'W with Run switched on');
-  hold(p,'KeyW ShiftLeft',6);assert.ok(s.speed>19);
-  let x=s.x;hold(p,'Space',4);
-  assert.equal(s.speed,0);assert.ok(Math.abs(s.x-x)<30,'Space brakes in '+Math.abs(s.x-x));
+  hold(p,'KeyW ShiftLeft',4);const top=s.speed;assert.ok(top>60*mph,'only '+top/mph+' mph with Shift');
+  // Without Shift it rolls off to the limit again, and does not overdo it.
+  let least=99;hold(p,'KeyW',9,()=>{least=Math.min(least,s.speed)});near(s.speed,25*mph,.01,'W after Shift');assert.ok(least>24.9*mph,'rolls off to '+least/mph);
+  hold(p,'KeyW ShiftLeft',2);
+  let x=s.x;const v=s.speed;hold(p,'Space',6);
+  assert.equal(s.speed,0);assert.ok(Math.abs(s.x-x)<v*v/2/p.ride.bike.braking+.3*v,'Space brakes in '+Math.abs(s.x-x));
   hold(p,'KeyW',8);x=s.x;hold(p,'KeyS',3);
   const far=Math.abs(s.x-x);assert.ok(far>9&&far<15,'S brakes in '+far);
   assert.equal(s.speed,0,'S must stop, not reverse');
+  // With no key at all the engine slows it down, in its gear, and it comes to a stand.
+  hold(p,'KeyW',8);hold(p,'',2);assert.ok(s.speed>6&&s.speed<10,'coasts at '+s.speed);
+  let gear=9;hold(p,'',18,()=>{assert.ok(p.ride.engine.gear<=gear&&p.ride.brake<.3,'shifts up or brakes');gear=p.ride.engine.gear});assert.equal(s.speed,0);
   // A second press walks back, and D turns the same way as ever.
   hold(p,'',.2);x=s.x;hold(p,'KeyS',2);
   assert.ok(s.x-x>.8&&s.x-x<1.3,'walks back '+(s.x-x));near(s.speed,.6,.01,'walking back');
@@ -45,11 +52,14 @@ function follow(name,x,z,length,each,way=1){
 // A phone has no Space. A stick pulled past its rim brakes as hard, from any speed.
 {
   const stop=pull=>{
-    const [s,p]=rider(-160,409,270);hold(p,'KeyW ShiftLeft',6);const x=s.x;pull(p);return Math.abs(s.x-x)
+    const [s,p]=rider(-160,409,270);hold(p,'KeyW ShiftLeft',4);const x=s.x;pull(p);assert.equal(s.speed,0);return Math.abs(s.x-x)
   };
-  const stick=boost=>stop(p=>{p.pad=[0,-1];p.stickBoost=boost;hold(p,'',6)});
-  const space=stop(p=>hold(p,'Space',4)),far=stick(true);
-  near(far,space,.01,'pulled past the rim');near(stop(p=>hold(p,'KeyS ShiftLeft',4)),space,.01,'Shift and S');
+  const stick=boost=>stop(p=>{p.pad=[0,-1];p.stickBoost=boost;hold(p,'',9)});
+  const space=stop(p=>hold(p,'Space',7)),far=stick(true);
+  near(far,space,.01,'pulled past the rim');near(stop(p=>hold(p,'KeyS ShiftLeft',7)),space,.01,'Shift and S');
+  // Pushed past it, forward or a little aside, it opens the throttle like Shift. Far aside it does not.
+  const go=(x,y,keys='')=>{const [s,p]=rider(-160,409,270);p.pad=[x,y];p.stickBoost=!keys;hold(p,keys,3);return s.speed};
+  near(go(0,1),go(0,0,'KeyW ShiftLeft'),.01,'pushed past the rim');near(go(.1,.8),go(0,1),1.5,'a little aside');assert.ok(go(.9,.4)<25*mph,'far aside')
   assert.ok(stick(false)>far+12,'a light pull brakes gently')
 }
 // A thumb that does not push the stick to its rim still reaches the limit.
@@ -57,24 +67,38 @@ for(const [push,part] of [[.7,1],[.31,.5]]){
   const [s,p]=rider(-160,409,270);p.pad=[0,push];
   hold(p,'',8);near(s.speed,25*mph*part,.01,'stick at '+push)
 }
-// 30 degrees of lean in a turn, 40 at the very most. No sudden turn at any speed.
+// 30 degrees of lean in a turn, 45 at the very most. No sudden turn at any speed.
 {
-  for(let v=-1;v<21;v+=.25){
-    const lean=Math.atan(Math.abs(v)*turnRate(v,40)*RAD/9.81)/RAD;
-    assert.ok(lean<=40.001);assert.ok(turnRate(v)<=90&&turnRate(v)>=15)
+  for(let v=-1;v<90;v+=.25){
+    const lean=Math.atan(Math.abs(v)*turnRate(v,45)*RAD/9.81)/RAD;
+    assert.ok(lean<=45.001);assert.ok(turnRate(v)<=90&&turnRate(v)>=(v<21?15:3.5))
   }
   const [s,p]=rider(-60,560,180);let most=0,early=0;
   hold(p,'KeyW',4);
   hold(p,'KeyW KeyD',2,t=>{most=Math.max(most,Math.abs(p.ride.lean));if(t<.6)early=most});
-  assert.ok(early<=30.01&&most<=40.01,`leans ${early}, ${most}`);
+  assert.ok(early<=30.01&&most<=45.01,`leans ${early}, ${most}`);
   // W eases off in a held turn, to get round a street corner. Shift does not.
-  near(p.ride.most,40,.01,'lean in a held turn');near(p.ride.aim,6.7,.01,'W in a held turn');
-  hold(p,'KeyW ShiftLeft KeyD',.1);near(p.ride.aim,45*mph,.01,'Shift in a held turn')
+  near(p.ride.most,45,.01,'lean in a held turn');near(p.ride.aim,6.7,.01,'W in a held turn');
+  hold(p,'KeyW ShiftLeft KeyD',.1);assert.equal(p.ride.aim,Infinity,'Shift in a held turn')
 }
-// At 45 mph into the edge of the street. It scrapes along and loses speed.
+// Each motorcycle leans as far as its own numbers say, gets round a street corner of 5.45 m in a held
+// turn, and stops in the distance of its own brakes. Its rider sits at the height of its own seat.
+for(const bike of chosen){
+  const [s,p]=rider(-60,560,180,'moto',undefined,bike.id),{lean:[usual,full]}=bike,town=v=>Math.min(full,44+v/2);let most=0,early=0,gain=0,last=0;
+  assert.equal(p.ride.bike,bike);near(p.eye,s.foot+bike.eye.y,.001,bike.id+' eyes');
+  hold(p,'KeyW',4,()=>{gain=Math.max(gain,(s.speed-last)*60);last=s.speed});near(gain,4.2,.3,bike.id+' pulls away');
+  hold(p,'KeyW KeyD',2,t=>{most=Math.max(most,Math.abs(p.ride.lean));if(t<.6)early=most});
+  assert.ok(early<=usual+.01&&most<=full+.01&&full>=usual,`${bike.id} leans ${early}, ${most}`);
+  near(p.ride.most,town(p.forward),.3,bike.id+' in a held turn');near(p.ride.aim,bike.cornering,.001,bike.id+' in a held turn');
+  assert.ok(bike.cornering/(turnRate(bike.cornering,town(bike.cornering))*RAD)<5.47,bike.id+' runs wide in a street corner');
+  const [t,q]=rider(-160,409,270,'moto',undefined,bike.id);
+  hold(q,'KeyW ShiftLeft',5);const x=t.x,v=t.speed;assert.ok(v>45*mph,bike.id+' reaches '+v/mph);
+  hold(q,'Space',8);assert.equal(t.speed,0);assert.ok(Math.abs(t.x-x)<v*v/2/bike.braking+.3*v,bike.id+' brakes in '+Math.abs(t.x-x))
+}
+// With an open throttle into the edge of the street. It scrapes along and loses speed.
 {
   const [s,p]=rider(-160,409,270);
-  hold(p,'KeyW ShiftLeft',6);hold(p,'KeyW ShiftLeft KeyD',3);
+  hold(p,'KeyW ShiftLeft',6);const before=s.speed;assert.ok(before>60*mph);hold(p,'KeyW ShiftLeft KeyD',3);
   assert.ok(s.speed>5&&s.speed<30*mph,`${s.speed/mph} mph along the edge`)
 }
 // The limit follows the street that is ridden, not the ones that cross it. Hawthorne Court joins
@@ -186,6 +210,7 @@ for(const keys of ['KeyW','KeyW KeyD','KeyW ShiftLeft KeyD']){
       let jolt=0,v=0;notes.length=0;
       hold(p,keys,9,()=>{jolt=Math.max(jolt,v-s.speed);v=s.speed});
       assert.equal(s.speed,0,text+' does not stop');assert.equal(notes.length,1,text+': '+notes);
+      // W knows where a street ends, not that a wall stands across it a little earlier.
       if(keys==='KeyW')assert.ok(jolt<2.5,text+' does not roll to a stop');
       leave(p,text);ends++
     }
@@ -234,6 +259,6 @@ for(const up of ['airborne','perched']){
   if(up==='perched')w.circle(s.x,s.z,.6,'furniture',{height:.5});
   p.jump();hold(p,'',up==='airborne'?.3:1.5);assert.ok(p[up]);
   assert.ok(p.ride.mount(s));assert.ok(!p.raised,'gets on '+up);
-  near(p.eye,w.floor(s.x,s.z)+seat,.001,up);hold(p,'KeyW',2);near(s.foot,w.floor(s.x,s.z),.001,up)
+  near(p.eye,w.floor(s.x,s.z)+p.ride.bike.eye.y,.001,up);hold(p,'KeyW',2);near(s.foot,w.floor(s.x,s.z),.001,up)
 }
 console.log('riding ok',{pieces:net.pieces.length,km:+(net.length/1000).toFixed(1)});

@@ -10,7 +10,7 @@ export class CampusLife {
   }
   update(camera,timeSeconds,deltaSeconds,quality=1,moto,walker=camera.position){
     const {x,z}=camera.position;
-    const changed=this.street.update(x,z,quality,timeSeconds);
+    const changed=this.street.update(x,z,quality,timeSeconds,moto?.lead);
     this.people.update(camera,timeSeconds,deltaSeconds,quality,moto,walker);
     this.traffic.update(camera,timeSeconds,deltaSeconds,quality,this.people.active,walker,moto);
     return changed

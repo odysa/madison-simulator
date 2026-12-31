@@ -8,10 +8,12 @@ import {streets} from '../src/streets.js';
 const load=name=>gunzipSync(readFileSync('public/world/'+name+'.gz'));
 export const w=new Campus(JSON.parse(load('campus')),new Int16Array(load('height').buffer)),net=streets(w);
 export const notes=[];
-export function rider(x,z,yaw,mode='moto',around){
-  const s={mode,x:0,z:0,yaw:0,pitch:0,foot:0,speed:0},p=new Player(w,s,{step(){}},text=>notes.push(text));
+export function rider(x,z,yaw,mode='moto',around,bike){
+  const s={mode,bike,x:0,z:0,yaw:0,pitch:0,foot:0,speed:0},p=new Player(w,s,{step(){}},text=>notes.push(text));
   if(around)p.ride.around=around;
   p.relocate({x,z,yaw});
+  // Most tests do not wait for the starter, see motorcycle-performance.mjs.
+  p.ride.engine.running=true;p.ride.engine.reset();
   return [s,p]
 }
 export function hold(p,keys,seconds,each,dt=1/60){

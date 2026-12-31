@@ -23,6 +23,10 @@ function follow(room,from,s){
   s.y=y;
   return s
 }
+// A message holds no speed above 35 m/s. A motorcycle goes up to 90, on land. One message can be late
+// and the next on time, so allow for .3 s more than there was between them.
+const most=35,fastest=95;
+const racing=(a,b)=>b.mode==='bike'&&!b.interior&&Math.max(a.forward,b.forward)>21;
 export class FriendMotion{
   samples=[];
   receive(sample,now,fast,age=0){
@@ -30,10 +34,15 @@ export class FriendMotion{
     if(a&&a.seq>=b.seq)return;
     b.fast=fast;b.at=now;
     if(age>1400||b.paused){b.forward=b.side=0}
+    const way=a?Math.hypot(b.x-a.x,b.z-a.z):0,ms=a?Math.max(0,now-a.at):0,race=a&&racing(a,b);
     if(a&&(a.mode!==b.mode||a.interior!==b.interior||now-a.at>2100||
-      b.interior&&Math.abs(b.y-a.y)>.15+.65*Math.hypot(b.x-a.x,b.z-a.z)||
-      Math.hypot(b.x-a.x,b.z-a.z)>Math.min(26,1.2+.035*Math.max(0,now-a.at)))){
+      b.interior&&Math.abs(b.y-a.y)>.15+.65*way||
+      way>(race?4+.001*fastest*(ms+300):Math.min(26,1.2+.001*most*ms)))){
       this.samples.length=0
+    }else if(race&&b.forward>most-.1){
+      // Messages come unevenly. Several of them tell the speed better than two.
+      const c=this.samples.at(-6)??this.samples[0];
+      b.forward=Math.min(fastest,Math.max(most,Math.hypot(b.x-c.x,b.z-c.z)/Math.max(50,now-c.at)*1000))
     }
     this.samples.push(b);
     if(this.samples.length>14)this.samples.shift()

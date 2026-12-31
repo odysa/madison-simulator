@@ -75,8 +75,8 @@ export class Traffic{
     if(!this.aboard&&y-this.world.altitude(x,z)<3.55){
       let vx=dt>0?(x-this.last.x)/dt:0,vz=dt>0?(z-this.last.z)/dt:0;
       // Faster than this is a jump on the map. Drivers see a motorcycle at every speed it has.
-      if(vx*vx+vz*vz>(moto?900:169))vx=vz=0;
-      users.push({x,z,vx,vz,radius:moto?1.1:.589})
+      if(Math.hypot(vx,vz)>(moto?Math.max(30,1.3*moto.speed||0):13))vx=vz=0;
+      users.push({x,z,vx,vz,radius:moto?moto.radius??1.1:.589})
     }
     this.last.set(x,y,z);
     for(const [agent,{mesh}] of actors){
@@ -99,7 +99,7 @@ export class Traffic{
     this.flow.step(time,Math.min(.25,dt),this.users)
   }
   update(camera,time,dt,q,actors,walker=camera.position,moto){
-    const {x,z}=camera.position,range=[92,136,158][q]||136;
+    const {x,z}=camera.position,range=Math.max([92,136,158][q]||136,moto?.far||0);
     const avenue=x> -820-range&&x<435+range&&z>395-range&&z<562+range;
     const park=(x-clamp(x,-84,-40))**2+(z-clamp(z,148,783))**2<range*range;
     this.group.visible=avenue||park;

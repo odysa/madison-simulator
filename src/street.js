@@ -8,7 +8,7 @@ import {fieldFixture,fieldWire} from './lakeshore-fixtures.js';
 import {courtFurniture} from './white-site.js';
 import {selleryPosts,selleryHoop,selleryGlass} from './district-sellery.js';
 import {Batch,shade} from './mesh.js';
-import {PI, TAU, RAD, bbox, clamp, closest, dist, Grid, inPolygon, random} from './geo.js';
+import {PI, TAU, RAD, bbox, clamp, closest, dist, Grid, inPolygon, random, wayTo} from './geo.js';
 import {lamp as mallLamp,planter as mallPlanter,furnishMall,shelter} from './mall-furniture.js';
 import {car} from './life-motor.js';
 import {blockBody} from './car-shape.js';
@@ -590,10 +590,11 @@ export class Street{
     this.build(key,items,shown.lod);
     this.contact.tiles=[];this.contact.update(this.visible)
   }
-  update(x,z,q,seconds){
+  // lead is how far ahead a fast rider needs signs and lamps already, as [x,z].
+  update(x,z,q,seconds,lead=[0,0]){
     const {campusSignals,time}=this.surface.uniforms;
     setSignalClock(campusSignals.value,seconds??time?.value??0);
-    const delta=dist(x,z,this.x,this.z),jump=delta>46;
+    const [u,v]=lead,delta=dist(x,z,this.x,this.z),jump=delta>46+Math.hypot(u,v);
     let shadows=false,rebatch=false;
     if(delta>8||this.q!==q){
       rebatch=true;
@@ -601,11 +602,11 @@ export class Street{
       const grid=this.tiles,s=grid.step,range=[110,176,215][q]||176;
       this.x=x;this.z=z;this.q=q;
       const keep=new Set();this.todo=[];
-      for(let i=Math.floor((x-range)/s);i<=Math.floor((x+range)/s);i++){
-        for(let j=Math.floor((z-range)/s);j<=Math.floor((z+range)/s);j++){
+      for(let i=Math.floor((x+Math.min(0,u)-range)/s);i<=Math.floor((x+Math.max(0,u)+range)/s);i++){
+        for(let j=Math.floor((z+Math.min(0,v)-range)/s);j<=Math.floor((z+Math.max(0,v)+range)/s);j++){
           const items=grid.get(i*s,j*s);if(!items.length)continue;
           const d=dist(x,z,clamp(x,i*s,i*s+s),clamp(z,j*s,j*s+s));
-          if(d>range)continue;
+          if(wayTo(x,z,lead,i*s,j*s,s)>range)continue;
           const key=grid.key(i*s,j*s),old=this.visible.get(key);
           const lod=d<(q===0?9:18)?0:d<(q===0?48:76)?1:2;
           keep.add(key);

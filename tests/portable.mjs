@@ -10,6 +10,7 @@ import {chromium} from 'playwright';
 import {root,standalone} from '../scripts/standalone.mjs';
 import {title} from '../scripts/package.mjs';
 import {activityList} from '../src/activities.js';
+import {BIKES} from '../src/motorcycle-garage.js';
 import {visitorPack} from '../scripts/visitor-packs.mjs';
 
 const out=resolve(process.argv[2]||join(root,'..'));
@@ -254,13 +255,26 @@ try{
       await page.keyboard.press('7');
       await page.waitForSelector('#limit:visible');
       await page.keyboard.down('w');
-      // The lane nearest the Terrace is posted at 20 mph. W alone
-      // should reach the displayed limit without requiring a speeding boost.
-      await page.waitForFunction(()=>{
+      // W reaches the posted speed, which can be just 20 mph by the Terrace.
+      const atLimit=()=>{
         const limit=Number(document.querySelector('#limit strong').textContent);
         return limit>=20&&Number(document.querySelector('#speed b').textContent)===limit
-      });
-      await page.keyboard.up('w')
+      };
+      await page.waitForFunction(atLimit);
+      await page.keyboard.up('w');
+      // The others are packed too. Each one's shapes are asked for when it is chosen.
+      const missing=[];page.on('console',m=>{if(/^No (view|picture)/.test(m.text()))missing.push(m.text().slice(0,300))});
+      for(const {id} of [...BIKES.slice(1),BIKES[0],BIKES.at(-1)]){
+        await page.keyboard.press('7');
+        await click(`[data-bike=${id}]`);
+        await page.waitForSelector('#panel',{state:'hidden'});
+        assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('mendota.v1')).bike),id);
+        await page.waitForTimeout(700)
+      }
+      await page.keyboard.down('w');
+      await page.waitForFunction(atLimit);
+      await page.keyboard.up('w');
+      assert.deepEqual(missing,[],'Shapes of a motorcycle are missing offline')
     }
     await page.keyboard.press('2');
     await page.waitForSelector('#speed:visible');
@@ -299,6 +313,6 @@ try{
     console.log('Running offline workers',workers);
     assert.deepEqual(requests,[],'Unexpected resources requested while offline');
     assert.deepEqual(errors,[],'Browser errors');
-    console.log('Verified offline launch, walk, motorcycle, bike, map travel, light switching, About downloads and photo capture.')
+    console.log('Verified offline launch, walk, all '+BIKES.length+' motorcycles, bike, map travel, light switching, About downloads and photo capture.')
   }
 }finally{await browser.close()}

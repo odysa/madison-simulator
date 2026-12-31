@@ -33,6 +33,12 @@ export const PI=Math.PI, TAU=PI*2, RAD=PI/180;
 export const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 export const mix=(a,b,t)=>a+(b-a)*t;
 export const dist=(x,z,X,Z)=>Math.hypot(X-x,Z-z);
+// How far a square is from someone at x,z, or from the way [u,v] ahead of someone fast.
+export function wayTo(x,z,[u,v],a,b,size){
+  const f=u||v?clamp(((a+size/2-x)*u+(b+size/2-z)*v)/(u*u+v*v)):0;
+  x+=u*f;z+=v*f;
+  return dist(x,z,clamp(x,a,a+size),clamp(z,b,b+size))
+}
 export const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 export const coords=(x,z)=>[43.077-z/111100, -89.4+x/81440];
 export function random(seed) {

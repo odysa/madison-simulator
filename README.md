@@ -330,9 +330,13 @@ Two buses run west along University Avenue all day. They stop at North Park Stre
 
 ### Drive a car
 
-Walk up to a parked car, or one that has stopped in traffic, and press **Enter**. In traffic you ask first. The driver says yes, gets out, waves and walks to the curb. Drive with **WASD**, hold **Shift** to go faster, brake with **Space**, sound the horn with **R** and press **Enter** again to get out. **C** switches between the view from behind and the driver’s seat. The car brakes by itself for people in its way. Wait too long at a green light and everyone behind you honks until you move or the light turns red. Then they go around you, one at a time, where there is room. Cars are for solo play. If you join other players, you get out first.
+Walk up to a parked car, or one that has stopped in traffic, and press **Enter**. In traffic you ask first. The driver says yes, gets out, waves and walks to the curb. Drive with **WASD**, hold **Shift** to go faster, brake with **Space**, sound the horn with **R** and press **Enter** again to get out. **C** switches between the view from behind and the driver’s seat. The car brakes by itself for people in its way. Wait too long at a green light and everyone behind you honks until you move or the light turns red. Then they go around you, one at a time, where there is room. In Public Campus and Friend Rooms, the first player to reserve a car gets the wheel. Joining multiplayer ends any solo ride. Parked cars return to their original spaces after a shared ride. Traffic is simulated locally, so NPC positions can differ across devices. Older servers only support solo driving.
 
 Which curb spaces are taken is a guess, because the map has no parking survey.
+
+### Play Prop Hunt
+
+Join Public Campus on foot outdoors. Press **Start** on the Prop Hunt card or **Join** within 60 m of the host. Registration lasts 20 seconds for 2–12 players. One random seeker waits 25 seconds while everyone else hides. Press **Change prop** to switch between a Terrace chair, a lamp and a planter. Use **C** for a third-person view. The seeker has two minutes to find everyone. **Tag** checks the nearest prop within 3.5 m and has a two-second cooldown. Stay on foot inside the arena. Leaving the area or disconnecting takes you out of the game.
 
 ### Fly a drone
 
@@ -418,6 +422,8 @@ PIERS=summer URL=http://127.0.0.1:5227/ node tests/friends-live.mjs
 AFLOAT=1 URL=http://127.0.0.1:5227/ node tests/friends-live.mjs
 BROWSER=firefox DIRECT=1 URL=http://127.0.0.1:5227/ node tests/room-link.mjs
 ```
+
+For multiplayer cars, apply `drizzle/0003_room_cars.sql` once before deploying the Friend Room Worker. Update the Go world service for public cars and Prop Hunt.
 
 For the production UI test, run `npm run preview:rooms -- --port 5243` and then `PAGES_URL=http://127.0.0.1:5243/ WORKER_URL=http://127.0.0.1:5243/ node tests/room-published.mjs`. Without those overrides the test creates a temporary room on the public service. It checks explicit joining, both views of the map, meeting by pin, waving and leaving. It keeps the invite code out of the logs.
 

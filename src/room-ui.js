@@ -3,6 +3,7 @@ import './room-ui.css';
 import * as T from 'three';
 import {FriendRoom,identities,roomEndpoint} from './friend-room.js';
 import {Gestures} from './gestures.js';
+import {beside,seatOf} from './car-shape.js';
 import {PropHunt,disguised} from './prop-hunt.js';
 import './prop-hunt.css';
 import {WorldChat} from './world-chat.js';
@@ -556,8 +557,12 @@ export class Friends{
       }
       const since=entry.wave;
       const d=distance(state,s);
-      if(r.cars?.[id]?.[4]||d<.58||d>185)this.company.hide(id);
-      else this.company.draw(p,s,since,time,dt,d,q);
+      const car=this.game.cars?.shared?.remote.get(id);
+      if(d<.58||d>185)this.company.hide(id);
+      else if(car){
+        const seat=seatOf(car);
+        this.company.draw(p,{...s,...beside(car,seat.left,seat.ahead),mode:'car',car},Infinity,time,dt,d,q)
+      }else this.company.draw(p,s,since,time,dt,d,q);
       const chair=occupiedChair(this.game.interior??this.game.outdoorChairs,s);
       position.set(s.x,(chair?chair.y+.954:s.y+spot(p,s.mode)),s.z).project(camera);
       const shown=!photo&&d>1&&d<86&&position.z>0&&position.z<1&&Math.abs(position.x)<.89&&Math.abs(position.y)<.84;

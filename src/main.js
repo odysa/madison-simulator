@@ -848,7 +848,7 @@ function useBus(){
 }
 const carButton=$('#car-near'),SLOW_TO_LEAVE=1;
 // A bus at the door comes first, so Enter never has two meanings.
-const canTakeCar=()=>view==='game'&&(!sharing()||friends.room.carsSupported&&friends.room.status==='live')&&!flying()&&!game.bus.riding&&!game.bus.near&&!game.interior&&!game.fishing.busy&&!game.snack?.active&&!guide.active&&
+const canTakeCar=()=>view==='game'&&(!sharing()||friends.room.carsSupported&&friends.room.status==='live'&&friends.room.hunt?.players[friends.room.id]===undefined)&&!flying()&&!game.bus.riding&&!game.bus.near&&!game.interior&&!game.fishing.busy&&!game.snack?.active&&!guide.active&&
   indoors.action.hidden&&!nearbyGame()&&!nearHotdog();
 function refreshCar(){
   const {cars}=game,driving=state.mode==='car';

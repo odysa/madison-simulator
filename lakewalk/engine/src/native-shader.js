@@ -224,10 +224,13 @@ fn twigLife(v:Vertex)->f32{
   return Vary(project(world),world,n,v.uv,tint,v.coat.w,select(select(v.p,v.hinge.xyz,kind==15.),v.hinge.xyz+.5,kind==11.));
 }
 @fragment fn fragment(i:Vary,@builtin(front_facing) front:bool)->@location(0) vec4f{
+  // Evaluate the material with an intact pixel quad. Masking lanes first
+  // invalidates implicit texture gradients at the changing crown edge.
+  let result=surface(i,front);
   if(obj.fade.x!=0.){
     let threshold=fract(52.9829189*fract(dot(floor(i.pos.xy),vec2f(.06711056,.00583715))));
     if((threshold<abs(obj.fade.x)-1.)!=(obj.fade.x>0.)){discard;return vec4f(0.);}
   }
-  return surface(i,front);
+  return result;
 }
 `;

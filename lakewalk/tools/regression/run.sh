@@ -27,7 +27,7 @@ node verify-ground.mjs
 node gasket.mjs
 if [[ ${1:-} = --shader ]]; then
  mkdir -p baseline/game/assets baseline/lab/assets shader-check
- cp "$root"/tools/regression/shader-check/{test.mjs,run.sh} shader-check/
+ cp "$root"/tools/regression/shader-check/{test.mjs,fade.mjs,run.sh} shader-check/
  cp "$root/dist/assets/index-20697bbab992.js" baseline/game/assets/
  cp "$root/dist/assets/lab-a31d6c3d2af6.js" baseline/lab/assets/
  cd shader-check

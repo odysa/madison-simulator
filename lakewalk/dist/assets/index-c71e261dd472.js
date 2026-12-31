@@ -21393,11 +21393,14 @@ fn twigLife(v:Vertex)->f32{
   return Vary(project(world),world,n,v.uv,tint,v.coat.w,select(select(v.p,v.hinge.xyz,kind==15.),v.hinge.xyz+.5,kind==11.));
 }
 @fragment fn fragment(i:Vary,@builtin(front_facing) front:bool)->@location(0) vec4f{
+  // Evaluate the material with an intact pixel quad. Masking lanes first
+  // invalidates implicit texture gradients at the changing crown edge.
+  let result=surface(i,front);
   if(obj.fade.x!=0.){
     let threshold=fract(52.9829189*fract(dot(floor(i.pos.xy),vec2f(.06711056,.00583715))));
     if((threshold<abs(obj.fade.x)-1.)!=(obj.fade.x>0.)){discard;return vec4f(0.);}
   }
-  return surface(i,front);
+  return result;
 }
 `}));function BSe(e,{width:t,data:n}){let r=e.createTexture({label:`Cloud density and erosion`,dimension:`3d`,size:[t,t,t],mipLevelCount:5,format:`rg8unorm`,usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST});for(let i=0;i<5&&(e.queue.writeTexture({texture:r,mipLevel:i},n,{bytesPerRow:2*t,rowsPerImage:t},[t,t,t]),i!==4);i++){let e=t/2,r=new Uint8Array(e*e*e*2);for(let i=0;i<e;i++)for(let a=0;a<e;a++)for(let o=0;o<e;o++){let s=4*(o+t*(a+t*i));for(let c=0;c<2;c++){let l=0;for(let e=0;e<2;e++)for(let r=0;r<2;r++){let i=s+2*t*(r+t*e)+c;l+=n[i]+n[i+2]}r[2*(o+e*(a+e*i))+c]=l+4>>3}}n=r,t=e}return r}async function VSe(e,t){let n=GPUShaderStage.FRAGMENT,r=e.createBindGroupLayout({entries:[{binding:0,visibility:n,texture:{}},{binding:1,visibility:n,texture:{}},{binding:2,visibility:n,sampler:{}},{binding:3,visibility:n,buffer:{type:`uniform`}}]}),i=e.createPipelineLayout({bindGroupLayouts:[r]}),a=e.createShaderModule({label:`HDR output`,code:HSe}),[o,s,c]=await Promise.all([`highlights`,`blur`,`display`].map(n=>e.createRenderPipelineAsync({label:n,layout:i,vertex:{module:a,entryPoint:`screen`},fragment:{module:a,entryPoint:n,targets:[{format:n===`display`?t:`rgba16float`}]}}))),l=e.createSampler({minFilter:`linear`,magFilter:`linear`}),u=e.createBuffer({size:16,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST}),d=new Float32Array(4);function f(t,n=t){return e.createBindGroup({layout:r,entries:[t,n,l,{buffer:u}].map((e,t)=>({resource:e,binding:t}))})}function p(e,t,n,r,i){let a=e.beginRenderPass({timestampWrites:i?.pass(`post`),colorAttachments:[{view:r,loadOp:`clear`,storeOp:`store`}]});a.setPipeline(t),a.setBindGroup(0,n),a.draw(3),a.end()}let m,h,g,_,v,y,b,x;function S(){m?.destroy(),h?.destroy(),m=h=x=v=y=b=g=_=null}return{draw:function(t,n,r,i,a,l,C,w){let T=Math.ceil(l/4),E=Math.ceil(C/4);if(m&&(!a||T!==m.width||E!==m.height)&&S(),a&&!m){let t={size:[T,E],format:`rgba16float`,usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING};m=e.createTexture(t),h=e.createTexture(t),g=m.createView(),_=h.createView(),y=f(g),x=null}x!==n&&(v=f(n),b=a?f(n,_):v,x=n),d[0]=1/l,d[1]=1/C,d[2]=i,d[3]=a?.067:0,e.queue.writeBuffer(u,0,d),a&&(p(t,o,v,g,w),p(t,s,y,_,w)),p(t,c,b,r,w)},destroy(){S(),u.destroy()}}}var xQ,HSe,USe=e((()=>{xQ=`
 @group(1) @binding(0) var skyTable:texture_2d<f32>;

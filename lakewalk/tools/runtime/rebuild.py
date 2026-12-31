@@ -55,4 +55,12 @@ with TemporaryDirectory() as temp:
    for marker,src in [('__MADISON_POINTS__','survey-points.json'),('__CONSOLE_UI__','console-ui.html'),('__BENCH__','bench.js')]:
     bench=one(bench,marker,(console/src).read_text())
    js+='\n'+bench
+  # Compile the same WGSL fragment entry as the source renderer. Keep
+  # the lab's diagnostic return path after the coverage test.
+  fragment=part((source/'native-shader.js').read_text(),'@fragment fn fragment(i:Vary,','\n}\n`')
+  mask=part(fragment,'  if(obj.fade.x','  return result;')
+  tail='  return surface(i,front);' if kind=='release' else '  let result=surface(i,front);'
+  head=fragment.split('  // Evaluate the material')[0]
+  patch=fragment if kind=='release' else fragment.removesuffix('  return result;').rstrip()
+  js=one(js,head+mask+tail,patch)
   check(name,bloom(js),tmp)

@@ -13,6 +13,7 @@ const (
 	radius      = 18500 // cm, matches the avatar draw distance
 	nearbyLimit = 100
 	tick        = 100 * time.Millisecond
+	poseTimeout = 12 * time.Second // idle clients refresh poses every four seconds
 
 	// Red Gym is the only stacked interior. Match together() in
 	// src/indoor-level.js using the elevations in src/redgym-plan.js.
@@ -33,14 +34,17 @@ type stamp struct {
 	id, seq  int
 	profile  *profile // immutable, nil for the seat's default
 	activity uint16
+	car      *carClaim
 }
 type hotdogState struct {
-	driver int
+	driver       int
 	x, z, y, yaw int
 }
 type view struct {
+	hunt   *huntPacket
 	online int
 	custom bool
+	car    *carClaim
 	hotdog hotdogState
 	nearby [nearbyLimit]stamp
 }
@@ -56,6 +60,8 @@ type player struct {
 	voiceSpeakers     [voiceMaxSpeakers]activeSpeaker
 	voiceCell         cell
 	hasVoiceCell      bool
+	poseUntil         time.Time
+	onFoot            bool
 	nextChat          time.Time
 	allowed           uint16
 	danceUntil        time.Time
@@ -64,6 +70,7 @@ type player struct {
 }
 
 type world struct {
+	hunt            huntRound
 	diag            diagnostics
 	mu              sync.Mutex
 	nextID          int
@@ -100,6 +107,8 @@ func (w *world) leave(p *player) {
 		w.hotdog.driver = 0
 		w.hotdogIdleSince = time.Now()
 	}
+	p.car = nil
+	w.hunt.remove(p)
 	w.removeVoiceGrid(p)
 	delete(w.players, p)
 }
@@ -139,7 +148,16 @@ func (w *world) move(p *player, frame []int) bool {
 	}
 	p.seq, p.x, p.z, p.y, p.interior = frame[0], frame[1], frame[2], frame[3], frame[8]
 	w.updateVoiceGrid(p)
+	p.onFoot = frame[5] == 0 && frame[8] == 0 && frame[12] == 0
+	if w.hunt.includes(p) && !w.hunt.eligible(p, now) {
+		w.hunt.remove(p)
+	}
+	p.updateCar(now)
+	p.poseUntil = now.Add(poseTimeout)
 	p.allowed = activityCeiling(frame)
+	if p.car != nil {
+		p.allowed = 0
+	}
 	if p.activity > p.allowed {
 		p.activity = 0
 	}
@@ -159,7 +177,8 @@ type candidate struct {
 
 // Reuse one list for the entire tick. Sorting once avoids shifting up to
 // 100 entries per insertion at crowded starts. Break ties by session ID.
-func (p *player) nearest(grid map[cell][]*player, scratch []candidate) []candidate {
+func (p *player) nearest(grid map[cell][]*player, scratch []candidate, h *huntRound) []candidate {
+	playing := h.includes(p)
 	nearby := scratch[:0]
 	c := p.cell()
 	for x := c.x - 1; x <= c.x+1; x++ {
@@ -182,6 +201,10 @@ func (p *player) nearest(grid map[cell][]*player, scratch []candidate) []candida
 					d = radius*radius + 1
 				} else if p.interior == redGym && (dy <= -levelGap || dy >= levelGap) {
 					d += radius*radius + 1
+				}
+				// Keep every prop in the seeker’s view even in a crowd.
+				if playing && h.includes(q) {
+					d -= 2*radius*radius + 2
 				}
 				nearby = append(nearby, candidate{q, d})
 			}
@@ -214,17 +237,23 @@ func (v *view) stampAt(slot, id int) stamp {
 	return stamp{}
 }
 
-func (p *player) publish(now time.Time, online int, nearby []candidate, hd hotdogState) {
+func (p *player) publish(now time.Time, online int, nearby []candidate, hd hotdogState, hunt *huntPacket) {
 	if len(p.out) != 0 {
 		return // Keep the last queued view for the next attempt.
 	}
-	v := view{online: online, hotdog: hd}
-	size := 120
+	v := view{hunt: hunt, online: online, hotdog: hd, car: p.car}
+	size := 120 + len(`,"hunt":`) + len(hunt.data) + len(`,"cars":{}`)
+	if p.car != nil {
+		size += len(p.car.entry)
+	}
 	for i, c := range nearby {
 		q := c.peer
 		v.nearby[i] = q.stamp
 		v.custom = v.custom || q.profile != nil || q.activity != 0
 		size += len(q.row) + 1
+		if q.car != nil {
+			size += len(q.car.entry) + 1
+		}
 	}
 	if v == p.last && now.Sub(p.sent) < 5*time.Second {
 		return
@@ -273,6 +302,21 @@ func (p *player) publish(now time.Time, online int, nearby []candidate, hd hotdo
 		b = append(b, q.row...)
 	}
 	b = append(b, ']')
+	b = append(b, `,"hunt":`...)
+	b = append(b, hunt.data...)
+	b = append(b, `,"cars":{`...)
+	if p.car != nil {
+		b = append(b, p.car.entry...)
+	}
+	for _, c := range nearby {
+		if car := c.peer.car; car != nil {
+			if b[len(b)-1] != '{' {
+				b = append(b, ',')
+			}
+			b = append(b, car.entry...)
+		}
+	}
+	b = append(b, '}')
 	b = append(b, `,"hotdog":[`...)
 	b = strconv.AppendInt(b, int64(hd.driver), 10)
 	b = append(b, ',')
@@ -330,6 +374,9 @@ func (w *world) broadcast(now time.Time) {
 		if p.seq == 0 {
 			continue
 		}
+		if p.car != nil && !now.Before(p.poseUntil) {
+			p.car = nil
+		}
 		if p.activity > snackLimit && !now.Before(p.danceUntil) {
 			p.activity = 0
 		}
@@ -338,11 +385,12 @@ func (w *world) broadcast(now time.Time) {
 		online++
 	}
 	w.ensureHotdog(now)
+	w.hunt.advance(now)
 	hd := w.hotdog
 	scratch := make([]candidate, 0, online)
 	for p := range w.players {
 		if p.seq != 0 {
-			p.publish(now, online, p.nearest(grid, scratch), hd)
+			p.publish(now, online, p.nearest(grid, scratch, &w.hunt), hd, w.hunt.view(p, now))
 		}
 	}
 	w.mu.Unlock()

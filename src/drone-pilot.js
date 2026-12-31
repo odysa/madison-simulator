@@ -49,7 +49,8 @@ export class DronePilot{
     const following=this.game.thirdPerson.active&&!this.dancing;
     const seated=bus?.seated&&!following&&!this.dancing;
     const shown=this.dancing||following||seated||drone.flying&&state.mode!=='sail'&&state.mode!=='moto';
-    if(!shown){
+    const room=this.game.friends?.room,h=room?.hunt;
+    if(!shown||h&&['hide','seek'].includes(h.phase)&&h.players[room.id]>0){
       if(this.company?.records.size)this.company.remove(this.id);
       return
     }

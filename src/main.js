@@ -225,6 +225,7 @@ function mode(to){
   if(prev==='car'&&to!=='car'&&!game.cars.leave(!active())){
     toast('No room to open a door here',2400,'CarFront');return
   }
+  if(prev==='car'&&to!=='car')game.cars.shared?.release();
   if(prev!==to){
     friends?.gestures.reset();
     if(to!=='sail')race?.stop();
@@ -766,8 +767,7 @@ function preferView(outside){
   persist();
   $('#view-button').setAttribute('aria-pressed',String(outside))
 }
-// Other players' games have no such car or bus in the same place, so cars and
-// buses are for solo play.
+// A solo ride has no server reservation. Leave it before joining.
 const sharing=()=>!!friends?.room&&!friends.room.closed;
 function leaveVehicle(){
   const {bus,cars}=game,used=bus?.riding||cars?.boarding||state.mode==='car';
@@ -777,7 +777,7 @@ function leaveVehicle(){
   cars.reset();
   if(state.mode==='car')mode('walk');
   refreshBus();refreshCar();
-  toast('Cars and buses are for solo play',3200,'UsersRound');
+  toast('Parked before joining multiplayer',3200,'UsersRound');
   return true
 }
 function stayAboard(){
@@ -828,12 +828,16 @@ function useBus(){
 }
 const carButton=$('#car-near'),SLOW_TO_LEAVE=1;
 // A bus at the door comes first, so Enter never has two meanings.
-const canTakeCar=()=>view==='game'&&!sharing()&&!flying()&&!game.bus.riding&&!game.bus.near&&!game.interior&&!game.fishing.busy&&!game.snack?.active&&!guide.active&&
+const canTakeCar=()=>view==='game'&&(!sharing()||friends.room.carsSupported&&friends.room.status==='live')&&!flying()&&!game.bus.riding&&!game.bus.near&&!game.interior&&!game.fishing.busy&&!game.snack?.active&&!guide.active&&
   indoors.action.hidden&&!nearbyGame()&&!nearHotdog();
 function refreshCar(){
   const {cars}=game,driving=state.mode==='car';
   if(!cars)return;
-  const found=cars.near=!driving&&canTakeCar()?cars.find():null;
+  if(cars.shared?.sync(friends?.room,canTakeCar())==='lost'){
+    if(state.mode==='car')mode('walk');
+    toast('Car unavailable · Try another car',2200,'CarFront')
+  }
+  const found=cars.near=!cars.shared?.claim&&!driving&&canTakeCar()?cars.find():null;
   const label=driving?player.speed<SLOW_TO_LEAVE?'Get out':'':found?found.kind==='traffic'?'Ask for this car':'Drive':'';
   carButton.hidden=!label;
   if(label&&carButton.dataset.label!==label){
@@ -850,6 +854,11 @@ function useCar(){
   }
   if(!canTakeCar()||!game.cars.find())return false;
   counters.servings.pack();player.stop();hintOff();
+  if(sharing()){
+    if(!game.cars.shared.claim&&!game.cars.shared.request(friends.room,game.cars.find()))
+      toast('Car unavailable',1800,'CarFront');
+    return true
+  }
   const kind=game.cars.take();
   refreshCar();
   return !!kind
@@ -1393,7 +1402,7 @@ window.addEventListener('keydown',e=>{
     if(friends.chat.view.contains(e.target)){
       // Leave text editing and IME selection alone. Only steering keys
       // reach the normal movement handler while driving.
-      if((state.mode!=='hotdog'&&state.mode!=='moto')||!key.startsWith('Arrow')||e.shiftKey)return
+      if((state.mode!=='hotdog'&&state.mode!=='moto'&&state.mode!=='car')||!key.startsWith('Arrow')||e.shiftKey)return
     }
   }
   if(view==='map'){

@@ -1,3 +1,4 @@
+import {validCar} from './car-wire.js';
 import {sessionToken,CODE,PEER,ROOM_SIZE,validSample,validSignal,sample,ROOM_PATH} from './room-wire.js';
 import {voiceMix} from './voice-spatial.js';
 import {FriendMotion} from './room-motion.js';
@@ -29,7 +30,10 @@ function description(response){
     Array.isArray(response.members)&&response.members.length>0&&response.members.length<=ROOM_SIZE&&
     response.members.every(row=>Array.isArray(row)&&row.length===4&&typeof row[0]==='string'&&PEER.test(row[0])&&
       Number.isInteger(row[1])&&row[1]>=0&&row[1]<ROOM_SIZE&&Number.isSafeInteger(row[2])&&row[2]>=0&&validSample(row[3]))&&
-    response.members.some(m=>m[0]===response.peer)&&Array.isArray(response.incoming)&&
+    response.members.some(m=>m[0]===response.peer)&&
+    (response.cars===undefined||response.cars&&typeof response.cars==='object'&&!Array.isArray(response.cars)&&
+      Object.entries(response.cars).every(([id,car])=>response.members.some(m=>m[0]===id)&&validCar(car)))&&
+    Array.isArray(response.incoming)&&
     response.incoming.length<ROOM_SIZE&&response.incoming.every(validSignal)
 }
 
@@ -48,6 +52,7 @@ export class FriendRoom{
     this.read=read;this.change=change||(()=>{});
     this.lastPost=-10000;this.lastSend=-10000;
     this.fast=0;
+    this.carsSupported=false;this.cars={};
     this.localAudioTrack=null;
     this.onAudioTrack=null;
     this.onHide=()=>this.leave(true);
@@ -113,6 +118,15 @@ export class FriendRoom{
     const delay=Math.max(160-(performance.now()-this.lastPost),ms);
     this.timer=setTimeout(()=>this.sync(),delay)
   }
+  // Direct links carry poses only. Ownership changes always go through
+  // the same atomic room batch, even when everyone is connected directly.
+  setCar(car){
+    if(this.closed||!this.carsSupported||!Array.isArray(car)||car.length&&
+      (this.status!=='live'||!validCar(car)))return false;
+    this.carCommand=car.slice();
+    if(!this.pending)this.schedule(0);
+    return true
+  }
   wave(){
     this.greeting=(this.greeting+1)%256;
     this.gesture()
@@ -163,6 +177,8 @@ export class FriendRoom{
   links(snapshot){
     const now=performance.now(),seen=new Set();
     this.id=snapshot.peer;
+    this.carsSupported=snapshot.cars!==undefined;
+    this.cars=snapshot.cars??{};
     const map=snapshot.profiles;
     this.profile=map&&typeof map==='object'&&!Array.isArray(map)?
       profile(map[this.id])??blankProfile:undefined;
@@ -243,7 +259,7 @@ export class FriendRoom{
       if(performance.now()-this.lastPost>9150)timer=setTimeout(()=>controller.abort(),1250);
       else controller.abort()
     },8500);
-    const input=this.read(),frame=this.frame(input),outgoing=this.outgoing[0];
+    const input=this.read(),frame=this.frame(input),outgoing=this.outgoing[0],car=this.carCommand;
     let delay=1700;
     try{
       if(!validSample(frame))throw Error('No current position');
@@ -251,7 +267,7 @@ export class FriendRoom{
       if(this.activity!==undefined&&code!==this.activity)this.activityPending=frame[0];
       const body=JSON.stringify({code:this.code,token:this.token,profile:profile(input.profile),
         activity:(this.activityPending||this.status==='joining'&&code)?code:undefined,
-        frame,outgoing,listen:this.direct?this.since:undefined});
+        frame,outgoing,car,listen:this.direct?this.since:undefined});
       const r=await fetch(this.endpoint,{method:'POST',body,credentials:'omit',referrerPolicy:'no-referrer',
         signal:controller.signal,cache:'no-store'});
       if(this.closed)return;
@@ -263,15 +279,21 @@ export class FriendRoom{
       if(outgoing&&this.outgoing[0]===outgoing)this.outgoing.shift();
       this.posted=frame;
       this.links(snapshot);
+      // A command queued while the last snapshot was in flight must survive.
+      // A rate-limited pose keeps its old sequence, so retry with a fresh one.
+      if(!this.carsSupported||car&&car===this.carCommand&&
+         snapshot.members.some(([id,,,pose])=>id===this.id&&pose[0]>=frame[0]))this.carCommand=undefined;
       this.status='live';this.attempts=0;
       if(this.localAudioTrack)this.routeVoice(this.read());
       const n=this.peers.size;
       const motion=snapshot.members.some(m=>active(m[3]));
-      const interval=document.hidden?7000:this.outgoing.length?0:!n?1240:this.fast===n?2650:motion?275:580;
+      const interval=this.carCommand?0:document.hidden?7000:this.outgoing.length?0:!n?1240:this.fast===n?2650:motion?275:580;
       delay=Math.max(0,interval-(performance.now()-this.lastPost))
     }catch{
       if(this.closed)return;
       this.status='reconnecting';this.attempts++;
+      if(this.carCommand||this.cars[this.id])this.carCommand=[];
+      this.cars={};
       if(this.localAudioTrack)this.routeVoice(null);
       delay=Math.min(8500,350*2**Math.min(5,this.attempts));
       if(this.attempts>=3){
@@ -296,6 +318,7 @@ export class FriendRoom{
     this.pending?.abort();
     for(const link of this.connections.values())link.close();
     this.connections.clear();this.peers.clear();this.outgoing.length=0;this.fast=0;this.profile=this.activity=undefined;
+    this.carsSupported=false;this.cars={};this.carCommand=undefined;
     this.localAudioTrack=null;
     this.change(this)
   }

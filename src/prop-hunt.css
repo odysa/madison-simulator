@@ -1,0 +1,17 @@
+#prop-hunt{
+  position:absolute;top:calc(var(--top) + 60px);left:50%;transform:translateX(-50%);
+  display:flex;align-items:center;gap:7px;max-width:calc(100% - 24px);
+  padding:7px 9px 7px 14px;border-radius:20px;color:#fff9ec;background:#14241fea;
+  border:1px solid #ffffff47;box-shadow:0 4px 16px #151b1930;pointer-events:auto
+}
+#prop-hunt[hidden],#prop-hunt button[hidden],body:has(dialog[open]) #prop-hunt{display:none}
+#prop-hunt strong,#prop-hunt small{display:block;font-size:14px;line-height:1.25}
+#prop-hunt small{color:#ffdfa4;font-size:12px}
+#prop-hunt button{background:#ffca73;color:#392609;font-weight:700;font-size:13px;border:0;border-radius:16px;padding:0 11px;min-height:36px;white-space:nowrap}
+#prop-hunt button:last-child{background:#ffffff20;color:inherit}
+#prop-hunt button:disabled{opacity:.6}
+@media(max-width:990px){
+  #prop-hunt{top:calc(var(--top) + 115px);width:max-content;gap:4px}
+  #prop-hunt button{padding:0 8px}
+}
+@media(max-height:500px){#prop-hunt{top:calc(var(--top) + 49px)}}

@@ -1,3 +1,4 @@
+import {SharedCars} from './shared-cars.js';
 import {Group} from 'three';
 import {bridgeBlocked,bridgeFloor} from './park-bridge.js';
 import {CarDrivers} from './car-driver.js';
@@ -28,7 +29,7 @@ const fresh=(from,{dx,dz})=>({x:from.x,z:from.z,dx,dz,seed:from.seed,bus:false,
 export class Cars{
   list=[];current=null;boarding=null;near=null;
   constructor(game){
-    this.game=game;
+    this.game=game;this.shared=new SharedCars(this);
     this.group=new Group();this.group.name='Player cars';game.scene.add(this.group);
     this.drivers=new CarDrivers(game,this);
     this.board=()=>{};this.honked=()=>{};this.say=()=>{};
@@ -50,7 +51,7 @@ export class Cars{
     };
     for(const o of life.street.parkedCars(state.x,state.z,REACH+CAR.half))
       offer('parked',o,{...CAR,x:o.x,z:o.z,dx:-Math.sin(o.a),dz:Math.cos(o.a)});
-    for(const car of this.list)offer('left',car,car);
+    if(!this.game.friends?.room||this.game.friends.room.closed)for(const car of this.list)if(!car.remote)offer('left',car,car);
     for(const v of this.flow?.units??[])
       if(!v.bus&&!v.around&&v.speed<SLOW_ENOUGH&&v.s>LANE_END&&v.lane.length-v.s>LANE_END)offer('traffic',v,v);
     return best
@@ -160,7 +161,7 @@ export class Cars{
   tidy(){
     const {x,z}=this.game.state;
     const away=car=>Math.hypot(car.x-x,car.z-z);
-    const spare=this.list.filter(c=>c!==this.current&&away(c)>NEAR).sort((a,b)=>away(b)-away(a));
+    const spare=this.list.filter(c=>!c.remote&&c!==this.current&&away(c)>NEAR).sort((a,b)=>away(b)-away(a));
     while(this.list.length>MOST_LEFT&&spare.length)this.discard(spare.shift())
   }
   discard(car){
@@ -204,7 +205,7 @@ export class Cars{
   roadUsers(){
     const users=[];
     for(const car of this.list){
-      const speed=car===this.current?car.speed:0;
+      const speed=car.remote||car===this.current?car.speed:0;
       for(const {x,z,radius} of bodyCircles(car))users.push({x,z,radius,vx:car.dx*speed,vz:car.dz*speed,car})
     }
     for(const d of this.drivers.list)users.push({x:d.x,z:d.z,radius:.4,vx:0,vz:0});
@@ -212,6 +213,7 @@ export class Cars{
   }
   /** Once per frame, after the traffic has moved. */
   update(camera,time,dt,q){
+    this.shared.update(this.game.friends?.room);
     this.horns.update(time,dt);
     const {game}=this;
     if(this.boarding)this.handOver(dt);
@@ -238,6 +240,6 @@ export class Cars{
   /** Back to the start of a visit. */
   reset(){
     this.callOff();this.near=null;this.thanks=0;
-    this.drivers.clear()
+    this.shared.release();this.drivers.clear()
   }
 }

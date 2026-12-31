@@ -61,7 +61,7 @@ function stamp(m,color,seat,near,wire=false){
   }
 }
 
-function chair(m,c,lod,arms){
+export function chair(m,c,lod,arms){
   const near=lod===0,far=lod===2,wire=c===0x343533;
   const rounded=shade(c,1.079);
   for(const j of [-1,1]){

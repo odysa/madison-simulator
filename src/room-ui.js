@@ -3,6 +3,8 @@ import './room-ui.css';
 import * as T from 'three';
 import {FriendRoom,identities,roomEndpoint} from './friend-room.js';
 import {Gestures} from './gestures.js';
+import {PropHunt,disguised} from './prop-hunt.js';
+import './prop-hunt.css';
 import {WorldChat} from './world-chat.js';
 import {World,worldEndpoint,worldIdentity,WORLD_NEARBY} from './world.js';
 import {roomCode,humanCode,ROOM_SIZE,TIMEOUT} from './room-wire.js';
@@ -353,10 +355,11 @@ export class Friends{
       if(!p){setText(small,this.game.interior?.name||closestPlace(state).name);continue}
       const s=p.motion.read(time,this.game.interior??this.game.outdoorChairs);
       if(!s)continue;
+      if(disguised(r.hunt,p.id)){setText(small,'Hidden prop');continue}
       const paused=s.paused?' · Paused':'';
       setText(small,p.age>10500?'Waiting for location':s.interior?(this.roomName?.(s.interior)||'Indoors')+paused:
         r.public&&pierMismatch(this.game.world,p.motion.samples.at(-1))?'Different pier layout':
-        (s.fishing?'Fishing':occupiedChair(this.game.outdoorChairs,s)?'Seated on the Terrace':titles[s.mode])+' · '+units(distance(s,state))+paused);
+        (r.cars?.[p.id]?.[4]?'Driving':s.fishing?'Fishing':occupiedChair(this.game.outdoorChairs,s)?'Seated on the Terrace':titles[s.mode])+' · '+units(distance(s,state))+paused);
       if(meetBtn)meetBtn.disabled=!live||p.age>10500;
     }
     this.query('[data-room="wave"]').disabled=!live||!count;
@@ -369,6 +372,8 @@ export class Friends{
     if(room!==this.room)return;
     if(room.status!=='live')this.gestures.reset();
     this.updateButton();
+    if(room.hunt&&!this.hunt)this.hunt=new PropHunt(this);
+    this.hunt?.render();
     if(room.closed){
       this.cleanup();
       if(this.open)this.mount();
@@ -481,7 +486,7 @@ export class Friends{
     const peers=[];
     for(const [id,p] of this.room?.peers||[]){
       const s=p.motion.read(now,this.game.interior??this.game.outdoorChairs);
-      if(s&&p.age<19000)peers.push({id,name:p.name,color:p.color,x:s.x,z:s.z,yaw:s.yaw})
+      if(s&&p.age<19000&&!disguised(this.room.hunt,id))peers.push({id,name:p.name,color:p.color,x:s.x,z:s.z,yaw:s.yaw})
     }
     this.atlas.setPeers?.(peers)
   }
@@ -490,7 +495,7 @@ export class Friends{
     const {state,pilot,player}=this.game;
     // The drone and gesture previews use the animated head. The boat
     // chase camera has its own pilot and an independent anchor.
-    if(!photo&&(pilot?.head||state.mode==='sail'&&player.sail.chase)){
+    if(!photo&&!disguised(this.room.hunt,this.room.id)&&(pilot?.head||state.mode==='sail'&&player.sail.chase)){
       if(pilot?.head)position.copy(pilot.head);
       else position.set(state.x,player.eye+.28,state.z);
       const d=position.distanceTo(camera.position);
@@ -507,6 +512,7 @@ export class Friends{
     if(!r||r.closed)return;
     const now=performance.now();
     const {state,interior}=this.read(),room=this.game.interior;
+    this.hunt?.frame(now);
     const listenerPose={
       x:state.x,
       y:state.foot??state.y??0,
@@ -532,7 +538,7 @@ export class Friends{
       if(s&&p.age<19000)voicePoses.set(id,s);
       const visible=s&&p.age<19000&&(s.interior||0)===(interior||0)&&
         (!interior||s.mode==='walk'&&!s.fishing&&grounded(room,s)&&together(room,state,s)&&room.visibleAt?.(s.x,s.z,s.y)!==false);
-      if(!visible){this.company.hide(id);label.hidden=true;continue}
+      if(!visible||disguised(r.hunt,id)){this.company.hide(id);label.hidden=true;continue}
       // A long frame during a meetup can otherwise skip every pose
       // between a lowered hand and the end of the gesture.
       const step=(now-entry.lastPose)*.001;
@@ -550,7 +556,7 @@ export class Friends{
       }
       const since=entry.wave;
       const d=distance(state,s);
-      if(d<.58||d>185)this.company.hide(id);
+      if(r.cars?.[id]?.[4]||d<.58||d>185)this.company.hide(id);
       else this.company.draw(p,s,since,time,dt,d,q);
       const chair=occupiedChair(this.game.interior??this.game.outdoorChairs,s);
       position.set(s.x,(chair?chair.y+.954:s.y+spot(p,s.mode)),s.z).project(camera);
@@ -583,6 +589,7 @@ export class Friends{
     if(now-(this.lastMap||0)>128){this.lastMap=now;this.updateMap(now)}
   }
   cleanup(){
+    this.hunt?.dispose();this.hunt=null;
     this.voice.detach();
     this.gestures.reset();
     this.chat?.dispose();this.chat=null;

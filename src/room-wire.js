@@ -42,8 +42,8 @@ export function validSample(v){
 export function sample(seq,state,player,interior,greeting,paused,direct,fishing){
   const {x,z,foot,yaw,mode}=state;
   const cm=x=>Math.round(x*100);
-  const frame=[seq,cm(x),cm(z),cm(foot||0),(Math.round(yaw*10)%3600+3600)%3600,WIRE_MODES.indexOf(mode),
-    paused?0:cm(player.forward),paused?0:cm(player.side),interior||0,greeting,+!!paused,+!!direct];
+  const frame=[seq,cm(x),cm(z),cm(foot||0),(Math.round(yaw*10)%3600+3600)%3600,mode==='car'?0:WIRE_MODES.indexOf(mode),
+    paused?0:mode==='car'?Math.max(-3500,Math.min(3500,cm(player.forward))):cm(player.forward),paused?0:cm(player.side),interior||0,greeting,+!!paused,+!!direct];
   if(mode==='sail'&&player.sail){
     const {boom,heel,rudder,load,crew}=player.sail.pose();
     frame.push(1,cm(boom),cm(heel),cm(rudder),cm(load),cm(crew))

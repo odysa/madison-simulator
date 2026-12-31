@@ -570,6 +570,15 @@ export class Street{
     this.visible.set(key,{mesh,lod,items})
   }
   parkedCars(x,z,r){return [...this.tiles.near(x,z,r)].filter(o=>o.kind==='car')}
+  restoreCar(o){
+    const key=this.tiles.key(o.x,o.z);
+    for(const part of o.solid)part.top=undefined;
+    this.tiles.insert(o,o.x,o.z);
+    const shown=this.visible.get(key);
+    if(!shown)return;
+    this.build(key,this.tiles.get(o.x,o.z),shown.lod);
+    this.contact.tiles=[];this.contact.update(this.visible)
+  }
   // Someone drives a parked car away.
   remove(o){
     const items=this.tiles.get(o.x,o.z),key=this.tiles.key(o.x,o.z),i=items.indexOf(o);

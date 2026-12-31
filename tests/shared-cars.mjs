@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import {SharedCars} from '../src/shared-cars.js';
+import {sample,validSample} from '../src/room-wire.js';
+import {validCar} from '../src/car-wire.js';
+const item={x:10,z:20,seed:101},found={kind:'parked',item};
+const changes=[],sent=[];
+const cars={game:{life:{street:{
+  parkedCars:()=>[item],remove:o=>changes.push(['remove',o]),restoreCar:o=>changes.push(['restore',o])
+}}},list:[],find:()=>found,take(){this.list.push(this.current={});return 'parked'},
+  discard(c){this.list.splice(this.list.indexOf(c),1)},leave(){this.current=null}};
+const shared=new SharedCars(cars);
+const room={status:'live',id:'1',cars:{},peers:new Map(),setCar(c){sent.push(c);return true}};
+assert(shared.request(room,found));
+shared.sync(room,true);
+assert(!cars.current);
+assert(validCar(sent[0]));
+assert(!validCar([1,0,0,3072,0]));
+room.cars[1]=sent[0];
+shared.sync(room,true);
+assert(cars.current);
+assert.deepEqual(sent[1],[1,1000,2000,101,1]);
+room.cars[1]=sent[1];
+shared.sync(room,true);
+room.status='reconnecting';
+assert.equal(shared.sync(room,true),'lost');
+assert(!cars.current);
+assert.equal(cars.list.length,0);
+assert.deepEqual(sent.at(-1),[]);
+room.status='live';room.cars={2:sent[1]};
+const p={x:25,z:20,yaw:90,forward:14};
+room.peers.set('2',{motion:{read:()=>p}});
+shared.update(room);
+assert.equal(cars.list.length,1);
+assert.equal(cars.list[0].seed,101);
+p.x=35;shared.update(room);
+assert.equal(cars.list[0].distance,10);
+shared.update(null);
+assert.equal(cars.list.length,0);
+assert.deepEqual(changes.map(a=>a[0]),['restore','remove','restore']);
+const frame=sample(1,{...p,mode:'car',foot:1},{...p,forward:52,side:0},0,0,false,false);
+assert(validSample(frame));assert.equal(frame[5],0);assert.equal(frame[6],3500);
+console.log('Shared car approval, driving, remote pose, release, disconnect and legacy samples passed.');

@@ -1,5 +1,6 @@
 // The public campus has no room code or peer connections. One socket owns
 // one temporary identity. The server picks the visible set on every tick.
+import {validCar} from './car-wire.js';
 import {blankProfile,validProfile,validName} from './profile.js';
 import {identities} from './friend-room.js';
 import {FriendMotion} from './room-motion.js';
@@ -14,7 +15,7 @@ function validChat(text){
     !/[\p{Cc}\p{Bidi_Control}\u2028\u2029]/u.test(text)
 }
 // Bounded movement rows plus an optional nickname and outfit per player.
-const snapshotLimit=160+WORLD_NEARBY*(232+112);
+const snapshotLimit=1024+WORLD_NEARBY*(232+112+56);
 export function worldEndpoint(location){
   const host=import.meta.env?.VITE_WORLD_URL;
   if(!host||location.protocol==='file:')return null;
@@ -50,7 +51,14 @@ function validHotdog(v){
     v[0]>=0&&v[1]>=-358400&&v[1]<=179200&&v[2]>=-179200&&v[2]<=128000&&
     v[3]>=-400&&v[3]<=22000&&v[4]>=0&&v[4]<=3599)
 }
-function validSnapshot({self,online,nearby,profiles,activities,hotdog,voice}){
+function validHunt(h){
+  return h===undefined||h&&['idle','busy','lobby','hide','seek','over'].includes(h.phase)&&
+    [h.x,h.z,h.seconds,h.seeker].every(Number.isSafeInteger)&&h.seconds>=0&&
+    ['','props','seeker'].includes(h.winner)&&h.players&&typeof h.players==='object'&&
+    !Array.isArray(h.players)&&Object.keys(h.players).length<=12&&
+    Object.entries(h.players).every(([id,role])=>positive(+id)&&Number.isInteger(role)&&role>=-1&&role<=3)
+}
+function validSnapshot({self,online,nearby,profiles,activities,hotdog,voice,cars,hunt}){
   if(!positive(self)||!positive(online)||!Array.isArray(nearby)||
     nearby.length>WORLD_NEARBY||nearby.length>=online||!validHotdog(hotdog)||
     (voice!==undefined&&typeof voice!=='boolean'))return false;
@@ -60,15 +68,15 @@ function validSnapshot({self,online,nearby,profiles,activities,hotdog,voice}){
       !validSample(row[1])||row[1][11])return false;
     seen.add(row[0])
   }
-  function validMap(map,valid){
+  function validMap(map,valid,allowSelf=false){
     if(map===undefined)return true;
     if(!map||typeof map!=='object'||Array.isArray(map))return false;
     for(const [id,value] of Object.entries(map)){
-      if(String(+id)!==id||+id===self||!seen.has(+id)||!valid(value))return false
+      if(String(+id)!==id||!allowSelf&&+id===self||!seen.has(+id)||!valid(value))return false
     }
     return true
   }
-  return validMap(profiles,validProfile)&&validMap(activities,validActivity)
+  return validHunt(hunt)&&validMap(cars,validCar,true)&&validMap(profiles,validProfile)&&validMap(activities,validActivity)
 }
 
 export class World{
@@ -129,6 +137,20 @@ export class World{
     this.socket.send(JSON.stringify({chat:text.trim()}));
     return true
   }
+  huntAction(hunt){
+    const ws=this.socket;
+    if(!this.hunt||this.status!=='live'||ws?.readyState!==WebSocket.OPEN)return;
+    this.send();
+    ws.send(JSON.stringify({hunt}))
+  }
+  setCar(car){
+    const ws=this.socket;
+    if(!this.carsSupported||this.status!=='live'||ws?.readyState!==WebSocket.OPEN||
+      !Array.isArray(car)||car.length&&!validCar(car))return false;
+    this.send();
+    ws.send(JSON.stringify({car}));
+    return true
+  }
   setVoiceListen(enabled){
     this.voiceListening=!!enabled;
     this.syncVoiceListen()
@@ -187,7 +209,10 @@ export class World{
     }
     this.syncActivity(input,frame,now)
   }
-  receive({self,online,nearby,profiles,activities,hotdog,voice}){
+  receive({self,online,nearby,profiles,activities,hotdog,voice,cars,hunt}){
+    this.hunt=hunt;
+    this.carsSupported=cars!==undefined;
+    this.cars=cars??{};
     this.hotdog=hotdog??null;
     if(hotdog!==undefined)this.hotdogSupported=true;
     if(voice===true)this.voiceSupported=true;
@@ -233,6 +258,7 @@ export class World{
       ws.close();this.socket=null
     }
     this.peers.clear();this.profile=this.activity=undefined;
+    this.hunt=null;this.carsSupported=false;this.cars={};
     this.hotdog=null;this.hotdogSupported=false;
     this.voiceSupported=false;this.voiceSent=false;
     this.id=this.seat=undefined

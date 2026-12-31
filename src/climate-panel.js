@@ -1,5 +1,5 @@
 import {SEASONS,seasonOf} from './seasons.js';
-import {DEFAULT_CLIMATE,TIMES,WEATHERS,conditions} from './climate.js';
+import {ENABLE_SEASON_WEATHER,DEFAULT_CLIMATE,TIMES,WEATHERS,conditions} from './climate.js';
 import {clockText,dateText} from './madison-time.js';
 
 const select=(label,id,options,value)=>`
@@ -8,8 +8,8 @@ const select=(label,id,options,value)=>`
       `<option value="${key}" ${key===value?'selected':''}>${o.label}</option>`).join('')}</select>
   </label>`;
 export function climateOptions({season,weather,time}){
-  return `<div class="climate">${select('Season','season',SEASONS,season)}
-    ${select('Weather','weather',WEATHERS,weather)}
+  return `<div class="climate">${ENABLE_SEASON_WEATHER?`${select('Season','season',SEASONS,season)}
+    ${select('Weather','weather',WEATHERS,weather)}`:''}
     ${select('Time of day','sunlight',TIMES,time)}
     <small id="climate-note"></small></div>`
 }
@@ -21,7 +21,7 @@ const POPOVER_GROUPS=[
     ...Object.entries(SEASONS).filter(([k])=>k!=='fall').map(([k,o])=>[k,o.label])]]
 ];
 export function climatePopover(settings){
-  return POPOVER_GROUPS.map(([field,label,items])=>`
+  return POPOVER_GROUPS.filter(([field])=>ENABLE_SEASON_WEATHER||field==='time').map(([field,label,items])=>`
     <div class="climate-group">
       <div class="climate-group-label">${label}</div>
       <div class="climate-pills" role="group" aria-label="${label}">${items.map(([key,text])=>

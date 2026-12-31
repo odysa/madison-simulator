@@ -6,14 +6,13 @@ process.env.URL=new URL('?start=terrace&mode=walk&quality=performance&rt=off&sea
 const IDS=['season','weather','sunlight'];
 async function verify(mobile){
   const {browser,page,start,errors,shot,click}=await launch(mobile?390:1000,mobile?760:620,mobile);
-  let online=true,meteoRequests=0;
+  let meteoRequests=0;
   // The check never depends on today's sky or on the network.
   await page.route('https://api.open-meteo.com/**',route=>{
     meteoRequests++;
-    return online?route.fulfill({json:{current:
-      {weather_code:61,cloud_cover:100,temperature_2m:41,snow_depth:0,visibility:8000}}}):route.abort()
+    return route.abort()
   });
-  const values=()=>page.evaluate(ids=>ids.map(id=>document.getElementById(id).value),IDS);
+  const values=()=>page.evaluate(ids=>ids.map(id=>document.getElementById(id)?.value??null),IDS);
   const pick=async(id,value)=>{
     await page.selectOption('#'+id,value);
     await page.waitForFunction(id=>!document.getElementById(id).disabled,id,{timeout:60000});
@@ -46,7 +45,7 @@ async function verify(mobile){
   });
   try{
     await start();
-    assert.equal(await clock(),'Night · Winter · Snow');
+    assert.equal(await clock(),'Night · Fall · Clear');
     await checkSky('moon');
     assert.equal(await page.locator('#climate-popover').isVisible(),false);
     // The sun/moon button is visibly a pill at rest and sits clear of the map, tools, and nav.
@@ -65,7 +64,7 @@ async function verify(mobile){
     assert.equal(gearIcon.same,true);
     assert.equal(gearIcon.fill,'none');
     assert.deepEqual(await clockClear(),[]);
-    await shot('climate-winter-night');
+    await shot('climate-fall-night');
     // Desktop hover opens the quick-switcher, bridges cleanly into the popover, and closes on leave.
     if(!mobile){
       await page.locator('#clock-toggle').hover();
@@ -85,13 +84,11 @@ async function verify(mobile){
     });
     assert.ok(popRect.left>=0&&popRect.right<=popRect.w+.5&&popRect.top>=0&&popRect.bottom<=popRect.h+.5&&popRect.sw<=popRect.cw+1,
       'Popover clipped: '+JSON.stringify(popRect));
-    // Switch time, weather and season directly from the HUD popover.
+    assert.equal(await page.locator('[data-climate-field="weather"],[data-climate-field="season"]').count(),0);
     await pickHud('time','sunset');
-    await pickHud('weather','auto');
-    await pickHud('season','spring');
-    await page.waitForFunction(()=>document.querySelector('#hud-climate-note').textContent.includes('rain, 41°F'),null,{timeout:20000});
-    assert.deepEqual(await saved(),['spring','auto','sunset']);
-    assert.equal(await clock(),'Sunset · Spring · rain, 41°F');
+    assert.deepEqual(await saved(),['fall','clear','sunset']);
+    assert.equal(await clock(),'Sunset · Fall · Clear');
+    assert.equal(meteoRequests,0);
     await checkSky('sun');
     // Escape closes the popover without opening the Pause dialog.
     await page.keyboard.press('Escape');
@@ -99,13 +96,13 @@ async function verify(mobile){
     assert.equal(await page.locator('#panel[open]').count(),0);
     // Settings stays synced with changes made from the HUD popover, and keeps Auto first.
     await settings();
-    assert.deepEqual(await values(),['spring','auto','sunset']);
-    const firstOptions=await page.evaluate(ids=>ids.map(id=>document.getElementById(id).options[0].value),IDS);
-    assert.deepEqual(firstOptions,['auto','auto','auto']);
+    assert.deepEqual(await values(),[null,null,'sunset']);
+    const firstOptions=await page.evaluate(ids=>ids.map(id=>document.getElementById(id)?.options[0].value??null),IDS);
+    assert.deepEqual(firstOptions,[null,null,'auto']);
     const bounds=await page.locator('#panel').evaluate(e=>[e.clientWidth,e.scrollWidth]);
     assert.ok(bounds[1]<=bounds[0]+1,'Settings scroll sideways');
-    await pick('season','summer');await pick('weather','clear');await pick('sunlight','noon');
-    assert.equal(await clock(),'Noon · Summer · Clear');
+    await pick('sunlight','noon');
+    assert.equal(await clock(),'Noon · Fall · Clear');
     await checkSky('sun');
     await click('#panel .primary[data-do=close]');await click('#panel [data-do=resume]');
     // Popover pills reflect changes made in Settings, and outside click dismisses it.
@@ -113,33 +110,38 @@ async function verify(mobile){
     await page.locator('#climate-popover').waitFor({state:'visible'});
     const pressed=await page.evaluate(()=>['season','weather','time'].map(f=>
       document.querySelector(`#climate-popover [data-climate-field="${f}"][aria-pressed="true"]`)?.dataset.climateValue));
-    assert.deepEqual(pressed,['summer','clear','noon']);
+    assert.deepEqual(pressed,[undefined,undefined,'noon']);
     await page.mouse.click(mobile?340:700,mobile?500:400);
     await page.locator('#climate-popover').waitFor({state:'hidden'});
-    await shot('climate-summer-noon');
+    await shot('climate-fall-noon');
     assert.deepEqual(errors,[]);
-    // A first visit defaults to Fall, Clear and Auto time without calling Open-Meteo.
+    // A first visit defaults to Fall, Clear and Morning without calling Open-Meteo.
     meteoRequests=0;
     await page.evaluate(()=>localStorage.clear());
     await page.goto(new URL('?start=terrace&mode=walk&quality=performance&rt=off',base).href,{waitUntil:'load',timeout:60000});
     await page.waitForSelector('#where svg');
     await click('#tools [data-do=options]');
-    assert.deepEqual(await values(),['fall','clear','auto']);
+    assert.deepEqual(await values(),[null,null,'morning']);
     assert.equal(meteoRequests,0,'Default visit should not request live weather');
     await click('#panel .primary[data-do=close]');
     await start();
-    assert.match(await clock(),/^\d{1,2}:\d\d [AP]M · Fall · Clear$/);
+    assert.equal(await clock(),"Morning · Fall · Clear");
     assert.deepEqual(await clockClear(),[]);
     assert.equal(meteoRequests,0,'Playing default Fall + Clear should not request live weather');
     await settings();
-    await pick('season','summer');await pick('sunlight','noon');
-    // Saved choices return, and a lost connection says so without a failure.
-    online=false;
-    await page.goto(new URL('?weather=auto',base).href,{waitUntil:'load',timeout:60000});
+    await pick('sunlight','noon');
+    await page.evaluate(()=>{
+      const prefs=JSON.parse(localStorage.getItem('mendota.v1'));
+      localStorage.setItem('mendota.v1',JSON.stringify({...prefs,season:'winter',weather:'auto'}))
+    });
+    await page.goto(new URL('?weather=auto&season=auto',base).href,{waitUntil:'load',timeout:60000});
     await page.waitForSelector('#where svg');
     await click('#tools [data-do=options]');
-    assert.deepEqual(await values(),['summer','auto','noon']);
-    await page.waitForFunction(()=>document.querySelector('#climate-note').textContent.includes('isn’t available'),null,{timeout:20000});
+    assert.deepEqual(await values(),[null,null,'noon']);
+    await pick('sunlight','morning');
+    assert.deepEqual(await saved(),['winter','auto','morning']);
+    assert.equal(await clock(),'Morning · Fall · Clear');
+    assert.equal(meteoRequests,0);
     console.log('Verified defaults, quick-switcher, sync and clock',mobile?'on a phone':'on a desktop')
   }finally{await browser.close()}
 }

@@ -125,7 +125,11 @@ export function prepareGeometry(g,mesh){
   // draw, including the lake reflection, even when the version is unchanged.
   // These producers already call uploadInstances for every modified range.
   // The swatch can be shared by many lawns, each with its own instance data.
-  if(mesh?.isInstancedMesh&&(mesh.userData.patch?.kind===2||
+  // populate() in terrace-botany marks the matrices after each LOD swap.
+  // The selected index list in Wayfinding.update() is versioned too.
+  if(mesh?.name==='Madison street signs and campus markers'&&g.index?.usage===T.DynamicDrawUsage)
+    g.index.setUsage(T.StaticDrawUsage);
+  if(mesh?.isInstancedMesh&&(mesh.userData.patch?.kind===2||mesh.material?.uniforms?.florets||
     (mesh.userData.shootRange!==undefined&&g.attributes.hinge))){
     if(mesh.instanceMatrix.usage===T.DynamicDrawUsage)mesh.instanceMatrix.setUsage(T.StaticDrawUsage);
     if(mesh.instanceColor?.usage===T.DynamicDrawUsage)mesh.instanceColor.setUsage(T.StaticDrawUsage)

@@ -3,7 +3,7 @@
 // of rotating a single image about the trunk. All fitting runs per vertex.
 import {MeshBasicNodeMaterial,Vector2,Vector3,Vector4} from 'three/webgpu';
 import {attribute,cameraPosition,float,mix,output,positionGeometry,positionWorld,
-  sampler,texture,uniformArray,uv,varying,vec2,vec3,vec4,wgslFn} from 'three/tsl';
+  sampler,sharedUniformGroup,texture,uniformArray,uv,varying,vec2,vec3,vec4,wgslFn} from 'three/tsl';
 import {fogged} from './campus-climate.js';
 import {probe} from './campus-daylight.js';
 import {marineLight,noise} from './game-lake.js';
@@ -127,8 +127,11 @@ fn crownCell(cell:vec2f,st:vec2f)->vec2f{
 }`,[noise]);
 
 // Normalize the GLSL packed arrays once, not once per crown or frame.
-function table(buffer,Type,width){
-  return uniformArray(Array.from({length:buffer.length/width},(_,i)=>new Type().fromArray(buffer,i*width)))
+// All district meshes read the same 16 baked profiles. r188 interprets
+// an ungrouped UniformArrayNode as object-local and uploads it per draw.
+// These three tables are immutable for the lifetime of a crown material.
+function table(group,buffer,Type,width){
+  return uniformArray(Array.from({length:buffer.length/width},(_,i)=>new Type().fromArray(buffer,i*width))).setGroup(group)
 }
 export function crownMaterial(mesh,src){
   const u=src.uniforms,a=mesh.geometry.attributes;
@@ -144,9 +147,10 @@ export function crownMaterial(mesh,src){
   const up=vec3(0,1,0),id=axis.y.add(.5).toInt();
   const fill=probe(u,up,root).max(.01).sqrt().clamp(.62,1.094);
   const color=varying(tint.rgb.mul(255/192).mul(mix(vec3(1),fill,float(.57).sub(st.y.mul(.21)))));
-  const shape=table(u.modelInfo.value,Vector3,3).element(id);
-  const centers=table(u.modelCenter.value,Vector4,4).element(id);
-  const axes=table(u.modelAxes.value,Vector2,2).element(id);
+  const profiles=sharedUniformGroup('treeProfiles');
+  const shape=table(profiles,u.modelInfo.value,Vector3,3).element(id);
+  const centers=table(profiles,u.modelCenter.value,Vector4,4).element(id);
+  const axes=table(profiles,u.modelAxes.value,Vector2,2).element(id);
   const data=fit(root,front,tint.a,axis,attribute('tile','float'),attribute('flanks','vec4'),
     attribute('span','vec4'),shape,centers,axes);
   const transfer=varying(balance(axis.y,live(u.sun).y));

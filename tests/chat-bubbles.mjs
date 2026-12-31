@@ -155,7 +155,7 @@ async function exercise(touch){
   assert(!await badge.isVisible());
   assert.equal(await page.locator('#panel[open]').count(),0);
   const dock=await page.locator('#world-chat').boundingBox();
-  assert(dock.x+dock.width<640&&dock.height<=300);
+  assert(dock.x+dock.width<640&&dock.height<=350);
   const log=page.locator('#world-chat-log');
   assert.equal(await log.locator('li:last-child strong').textContent(),'Mei');
   if(!touch){
@@ -167,7 +167,7 @@ async function exercise(touch){
         return b.top>=top-1&&b.bottom<=bottom+1
       }).length
     });
-    assert(visible>=8,'Expected eight complete short messages on desktop, got '+visible);
+    assert(visible>=12,'Expected twelve complete short messages on desktop, got '+visible);
     await log.evaluate(el=>el.scrollTop=0);
     await page.evaluate(()=>say(3,'complicated','巧克力牛奶享受者'));
     assert.equal(await log.evaluate(el=>el.scrollTop),0);

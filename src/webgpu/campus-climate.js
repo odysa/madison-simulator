@@ -48,19 +48,24 @@ function beamLight(u,n,p){
   });
   return sum.mul(vec3(1.05,.98,.84))
 }
-export function climateLit(u,color,n,glow=vec3(0),p=positionWorld){
+export function climateLit(u,color,n,glow=vec3(0),p=positionWorld,beamNormal=n){
   if(!u.climate)return color;
   const night=live(u.climate).y;
   return Fn(()=>{
     const result=color.mul(climateTone(u)).toVar();
     If(night.greaterThan(.004),()=>{
-      result.addAssign(glow.add(color.mul(lampLight(u,n,p).add(beamLight(u,n,p)))).mul(night))
+      result.addAssign(glow.add(color.mul(lampLight(u,n,p).add(beamLight(u,beamNormal,p)))).mul(night))
     });
     return result
   })()
 }
-export function fogged(u,color,n,glow=vec3(0),p=positionWorld){
-  const lit=climateLit(u,color,n,glow,p);
+// HEADLIGHTS_FIRST in ground.js and railroad.js samples vehicle beams
+// while lampSide is still zero. Street lamps keep the final PBR normal.
+export function foggedEarlyBeams(u,color,n){
+  return fogged(u,color,n,vec3(0),positionWorld,vec3(0))
+}
+export function fogged(u,color,n,glow=vec3(0),p=positionWorld,beamNormal=n){
+  const lit=climateLit(u,color,n,glow,p,beamNormal);
   if(!u.haze||!u.keyLight||!u.sun||!u.climate)return lit;
   const sun=live(u.sun),key=live(u.keyLight),c=live(u.climate);
   const offset=p.sub(cameraPosition),dist=offset.length(),ray=offset.div(dist.max(.001));

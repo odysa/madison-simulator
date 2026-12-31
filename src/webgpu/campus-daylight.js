@@ -2,7 +2,7 @@
 // Keep Three's directional shadow sampling and the game's display-space inputs.
 import {live} from './campus-uniforms.js';
 import {surveyShadow} from './campus-shadow.js';
-import {dampness,fogged,snowed} from './campus-climate.js';
+import {dampness,fogged,foggedEarlyBeams,snowed} from './campus-climate.js';
 import {LightingModel} from 'three/webgpu';
 import {Fn,If,cameraPosition,diffuseColor,float,mix,normalWorld,positionWorld,texture,uniform,vec2,vec3,vec4} from 'three/tsl';
 
@@ -119,7 +119,7 @@ class CampusDaylight extends LightingModel{
       if(m.puddles)result=m.puddles(result);
       result=result.add(vec3(.964,.948,.682).mul(turf).mul(glint))
     }
-    const color=fogged(u,result,n).max(0);
+    const color=(mask?foggedEarlyBeams(u,result,n):fogged(u,result,n)).max(0);
     reflectedLight.directDiffuse.addAssign(m.campusDisplay?color:color.pow(2.2))
   }
 }

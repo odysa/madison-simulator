@@ -5,7 +5,7 @@ import {attribute,cameraPosition,modelWorldMatrix,positionGeometry,positionWorld
 import {actorSurface,linear,litActor,live} from './actor-lighting.js';
 import {scannedRelief} from './game-relief.js';
 import {surfaceLight} from './campus-daylight.js';
-import {fogged} from './campus-climate.js';
+import {foggedEarlyBeams} from './campus-climate.js';
 
 const finish=wgslFn(`
 fn railFinish(vTile:f32,vColor:vec3f,vP:vec3f,vN:vec3f,vUv:vec2f,eye:vec3f,settings:vec2f,
@@ -161,7 +161,7 @@ export function tracks(src){
   const base=material.element(0),face=material.element(1).xyz,props=material.element(2);
   return litActor(m,u,n,shade=>{
     const rgb=surfaceLight(u,base.rgb,face,shade,props.x,props.y,props.z,positionWorld,cameraPosition,base.a);
-    return linear(fogged(u,rgb,face))
+    return linear(foggedEarlyBeams(u,rgb,face))
   })
 }
 

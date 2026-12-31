@@ -1,6 +1,7 @@
 // Compare WebGPU terrain, streetwork, grass, leaf litter, Terrace flowers
 // and enamel to their WebGL shaders. Use --scans for photographic maps.
 // Use --display to exercise live material translation and output encoding.
+// Use --headlights-only for terrain, road overlays and railroad crossings at night.
 // Use --props-only for night light sprites, lawn ornaments and contacts.
 // Use --infrastructure-only for landmark sculpture, bridges and menus.
 // Use --quay-only for Terrace tree grates, wet steps, coping and rails.
@@ -32,6 +33,7 @@ import {fallMaterial} from '../src/leaf-fall.js';
 import {Planting} from '../src/terrace-botany.js';
 import {furniture} from '../src/enamel.js';
 import {streetMaterial} from '../src/roadside-material.js';
+import {railMaterial} from '../src/railroad.js';
 
 // Only the GLSL programs are needed. Stand in for the CPU-side canvas
 // painting the empty tile, then supply the same synthetic textures to both.
@@ -52,6 +54,8 @@ garden.grow({add:mesh=>{
   programs.gardenShadow=shaders(mesh.userData.depth)
 }},{u:{}}).next();
 programs.display=process.argv.includes('--display');
+programs.headlights=process.argv.includes('--headlights-only');
+if(programs.headlights)programs.rail=shaders(railMaterial({u:{}}));
 programs.terraceOnly=process.argv.includes('--terrace-only');
 programs.propsOnly=process.argv.includes('--props-only');
 if(programs.propsOnly){
@@ -235,6 +239,36 @@ try{
         mesh.material=display(mesh,shader,u,defines)
       }
       await compare(name,mesh,x,z,shader,defines,false,height)
+    }
+    if(programs.headlights){
+      const {tracks}=await import('/src/webgpu/actor-roadside.js');
+      for(const key of ['haze','lampMap','lampRect','beamAt','beamTo'])u[key]=reference[key];
+      inputs.climate.set(.14,1,0,.1);
+      inputs.keyLight.set(.85,0,1,0);
+      const [x,z]=[165,68];
+      // Roads and ground share the same headlight cones. Only the overlay
+      // uses the final normal to weight beam incidence.
+      for(const phase of ['dark','beams','lamps']){
+        if(phase==='beams'){
+          reference.beamAt.value[0].set(x,5.7,z+4,.92);
+          reference.beamTo.value[0].set(0,-1.7,-4).normalize();
+          reference.beamAt.value[1].set(x+1,5.4,z+2,.65);
+          reference.beamTo.value[1].set(-1,-1.4,-2).normalize()
+        }
+        if(phase==='lamps'){
+          reference.beamAt.value[0].w=0;
+          reference.lampMap.value=tex(136,139,128)
+        }
+        await probe(phase+'Ground',x,z,[0,255,0,255],{});
+        await probe(phase+'Overlay',x,z,[0,255,0,255],3);
+        const g=new T.PlaneGeometry(2,2).rotateX(-Math.PI/2).translate(x,4,z);
+        g.setAttribute('tile',new T.Float32BufferAttribute(Array(4).fill(4),1));
+        g.setAttribute('tint',new T.Float32BufferAttribute(Array(12).fill(.79),3));
+        const mesh=new T.Mesh(g,tracks({uniforms:u,side:T.DoubleSide}));
+        await compare(phase+'Rail',mesh,x,z,programs.rail,{})
+      }
+      const error=await device.popErrorScope();
+      return {out,repeats,error:error?.message}
     }
     async function vegetation(name,id=0,height=.085){
       const grass=name==='grass',contact=name==='contact';
@@ -832,7 +866,18 @@ try{
     delta=Math.max(delta,error)
   }
   assert.deepEqual(mismatches,[]);
-  if(programs.propsOnly){
+  if(programs.headlights){
+    for(const key of ['Ground','Overlay','Rail']){
+      const on=values.out['beams'+key].gpu[0],off=values.out['dark'+key].gpu[0];
+      assert.ok(on>off+25,key+' beam');
+      assert.ok(values.out['lamps'+key].gpu[0]>off+5,key+' lamp')
+    }
+    // Road overlays use the final material normal for both light types.
+    // Ground and track use a constant incidence for the beams alone.
+    const ratio=key=>values.out['beams'+key].gpu[0]/values.out['lamps'+key].gpu[0];
+    assert.ok(ratio('Overlay')>ratio('Ground')+.1);
+    assert.ok(Math.abs(ratio('Rail')-ratio('Ground'))<.05)
+  }else if(programs.propsOnly){
     for(const key of ['day','mirror'])assert.deepEqual(values.out[key+'_0'].gpu,[0,0,0,0]);
     assert.ok(values.out.lamp_0.gpu[0]>0);
     assert.equal(values.out.lamp_0.gpu[3],0);

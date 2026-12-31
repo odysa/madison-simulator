@@ -150,3 +150,24 @@ Chromium 156 SwiftShader at 640 × 360, scale 1. Each of ten poses sees all five
 [Raw runs](webgpu-switches.json) include the separate-process pre-change toggles. Those runs varied substantially with host load. The post-change screenshot run overlapped other jobs, so its latency is excluded from comparisons. The all-on 341° capture had zero different pixels versus d7f9b27. This does not establish equality at other views or parity with the full WebGL game. Software results cannot predict hardware FPS.
 
 PBR is the most consistent suspect in this sample (8/10 faster when disabled, largest mean difference). AO has the largest paired median but only 6/10 faster. The noisy results do not reliably order these two on real GPUs. All four effects remain enabled. The 341° EZ-Tree range check submits 20,652 of 79,482 local triangles in four indirect commands instead of two full batches. Shadow views retain the full range.
+
+## Campus screenshots
+
+Chromium SwiftShader, 640 × 360 viewport, Auto, fall morning. Main 11196e2 starts at each location. The experimental 7a9d9fb game starts at Bascom and travels by map. The Lakeshore image comes from a separate direct start after restoring the trail mask. Clock, streaming progress, traffic and NPCs vary. These are unedited browser screenshots for visual review. They cannot establish equal rendering cost or pixel parity.
+
+| Location | main · WebGL2 | experimental · WebGPU |
+| --- | --- | --- |
+| Bascom Hill | ![Bascom Hill main](webgpu/campus/main-bascom.png) | ![Bascom Hill webgpu](webgpu/campus/webgpu-bascom.png) |
+| Memorial Union Terrace | ![Memorial Union Terrace main](webgpu/campus/main-terrace.png) | ![Memorial Union Terrace webgpu](webgpu/campus/webgpu-terrace.png) |
+| Lakeshore Path | ![Lakeshore Path main](webgpu/campus/main-lakeshore.png) | ![Lakeshore Path webgpu](webgpu/campus/webgpu-lakeshore.png) |
+| Lake Mendota | ![Lake Mendota main](webgpu/campus/main-mendota.png) | ![Lake Mendota webgpu](webgpu/campus/webgpu-mendota.png) |
+
+Compare the windows and grass at Bascom and the lake, canopy shadows and chair edges at Terrace. Lighting and surface response still differ.
+
+### More WebGPU smoke checks
+
+State Street, Memorial Union interior and Lakeshore cycling. The interior capture predates final cockpit compositing changes. The bike capture predates the trail mask fix.
+
+| State Street | Union | Bike |
+| --- | --- | --- |
+| ![State Street](webgpu/campus/state.png) | ![Union](webgpu/campus/union.png) | ![Bike](webgpu/campus/bike.png) |

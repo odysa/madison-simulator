@@ -66,7 +66,22 @@ function relief(m,u,id,st,strength){
 }
 
 function terrain(m,u,defines){
-  const p=world,mask=texture(u.groundMap.value,uv());
+  const p=world;
+  let mask=texture(u.groundMap.value,uv());
+  if(defines?.TEMIN&&u.shoulders?.value){
+    // Match ground.js's surveyed Temin trail, including paved crossings.
+    const field=texture(u.shoulders.value,p.sub(live(u.tileOrigin)).mul(4).add(2).div(516)).r;
+    const detail=texture(u.palette.value,p.mul(.026)).depth(31).rgb.sub(.5);
+    const patch=texture(u.palette.value,p.mul(.319).add(detail.xy.mul(.071))).depth(31).g.sub(.5);
+    const crumbs=texture(u.palette.value,p.div(.941).add(detail.yx.mul(.018))).depth(37).b.sub(.53);
+    const wind=p.x.mul(.62).sub(p.y.mul(.966)).sin().mul(.221)
+      .add(p.y.mul(.821).add(p.x.mul(1.492)).sin().mul(.18));
+    const brink=field.oneMinus().mul(4.46).sub(2.1).add(wind.mul(.413)).add(detail.r.mul(.748))
+      .add(patch.mul(.632)).add(crumbs.mul(.368));
+    const crossing=mask.r.add(mask.g.mul(.77)).smoothstep(.54,.93).mul(mask.b.oneMinus())
+      .mul(brink.smoothstep(-1.07,.85)).oneMinus();
+    mask=vec4(mix(mask.rgb,vec3(0,0,1),brink.smoothstep(-.174,.368).oneMinus().mul(crossing)),mask.a)
+  }
   const layer=(id,scale)=>texture(u.palette.value,p.div(scale)).depth(id).rgb;
   let grass=mix(layer(1,2.863),layer(36,2.27),.48);
   if(u.grassMap?.value){

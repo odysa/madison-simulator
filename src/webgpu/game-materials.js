@@ -10,7 +10,7 @@ import {wildlifeMaterial} from './game-wildlife.js';
 import {terraceMaterial} from './game-terrace.js';
 import {crownMaterial} from './game-crowns.js';
 import {leafSurface} from './campus-vegetation.js';
-import {architecture} from './game-facades.js';
+import {architecture,hasFlag} from './game-facades.js';
 // Adapt the runtime's shared light uniforms and surveyed geometry directly.
 // Keep the GLSL materials alive as owners of simulation state and textures.
 import {minigameMaterial} from './minigames.js';
@@ -177,7 +177,7 @@ export function gameMaterials(){
     const rayReady=!!u.rayReflection?.value;
     const last=signatures.get(mesh);
     if(last&&last.cascades===cascades&&last.rayReady===rayReady&&last.display===display&&last.instanceColor===mesh.instanceColor&&last.walls===walls&&last.trees===trees&&last.close===close&&last.field===field&&last.plants===plants&&last.shoots===shoots&&last.src===src&&last.g===g&&last.sky===sky&&last.palette===palette&&last.crown===crown&&last.detail===detail)return last.material;
-    const key=[display,cascades,rayReady,!!mesh.isInstancedMesh,!!mesh.instanceColor,Object.keys(g.attributes).join(','),mesh.name==='Granite seating steps and level promenades',mesh.name==='Terrace tree wells and cast iron grates',walls?.id,trees?.id,close?.id,sky?.id,palette?.id,crown?.id,detail?.id,plants?.id,shoots?.id,field?.id].join('|');
+    const key=[display,cascades,rayReady,hasFlag(mesh,src),!!mesh.isInstancedMesh,!!mesh.instanceColor,Object.keys(g.attributes).join(','),mesh.name==='Granite seating steps and level promenades',mesh.name==='Terrace tree wells and cast iron grates',walls?.id,trees?.id,close?.id,sky?.id,palette?.id,crown?.id,detail?.id,plants?.id,shoots?.id,field?.id].join('|');
     if(!entries.has(key)){
       const material=display?displayMaterial(mesh,src):translate(mesh,src);
       // Culling callbacks read highQuality from the draw material.

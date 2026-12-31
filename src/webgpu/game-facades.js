@@ -13,7 +13,7 @@ import {rayInfluence,traceReflection} from './game-rays.js';
 import {behindGlass} from './game-interiors.js';
 import {CustomBlending,OneFactor,DataTexture,LinearFilter} from 'three/webgpu';
 import {Fn,If,attribute,cameraPosition,dFdx,dFdy,float,fwidth,mix,normalWorldGeometry,
-  output,positionWorld,sampler,texture,uv,vec2,vec3,vec4,wgslFn} from 'three/tsl';
+  modelWorldMatrixInverse,output,positionGeometry,positionWorld,sampler,texture,uv,vec2,vec3,vec4,wgslFn} from 'three/tsl';
 
 
 function hash12(p){
@@ -444,7 +444,36 @@ function solidBays(u,id,base,n,V,ray,sky){
   return {color:facade.select(color,base),glass:amount,glow:litRoom(r).mul(amount)}
 }
 
+// Bascom's flag is packed into an ordinary building batch. Only tiles
+// using objVert and containing cloth need world-space displacement. A
+// district's static partitions share attributes, so scan each tile buffer
+// once even when it is used by multiple material and mirror variants.
+const flags=new WeakMap();
+export function hasFlag(mesh,src){
+  const tile=mesh.geometry?.attributes.tile;
+  if(!tile||!src.vertexShader.includes('abs(tile-21.)'))return false;
+  const buffer=tile.isInterleavedBufferAttribute?tile.data:tile;
+  const saved=flags.get(tile);
+  if(saved&&saved.version===buffer.version)return saved.found;
+  let found=false;
+  for(let i=0;i<tile.count;i++){
+    if(Math.abs(tile.getX(i)-21)<.2){found=true;break}
+  }
+  flags.set(tile,{version:buffer.version,found});
+  return found
+}
+
+export function flagPosition(time){
+  const st=uv(),x=st.x;
+  const lift=x.mul(.091).mul(time.mul(4).sub(x.mul(6)).add(st.y).sin());
+  const sway=time.mul(3).sub(x.mul(8)).sin().mul(.16).mul(x);
+  const cloth=attribute('tile','float').sub(21).abs().lessThan(.2);
+  const wind=modelWorldMatrixInverse.mul(vec4(0,lift,sway,0)).xyz;
+  return positionGeometry.add(cloth.select(wind,vec3(0)))
+}
+
 export function architecture(mesh,src,m,u,id,base,sky){
+  if(hasFlag(mesh,src))m.positionNode=flagPosition(live(u.time));
   const n=normalWorldGeometry,V=cameraPosition.sub(positionWorld).normalize(),ray=V.negate().reflect(n);
   const near=!!u.canopyAtlas,distant=!near&&src.vertexShader.includes('vOpening');
   const wall=wallFinish(u,id,n,base,near?'near':distant?'distant':'solid');

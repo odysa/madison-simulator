@@ -37,8 +37,10 @@
 }
 #chat-preview li{
   display:flex;align-items:center;gap:7px;min-width:0;
-  animation:chat-line 9s linear both
 }
+#chat-preview ol:empty,#chat-preview:has(ol:empty) .chat-close{display:none}
+#chat-preview:has(ol:empty){width:auto;grid-template-columns:1fr}
+#chat-preview:has(ol:empty) .chat-open{padding-inline:12px}
 #chat-preview li::before{
   content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--bird);border:1px solid #fffc
 }

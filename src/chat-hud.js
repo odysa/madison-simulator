@@ -52,12 +52,11 @@ export class ChatHUD{
     hud.prepend(this.field);
     const feed=this.feed=document.createElement('aside');
     feed.id='chat-preview';
-    feed.hidden=true;
     feed.innerHTML=`
       <button class="chat-open" aria-label="Open campus chat" aria-keyshortcuts="/" aria-controls="world-chat">
         ${icon('MessageCircle',17)}Campus chat <kbd>/</kbd>
       </button>
-      <button class="chat-close" aria-label="Dismiss chat preview" title="Dismiss preview">${icon('X',17)}</button>
+      <button class="chat-close" aria-label="Clear recent messages" title="Clear recent messages">${icon('X',17)}</button>
       <ol aria-live="polite" aria-relevant="additions"></ol>`;
     this.lines=feed.querySelector('ol');
     feed.querySelector('.chat-open').onclick=()=>button.click();
@@ -88,15 +87,16 @@ export class ChatHUD{
     this.button.setAttribute('aria-label',n?'Campus chat, '+count+' unread message'+(n===1?'':'s'):'Campus chat')
   }
   dismiss(){
-    for(const line of this.lines.children)clearTimeout(line.expiry);
-    this.lines.replaceChildren();
-    this.feed.hidden=true
+    this.lines.replaceChildren()
   }
   read(){
     this.unread(0);this.dismiss()
   }
   incoming(id,name,color,text){
     this.unread(this.total+1);
+    this.append(id,name,color,text)
+  }
+  append(id,name,color,text){
     const row=document.createElement('li'),author=document.createElement('strong'),body=document.createElement('bdi');
     row.dataset.sender=id;
     row.style.setProperty('--bird',color);
@@ -105,15 +105,7 @@ export class ChatHUD{
     body.textContent=text;
     row.append(author,body);
     this.lines.append(row);
-    this.feed.hidden=false;
-    if(this.lines.childElementCount>3){
-      clearTimeout(this.lines.firstChild.expiry);
-      this.lines.firstChild.remove()
-    }
-    row.expiry=setTimeout(()=>{
-      row.remove();
-      this.feed.hidden=!this.lines.childElementCount
-    },9000)
+    if(this.lines.childElementCount>3)this.lines.firstChild.remove()
   }
   speak(id,text,self){
     if(!self&&!this.room.peers.has(id))return;
@@ -140,9 +132,8 @@ export class ChatHUD{
   mute(id){
     this.drop(this.speech.find(v=>v.id===id));
     for(const line of [...this.lines.children])if(line.dataset.sender===id){
-      clearTimeout(line.expiry);line.remove()
+      line.remove()
     }
-    this.feed.hidden=!this.lines.childElementCount
   }
   sync(){
     for(let i=this.speech.length-1;i>=0;i--){

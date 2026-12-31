@@ -44,12 +44,18 @@ export class WorldChat{
   close(){
     if(!this.open)return;
     this.view.hidden=true;
+    // Return to the compact feed without losing the conversation or draft.
+    this.hud.feed.hidden=false;
+    for(const row of [...this.log.children].slice(-3)){
+      this.hud.append(row.dataset.sender,row.firstChild.textContent,
+        row.style.getPropertyValue('--bird'),row.querySelector('bdi').textContent)
+    }
     this.button.setAttribute('aria-expanded','false')
   }
   mount(){
     this.view.hidden=false;
     this.button.setAttribute('aria-expanded','true');
-    this.hud.read();
+    this.hud.read();this.hud.feed.hidden=true;
     this.log.scrollTop=this.log.scrollHeight;
     this.input.focus({preventScroll:true})
   }
@@ -106,6 +112,7 @@ export class WorldChat{
       this.updateCount()
     }
     const item=document.createElement('li'),author=document.createElement('strong'),body=document.createElement('bdi');
+    item.dataset.sender=from;
     const bird=worldIdentity(from),color=bird.color,name=nickname||bird.name;
     author.dir='auto';
     item.style.setProperty('--bird',color);
@@ -126,7 +133,6 @@ export class WorldChat{
         undo.onclick=()=>{this.muted.delete(from);this.status.textContent=''};
         this.status.append(undo)
       };
-      item.dataset.sender=from;
       item.append(button)
     }
     const log=this.log,follow=log.scrollHeight-log.scrollTop-log.clientHeight<30;
@@ -134,7 +140,8 @@ export class WorldChat{
     if(log.childElementCount>50)log.firstElementChild.remove();
     this.hud.speak(String(from),chat,self);
     if(!this.open){
-      if(!self)this.hud.incoming(String(from),name,color,chat)
+      if(self)this.hud.append(String(from),author.textContent,color,chat);
+      else this.hud.incoming(String(from),name,color,chat)
     }else if(follow||self)log.scrollTop=log.scrollHeight
   }
   dispose(){

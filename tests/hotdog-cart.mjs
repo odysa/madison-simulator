@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import * as T from 'three';
 import {Campus} from '../src/geo.js';
+import {FriendMotion} from '../src/room-motion.js';
 import {Player} from '../src/player.js';
 import {HotdogVehicle,HOTDOG_IDLE_RETURN_MS,HOTDOG_SEATS} from '../src/hotdog-vehicle.js';
 import {HOTDOG_AUDIO_RANGE,HOTDOG_SPAWN,hotdogMix,synthesizeJingle,synthesizeHorn} from '../src/hotdog-audio.js';
@@ -132,5 +133,33 @@ const frame=sample(1,state,player,0,0,false,false,null);
 assert.equal(frame[5],5);
 assert(validSample(frame),'Hotdog mode frame must pass validSample');
 assert.equal(pose(frame).mode,'hotdog');
+
+// 7. The remote driver crosses north between two public-world packets.
+// The passenger's own heading remains independent of the cabin.
+const motion=new FriendMotion(),driver={id:'7',motion};
+const packet=(seq,x,yaw)=>sample(seq,{...state,x,z:280,foot:5,yaw},{forward:10,side:0},0,0,false,false,null);
+motion.receive(packet(1,510,359),1000,true);
+motion.receive(packet(2,511,1),1100,true);
+const server=[7,51100,28000,500,10];
+truck.syncRemote([driver],server,1162); // Public motion reads 112 ms behind.
+assert.equal(truck.pose.x,510.5);
+assert.equal(truck.pose.yaw,0);
+truck.syncRemote([driver],server,1900); // Late-packet prediction has eased to a stop.
+const held={...truck.pose};
+truck.syncRemote([driver],server,4000);
+assert.deepEqual(truck.pose,held,'Lost packets must not let the cabin drift');
+
+player.hotdogSeat=1;
+player.hotdogView='first';
+state.yaw=123;
+truck.update(player,.016,false,[driver],server);
+player.camera(cam,true,1);
+assert.equal(state.yaw,123);
+assert.equal(cam.rotation.y,-123*Math.PI/180);
+const seat=truck.group.localToWorld(new T.Vector3(...HOTDOG_SEATS[1]));
+assert(cam.position.distanceTo(seat)<1e-8,'Camera must move with the passenger seat');
+truck.syncRemote([driver],[0,51200,28000,500,10]);
+assert.equal(truck.occupiedBy,null);
+assert.equal(truck.pose.x,512,'Stale motion must not override a parked server vehicle');
 
 console.log('hotdog-cart tests passed');

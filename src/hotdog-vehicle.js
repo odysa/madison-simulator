@@ -541,11 +541,11 @@ export class HotdogVehicle{
     }
     return false;
   }
-  syncRemote(peers,serverState){
+  syncRemote(peers,serverState,at=performance.now()){
     this.occupiedBy=null;
     this.passengerIds=[];
-    const serverDriver=Array.isArray(serverState)&&serverState.length===5?serverState[0]:0;
-    if(serverState&&Array.isArray(serverState)&&serverState.length===5){
+    const hasServerPose=Array.isArray(serverState)&&serverState.length===5;
+    if(hasServerPose){
       const [driverId,cx,cz,cy,cyaw]=serverState;
       this.pose={x:cx*.01,y:cy*.01,z:cz*.01,yaw:cyaw*.1};
       if(driverId){
@@ -558,11 +558,14 @@ export class HotdogVehicle{
         const p=peer?.motion?.samples?.at(-1)??peer;
         if(!p||p.interior||p.mode!=='hotdog')continue;
         const pid=String(peer.id??peer.peer??peer.seat??'remote');
-        const isDriver=serverDriver?String(serverDriver)===pid:!this.occupiedBy;
+        // A parked server vehicle must not follow a passenger's last packet.
+        const isDriver=hasServerPose?this.occupiedBy===pid:!this.occupiedBy;
         if(isDriver){
           this.occupiedBy=pid;
-          const y=Number.isFinite(p.y)?p.y:(this.world?this.world.floor(p.x,p.z):this.pose.y);
-          this.pose={x:p.x,y,z:p.z,yaw:p.yaw};
+          // Keep seat assignment current, but interpolate motion between packets.
+          const pose=peer.motion?.read?.(at)??p;
+          const y=Number.isFinite(pose.y)?pose.y:(this.world?this.world.floor(pose.x,pose.z):this.pose.y);
+          this.pose={x:pose.x,y,z:pose.z,yaw:pose.yaw};
           this.idleSince=null;
         }else if(this.passengerIds.length<HOTDOG_SEATS.length-1){
           this.passengerIds.push(pid);

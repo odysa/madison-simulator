@@ -329,6 +329,8 @@ export class Runtime{
       if(perf)(this.stream.lastBuilt??=[]).length=0;
       else this.stream.lastBuilt=null;
     }
+    // The passenger camera and cabin must use the same pose for this frame.
+    if(!this.interior)this.hotdog?.update(player,dt,!this.outdoors,this.friends?.room?.peers?.values(),this.friends?.room?.hotdog);
     const flying=drone.flying,{x,z}=flying?drone:this.state;
     force=force||this.force||save;this.force=false;
     this.time+=dt;this.frame++;
@@ -392,7 +394,6 @@ export class Runtime{
     // Sailing uses the world camera. Never draw an outgoing cockpit
     // overlay across the dinghy, even on an immediate B-key switch.
     if(this.state.mode==='sail'||this.state.mode==='hotdog')this.kayak.raising=this.recumbent.raising=this.bike.raising=0;
-    this.hotdog?.update(player,dt,!this.outdoors,this.friends?.room?.peers?.values(),this.friends?.room?.hotdog);
     for(const ride of [this.bike,this.recumbent,this.kayak])ride.wear(this.character);
     const hideCockpit=photo||flying||outside;
     // Seen from behind, the unseen cockpit still leaves its wake.

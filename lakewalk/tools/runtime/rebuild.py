@@ -65,7 +65,7 @@ with TemporaryDirectory() as temp:
   js=one(js,head+mask+tail,patch)
   # Keep the canvas mask and lawn clearance shared with the source renderer.
   surface=(source/'ground.js').read_text()
-  paint=part(surface,'function crossingPaint(','\nfunction splat(')
+  paint=part(surface,'function crossingPaint(','\n// Do not bake a pale border')
   js=one(js,'[[7],[3],[0,4,6,8],[1,2]]','[[5],[7],[3],[0,4,6,8],[1,2]]')
   js=one(js,'l(u,a,c===`Howard Temin Lakeshore Path`','if(i===5){l(u,a,gI[1],`butt`);continue}l(u,a,c===`Howard Temin Lakeshore Path`')
   js=one(js,':e===5&&o.length>2&&ci(o[0],o[1],o[o.length-2],o[o.length-1])>3.55&&l(o,r,ave,`butt`,[.46,.54]);',':void 0;if(r>=1)('+paint+')(a,s,l,ave);')
@@ -77,4 +77,7 @@ with TemporaryDirectory() as temp:
   kerb=part((source/'roadside.js').read_text(),'function babcockCourt(','function trace(')
   js=one(js,'if(!s.length)return null;let l=function(e,t,n){let r=t-aq*iq,i=n-aq*iq;sq.fill(5);',
          kerb+'const court=babcockCourt(e,n,r);if(!s.length&&!court)return null;let l=function(e,t,n){let r=t-aq*iq,i=n-aq*iq;sq.fill(5);if(court)courtField(court,sq,r,i,iq,oq);')
+  lip=part(surface,'function clipCourtLip(','\nfunction splat(')
+  key='for(let[t,n,r,,i]of s)e.includes(t)&&r!==4&&(t===1||t===2)&&l(i,n+.55,`#eb1500`);'
+  js=one(js,key,'const clipped=e[0]===1&&('+lip+')(a,o,t,n);'+key+'if(clipped)a.restore();')
   check(name,bloom(js),tmp)

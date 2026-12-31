@@ -11,11 +11,25 @@ const space=(x,z)=>lawnEdges(world,Math.floor(x/4)*4,Math.floor(z/4)*4,4).space(
 for(const p of [[80.4,408],[82.2,407.2],[81,410],[-1526.1,505.11],[-1524.65,504.84]])assert(space(...p)<.098,String(p));
 for(const p of [[83,408],[-1526,506.4]])assert(space(...p)>.12,String(p));
 const source=readFileSync(new URL('../src/ground.js',import.meta.url),'utf8');
-const paint=source.slice(source.indexOf('function crossingPaint('),source.indexOf('function splat('));
+const paint=source.slice(source.indexOf('function crossingPaint('),source.indexOf('function splat(')).replace('export function clipCourtLip','function clipCourtLip');
 const browser=await chromium.launch({executablePath:process.env.CHROME,args:['--no-sandbox']});
 try{
  const page=await browser.newPage();
  await page.addScriptTag({content:paint});
+ const areas=world.areasGrid.get(-1024,-90);
+ for(const x of [-1152,-1024]){
+  const [inside,outside,restored]=await page.evaluate(({x,areas})=>{
+   const c=document.createElement('canvas');c.width=c.height=128;
+   const ctx=c.getContext('2d');ctx.setTransform(1,0,0,1,-x,128);
+   if(!clipCourtLip(ctx,areas,x,-128))throw Error('court missing');
+   ctx.fillRect(x,-128,128,128);
+   const i=x===-1152?122:4,read=()=>ctx.getImageData(i,38,1,1).data[3];
+   const inner=read(),outer=ctx.getImageData(i,5,1,1).data[3];
+   ctx.restore();ctx.fillRect(x,-128,128,128);
+   return [inner,outer,read()]
+  },{x,areas});
+  assert.deepEqual([inside,outside,restored],[0,255,255])
+ }
  for(const [x,z] of [[-1014.4,525.4],[-2723.4,-91.2]]){
   const roads=world.roads.filter(r=>closest(r[4],x,z).dist<22);
   const result=await page.evaluate(({roads,x,z})=>{

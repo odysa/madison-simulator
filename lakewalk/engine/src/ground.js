@@ -297,6 +297,21 @@ export function crossingPaint(ctx,roads,stroke,white){
   }
   ctx.restore()
 }
+// Do not bake a pale border under the removed interior curb. The
+// ordinary asphalt, pedestrian connections and lane paint are unchanged.
+export function clipCourtLip(ctx,areas,x,z){
+  if(x> -896||x+128< -1056||z>0||z+128< -128)return false;
+  for(const [kind,rings] of areas){
+    const p=rings[0];
+    if(kind!==2||p.length!==46||p[0]!==-1039.6||p[1]!==-98.9)continue;
+    ctx.save();ctx.beginPath();ctx.rect(x-16,z-16,160,160);
+    ctx.moveTo(p[0],p[1]);
+    for(let i=2;i<p.length;i+=2)ctx.lineTo(p[i],p[i+1]);
+    ctx.closePath();ctx.clip('evenodd');
+    return true
+  }
+  return false
+}
 function splat(world,x,z,scale){
   // Cartographic polygons and road centerlines are antialiased directly
   // into a local material mask, keeping crosswalks and markings crisp.
@@ -322,9 +337,11 @@ function splat(world,x,z,scale){
   }
   mallBase(ctx,x,z);
   for(const list of [[5],[7],[3],[0,4,6,8],[1,2]]){
+    const clipped=list[0]===1&&clipCourtLip(ctx,areas,x,z);
     for(const [k,w,m,,p] of roads)if(list.includes(k)&&m!==4){
       if(k===1||k===2)stroke(p,w+.55,'#eb1500')
     }
+    if(clipped)ctx.restore();
     for(const [k,w,m,name,p] of roads)if(list.includes(k)){
       if(m===4&&name==='Howard Temin Lakeshore Path'&&x< -128&&z<128)continue;
       if(k===5){stroke(p,w,terrainColors[1],'butt');continue}

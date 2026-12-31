@@ -2,7 +2,7 @@ import {clamp} from './geo.js';
 import {madisonDate,madisonParts,sunAt,sunTimes,later} from './madison-time.js';
 import {SEASONS,seasonOf,snowCover} from './seasons.js';
 
-export const DEFAULT_CLIMATE={season:'fall',weather:'clear',time:'auto'};
+export const DEFAULT_CLIMATE={season:'fall',weather:'clear',time:'morning'};
 export const WEATHERS={
   clear:{label:'Clear',cloud:0,fog:0,wet:0},
   cloudy:{label:'Cloudy',cloud:.92,fog:.0002,wet:0},

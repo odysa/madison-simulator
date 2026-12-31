@@ -118,17 +118,17 @@ async function verify(mobile){
     await page.locator('#climate-popover').waitFor({state:'hidden'});
     await shot('climate-summer-noon');
     assert.deepEqual(errors,[]);
-    // A first visit defaults to Fall, Clear and Auto time without calling Open-Meteo.
+    // A first visit defaults to Fall, Clear and Morning without calling Open-Meteo.
     meteoRequests=0;
     await page.evaluate(()=>localStorage.clear());
     await page.goto(new URL('?start=terrace&mode=walk&quality=performance&rt=off',base).href,{waitUntil:'load',timeout:60000});
     await page.waitForSelector('#where svg');
     await click('#tools [data-do=options]');
-    assert.deepEqual(await values(),['fall','clear','auto']);
+    assert.deepEqual(await values(),['fall','clear','morning']);
     assert.equal(meteoRequests,0,'Default visit should not request live weather');
     await click('#panel .primary[data-do=close]');
     await start();
-    assert.match(await clock(),/^\d{1,2}:\d\d [AP]M · Fall · Clear$/);
+    assert.equal(await clock(),"Morning · Fall · Clear");
     assert.deepEqual(await clockClear(),[]);
     assert.equal(meteoRequests,0,'Playing default Fall + Clear should not request live weather');
     await settings();

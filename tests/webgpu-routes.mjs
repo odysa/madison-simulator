@@ -4,6 +4,7 @@ import {existsSync,mkdirSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {PLACES} from '../src/places.js';
 import assert from 'node:assert/strict';
+import {installDiagnostics} from './webgpu-diagnostics.mjs';
 import {installMeters} from './webgpu-telemetry.mjs';
 
 const env=process.env;
@@ -32,7 +33,7 @@ const stats=values=>{
 const settled=env.SETTLED==='1';
 const flags=Object.fromEntries([['warmup',env.PRECOMPILE],['bundles',env.BUNDLES],['occlusion',env.OCCLUSION],
   ['leafCompute',env.LEAF_COMPUTE]].filter(([,v])=>v!==undefined));
-const report={flags,settled,date:new Date().toISOString(),viewport,quality,frames,warm,smoke,rt,light,weather,season,
+const report={stops:places.map(p=>p.id),flags,settled,instrumented:env.TRACE==='1',date:new Date().toISOString(),viewport,quality,frames,warm,smoke,rt,light,weather,season,
   fixedStep:env.FIXED_STEP==='1',runs:[]};
 const save=()=>writeFileSync(join(out,'routes.json'),JSON.stringify(report,null,2)+'\n');
 
@@ -50,6 +51,7 @@ async function sample({place,frames,warm,fixedStep,settled,timeoutMs}){
   const device=r.backend?.device;
   // Keep initial streaming and fully loaded turns separate in the data.
   // In a settled run the first warm-up (never sampled) drains pending tiles.
+  const trace=device&&window.routeDiagnostics?.segment(r.backend);
   const meter=device?window.routeMeter(device,frames):null;
   const pendingFrames=[],submitStages=[],bundled=[],bundles=[],occluded=[],offscreen=[];
   const measuredPipelines={};
@@ -98,6 +100,7 @@ async function sample({place,frames,warm,fixedStep,settled,timeoutMs}){
       // Capture the last measured pose before allowing a later game frame
       // to change the camera, time, streaming state or uniforms.
       const timers=meter?.finish();
+      const diagnostics=trace?.finish();
       if(error){
         try{await timers}catch{/* Preserve the original renderer error. */}
         for(const q of pending)gl.deleteQuery(q);
@@ -125,7 +128,7 @@ async function sample({place,frames,warm,fixedStep,settled,timeoutMs}){
         for(const targets of Object.values(geo.morphAttributes??{}))targets.forEach(count);
         count(geo.index);count(node.instanceMatrix);count(node.instanceColor)
       });
-      const meta={arrivalMs,pendingFrames,submitStages,bundled,bundles,occluded,offscreen,
+      const meta={arrivalMs,diagnostics,pendingFrames,submitStages,bundled,bundles,occluded,offscreen,
         pipelines:{beforeTravel,onArrival,beforeMeasure,end:measuredPipelines},
         bundleStats:window.__madverseRenderer?.bundles,tiles:g.stream.active.size,
         climate:[g.settings.time,g.settings.weather,g.settings.season],
@@ -168,11 +171,13 @@ async function sample({place,frames,warm,fixedStep,settled,timeoutMs}){
         if(settled&&index===-warm)args[1]={...args[1],force:true,settle:true};
         submitted=0;stages={};
         if(index===0)beforeMeasure=window.routeCompiles();
+        if(index<frames)trace?.begin(index);
         if(measuring)meter?.begin(index);
         if(q)gl.beginQuery(ext.TIME_ELAPSED_EXT,q);
         const before=performance.now();
         const result=render.apply(this,args);
         const after=performance.now();
+        trace?.end();
         if(q){gl.endQuery(ext.TIME_ELAPSED_EXT);pending.push(q)}
         if(index>=0)times.push(before);
         if(measuring){
@@ -216,6 +221,7 @@ for(const requested of modes){
     const page=await browser.newPage({viewport,deviceScaleFactor:1});
     run.browser=browser.version();
     await page.addInitScript(installMeters);
+    if(report.instrumented)await page.addInitScript(installDiagnostics);
     page.setDefaultTimeout(number('LOAD_TIMEOUT',600000));
     page.on('console',m=>{if(m.type()==='error'){run.errors.push(m.text().slice(0,750));console.warn(run.errors.at(-1))}});
     page.on('pageerror',e=>run.errors.push(e.message));
@@ -235,7 +241,7 @@ for(const requested of modes){
       const g=tour.game,r=g.renderer,gl=r.getContext?.(),d=gl?.getExtension?.('WEBGL_debug_renderer_info');
       const info=window.__madverseRenderer,now=performance.now();
       const active=r.backend?.isWebGPUBackend?'webgpu':r.isWebGLRenderer?'webgl':'unknown';
-      return {active,bundleActive:!!info?.bundles?.active,occlusion:!!info?.occlusion,compiles:window.routeCompiles(),warmup:info?.warmup,reason:info?.reason??null,accelerator:info?.accelerator??null,
+      return {active,initialPipelines:window.routeDiagnostics?.events,bundleActive:!!info?.bundles?.active,occlusion:!!info?.occlusion,compiles:window.routeCompiles(),warmup:info?.warmup,reason:info?.reason??null,accelerator:info?.accelerator??null,
         software:g.software,adapter:d?gl.getParameter(d.UNMASKED_RENDERER_WEBGL):null,
         navigationToGameMs:now,playToGameMs:now-click}
     },click));

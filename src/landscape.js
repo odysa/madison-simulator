@@ -1,3 +1,4 @@
+import {nativeKernels} from './walk-bridge.js';
 import * as T from 'three';
 import {nearPoint,pointShrub} from './progress-point.js';
 import {Batch,shade,unit,release} from './mesh.js';
@@ -57,7 +58,7 @@ function bed(b,w,x,z,r,scale){
 function square(w,light,x,z,size,layer,q,turf,fall,parent){
   const seed=6719*x+15373*z;
   const r=random(seed+layer*772);
-  if(layer===2)return colorGrass(meadow(w,turf,x,z,size,q,r));
+  if(layer===2)return colorGrass(meadow(w,turf,x,z,size,q,r),nativeKernels('lawn'));
   const ground=layer===0?null:new Litter(x,z,size,parent);
   const trees=layer===0?null:w.treesGrid.near(x+size*.5,z+size*.5,size*.5+12);
   if(layer===3){

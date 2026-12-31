@@ -1,0 +1,8 @@
+// Browser runtime. Each kernel owns its scratch space, never exported views.
+mod walk;
+mod canopy;
+mod forest;
+mod motion;
+mod paths;
+mod traffic;
+mod lawn;

@@ -1,3 +1,4 @@
+import {motionRefitter} from './motion-kernel.js';
 import * as T from 'three';
 import {hierarchy,packColor,textureWidth} from './ray-bvh.js';
 
@@ -153,11 +154,12 @@ function rigid(matrix,model){
     output[j+2]=m[2]*x+m[6]*y+m[10]*z+m[14]
   }
 }
-function appendObject(out,start,end,first,actor,model,matrix){
+function appendObject(out,start,end,first,actor,model,matrix,kernel){
   if(matrix)rigid(matrix,model);
   else skin(actor,model);
   const {nodes,faces,output:p,count}=model;
   const color=matrix?model.colors:wardrobe(actor,model);
+  if(kernel?.(out,start,end,first,model,color))return;
   for(let i=0,k=4*end+first*16;i<count;i++,k+=16){
     const a=faces[3*i],b=faces[3*i+1],c=faces[3*i+2];
     for(let j=0;j<3;j++){
@@ -188,7 +190,7 @@ function appendObject(out,start,end,first,actor,model,matrix){
     }
   }
 }
-export function refitPeople(texture,range,start,actors,limit,extra=[],renderer=null){
+export function refitPeople(texture,range,start,actors,limit,extra=[],renderer=null,kernel=motionRefitter()){
   const data=texture.image.data;
   let end=start,items=[];
   for(const actor of actors){
@@ -206,7 +208,7 @@ export function refitPeople(texture,range,start,actors,limit,extra=[],renderer=n
   if(!items.length)return {people:0,faces:0,rows:0};
   let first=0,node=start;
   for(const {actor,model,matrix} of items){
-    appendObject(data,node,end,first,actor,model,matrix);
+    appendObject(data,node,end,first,actor,model,matrix,kernel);
     node+=model.size;first+=model.count
   }
   const rows=Math.ceil((end+4*first-start)/textureWidth);

@@ -1,6 +1,6 @@
 # Madverse WebAssembly experiment
 
-This is an isolated developer tool built against Madverse main at `e7cd322394c7770408c8bf147f3ec1169202ffcb`. It keeps the original browser renderer, geometry budgets, materials and multiplayer code. Production includes static ray selection, packing and BVH construction in the ray worker, a scalar terrain kernel in the district worker and a scalar pavement kernel on the main thread. This lab keeps an explicit JS baseline and separate selectable WASM builds.
+This is an isolated developer tool built against Madverse main at `e7cd322394c7770408c8bf147f3ec1169202ffcb`. It keeps the original browser renderer, geometry budgets, materials and multiplayer code. Production includes static ray selection, packing and BVH construction in the ray worker, terrain and architectural partitions in the district worker and shared client kernels on the main thread. This lab keeps an explicit JS baseline and separate selectable WASM builds.
 
 ## Try it locally
 
@@ -68,7 +68,7 @@ The CLI uses matching `blink.user_timing` marks on one Chromium process and thre
 
 `dist/` contains the two Rust binaries and generated JS fixtures with narrow function substitutions. `live.mjs` applies only in-memory replacements for a separate Vite server. If the game changes, rebuild and review the replacement checks, special grading bounds and streamed job rules before reusing this lab. No release integration, new backend protocol, GPU acceleration claim or FPS forecast is implied.
 
-## Production workers
+## Game integration
 
 Use the toolchain above. Regenerate the checked-in modules after editing the Rust sources. Regular site and offline builds use the embedded modules directly.
 
@@ -77,12 +77,30 @@ node scripts/build-ray-wasm.mjs
 node scripts/build-terrain-wasm.mjs
 node scripts/build-walk-wasm.mjs
 node tests/walk-surface.mjs
-node devtool/wasm/run.mjs --walk
 node tests/ray-kernel.mjs
 node tests/terrain-worker.mjs --full
 node devtool/wasm/build.mjs
+node devtool/wasm/run.mjs --walk
+node tests/surface-wasm.mjs --bench
+node tests/forest-wasm.mjs --bench
+node tests/canopy-wasm.mjs --bench
+node tests/partition-wasm.mjs --bench
+node tests/motion-wasm.mjs --bench
 node devtool/wasm/selection-test.mjs
 node devtool/wasm/terrain-replay.mjs
 ```
 
 Run each benchmark separately. The selection check measures a complete worker round trip with and without geometry replacement. It checks every returned atlas word against JavaScript selection with the SIMD tree. The terrain check replays twelve 32 m eastbound segments in Balanced mode, with accelerated movement and no waiting for worker readiness. It compares ground attributes, indices, clip flags, material defines and texture pixels during warmup. Its route CPU samples include scheduling, ground construction and disposal on the main thread. They exclude worker CPU time, other district construction and GPU draws. Neither test measures FPS. Raw samples go to `results/selection.json` and `results/terrain-replay.json`.
+
+### Browser A/B controls
+
+Use the regular Vite app or a preview build. The separate lab server overrides the production selectors for its own controls.
+
+| Query | Effect |
+| --- | --- |
+| `?wasm=off` | JS for all CPU kernels |
+| `?wasm=all` | Include experimental Temin Path distance fields and grass instance tint |
+| `?pathWasm=on` or `?lawnWasm=on` | Enable just one of those additional kernels |
+| `?forestWasm=off`, `?motionWasm=off`, `?walkWasm=off` | Isolate distant tree packing, dynamic reflection refits or pavement respectively |
+
+The main thread shares one scalar instance across pavement, foliage, moving reflection geometry and traffic. Individual kernels copy results into engine-owned buffers or consume them synchronously. The district worker refreshes the survey view when architectural partitioning grows memory. The SIMD ray worker remains independent. All binaries are embedded for offline packaging. The path and grass options remain experimental because copying can erase the arithmetic savings. The Node suites compare exact outputs. Their optional timings exclude GPU submission and should not be interpreted as frame times.

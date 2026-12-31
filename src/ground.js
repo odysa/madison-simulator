@@ -1,3 +1,4 @@
+import {nativeKernels} from './walk-bridge.js';
 import * as T from 'three';
 import {terrainGeometry,scales,steps} from './terrain-geometry.js';
 import {recTile} from './rec-courts.js';
@@ -436,7 +437,7 @@ export function buildGround(w,light,x,z,lod,walk,packet){
   const g=packet===undefined?terrainGeo(w,x,z,step,scale):terrainGeometry(packet);
   if(!g)return null;
   const t=splat(w,x,z,scale);
-  const bank=shoulderField(w.roadsGrid.get(x,z),x,z);
+  const bank=shoulderField(w.roadsGrid.get(x,z),x,z,nativeKernels('path'));
   const extra=bank?{shoulders:{value:bank},tileOrigin:{value:new T.Vector2(x,z)}}:{};
   // Three includes define insertion order in the program key. Match warmup.
   const defines=g.userData.needsClip?{GROUND_CLIP:1}:{};

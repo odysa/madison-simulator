@@ -1,4 +1,4 @@
-import {pavement} from './walk-bridge.js';
+import {pavement,nativeKernels} from './walk-bridge.js';
 import * as T from 'three';
 import {profiling} from '../devtool/perf/enabled.js';
 import {Grid,dist} from './geo.js';
@@ -12,6 +12,7 @@ import {cityBlock} from './architecture.js';
 import {bindArmoryDepth} from './armory-shadow.js';
 import {updateCanopy} from './near-canopy.js';
 import {stand} from './foliage.js';
+import {refreshForest} from './forest-kernel.js';
 import {subdivide} from './partitions.js';
 import {drawDistrict,standGroups,groupStands} from './district-packets.js';
 
@@ -169,11 +170,19 @@ export class WorldStream{
   }
   flushCanopy(){
     for(const forest of this.dirtyForests){
-      if(forest.node)release(forest.node);
-      if(!forest.tiles.size){this.forests.delete(forest.key);continue}
-      const trees=[];
-      for(const tile of forest.tiles.values())trees.push(...tile);
-      const g=forest.node=stand(trees,this.w,this.light,2);
+      if(!forest.tiles.size){
+        if(forest.node)release(forest.node);
+        this.forests.delete(forest.key);continue
+      }
+      let g=refreshForest(forest,this.w,this.light);
+      if(!g){
+        forest.packed=null;
+        const trees=[];
+        for(const tile of forest.tiles.values())trees.push(...tile);
+        g=stand(trees,this.w,this.light,2)
+      }
+      if(forest.node&&forest.node!==g)release(forest.node);
+      forest.node=g;
       g.name='Tree line '+forest.key;
       this.scene.add(g)
     }
@@ -268,7 +277,7 @@ export class WorldStream{
     const reorient=cam&&(!this.rotation||Math.abs(this.rotation.dot(cam.quaternion))<.99935||
       Math.abs(this.fov-cam.fov)>2.||this.aspect!==cam.aspect||Math.abs(this.cy-cam.position.y)>.6);
     if(sync||near||this.cx===undefined||dist(this.cx,this.cz,x,z)>1.43||reorient){
-      updateCanopy(this.active,x,z,this.quality,cam);
+      updateCanopy(this.active,x,z,this.quality,cam,nativeKernels());
       if(cam){
         if(!this.rotation)this.rotation=new T.Quaternion();
         this.rotation.copy(cam.quaternion);

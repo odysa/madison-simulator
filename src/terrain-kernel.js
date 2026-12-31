@@ -2,9 +2,12 @@
 import binary from './terrain-binary.js';
 import {scales,steps,specialTile} from './terrain-geometry.js';
 
-export function terrainPacketBuilder(world){
+export function districtKernels(){
   const bytes=Uint8Array.from(atob(binary),c=>c.charCodeAt(0));
-  const wasm=new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports;
+  return new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports;
+}
+
+export function terrainPacketBuilder(world,wasm=districtKernels()){
   const [west,north,east,south]=world.bounds;
   const size=((east-west)/2+1)*((south-north)/2+1);
   if(size!==world.elevation.length||!(world.elevation instanceof Int16Array))throw Error('Bad height field');
@@ -15,13 +18,16 @@ export function terrainPacketBuilder(world){
   const heights=survey();
   heights.set(world.elevation);
   world.elevation=heights;
-  return (x,z,lod)=>{
+  const refresh=()=>{
+    if(world.elevation.buffer!==wasm.memory.buffer)world.elevation=survey()
+  };
+  const build=(x,z,lod)=>{
     if(x%128||z%128||!steps[lod]||specialTile(world,x,z))throw Error('Expected regular terrain tile');
     let n;
     try{n=wasm.terrain_mesh(x,z,steps[lod],scales[lod])}
     finally{
       // memory.grow detaches existing views, including the shared survey.
-      if(world.elevation.buffer!==wasm.memory.buffer)world.elevation=survey()
+      refresh()
     }
     if(!n)return null;
     const buffer=wasm.memory.buffer;
@@ -33,4 +39,5 @@ export function terrainPacketBuilder(world){
       clip:!!wasm.terrain_clip()
     }
   }
+  return Object.assign(build,{refresh})
 }

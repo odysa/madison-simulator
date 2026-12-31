@@ -91,13 +91,34 @@ function shadeShoots(geometry){
   shaded.add(geometry)
 }
 
+const maps=new WeakMap(),failed=new WeakSet();
+function tintPatch(wasm,roots,tint,count,data){
+  if(!wasm||failed.has(wasm)||count<256||count>131072||
+    !(roots instanceof Float32Array)||!(tint instanceof Float32Array))return false;
+  try{
+    if(maps.get(wasm)!==data){
+      const ptr=wasm.lawn_map();
+      new Uint8Array(wasm.memory.buffer,ptr,data.length).set(data);
+      maps.set(wasm,data)
+    }
+    const ptr=wasm.lawn_buffer(count);
+    const values=new Float32Array(wasm.memory.buffer,ptr,19*count);
+    values.set(roots.subarray(0,16*count));
+    values.set(tint.subarray(0,3*count),16*count);
+    wasm.lawn_tint(a,b,c,d);
+    tint.set(values.subarray(16*count));
+    return true
+  }catch{failed.add(wasm);return false}
+}
+
 // Tinted once when a patch streams in. No new vertices, per-frame work
 // or change to the position, height or wind motion of an individual stem.
-export function colorGrass(mesh){
+export function colorGrass(mesh,wasm){
   if(!mesh)return mesh;
   shadeShoots(mesh.geometry);
   const data=grassField().image.data;
   const roots=mesh.instanceMatrix.array,tint=mesh.instanceColor.array;
+  if(tintPatch(wasm,roots,tint,mesh.count,data))return mesh;
   for(let i=0,j=12,k=0;i<mesh.count;i++,j+=16,k+=3){
     const x=roots[j],y=roots[j+1],z=roots[j+2];
     sample(data,x*a-z*b,x*b+z*a,cell,0);

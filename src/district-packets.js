@@ -83,14 +83,14 @@ export function unpackLake(packet){
   const {waves,bed,focus}=packet;
   return {waves,bed,focus,geometry:packet.indices&&geometry(attributes(packet.attributes),packet.indices)}
 }
-function packBlock(items,w,lod,transfer){
+function packBlock(items,w,lod,transfer,wasm){
   const batch=new Batch();
   for(const b of items)building(batch,b,w,lod);
   if(!batch.idx.length)return null;
   const mesh=batch.mesh(dummy);
   if(lod<2)registerGlazing(mesh);
   const list=packAttributes(mesh.geometry,transfer);
-  const parts=lod===0?subdivide(mesh,26):mesh;
+  const parts=lod===0?subdivide(mesh,26,wasm):mesh;
   const cells=(parts===mesh?[mesh]:parts.children).map(o=>packIndices(o.geometry,transfer));
   return {list,cells,...facadeDetail(batch,lod)}
 }
@@ -194,8 +194,8 @@ function unpackStand(packet,l,lod){
   }
   return node
 }
-export function districtPacket({kind,lod,items,quality},w,transfer){
-  if(kind==='b')return packBlock(items,w,lod,transfer);
+export function districtPacket({kind,lod,items,quality},w,transfer,wasm){
+  if(kind==='b')return packBlock(items,w,lod,transfer,wasm);
   const groups=standGroups(items,lod);
   const sections=[];
   for(const list of groups||[items])sections.push(packTrees(list,w,lod,quality,transfer));

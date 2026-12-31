@@ -33,6 +33,12 @@ export async function serve(port=0){
         return insert(source,'const g=packet===undefined?terrainGeo(w,x,z,step,scale):terrainGeometry(packet);',
           'const g=packet===undefined?(globalThis.wasmLab?.terrain || terrainGeo)(w,x,z,step,scale):terrainGeometry(packet);');
       }
+      if(file===root+'src/walk-bridge.js'){
+        return insert(source,"const disabled=options.get('wasm')==='off';",'const disabled=true;');
+      }
+      if(file===root+'src/terrain-prefetch.js'){
+        return insert(source,"this.enabled=new URLSearchParams(globalThis.location?.search).get('wasm')!=='off';",'this.enabled=false;');
+      }
       if(file===root+'src/stream.js'){
         return insert(source,'this.paintWalk=pavement();','this.paintWalk=undefined;')
           .replace('this.walk.update(this.w,px,pz,this.paintWalk);',

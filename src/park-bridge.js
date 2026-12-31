@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {Batch} from './mesh.js';
 import {dist} from './geo.js';
-import {upperBlocked,upperExit,upperLevel} from './overpasses.js';
+import {upperBlocked,upperExit,upperLevel,upperSpan} from './overpasses.js';
 import {common,material,objVert} from './light.js';
 
 // North Park Street pedestrian bridge, between Bascom Mall and Humanities.
@@ -29,6 +29,22 @@ export function bridgeFloor(x,z,ground,lastFloor=ground){
   const top=bridgeDeck(x,z);
   if(top===null||Math.abs(lastFloor-top)>.51)return ground;
   return Math.max(ground,top);
+}
+// The road below a point of a vehicle. A car that the player has driven knows its own height, `foot`,
+// and may stand on an overpass. Keep wheel and shadow samples that step past a railing on the deck
+// rather than letting them drop to the street below.
+export function roadUnder(world,v,x,z){
+  const ground=world.altitude(x,z);
+  const {foot}=v;
+  if(foot===undefined)return ground;
+  const top=bridgeDeck(x,z);
+  if(top!==null&&Math.abs(foot-top)<=.51)return Math.max(ground,top);
+  const deck=bridgeDeck(v.x,v.z);
+  if(deck===null||Math.abs(foot-deck)>.51)return ground;
+  const u=nearby(v.x,v.z)?along(x,z):NaN;
+  const rail=u>=0&&u<=span?level(u):upperSpan(v.x,v.z,x,z);
+  if(rail!==null&&Math.abs(foot-rail)<=.51)return Math.max(ground,rail);
+  return foot-ground>.51?foot:ground;
 }
 // The east end terminates at second-floor doors. A visitor standing on
 // the span must return to Bascom Hill to rejoin the outdoor walking paths.

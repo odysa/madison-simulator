@@ -349,7 +349,7 @@ attribute vec3 tint,blockN;
 attribute float tile;
 uniform vec3 sun;
 uniform float highQuality;
-uniform vec4 bounds;
+uniform vec4 bounds,keyLight;
 varying vec3 vP,vColor;
 varying vec2 vUv;
 varying float kind;
@@ -373,10 +373,10 @@ void main(){
     vUv=(vec2(mod(normal.y,2.),1.-floor(normal.y*.5))+uv)*.5;
   }
   if(tile>2.5){
-    float shoreLate=1.-smoothstep(.275637,.601815,sun.y);
+    float shoreLate=(1.-smoothstep(.275637,.601815,sun.y))*(1.-keyLight.z);
     vec3 ambient=mix(vec3(.695),vec3(.563,.589,.649),shoreLate);
     vec3 direct=mix(vec3(.46),vec3(.554,.382,.224),shoreLate);
-    vColor*=ambient+direct*max(0.,dot(blockN,sun));
+    vColor*=ambient+direct*max(0.,dot(blockN,sun))*(1.-keyLight.x);
     nearLimit=highQuality<.5?580.:highQuality<1.5?875.:1190.;
     distanceToEye=length(cameraPosition.xz-clamp(cameraPosition.xz,normal.xz,normal.xz+128.))+22.;
     farSide=1.;
@@ -404,17 +404,22 @@ void main(){
     float trees=tex(37.,coord*.0179+vP.y*.025).g;
     base*=.55+.43*grove+.32*trees;
     if(kind>.5)base*=.68+.32*vUv.y;
+    base=bareTwigs(seasonLeaf(base*1.08)/1.08);
+    base=mix(base,vec3(.79,.82,.86),.52*climate.z);
   }else if(kind<2.5){
     vec4 leaf=texture2D(woods,vUv);
-    if(leaf.a<.34)discard;
+    float gaps=foliageYear.x>.01?foliageYear.x*.5*smoothstep(.35,.6,softNoise(vUv*vec2(170.,120.))):0.;
+    if(leaf.a<.34+gaps)discard;
     base*=mix(leaf.rgb,leaf.rgb*vec3(.81,.98,1.05),.58);
     base*=.92+smoothstep(.04,.74,fract(vUv.y*2.))*.25;
+    base=bareTwigs(seasonLeaf(base));
   }else{
     // Horizontal ribbons of windows disappear into the haze at distance.
     if(kind<3.5){
       float window=step(.38,fract(vUv.y))*step(.15,fract(vUv.x));
       float amount=1.-smoothstep(.4,1.2,fwidth(vUv.y));
       base*=mix(.935,1.-window*.169,amount);
+      nightGlow=litRoom(hash12(floor(vUv)+baseHeight))*mix(.22,window,amount);
     }else if(kind<4.5||kind>5.5){
       // Vary the rhythm from the Concourse piers to the projecting
       // Ovation balconies. Filter the narrow glazing at normal FOV.
@@ -429,10 +434,11 @@ void main(){
       if(kind>6.5&&kind<7.5)base*=1.32;
       else if(kind<4.5&&mod(floor(vUv.x),4.)<.5)base*=.63;
       base=mix(base,pane,glass.x*glass.y);
+      nightGlow=litRoom(reflection)*glass.x*glass.y;
     }
-    if(vP.y<baseHeight)base=mix(base,vec3(.218,.222,.163),.85);
+    if(vP.y<baseHeight){base=mix(base,vec3(.218,.222,.163),.85);nightGlow=vec3(0.);}
   }
-  float glare=pow(max(.0,dot(ray/max(1.,d),sun)),4.);
+  float glare=pow(max(.0,dot(ray/max(1.,d),sun)),4.)*directPower();
   float shoreLate=lowSun();
   if(kind<2.5)base*=mix(vec3(1.),vec3(.966,.841,.739)*(.99-.379*glare),shoreLate);
   vec3 air=mix(vec3(.717,.808,.907),vec3(.984,.918,.804),glare*.74);
@@ -443,8 +449,8 @@ void main(){
   float lightAir=.000143*path;
   float lowHaze=min(.29,path*(highQuality<.5?.00052:.00036));
   lowHaze*=1.-smoothstep(870.,3420.,d);
-  float hazeAmount=1.-exp(-lightAir-lowHaze);
-  vec3 color=mix(base,air,hazeAmount);
+  float hazeAmount=1.-exp(-lightAir-lowHaze-keyLight.w*path);
+  vec3 color=mix(climateLit(base,vP),atmosphere(air,ray/max(1.,d)),hazeAmount);
   gl_FragColor=vec4(color,1.);
 }`;
 

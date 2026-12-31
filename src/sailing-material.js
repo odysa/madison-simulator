@@ -77,6 +77,7 @@ float thread(float stripe){
   return .5+.5*fade*cos(6.283185*stripe);
 }
 void main(){
+  exposedSurface=0.;
   vec3 v=normalize(cameraPosition-world),n=normalize(norm);
   if(dot(n,v)<0.)n=-n;
   float id=floor(finish+.5),rough=.612,gloss=.23,reflectivity=0.;
@@ -299,7 +300,7 @@ export function visitorWash(u,kit){
     geo.setIndex(cells);
     geo.boundingSphere=new T.Sphere(new T.Vector3(),6.89)
   }
-  const uniforms={palette:u.palette,sun:u.sun,wash:{value:new T.Vector3()}};
+  const uniforms={...u,wash:{value:new T.Vector3()}};
   const finish=material(uniforms,`
     varying vec4 along;
     void main(){
@@ -307,10 +308,8 @@ export function visitorWash(u,kit){
       vec2 xz=modelMatrix[3].xz+vec2(aft.y,-aft.x)*position.x+aft*position.z;
       along=vec4(position.xz,xz);
       gl_Position=projectionMatrix*viewMatrix*vec4(xz.x,.0164,xz.y,1.);
-    }`,`
-    precision highp sampler2DArray;
-    uniform sampler2DArray palette;
-    uniform vec3 wash,sun;
+    }`,common+`
+    uniform vec3 wash;
     varying vec4 along;
     void main(){
       if(cameraPosition.y<.0)discard;
@@ -337,7 +336,7 @@ export function visitorWash(u,kit){
       vec3 color=mix(vec3(.874,.852,.763),vec3(.894,.952,.984),light);
       vec3 result=mix(vec3(.017,.077,.091),color,foam/max(.001,weight));
       float reach=1.-smoothstep(36.,63.,length(cameraPosition.xz-uv));
-      gl_FragColor=vec4(result,min(.684,weight)*reach);
+      gl_FragColor=vec4(fogged(result,vec3(uv.x,0.,uv.y)),min(.684,weight)*reach);
     }`,{transparent:true,depthWrite:false,side:T.FrontSide});
   const patch=new T.Mesh(kit.wash,finish);
   patch.name='Dinghy ripple and contact shade';

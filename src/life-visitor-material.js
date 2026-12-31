@@ -203,13 +203,15 @@ void main(){
 }`;
 
 
-const fragment=common+physicallyBased+`
+const fragment=`
 #ifdef COCKPIT_VISITOR
   uniform mat4 cockpit;
+  #define VIEW_EYE cockpit[3].xyz
   #define EYE cockpit[3].xyz
 #else
   #define EYE cameraPosition
 #endif
+`+common+physicallyBased+`
 uniform sampler2D wardrobe,detailMap;
 uniform vec3 eye;
 uniform mat3 coat;
@@ -227,7 +229,7 @@ varying vec4 trim;
 #ifndef INDOOR_VISITOR
 // Keep both shadow cascades for walkers. A distant figure only needs
 // one hardware-filtered sample per cascade.
-float walkingShadow(vec3 p,vec3 n){
+float unshadedWalk(vec3 p,vec3 n){
   if(shadeOn<.5)return 1.;
   float slope=1.-max(0.,dot(n,sun));
   vec3 q=(sunVP*vec4(p+n*.028,1.)).xyz*.5+.5;
@@ -257,6 +259,7 @@ float walkingShadow(vec3 p,vec3 n){
   float farLight=edge>=1.?1.:mix(.131+.869*texture(outsideMap,v),1.,edge);
   return mix(nearLight,farLight,fade);
 }
+float walkingShadow(vec3 p,vec3 n){return unshadedWalk(p,n)*directPower();}
 #endif
 
 #ifdef INDOOR_VISITOR
@@ -335,6 +338,7 @@ void layer(inout vec3 color,inout vec3 surface,inout float gloss,float fade){
 }
 
 void main(){
+  exposedSurface=0.;
   vec4 albedo=texture2D(wardrobe,st);
   vec3 n=normalize(normalAt);
   float head=step(.5,piece),cutout=step(1.5,piece);
@@ -381,7 +385,11 @@ void main(){
       fill+=vec3(.073,.047,.024)*(1.-up)*(.48+.52*sunlit);
       vec3 color=base*sqrt(.962*fill+nl*(sunlit*key+vec3(.056,.039,.023)))*shadow;
       color+=head*base*vec3(.107,.084,.068)*(1.-nl*sunlit);
-      gl_FragColor=vec4(fogged(color,world),coverage);
+      #ifdef COCKPIT_VISITOR
+        gl_FragColor=vec4(climateLit(color,world),coverage);
+      #else
+        gl_FragColor=vec4(fogged(color,world),coverage);
+      #endif
     #endif
   #else
   float fade=1.-smoothstep(1.73,10.813,range);
@@ -457,7 +465,11 @@ void main(){
           vec3(.223,.236,.239)*pow(window,44.)*soft);
       }
     }
-    gl_FragColor=vec4(fogged(color,world),coverage);
+    #ifdef COCKPIT_VISITOR
+      gl_FragColor=vec4(climateLit(color,world),coverage);
+    #else
+      gl_FragColor=vec4(fogged(color,world),coverage);
+    #endif
   #endif
   #endif
 }`;

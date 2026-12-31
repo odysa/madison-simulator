@@ -1319,7 +1319,8 @@ export class Atlas {
     if(place.bird)dest.searchParams.set('hunt','flamingos');
     dest.searchParams.set('mode',['walk','bike','recumbent','kayak','sail','moto'].includes(this.state.mode)?this.state.mode:'walk');
     this.clearLink();
-    dest.searchParams.set('light',this.state.afternoon?'afternoon':'morning');
+    for(const [key,value] of Object.entries(this.state.scenery??{light:this.state.afternoon?'afternoon':'morning'}))
+      dest.searchParams.set(key,value);
     const b=this.action('link'),status=this.card.querySelector('.atlas-distance');
     const origin=status.innerHTML;
     try{

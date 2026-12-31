@@ -246,6 +246,7 @@ vec3 glassColor(vec3 n,vec3 V,vec2 uv,float seed,float detail,float height,float
     cloth*=1.+resolved*lip-.156*hem-.156*strings*resolved;
     room=mix(room,cloth,blind*.96);
   }
+  nightGlow=litRoom(seed)*(.32+1.7*dot(room,vec3(.4,.5,.1)))*(1.-.35*blind);
   // Two panes of glass over a dark room. Work in approximate linear light
   // here because adding sky and room in display space washes out both.
   float grazing=pow(1.-facing,4.);

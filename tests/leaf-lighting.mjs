@@ -20,6 +20,10 @@ const vec3 cameraPosition=vec3(0.);
 float lowSun(){return late;}
 float sat(float x){return clamp(x,0.,1.);}
 vec3 indirectLight(vec3 p,vec3 n){return vec3(1.);}
+// The leaves are lit on a dry day without snow.
+vec3 lampSide=vec3(0.);
+float dampness(vec3 n){return 0.;}
+vec3 snowed(vec3 base,vec3 n,vec3 p){return base;}
 ${physicallyBased}
 ${leafModel}
 void main(){

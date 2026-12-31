@@ -7,6 +7,8 @@ import {hierarchy,packColor,textureWidth} from './ray-bvh.js';
 const faceBudget=2000;
 const cache=new WeakMap();
 const matrices=Array.from({length:15},()=>new T.Matrix4());
+const band=new T.DataTexture(null,1,1,T.RGBAFormat,T.FloatType);
+const offset=new T.Vector2();
 export function actorLimit(game){
   return game.compact||!game.light.visitors||game.q===0?0:game.q===1?3:5
 }
@@ -186,7 +188,7 @@ function appendObject(out,start,end,first,actor,model,matrix){
     }
   }
 }
-export function refitPeople(texture,range,start,actors,limit,extra=[]){
+export function refitPeople(texture,range,start,actors,limit,extra=[],renderer=null){
   const data=texture.image.data;
   let end=start,items=[];
   for(const actor of actors){
@@ -208,13 +210,32 @@ export function refitPeople(texture,range,start,actors,limit,extra=[]){
     node+=model.size;first+=model.count
   }
   const rows=Math.ceil((end+4*first-start)/textureWidth);
-  // Three.js permits a contiguous subrange per row of an RGBA texture.
-  // Leave the very first upload whole, including the static triangles.
-  if(texture.userData.ready){
-    texture.clearUpdateRanges();
-    for(let i=0;i<rows;i++)texture.addUpdateRange((start+textureWidth*i)*4,textureWidth*4)
+  // Upload the moving tail as one contiguous band through Three so the
+  // texture bindings and pixel-store cache stay in sync, avoiding one
+  // gl.texSubImage2D call per row. Leave the very first upload whole.
+  let copied=false;
+  const row=start/textureWidth;
+  if(rows>0&&texture.userData.ready&&renderer?.copyTextureToTexture&&
+    renderer.properties?.has(texture)&&!renderer.getContext?.()?.isContextLost?.()&&
+    start%textureWidth===0&&row+rows<=texture.image.height){
+    const image=band.image;
+    image.width=textureWidth;image.height=rows;
+    image.data=data.subarray(start*4,(start+rows*textureWidth)*4);
+    offset.set(0,row);
+    try{
+      renderer.copyTextureToTexture(band,texture,null,offset);
+      copied=true
+    }catch{
+      // Fall back to row update ranges if a band copy fails.
+    }finally{image.data=null}
   }
-  texture.needsUpdate=true;
+  if(!copied){
+    if(texture.userData.ready){
+      texture.clearUpdateRanges();
+      for(let i=0;i<rows;i++)texture.addUpdateRange((start+textureWidth*i)*4,textureWidth*4)
+    }
+    texture.needsUpdate=true
+  }
   range.set(start,end);
   return {people,faces:first,rows,rigid:extra.length}
 }
@@ -230,7 +251,7 @@ export class MovingField{
     }
     near.sort((a,b)=>a.mesh.position.distanceToSquared(eye)-b.mesh.position.distanceToSquared(eye));
     const t=performance.now();
-    const stats=refitPeople(u.rayAtlas.value,u.rayMoving.value,first,near,limit,extra);
+    const stats=refitPeople(u.rayAtlas.value,u.rayMoving.value,first,near,limit,extra,game.renderer);
     stats.refitMs=performance.now()-t;
     this.stats=stats
   }

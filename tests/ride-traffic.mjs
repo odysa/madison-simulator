@@ -11,15 +11,18 @@ import {truck} from '../src/ride.js';
 import {BIKES} from '../src/motorcycle-garage.js';
 import {chosen} from './motorcycles.mjs';
 import {bearing,course,net,onward,rider,steer,w} from './riding.mjs';
+import {buses} from './bus-near.mjs';
 
 const [meetings=70,seed=1]=process.argv.slice(2).map(Number),r=random(seed);
 const light={solid:new T.ShaderMaterial(),u:{},sun:new T.Vector3(.62,.64,.47)};
 const camera=new T.PerspectiveCamera(70,1.8,.07,10500),dt=1/30;
 // The part of campus life that a rider meets, without its street furniture.
-function campus(cars){
+function campus(cars,day){
   const life=Object.create(CampusLife.prototype),scene=new T.Scene();
   life.street={update(){}};life.people=new People(scene,w,light);
   life.traffic=cars?new Traffic(scene,w,light,{uniforms:{wisconsin:{value:null}}}):{group:{visible:false},update(){}};
+  // The clock of the test moves lamps and buses, not the time at which it runs.
+  life.traffic.buses=day?buses(12*3600,life.traffic):{update(){},share(){},near:[],solid:()=>[]};
   return life
 }
 function advance(life,p,time,flying){
@@ -48,7 +51,7 @@ let nearest=Infinity,busy=0,km=0;
 const any=['KeyW','KeyW','KeyW','KeyA','KeyD','KeyS','ShiftLeft','Space'];
 for(const [name,keys] of [['University Avenue','KeyW'],['West Johnson Street','KeyW'],['North Park Street','KeyW'],
   ['University Avenue','KeyW ShiftLeft'],['West Johnson Street','KeyW ShiftLeft'],['North Park Street','KeyW ShiftLeft']]){
-  const life=campus(true),starts=net.pieces.filter(s=>s.name===name&&s.a>-700&&s.a<380&&s.length>10);
+  const life=campus(true,true),starts=net.pieces.filter(s=>s.name===name&&s.a>-700&&s.a<380&&s.length>10);
   const [s,p]=rider(0,0,0,'moto',()=>life.around());
   let line,run,time=12,change=40;
   const begin=()=>{const q=starts[Math.floor(r()*starts.length)];line=course(q,q.way||(r()<.5?1:-1),900);run={i:0};p.relocate({x:line[0][0],z:line[0][1],yaw:bearing(line)})};
@@ -67,7 +70,7 @@ assert.ok(busy>10,'hardly any traffic, '+busy+' s');
 
 // While its rider flies a drone, the motorcycle waits in its lane. Cars still stop behind it.
 {
-  const life=campus(true),[s,p]=rider(-300,420,90,'moto',()=>life.around());
+  const life=campus(true,true),[s,p]=rider(-300,420,90,'moto',()=>life.around());
   let least=Infinity,waiting=0;advance(life,p,12);
   for(let t=dt;t<60;t+=dt){
     advance(life,p,12+t,true);

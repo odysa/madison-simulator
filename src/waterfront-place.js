@@ -1,9 +1,20 @@
 // A travel pin is a camera position. The closest pin can be on the
 // other side of the park or on land behind a kayak.
-import {contains,inPolygon} from './geo.js';
+import {closest,contains,inPolygon} from './geo.js';
 import {isAfloat} from './sailing-rules.js';
 import {waterline,stepRun,west} from './waterfront.js';
 import {fishingStops} from './fishing-trip.js';
+
+export const WATER_MODE_RANGE=150;
+export const WATER_MODE_HIDE=160;
+
+export function waterModesVisible(world,state,interior=null,wasVisible=false){
+  if(!world?.water?.length)return true;
+  if(interior)return false;
+  if(isAfloat(state?.mode)||world.onWater(state.x,state.z)||world.deck(state.x,state.z))return true;
+  const d=closest(world.water[0][0],state.x,state.z,true).dist;
+  return wasVisible?d<=WATER_MODE_HIDE:d<=WATER_MODE_RANGE
+}
 
 // Simplified northern section of OSM way 367889213, including the walk
 // between the green and the water. Stop at the north side of the Red Gym.

@@ -119,10 +119,9 @@ export class Friends{
     this.voicePanelKey='';
     this.panel.addEventListener('click',e=>{
       if(!this.open)return;
-      const vm=e.target.closest('[data-voice-mode]');
-      if(vm){this.voice.setMode(vm.dataset.voiceMode);return}
       const va=e.target.closest('[data-voice-action]');
-      if(va?.dataset.voiceAction==='deafen'){this.voice.setDeafened(!this.voice.deafened);return}
+      if(va?.dataset.voiceAction==='toggle-mic'){this.voice.toggle();return}
+      if(va?.dataset.voiceAction==='leave'){this.voice.setMode('off');return}
       const b=e.target.closest('[data-room]');
       if(!b)return;
       this.action(b.dataset.room,b)
@@ -327,7 +326,7 @@ export class Friends{
   refreshVoicePanel(r){
     const slot=this.query('#voice-panel-slot');
     if(!slot)return;
-    const key=[this.voice.mode,this.voice.deafened,r.public,r.voiceSupported,r.peers.size>0,r.fast>0].join(':');
+    const key=[this.voice.mode,!!this.voice.micTrack,this.voice.deafened,r.public,r.voiceSupported,r.peers.size>0,r.fast>0].join(':');
     if(key!==this.voicePanelKey){
       this.voicePanelKey=key;
       slot.innerHTML=voicePanelMarkup(this.voice,r);
@@ -568,14 +567,13 @@ export class Friends{
     this.company??=new Company(this.game,r.public?WORLD_NEARBY:ROOM_SIZE);
     this.company.begin();
     const labels=r.public?[]:null;
-    const voicePoses=this.voicePoses??=new Map();
-    voicePoses.clear();
+    const voicePoses=new Map();
     for(const [id,p] of r.peers){
       const entry=this.records.get(id);
       if(!entry)continue;
       const label=entry.label;
       const s=p.motion.read(now,this.game.interior??this.game.outdoorChairs);
-      if(this.voice.mode!=='off'&&s&&p.age<19000)voicePoses.set(id,s);
+      if(s&&p.age<19000)voicePoses.set(id,s);
       const visible=s&&p.age<19000&&(s.interior||0)===(interior||0)&&
         (!interior||s.mode==='walk'&&!s.fishing&&grounded(room,s)&&together(room,state,s)&&room.visibleAt?.(s.x,s.z,s.y)!==false);
       if(!visible||disguised(r.hunt,id)){this.company.hide(id);label.hidden=true;continue}
@@ -621,10 +619,7 @@ export class Friends{
         labels.push({id,x:X,y:Y,half})
       }
       if(label.hidden)label.hidden=false;
-      if(entry.labelX!==X||entry.labelY!==Y){
-        label.style.transform='translate('+X+'px,'+Y+'px) translate(-50%,-100%)';
-        entry.labelX=X;entry.labelY=Y
-      }
+      label.style.transform='translate('+X+'px,'+Y+'px) translate(-50%,-100%)';
       setText(label,name)
     }
     this.company.end();

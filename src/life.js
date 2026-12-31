@@ -17,13 +17,14 @@ export class CampusLife {
   }
   // What a motorcycle has to stop for. Cars fade in and out at the ends of their lanes.
   around(){
-    const {group,flow}=this.traffic,people=[];
+    const {group,flow,buses}=this.traffic,people=[];
     for(const [agent,{mesh}] of this.people.active){
       if(!mesh.visible)continue;
       const {x,y,z}=mesh.position,speed=agent.idle?0:agent.speed,a=mesh.rotation.y;
       people.push({x,z,y,vx:speed*Math.sin(a),vz:speed*Math.cos(a)})
     }
-    return {people,cars:group.visible&&flow?flow.units.filter(v=>v.s>5&&v.lane.length-v.s>5):[]}
+    const cars=group.visible&&flow?flow.units.filter(v=>v.s>5&&v.lane.length-v.s>5):[];
+    return {people,cars:[...cars,...buses?.solid()??[]]}
   }
 }
 

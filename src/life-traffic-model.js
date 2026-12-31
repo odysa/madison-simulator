@@ -1,16 +1,14 @@
 import * as T from 'three';
 import {Batch,shade} from './mesh.js';
 import {car} from './life-motor.js';
-import {bus} from './life-traffic-bus.js';
 
 const inside=-14,sides=[-1,1],seat=0x252a2c;
-// y marks the seated eye line. The bus has a larger, flatter wheel.
-function steeringWheel(m,x,y,z,coach=false){
-  const wheel=coach?.206:.165,drop=coach?.419:.301,reach=coach?.427:.367;
+// y marks the seated eye line.
+function steeringWheel(m,x,y,z){
+  const wheel=.165,drop=.301,reach=.367;
   const tube=(a,b,r,s,c)=>m.tube(a,b,r,s,c,6,inside);
   const hub=[x,y-drop,z+reach];
-  const grip=t=>[x+wheel*Math.cos(t),y-drop+wheel*Math.sin(t)*(coach?.415:.75),
-    z+reach+wheel*Math.sin(t)*(coach?.909:.66)];
+  const grip=t=>[x+wheel*Math.cos(t),y-drop+wheel*Math.sin(t)*.75,z+reach+wheel*Math.sin(t)*.66];
   for(let j=0;j<14;j++)tube(grip(Math.PI*j/7),grip(Math.PI*(j+1)/7),.015,.015,seat);
   tube([x,y-drop-.19,z+reach+.112],hub,.044,.062,seat);
   for(const k of sides)tube(hub,grip(k>0?0:Math.PI),.026,.013,seat);
@@ -34,13 +32,10 @@ function cabin(m,seed){
   steeringWheel(m,.361,1.204+high,.057)
 }
 
-export function motorGeometry(isBus,seed,detail){
+export function motorGeometry(seed,detail){
   const m=new Batch(),axes=[];
-  if(isBus)bus(m,axes,detail,steeringWheel);
-  else{
-    car(m,{x:0,z:0,sx:0,sz:0,seed,bodyColor:0xffffff,axles:axes},detail?0:1);
-    if(detail)cabin(m,seed)
-  }
+  car(m,{x:0,z:0,sx:0,sz:0,seed,bodyColor:0xffffff,axles:axes},detail?0:1);
+  if(detail)cabin(m,seed);
   const axis=new Float32Array(m.tile.length);
   for(const [first,end,z] of axes)axis.fill(z,first,end);
   // Keep opaque geometry and the glazing in the same vertex buffer.

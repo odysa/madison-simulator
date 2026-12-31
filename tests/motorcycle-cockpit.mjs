@@ -259,7 +259,9 @@ for(const [w,h] of sizes){
   rider.state.yaw=90;world.position.set(300,eye.y,-200);
   seat.raising=1;seat.render(renderer,world,rider,0,false,false);
   assert(V(0,0,0).applyMatrix4(arms.place).distanceTo(world.position)<1e-6&&V(0,0,-1).transformDirection(arms.place).distanceTo(V(1,0,0))<1e-6);
-  assert.equal(arms.visitor.shader.uniforms.haze.value,0);assert.equal(light.u.haze.value,.0006);
+  assert.equal(arms.visitor.shader.defines.COCKPIT_VISITOR,1);
+  assert.match(arms.visitor.shader.fragmentShader,/#ifdef COCKPIT_VISITOR\s+gl_FragColor=vec4\(climateLit\(color,world\),coverage\);/);
+  assert.equal(arms.visitor.shader.uniforms.haze,light.u.haze);
   rider.state.yaw=0
 }
 // Looking about never shows where a sleeve or the tank ends. Over the

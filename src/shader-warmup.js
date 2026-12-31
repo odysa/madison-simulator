@@ -6,6 +6,10 @@ import {buildGround} from './ground.js';
 import {skinVertex} from './life-surface.js';
 import {visitorMaterial} from './life-visitor-material.js';
 import {roadEnvironment,trafficFinish} from './life-traffic-surface.js';
+import {roadShadowMaterial} from './life-traffic-shadow.js';
+import {railMaterial} from './railroad.js';
+import {coachFinish,coachShadowMaterial} from './bus-paint.js';
+import {stopSignMaterial} from './bus-stops.js';
 
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
@@ -87,6 +91,21 @@ function trafficShaders(light,world){
     shape:{value:new T.Vector4()}
   };
   return trafficFinish(uniforms)
+}
+
+function coachShaders(light,world){
+  const uniforms={
+    ...light.u,
+    ...roadEnvironment(light,world),
+    signs:{value:null},
+    bodyColor:{value:[1,1,1]},
+    wisconsin:{value:null},
+    ride:{value:new T.Vector4()},
+    shape:{value:new T.Vector4()},
+    coach:{value:new T.Vector4()},
+    bend:{value:new T.Vector4()}
+  };
+  return coachFinish(uniforms)
 }
 
 function probeGeometry(withNormal){
@@ -208,7 +227,7 @@ export async function warmupShaders(runtime){
 
   let complete=false;
   try{
-    const {optics,weather,terrace,woodland,world,bike,recumbent,kayak,life,scene}=runtime;
+    const {optics,weather,terrace,woodland,landscape,roads,world,bike,recumbent,kayak,life,scene}=runtime;
     const rays=runtime.rays?.enabled;
     const reflections=rays?optics?.reflections:null;
     const facade=facadeMaterial(light,world);
@@ -233,13 +252,27 @@ export async function warmupShaders(runtime){
     }
     if(reflections){
       // lakeSurface() carries position only (no normal attribute).
-      if(weather?.water?.material)queue(reflections.shader(weather.water.material,'water'),{geometry:weather.water.geometry||quadGeo});
-      if(facade)queue(reflections.shader(facade,'glass'));
-      if(terrace?.paint)queue(reflections.shader(terrace.paint,'enamel'));
-      if(kayak?.mat)queue(reflections.shader(kayak.mat,'gear'))
+      if(weather?.water?.material){
+        const waterGeo={geometry:weather.water.geometry||quadGeo};
+        queue(reflections.shader(weather.water.material,'water'),waterGeo);
+        queue(reflections.depthShader(weather.water.material,'water'),waterGeo)
+      }
+      if(facade){
+        queue(reflections.shader(facade,'glass'));
+        queue(reflections.depthShader(facade,'glass'))
+      }
+      if(terrace?.paint){
+        queue(reflections.shader(terrace.paint,'enamel'));
+        queue(reflections.depthShader(terrace.paint,'enamel'))
+      }
+      if(kayak?.mat)queue(reflections.shader(kayak.mat,'gear'));
+      queue(reflections.wallDepthMat);
+      queue(reflections.solidDepthMat);
+      queue(reflections.groundClipDepthMat);
+      queue(reflections.erodeMat,{geometry:quadGeo})
     }
 
-    // 2. Core world, shadow depth, foliage, distant facades and vehicles.
+    // 2. Core world, shadow depth, foliage, distant facades, roads and vehicles.
     queue(light.solid);
     queue(light.depth);
     queue(light.depth,{instanced:true});
@@ -253,6 +286,12 @@ export async function warmupShaders(runtime){
     queue(terrace?.depth);
     queue(woodland?.surface,{instanced:true,colored:true});
     queue(woodland?.depth,{instanced:true,colored:true});
+    queue(landscape?.turf,{instanced:true,colored:true});
+    queue(landscape?.fall?.blade,{geometry:quadGeo});
+    queue(landscape?.fall?.shadow,{geometry:quadGeo});
+    queue(roads?.street);
+    if(roads?.rails?.material)queue(roads.rails.material);
+    else keep(railMaterial(light));
     if(facade)queue(distantFacade(light,true,facade.uniforms?.letterMask?.value));
     queue(distantFacade(light,false,null));
     // Cockpits are drawn over the finished image on the sRGB canvas.
@@ -261,13 +300,24 @@ export async function warmupShaders(runtime){
     queue(recumbent?.mat,{toScreen:true});
     queue(kayak?.mat,{toScreen:true});
 
-    // 3. Per-actor and per-tile shaders (visitors, traffic, ground variants).
+    // 3. Per-actor and per-tile shaders (visitors, traffic, buses, ground variants).
     for(const m of visitorShaders(light))keep(m,{toScreen:!!m.defines.COCKPIT_VISITOR});
     if(life?.people?.fragment)keep(material(light.u,skinVertex,life.people.fragment));
     const traffic=trafficShaders(light,world);
     for(const m of traffic)keep(m);
+    if(life?.traffic?.shadows?.mesh?.material)queue(life.traffic.shadows.mesh.material,{geometry:quadGeo});
+    else keep(roadShadowMaterial(light),{geometry:quadGeo});
+    const coaches=coachShaders(light,world);
+    for(const m of coaches)keep(m);
+    keep(coachShadowMaterial(light),{geometry:quadGeo});
+    keep(stopSignMaterial(light));
     // RayReflections ties the reflection's lifetime to the body material.
-    if(reflections)queue(reflections.shader(traffic[0],'traffic'));
+    if(reflections){
+      queue(reflections.shader(traffic[0],'traffic'));
+      queue(reflections.depthShader(traffic[0],'traffic'));
+      queue(reflections.shader(coaches[0],'traffic'));
+      queue(reflections.depthShader(coaches[0],'traffic'))
+    }
     for(const m of groundShaders(world,light))keep(m);
 
     // 4. Every scenery mesh and custom shadow-depth shader already in scene.

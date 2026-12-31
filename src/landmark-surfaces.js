@@ -106,7 +106,7 @@ vec3 reflectedTree(vec3 outdoor,vec3 ray,vec2 horizontal,float depth){
   // gradients would select the atlas's last mip and leave dark border seams.
   float level=clamp(log2(max(.01,along*1.27/h)),.44,3.7);
   vec4 crown=textureLod(canopyAtlas,(vec2(mod(cellX,2.),1.-floor(cellX*.5))+uv)*.5,level);
-  vec3 color=tree.w<0.?vec3(.135,.216,.17):mix(vec3(.65,.218,.045),vec3(.93,.66,.15),f);
+  vec3 color=tree.w<0.?vec3(.135,.216,.17):seasonLeaf(mix(vec3(.65,.218,.045),vec3(.93,.66,.15),f));
   color*=crown.rgb*(.48+uv.y*.73);
   if(lowSun()>.01){
     float through=sat(dot(ray,sun));
@@ -114,7 +114,10 @@ vec3 reflectedTree(vec3 outdoor,vec3 ray,vec2 horizontal,float depth){
   }
   if(uv.y<.29&&crown.r<.52)color=vec3(.115,.093,.075);
   float edgeFade=smoothstep(.006,.036,min(edge.x,edge.y));
-  return mix(outdoor,color,edgeFade*smoothstep(.052,.59,crown.a));
+  // A bare crown reflects as a thin haze of twigs.
+  float bare=tree.w<0.||uv.y<.29?0.:foliageYear.x;
+  color=mix(color,bareTwigs(color),bare)*climateTone();
+  return mix(outdoor,color,edgeFade*smoothstep(.052,.59,crown.a)*(1.-.72*bare));
 }
 vec3 reflection(vec3 n,vec3 V,float detail){
   vec3 ray=reflect(-V,n);

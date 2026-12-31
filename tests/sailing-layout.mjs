@@ -54,6 +54,7 @@ try{
         get('#nav').classList.add('racing');
         timing.button.hidden=false;
         get('#area').textContent='Lake Mendota';
+        get('#clock').textContent='12:46 PM in Madison · cloudy, 28°F';
         get('#tools [data-do=friends]').hidden=false;
         timing.update()
       }

@@ -46,7 +46,7 @@ try{
     await key('m');await page.waitForSelector('.atlas-overlay:visible');
     await page.locator('.atlas-entry[data-place="'+id+'"]').click();
     const copy=page.locator('[data-action="link"]');
-    const url='https://odysa.github.io/madverse/?start='+id+'&mode='+mode+'&light=morning';
+    const url='https://odysa.github.io/madverse/?start='+id+'&mode='+mode+'&light=auto';
     await copy.click();
     await page.waitForFunction(expected=>window.copied===expected,url,{timeout:10000});
     await shot('shared-'+id);

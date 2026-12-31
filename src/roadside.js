@@ -2,6 +2,7 @@ import * as T from 'three';
 import {Batch,shade} from './mesh.js';
 import {clamp,dist,wayTo} from './geo.js';
 import {SurfaceBridges} from './creek.js';
+import {Railroad} from './railroad.js';
 import {nearOverpass,upperLevel} from './overpasses.js';
 import {crossingTreatment} from './crossings.js';
 import {lanes,approaches} from './road-controls.js';
@@ -923,6 +924,7 @@ export class Roadside {
     this.group.name='Roadside';
     scene.add(this.group);
     this.bridges=new SurfaceBridges(scene,light.solid,world);
+    this.rails=new Railroad(scene,world,light);
     this.world=world;
     this.bars=approaches(world);
     stairBarriers(world);
@@ -947,8 +949,9 @@ export class Roadside {
         if(!old||old.fine!==fine)this.jobs.push({x:a,z:b,key,d,fine});
       }
     let changed=this.bridges.update(x,z,q);
+    if(this.rails.update(x,z,q,[u,v]))changed=true;
     for(const [key,old] of this.active)if(!needed.has(key)){
-      if(old.mesh?.children.length)changed=true;
+      if(old.mesh)changed=true;
       this.remove(key,old);
     }
     this.jobs.sort((a,b)=>a.d-b.d);
@@ -975,9 +978,7 @@ export class Roadside {
       const mesh=build(this.world,this.light,a,b,fine,this.bars,this.street);
       if(mesh)this.group.add(mesh);
       this.active.set(key,{mesh,fine});
-      // Only the depth child can change the cached sun map. Painted
-      // crossings and other flat decals are visible solely in the color pass.
-      if(mesh?.children.length||old?.mesh?.children.length)changed=true;
+      if(mesh||old?.mesh)changed=true;
     }while(this.jobs.length&&(jump||performance.now()-start<1.8));
     return changed;
   }

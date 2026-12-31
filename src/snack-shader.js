@@ -78,8 +78,10 @@ void main(){
   #endif
 }`;
 
-const light=common+relief+varyings+`
-uniform mat4 eyePose,snackVP;
+const light=`uniform mat4 eyePose;
+#define VIEW_EYE eyePose[3].xyz
+`+common+relief+varyings+`
+uniform mat4 snackVP;
 uniform sampler2D pantry;
 uniform sampler2DShadow snackMap;
 uniform vec3 lamp;
@@ -356,7 +358,12 @@ void main(){
   if(highQuality<.5&&!gl_FrontFacing&&
     (cloth||(id>=12.&&id<23.)||(id>=32.&&id<36.))){
     float fill=.653+.104*n.y+.419*sat(dot(n,lamp));
-    gl_FragColor=vec4(base*((1.-.47*vEnclosure)*fill),1.);
+    vec3 c=base*((1.-.47*vEnclosure)*fill);
+    if(inside<.5){
+      lampSide=mat3(eyePose)*n;
+      c=climateLit(c,(eyePose*vec4(vPosition,1.)).xyz);
+    }
+    gl_FragColor=vec4(c,1.);
     return;
   }
   if(cloth){
@@ -555,6 +562,10 @@ void main(){
     color+=mix(vec3(.036,.031,.026),vec3(.071,.086,.103),sat(.491+n.y))*
       rim*(1.-vEnclosure*.67);
   }
+  if(inside<.5){
+    lampSide=mat3(eyePose)*n;
+    color=climateLit(color,(eyePose*vec4(vPosition,1.)).xyz);
+  }
   gl_FragColor=vec4(color,1.);
 }`;
 
@@ -628,5 +639,10 @@ void main(){
   }
   if(!gl_FrontFacing)alpha*=.41;
   gloss+=.094*beads+.121*rib+.123*band;
-  gl_FragColor=vec4(min(gloss,vec3(1.)),min(alpha,.883));
+  gloss=min(gloss,vec3(1.));
+  if(inside<.5){
+    lampSide=mat3(eyePose)*n;
+    gloss=climateLit(gloss,(eyePose*vec4(vPosition,1.)).xyz);
+  }
+  gl_FragColor=vec4(gloss,min(alpha,.883));
 }`;

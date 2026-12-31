@@ -93,6 +93,7 @@ void limb(inout vec3 c,vec3 o,vec3 d,vec4 a,vec4 b,vec3 dye,float side,float sh)
   vec3 cloth=lit(dye*(.62+.76*fold),toWorld(vec3(-side*n.x,n.y,-n.z)),sh);
   // The soft light at the edge of a sleeve, as on the sleeves in front.
   cloth+=vec3(.671,.757,.837)*(.019+.13*q*q*q*q)*(.63+.37*n.y);
+  cloth*=climateTone();
   c=mix(c,cloth,1.-smoothstep(r-.0022,r+.0022,q*r));
 }
 // The inner corner of each glass shows the rider's own arm in the jacket.

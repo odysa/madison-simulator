@@ -48,11 +48,12 @@ void main(){
   gl_Position=projectionMatrix*vec4(vPosition,1.);
 }`;
 
-const fragment=common+relief+`
+const fragment=`uniform mat4 eyePose;
+#define VIEW_EYE eyePose[3].xyz
+`+common+relief+`
 varying vec3 vPosition,vNormal,vLocal,vTint;
 varying vec2 vUv;
 varying float part;
-uniform mat4 eyePose;
 uniform vec3 hands[2];
 uniform float captured,floating,immersion;
 ${textiles}
@@ -73,6 +74,7 @@ float gloveShadow(vec3 delta,vec3 light){
   return smoothstep(.0,.059,along)*(1.-smoothstep(.037,.063+.048*along,dist));
 }
 void main(){
+  exposedSurface=0.;
   float id=floor(part+.5);
   vec3 albedo=vTint,n=normalize(vNormal);
   vec3 p=vLocal;
@@ -169,7 +171,9 @@ void main(){
     c=mix(c,.21*c+vec3(.103,.239,.28),dip);
     if(id==13.)alpha*=1.-dip*.84;
   }
-  gl_FragColor=vec4(c/(1.+.84*max(vec3(0.),c-.88)),alpha);
+  c/=1.+.84*max(vec3(0.),c-.88);
+  lampSide=N;
+  gl_FragColor=vec4(climateLit(c,world),alpha);
 }`;
 const V=T.Vector3,Q=T.Quaternion,M=T.Matrix4;
 const {sin,cos,abs,max,min}=Math;

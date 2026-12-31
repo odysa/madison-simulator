@@ -7,6 +7,9 @@ import {Lake} from '../src/lake.js';
 import {Traffic} from '../src/life-traffic.js';
 import {VehicleField} from '../src/ray-vehicles.js';
 import {refitPeople,motionRows} from '../src/ray-people.js';
+import {Coaches} from '../src/bus-body.js';
+import {body,place,vehicles} from '../src/bus-chassis.js';
+import {network} from '../src/bus-net.js';
 
 const load=x=>gunzipSync(readFileSync('public/world/'+x+'.gz'));
 const h=load('height'),w=new Campus(JSON.parse(load('campus')),new Int16Array(h.buffer,h.byteOffset,h.length/2));
@@ -47,7 +50,6 @@ for(const boat of lake.fleet){
 }
 traffic.begin(12);
 traffic.group.visible=true;
-const kinds=new Set();
 for(const v of traffic.flow.units){
   if(Math.min(v.s,v.lane.length-v.s)<5)continue;
   c.position.set(v.x,w.altitude(v.x,v.z)+1.68,v.z);
@@ -55,10 +57,24 @@ for(const v of traffic.flow.units){
   const box=check()[0],mid=box.getCenter(new T.Vector3());
   assert.equal(nearSails.value[0].w,0);
   assert(Math.hypot(mid.x-v.x,mid.z-v.z)<1.2);
-  const key=v.bus?'bus':'car';
-  kinds.add(key);
-  assert(box.getSize(new T.Vector3()).y>(v.bus?2.5:1));
+  assert(box.getSize(new T.Vector3()).y>1)
 }
-assert.deepEqual([...kinds].sort(),['bus','car']);
+// Buses are not part of the car traffic. Each body of one is traced, also
+// where a long one bends.
+traffic.group.visible=false;
+const net=network(JSON.parse(load('bus-lines'))),all=new Coaches(scene,light,w,{wallGrid:{value:null}});
+for(const [key,s,kind] of [['80 short loop',5525,'long'],['28 west',900,'short']]){
+  const b=place(body(vehicles[kind]),net.lines.find(l=>l.key===key),s);
+  b.skin=all.createBody(kind);b.skin.pose(b);b.fade=1;traffic.buses={near:[b]};
+  if(kind==='long')assert(b.dx*b.ex+b.dz*b.ez<.95,'bends');
+  c.position.set(b.x,w.floor(b.x,b.z)+1.68,b.z);
+  const boxes=check();assert.equal(boxes.length,b.boxes.length);
+  for(const o of b.boxes){
+    const mid=v=>v.getCenter(new T.Vector3()),away=v=>Math.hypot(mid(v).x-o.x,mid(v).z-o.z);
+    const box=boxes.reduce((a,v)=>away(v)<away(a)?v:a);
+    assert(away(box)<.6,`${kind} ${away(box)}`);assert(box.getSize(new T.Vector3()).y>2.8)
+  }
+  b.fade=0;assert.deepEqual(field.update(game,2),[])
+}
 assert.deepEqual(field.update(game,0),[]);
 console.log(lake.fleet.length,'sailboats with world transforms, bus and car outside the field of view pass.')

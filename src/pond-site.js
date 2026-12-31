@@ -93,5 +93,6 @@ export function gradePond(w){
   const edge=[-4.015,-1.54,-.835,.835,1.54,4.015];
   const deck=[...edge.flatMap(v=>point(width(v)+.144,v)),
     ...edge.reverse().flatMap(v=>point(-width(v)-.144,v))];
-  for(const area of [pool,deck])w.paved.extent([1,[area]],area);
+  const pad=[x-1.71,z-1.73,x+1.71,z-1.73,x+1.71,z+1.73,x-1.71,z+1.73];
+  for(const area of [pool,deck,pad])w.paved.extent([1,[area]],area);
 }

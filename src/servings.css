@@ -34,6 +34,11 @@
     bottom:calc(var(--btm) + 116px)
   }
 }
+@media(max-width:465px) and (min-height:450px){
+  #hud.carrying:not(.bike) #door-actions:not(.joint) :is(.market-visit,#chair){
+    bottom:calc(var(--btm) + var(--stick-y) + 169px)
+  }
+}
 @media(max-width:665px){
   #hud.carrying .shortcuts{bottom:calc(var(--btm) + 60px)}
   #serving{right:calc(var(--edge) + 50px);bottom:calc(var(--btm) + 57px)}
@@ -45,7 +50,7 @@
 @media(max-height:540px) and (min-width:466px){
   #hud.carrying #door-actions.joint,#hud.carrying #door-actions:not(.joint) :is(.market-visit,#chair),
   #hud.carrying:not(.inside) #door-actions:not(.joint) #door{
-    bottom:calc(var(--btm) + 61px);left:calc(50% - 39px);max-width:calc(100vw - 322px)
+    bottom:calc(var(--btm) + 61px);left:calc(50% - 39px + var(--stick-x) / 2);max-width:calc(100vw - 322px - var(--stick-x))
   }
   #hud.carrying .shortcuts{bottom:var(--btm)}
   #serving{right:var(--edge)}

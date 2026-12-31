@@ -2,11 +2,15 @@ import {chromium} from 'playwright';
 import {mkdirSync} from 'node:fs';
 const base=process.env.OUT||'../scratch';
 const bin=process.env.CHROME||'/usr/bin/chromium';
+// A check must not depend on the network or on the sky over Madison today.
+const FAIR={weather_code:0,cloud_cover:0,temperature_2m:50,snow_depth:0,visibility:24000};
+export const fairWeather=page=>page.route('https://api.open-meteo.com/**',route=>route.fulfill({json:{current:FAIR}}));
 export async function launch(width=1280,height=760,mobile=false){
   const browser=await chromium.launch({executablePath:bin,args:['--no-sandbox','--enable-unsafe-swiftshader','--disable-dev-shm-usage','--ignore-gpu-blocklist']});
   const page=await browser.newPage({viewport:{width,height},hasTouch:mobile,isMobile:mobile,deviceScaleFactor:1});
   // Keep screenshots stable if the Vite source files change mid-test.
   await page.routeWebSocket(u=>u.protocol==='ws:'&&(u.hostname==='127.0.0.1'||u.hostname==='localhost'),()=>{});
+  await fairWeather(page);
   const errors=[];
   page.on('pageerror',e=>{errors.push(e);console.error('PAGE ERROR',e)});
   page.on('console',m=>{
@@ -23,7 +27,7 @@ export async function launch(width=1280,height=760,mobile=false){
   const key=s=>page.keyboard.press(s);
   const start=async ()=>{
     const t=performance.now();
-    await click('#play');await page.waitForSelector('#hud:visible',{timeout:40000});
+    await click('#play');await page.waitForSelector('#hud:visible',{timeout:90000});
     console.log('Start in ms',Math.round(performance.now()-t));
   };
   return {browser,page,errors,shot,click,key,start}

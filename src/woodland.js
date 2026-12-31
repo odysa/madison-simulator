@@ -50,6 +50,7 @@ void main(){
   if(alpha<.018)discard;
   vec4 micro=texture(nature,vec3(st,index*2.+1.));
   vec3 color=albedo.rgb*vColor;
+  if(plant)color=seasonTurf(color);
   vec3 n=normalize(vN);
   if(plant) {
     color/=max(.119,albedo.a);

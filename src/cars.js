@@ -6,13 +6,14 @@ import {CAR,beside,blockBody,bodyCircles,gapTo,overlaps,runsInto,seatOf} from '.
 import {RAD} from './geo.js';
 import {yieldGap} from './life-traffic-flow.js';
 import {Horns} from './car-horns.js';
+import {RedLights} from './car-red-light.js';
 import {RoadShadows} from './life-traffic-shadow.js';
 
 const REACH=1.7,SLOW_ENOUGH=2.4,LANE_END=9;
 const MOST_LEFT=16,NEAR=40;
 const RANGE=[92,136,158],DETAIL=24,SHADOWS=70;
-const STAND=.34,PERSON=.24;
-const BODY=.8;
+const STAND=.34,PERSON=.24,ONE_LEVEL=2;
+const BODY=.8,MOTORCYCLE={half:1.05,width:.4};
 const SEES_PEOPLE=110;
 // Asking for a car: seconds for the question, the answer and the thanks.
 const ASK=1.7,ANSWER=1.8,THANKS=1.5,WALKED_OFF=4.5,ARMS_LENGTH=1,STEP_BACK=1.8;
@@ -27,17 +28,20 @@ const fresh=(from,{dx,dz})=>({x:from.x,z:from.z,dx,dz,seed:from.seed,bus:false,
 /** Cars the player can take: parked ones, ones left behind, and ones that
  * have stopped or slowed in traffic. */
 export class Cars{
-  list=[];current=null;boarding=null;near=null;
+  list=[];bike={...MOTORCYCLE};current=null;boarding=null;near=null;
   constructor(game){
     this.game=game;this.shared=new SharedCars(this);
     this.group=new Group();this.group.name='Player cars';game.scene.add(this.group);
     this.drivers=new CarDrivers(game,this);
     this.board=()=>{};this.honked=()=>{};this.say=()=>{};
-    this.horns=new Horns(this,horn=>{game.audio?.hornNearby(horn);this.honked(horn)},()=>game.audio?.quiet?.());
+    const honk=horn=>{game.audio?.hornNearby(horn);this.honked(horn)};
+    this.horns=new Horns(this,honk,()=>game.audio?.quiet?.());
+    this.redLights=new RedLights(game.world,honk);
     const {driving}=game.player,{traffic}=game.life;
     driving.traffic=at=>this.trafficAt(at);
     driving.people=(car,backwards)=>this.roomAhead(car,backwards);
     traffic.others=()=>this.roadUsers();
+    traffic.motorcycle=()=>this.motorcycle();
     traffic.riders.push(()=>!!this.current)
   }
   get flow(){const {traffic}=this.game.life;return traffic.group.visible?traffic.flow:null}
@@ -51,11 +55,13 @@ export class Cars{
     };
     for(const o of life.street.parkedCars(state.x,state.z,REACH+CAR.half))
       offer('parked',o,{...CAR,x:o.x,z:o.z,dx:-Math.sin(o.a),dz:Math.cos(o.a)});
-    if(!this.game.friends?.room||this.game.friends.room.closed)for(const car of this.list)if(!car.remote)offer('left',car,car);
+    if(!this.game.friends?.room||this.game.friends.room.closed)for(const car of this.list)if(!car.remote&&this.level(car.foot))offer('left',car,car);
     for(const v of this.flow?.units??[])
       if(!v.bus&&!v.around&&v.speed<SLOW_ENOUGH&&v.s>LANE_END&&v.lane.length-v.s>LANE_END)offer('traffic',v,v);
     return best
   }
+  // Not on an overpass above the player, or on the street below it.
+  level(y){return y===undefined||Math.abs(y-this.game.state.foot)<ONE_LEVEL}
   /** Starts getting into the nearest car. Returns what kind it was. */
   take(){
     const found=this.near=this.find();
@@ -137,7 +143,7 @@ export class Cars{
     for(const [left,along] of [[1.42,ahead],[-1.42,ahead],[1.42,-1.2],[-1.42,-1.2],[1.8,ahead],[-1.8,ahead],[0,-2.9],[0,2.9]]){
       const p=beside(car,left,along);
       if(world.collide(p.x,p.z,STAND)||bridgeBlocked(p.x,p.z,STAND,state.foot)||this.occupied(p,STAND,car))continue;
-      if(Math.abs(world.floor(p.x,p.z)-state.foot)<.7)return p
+      if(Math.abs(bridgeFloor(p.x,p.z,world.floor(p.x,p.z),state.foot)-state.foot)<.7)return p
     }
     return null
   }
@@ -175,7 +181,9 @@ export class Cars{
   }
   // Everything on wheels that the collision map does not hold.
   moving(){
-    return [...this.flow?.units??[],...this.list.filter(c=>!c.solid&&c!==this.current)]
+    const {life:{traffic},state}=this.game;
+    return [...this.flow?.units??[],...traffic.buses?.solid(state.foot)??[],
+      ...this.list.filter(c=>!c.solid&&c!==this.current)]
   }
   trafficAt({x,z,dx,dz}){
     // Read the heading from the player: a frame moves in several steps.
@@ -199,15 +207,20 @@ export class Cars{
     let room=Infinity;
     const person=(x,z,radius)=>{room=Math.min(room,yieldGap(v,{x,z,vx:0,vz:0,radius},SEES_PEOPLE))};
     for(const [agent,{mesh}] of this.game.life.people.active)
-      if(mesh.visible&&!agent.seated)person(mesh.position.x,mesh.position.z,agent.ride?.8:.45);
+      if(mesh.visible&&!agent.seated&&this.level(mesh.position.y))person(mesh.position.x,mesh.position.z,agent.ride?.8:.45);
     for(const d of this.drivers.list)person(d.x,d.z,.4);
     return room
+  }
+  // The same object every time, because drivers remember who they wait for.
+  motorcycle(){
+    const {x,z,yaw,mode,speed}=this.game.state,a=yaw*RAD;
+    return mode==='moto'?Object.assign(this.bike,{x,z,dx:Math.sin(a),dz:-Math.cos(a),speed}):undefined
   }
   roadUsers(){
     const users=[];
     for(const car of this.list){
       const speed=car.remote||car===this.current?car.speed:0;
-      for(const {x,z,radius} of bodyCircles(car))users.push({x,z,radius,vx:car.dx*speed,vz:car.dz*speed,car})
+      for(const {x,z,radius} of bodyCircles(car))users.push({x,z,radius,vx:car.dx*speed,vz:car.dz*speed,car,mine:car===this.current})
     }
     for(const d of this.drivers.list)users.push({x:d.x,z:d.z,radius:.4,vx:0,vz:0});
     return users
@@ -215,7 +228,9 @@ export class Cars{
   /** Once per frame, after the traffic has moved. */
   update(camera,time,dt,q){
     this.shared.update(this.game.friends?.room);
-    this.horns.update(time,dt);
+    const mine=this.current??this.motorcycle();
+    this.horns.update(time,dt,mine);
+    this.redLights.update(time,mine,this.flow?.units??[]);
     const {game}=this;
     if(this.boarding)this.handOver(dt);
     else if(this.thanks>0&&(this.thanks-=dt)<=0)this.say('');
@@ -240,7 +255,7 @@ export class Cars{
   }
   /** Back to the start of a visit. */
   reset(){
-    this.callOff();this.near=null;this.thanks=0;
+    this.callOff();this.near=null;this.thanks=0;this.redLights.reset();
     // mode() first detaches the driver, then releases their reservation.
     if(!this.current)this.shared.release();
     this.drivers.clear()

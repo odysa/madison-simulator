@@ -1,5 +1,6 @@
 /** Verify the developer performance HUD, hotkey, map heatmap, and probe API.
  * Usage: URL=http://127.0.0.1:5173/ [CHROME=/path/to/chrome] node tests/perf-hud.mjs */
+import {fairWeather} from './screen.mjs';
 import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
 import {chromium} from 'playwright';
@@ -20,6 +21,7 @@ const browser=await chromium.launch({
 });
 try{
   const page=await browser.newPage({viewport:{width:960,height:622}});
+  await fairWeather(page);
   page.setDefaultTimeout(90000);
   const errors=[],writes=[];
   page.on('request',r=>{if(r.method()==='POST'&&r.url().includes('/__madverse_perf/'))writes.push(r.url())});

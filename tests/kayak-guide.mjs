@@ -6,6 +6,7 @@ import {gunzipSync} from 'node:zlib';
 import * as T from 'three';
 import {Campus,closest,dist,inPolygon,wrap,RAD} from '../src/geo.js';
 import {PLACES} from '../src/places.js';
+import {waterModesVisible,WATER_MODE_RANGE,WATER_MODE_HIDE} from '../src/waterfront-place.js';
 import {swim} from '../src/waterfront.js';
 import {swimWater,berthRadius,paddleRadius} from '../src/water-access.js';
 import {Terrace} from '../src/terrace.js';
@@ -298,5 +299,23 @@ assert.equal(guide.reason,'blocked');
 assert(player.launchWater());
 afloat(state.x,state.z,berthRadius,'relaunch');
 assert(turn<78,'abrupt heading change '+turn);
+// Water travel modes (kayak / sail) appear only near or on Lake Mendota.
+for(const id of ['terrace','lakeshore','mendota','steps','redgym','boathouse','picnic']){
+  const p=at(id);
+  assert.equal(waterModesVisible(w,{x:p.x,z:p.z,mode:'walk'},null,false),true,id+' should show water modes')
+}
+for(const id of ['bascom','library','avenue','union','stadium']){
+  const p=at(id);
+  assert.equal(waterModesVisible(w,{x:p.x,z:p.z,mode:'walk'},null,false),false,id+' should hide water modes');
+  assert.equal(waterModesVisible(w,{x:p.x,z:p.z,mode:'kayak'},null,false),true,'active kayak always shows water modes');
+  assert.equal(waterModesVisible(w,{x:p.x,z:p.z,mode:'sail'},null,false),true,'active sail always shows water modes')
+}
+assert.equal(waterModesVisible(w,{x:at('terrace').x,z:at('terrace').z,mode:'walk'},{id:1},true),false,'indoors hides water modes');
+// Hysteresis band between WATER_MODE_RANGE (150 m) and WATER_MODE_HIDE (160 m).
+const science=at('science'); // ~151 m from shore
+assert.equal(WATER_MODE_RANGE,150);
+assert.equal(WATER_MODE_HIDE,160);
+assert.equal(waterModesVisible(w,{x:science.x,z:science.z,mode:'walk'},null,false),false);
+assert.equal(waterModesVisible(w,{x:science.x,z:science.z,mode:'walk'},null,true),true);
 console.log({previews,trips,meters:Math.round(meters),probes,maxTurn:turn});
 lake.dispose();

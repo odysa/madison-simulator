@@ -1,0 +1,48 @@
+{
+"class":[
+ {"bus":61,"after":25530,"wait":20},
+ {"bus":146,"after":29825,"wait":20},
+ {"bus":61,"after":33579,"wait":40},
+ {"bus":305,"after":38666,"wait":20},
+ {"bus":29,"after":50709,"wait":20},
+ {"bus":156,"after":52478,"wait":40},
+ {"bus":541,"after":53979,"wait":70},
+ {"bus":27,"after":54295,"wait":20},
+ {"bus":588,"after":56972,"wait":20},
+ {"bus":634,"after":61230,"wait":20},
+ {"bus":77,"after":63317,"wait":20},
+ {"bus":708,"after":64166,"wait":20},
+ {"bus":752,"after":76056,"wait":20},
+ {"bus":752,"after":77846,"wait":40}],
+"friday":[
+ {"bus":61,"after":25530,"wait":20},
+ {"bus":146,"after":29825,"wait":20},
+ {"bus":61,"after":33579,"wait":40},
+ {"bus":305,"after":38666,"wait":20},
+ {"bus":29,"after":50709,"wait":20},
+ {"bus":156,"after":52478,"wait":40},
+ {"bus":541,"after":53979,"wait":70},
+ {"bus":27,"after":54295,"wait":20},
+ {"bus":588,"after":56972,"wait":20},
+ {"bus":634,"after":61230,"wait":20},
+ {"bus":77,"after":63317,"wait":20},
+ {"bus":708,"after":64166,"wait":20},
+ {"bus":752,"after":76056,"wait":20},
+ {"bus":752,"after":77846,"wait":40}],
+"saturday":[
+ {"bus":357,"after":72446,"wait":20},
+ {"bus":357,"after":76056,"wait":20},
+ {"bus":357,"after":77846,"wait":40}],
+"sunday":[
+ {"bus":265,"after":72446,"wait":20},
+ {"bus":265,"after":76056,"wait":20},
+ {"bus":265,"after":77846,"wait":40}],
+"break":[
+ {"bus":144,"after":29825,"wait":20},
+ {"bus":555,"after":56972,"wait":20},
+ {"bus":666,"after":64166,"wait":20}],
+"break-saturday":[],
+"break-sunday":[],
+"holiday":[
+ {"bus":4,"after":21589,"wait":40},
+ {"bus":4,"after":21786,"wait":40}]}

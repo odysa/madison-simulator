@@ -66,6 +66,7 @@ const fragment=common+physicallyBased+`
 varying vec3 p,n,albedo;
 varying float kind,seam;
 void main(){
+  exposedSurface=0.;
   vec3 N=normalize(n),V=normalize(cameraPosition-p);
   float sh=visibility(p,N),d=distance(p,cameraPosition);
   bool plastic=kind<.5;

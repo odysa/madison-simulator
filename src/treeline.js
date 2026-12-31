@@ -393,11 +393,16 @@ void main(){
   float chroma=max(color.r,max(color.g,color.b))-min(color.r,min(color.g,color.b));
   float wood=(1.-smoothstep(.091,.211,chroma))*(1.-smoothstep(.192,.363,y));
   cutoff*=1.-.682*wood*canopy*(1.-.8*distanceFade);
+  // The last models in the atlas are conifers and keep their needles.
+  float broadleaf=1.-step(14.,floor(bearing.x/8.+.01)+2.*(7.-floor(bearing.y+.5)));
+  float bare=foliageYear.x*broadleaf;
+  if(bare>.01)cutoff+=bare*canopy*(1.-.8*wood)*(.05+.62*smoothstep(.28,.6,softNoise(vUv*vec2(118.,96.)+parallax.w*9.)));
   float alpha=maskEdge(tree.a,cutoff);
   if(alpha<.018)discard;
   float saturation=mix(.952,1.031,smoothstep(.189,.702,y));
   color=mix(vec3(y),color,saturation);
   color*=mix(vec3(.936,.945,.959),vColor,.65+.35*canopy);
+  if(broadleaf>.5)color=bareTwigs(seasonLeaf(color));
   color*=1.+transfer.rgb*canopy*(1.-.817*distanceFade);
   float sky=.875+.169*smoothstep(.14,.814,vUv.y);
   float tips=canopy*smoothstep(.32,.711,y);

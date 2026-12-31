@@ -11,8 +11,8 @@ export class SolidTraffic{
     game.player.traffic=(x,z,r)=>this.vehicles.some(v=>runsInto(v,{x,z},game.state,r))?'traffic':null
   }
   get vehicles(){
-    const {cars,life:{traffic}}=this.game;
-    return cars?cars.moving():traffic.group.visible?traffic.flow?.units??[]:[]
+    const {cars,state,life:{traffic}}=this.game;
+    return cars?cars.moving():[...traffic.group.visible&&traffic.flow?.units||[],...traffic.buses?.solid(state.foot)??[]]
   }
   /** A vehicle that still reaches someone nudges them aside. */
   makeWay(dt){

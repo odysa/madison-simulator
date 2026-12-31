@@ -2,8 +2,9 @@ MADVERSE
 A browser game set at the University of Wisconsin–Madison
 
 This independent, unofficial project has no affiliation with or endorsement by
-the University of Wisconsin–Madison. Names and marks identify real places and
-belong to their respective owners. Routes are for gameplay only.
+the University of Wisconsin–Madison or Metro Transit. Names and marks identify
+real places and services and belong to their respective owners. Routes are for
+gameplay only.
 
 MAP DATA AND DATABASE OFFER
 
@@ -18,18 +19,36 @@ and combined with elevation records, inferred details and manual corrections.
 
 The complete processed database used by this edition is available at no
 charge under ODbL 1.0. Open About in either edition to download the Campus
-data, Height grid, Horizon, Shore trees, N Henry Street and both lighting files.
-The source archive includes campus.gz, height.gz, backdrop.gz, groves.gz,
-henry.gz, light.gz and afternoon.gz under
-public/world/. A hosted build supplies these under world/ relative to the
-game page. Keep this offer, the attribution and the license URL with any
-redistributed database copies. The README explains how to read the data.
+data, Height grid, Horizon, Shore trees, N Henry Street, both lighting files
+and the Bus routes. The source archive includes campus.gz, height.gz,
+backdrop.gz, groves.gz, henry.gz, light.gz, afternoon.gz, bus-lines.gz and the
+stored bus days computed from it under public/world/. A hosted build supplies
+these under world/ relative to the game page. Keep this offer, the
+attribution and the license URL with any redistributed database copies. The
+README explains how to read the data.
 
 The source includes src/road-rules.js, the streets open to the motorcycle
 and their speed limits. It is derived from OpenStreetMap and available under
 ODbL 1.0. Some limits were corrected by hand from public City of Madison and
 UW–Madison pages, each named in scripts/road-rules.mjs. They are for play only
 and must not be used for real navigation.
+
+LIVE WEATHER
+
+Weather data by Open-Meteo.com, available under CC BY 4.0. The game requests it
+only when Season or Weather is set to Auto, the usual setting, and sends only
+campus coordinates. The report is simplified to a type of weather, cloud cover, fog and snow depth.
+https://open-meteo.com/
+https://creativecommons.org/licenses/by/4.0/
+
+STREET LAMPS
+
+Lamp positions are adapted from "City Maintained Street Lights - Luminaire" and
+"Utility Maintained Street Lights", City of Madison open data, downloaded
+December 31, 2026. Positions were moved to the curbs of the game's streets, and
+fixture heights are estimates. The City gives no warranty for its data.
+https://data-cityofmadison.opendata.arcgis.com/
+https://www.cityofmadison.com/policy/data
 
 CAMPUS DIRECTORY
 
@@ -44,6 +63,22 @@ https://github.com/odysa/madverse/blob/main/docs/teaching.md
 The source includes src/teaching-data.js and src/directory-doors.js.
 The OpenStreetMap-derived positions and door data are available under ODbL 1.0.
 https://github.com/odysa/madverse/tree/main/src
+
+BUS ROUTES AND TIMES
+
+Route letters and numbers, stop names and numbers, and scheduled times come
+from Metro Transit, City of Madison, Wisconsin. Timetables effective
+December 6, 2026, read December 29, 2026.
+https://www.cityofmadison.com/metro/routes-schedules
+Stop records and sign texts come from the City's open transit layers,
+prepared by the Greater Madison MPO, and so does the end of the timetable,
+March 6, 2027. The colors of Routes A, B and F are chosen by the game.
+https://maps.cityofmadison.com/arcgis/rest/services/Public/OPEN_DATA_TRANS/MapServer
+https://www.cityofmadison.com/policy/data
+The timetable is shortened and fitted to the streets of the game. The route
+lines follow OpenStreetMap streets and are available under ODbL 1.0.
+Scheduled times only, not live. Do not use them to plan a trip. Metro
+Transit and the City have not reviewed or endorsed this game.
 
 ELEVATION
 

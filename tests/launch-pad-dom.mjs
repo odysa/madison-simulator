@@ -73,8 +73,29 @@ try{
     };
   });
   const failures=[];
+  const readStick=()=>page.evaluate(()=>{
+    const b=document.getElementById('stick').getBoundingClientRect();
+    let probe=document.getElementById('stick-probe');
+    if(!probe){
+      probe=document.createElement('div');probe.id='stick-probe';
+      probe.style.cssText='position:fixed;visibility:hidden;pointer-events:none;left:var(--edge);bottom:var(--btm);padding:var(--stick-y) 0 0 var(--stick-x)';
+      document.getElementById('hud').append(probe)
+    }
+    const p=getComputedStyle(probe);
+    return {left:b.left,top:b.top,right:b.right,bottom:b.bottom,width:b.width,
+      edge:parseFloat(p.left),btm:parseFloat(p.bottom),dx:parseFloat(p.paddingLeft),dy:parseFloat(p.paddingTop)}
+  });
   for(const [width,height] of [[390,844],[844,390]]){
     await page.setViewportSize({width,height});
+    const pose=await readStick();
+    assert(pose.left>=0&&pose.top>=0&&pose.right<=width&&pose.bottom<=height,'stick clipped at '+width+'x'+height);
+    assert(Math.abs((pose.left-pose.edge)-pose.dx)<.5&&Math.abs(((height-pose.bottom)-pose.btm)-pose.dy)<.5,
+      'stick box should match --edge + --stick-x and --btm + --stick-y');
+    if(height>width){
+      assert(pose.dx>=18&&pose.dx<=28&&pose.dy>=48&&pose.dy<=64,`unexpected portrait thumb offset (${pose.dx.toFixed(1)}, ${pose.dy.toFixed(1)})`)
+    }else{
+      assert(pose.dx>=28&&pose.dx<=52&&pose.dy>=18&&pose.dy<=34,`unexpected landscape thumb offset (${pose.dx.toFixed(1)}, ${pose.dy.toFixed(1)})`)
+    }
     let hidden=0;
     for(const type of ['cancel','lost','gear','gear-walk','gear-cancel','gear-lost','gear-lift','css','photo','swap']){
       const [x,y,w]=await page.evaluate(()=>window.begin());
@@ -107,6 +128,11 @@ try{
           &&after.valid&&after.finite&&after.neutral&&!after.captured))failures.push({width,type,first,after})
     }
     console.log({width,height,hiddenMoves:hidden,errors:problems.length})
+  }
+  for(const [width,height] of [[320,320],[480,320]]){
+    await page.setViewportSize({width,height});
+    const pose=await readStick();
+    assert(Math.abs(pose.dx)<.5&&Math.abs(pose.dy)<.5,`cramped viewport ${width}x${height} should keep zero offset, got (${pose.dx}, ${pose.dy})`)
   }
   assert.deepEqual(problems,[]);
   assert.deepEqual(failures,[]);

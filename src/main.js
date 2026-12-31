@@ -1,9 +1,9 @@
-import {rendererChoice} from './renderer-choice.js';
 import {track} from './posthog.js';
 import './style.css';
 import './hud.css';
 import {profiling} from '../devtool/perf/enabled.js';
 import './panels.css';
+import './bug-report.css';
 import './activities.css';
 import {activityList,featureGames} from './activities.js';
 import './fishing.css';
@@ -11,10 +11,10 @@ import {Fishing} from './fishing.js';
 import {tripStop} from './fishing-trip.js';
 import {decorate,icon,$,all,showPage} from './interface.js';
 import {PLACES} from './places.js';
-import {shoreName} from './waterfront-place.js';
+import {shoreName,waterModesVisible,WATER_MODE_RANGE} from './waterfront-place.js';
 import {dist,closest,clamp} from './geo.js';
 import {Friends} from './room-ui.js';
-import {holdToTalk,TALK_CODE} from './voice-keys.js';
+import {toggleMicKey} from './voice-keys.js';
 import {worldAvailable,worldEndpoint} from './world.js';
 import {invitation,invitedPiers} from './room-meet.js';
 import {standUp} from './indoor-chair.js';
@@ -34,6 +34,10 @@ import {Counters} from './counters.js';
 import {VENUES,VENUE_BY_ID} from './dining.js';
 import {Pocket} from './pocket.js';
 import {Runtime} from './runtime.js';
+import {ClimateSession} from './climate-session.js';
+import {climateNote,climatePopover,clockIcon,clockLabel,sceneryLink} from './climate-panel.js';
+import {DEFAULT_CLIMATE,TIMES,WEATHERS,choice} from './climate.js';
+import {SEASONS} from './seasons.js';
 import {Outdoors} from './audio.js';
 import {travelSpeed} from './travel-speeds.js';
 import {isAfloat} from './sailing-rules.js';
@@ -51,6 +55,7 @@ import {resolveDestination} from './destinations.js';
 import {enableLook,enablePad,motionKeys} from './player.js';
 
 import {PhotoSession} from './photo-session.js';
+import {captureCanvasSnapshot,collectDiagnostics,mountBugReport} from './bug-report.js';
 const photoSession=new PhotoSession();
 const canvas=$('#game'),title=$('#title'),panel=$('#panel'),hud=$('#hud'),loading=$('#loading');
 const action=name=>document.querySelector(`#tools [data-do="${name}"]`);
@@ -63,7 +68,9 @@ let seen,stored={};
 try{stored=JSON.parse(seen=localStorage.getItem(prefs))||{}}catch{}
 const link=new URLSearchParams(location.search);
 let pendingPerf=profiling&&link.get('perf')==='1';
-const requestedLight=link.get('light');
+// Saves from before the time of day had more than two choices.
+const savedTime=choice(TIMES,stored.time??(stored.afternoon===true?'afternoon':undefined),DEFAULT_CLIMATE.time);
+const savedSeason=choice(SEASONS,stored.season,DEFAULT_CLIMATE.season),savedWeather=choice(WEATHERS,stored.weather,DEFAULT_CLIMATE.weather);
 // Let a visitor sample High from a direct link on one device without
 // overwriting the quality they chose for subsequent ordinary visits.
 let savedQuality=['0','1','2'].includes(stored.quality)?stored.quality:'auto';
@@ -78,12 +85,16 @@ if(invited){
   if(link.has('start'))guestDefaults.origin=stored.origin;
   if(link.has('mode'))guestDefaults.mode=stored.mode;
   if(link.has('bike'))guestDefaults.bike=stored.bike;
-  if(link.has('light'))guestDefaults.afternoon=stored.afternoon===true;
+  if(link.has('light')){guestDefaults.time=savedTime;guestDefaults.afternoon=stored.afternoon===true}
+  if(link.has('season'))guestDefaults.season=savedSeason;
+  if(link.has('weather'))guestDefaults.weather=savedWeather;
   if(link.has('piers'))guestDefaults.summerPiers=usualPiers
 }
 const requestQuality=new Map([['auto','auto'],['performance','0'],['balanced','1'],['high','2']]);
 const settings={
-  afternoon:requestedLight==='afternoon'||(requestedLight!=='morning'&&stored.afternoon===true),
+  time:choice(TIMES,link.get('light'),savedTime),
+  season:choice(SEASONS,link.get('season'),savedSeason),
+  weather:choice(WEATHERS,link.get('weather'),savedWeather),
   summerPiers:invitedPiers(location)??usualPiers,
   reduce:stored.reduce??matchMedia('(prefers-reduced-motion:reduce)').matches,
   rays:rayChoice(link.get('rt'))??savedRays,
@@ -96,10 +107,14 @@ const settings={
   bgVolume:Number.isFinite(stored.bgVolume)?clamp(stored.bgVolume,0,1):1,
   voiceVolume:Number.isFinite(stored.voiceVolume)?clamp(stored.voiceVolume,0,2):1
 };
+const climate=new ClimateSession(settings,()=>updateScenery());
+// Which of the two baked lights suits the sun. Invitations and older saves use it.
+settings.afternoon=climate.read().afternoon;
 const bag=new Pocket(stored.pocket);
 let origin=resolveDestination(link.get('start'),VENUES)||resolveDestination(stored.origin,VENUES)||PLACES[0];
 // Cars are taken where they stand, so 'car' is no travel button or start.
 const MODES=['walk','bike','recumbent','kayak','sail'];
+const LAND_MODES=['walk','bike','recumbent'];
 // B goes round these five and still steps ashore from a boat. The motorcycle has its own key.
 const allModes=[...MODES,'moto'];
 const FLIGHT_KEYS=new Set(['KeyU','KeyP','KeyM','KeyF','KeyH','KeyV','Escape','Enter','Slash']);
@@ -125,7 +140,7 @@ const initialMode=initialTrip?initialTrip.mode:initialRace?'sail':initialVisit||
   initialFlock?(onLand(linkedMode)?linkedMode:'walk'):
   allModes.includes(linkedMode)?linkedMode:initialCast?'walk':stored.mode;
 const state={
-  ...origin,speed:0,target:null,afternoon:settings.afternoon,mode:allModes.includes(initialMode)?initialMode:'walk',bike:settings.bike,
+  ...origin,speed:0,target:null,afternoon:settings.afternoon,scenery:sceneryLink(settings),mode:allModes.includes(initialMode)?initialMode:'walk',bike:settings.bike,
   visited:new Set(Array.isArray(stored.visited)?stored.visited.filter(place):[])
 };
 const audio=new Outdoors(null,stored.sound!==false,settings.bgVolume);
@@ -169,6 +184,7 @@ function persist(changed){
   }catch{/* exploration works even with site storage disabled */}
 }
 let view='title',panelName='',previous='',area=origin.name;
+let bugReport=null,disposeBugReport=null;
 let game,player,atlas,guide,friends,helm,pilot,counters,indoors,booting,problem,zoom=1,showed=false,zoomDirty=false;
 let pool,race,flock,runOnFoot=false;
 let rides;
@@ -184,6 +200,23 @@ const invitations=gameIds.map(id=>{
 });
 let lastDraw=0,lastTick=0,lastInfo=0,queued=0,toastTimer,hintTimer,touch=isTouch;
 let discovery=0,landing=null,viewHinted=false;
+let waterModesShown=true,waterCheckX=Infinity,waterCheckZ=Infinity,waterCheckMode='',waterCheckInside=null;
+const hudModes=$('#hud .modes');
+const hudKayakBtn=$('#hud .modes [data-do="kayak"]');
+const hudSailBtn=$('#hud .modes [data-do="sail"]');
+function syncWaterModes(force=false){
+  const w=game?.world;
+  if(!w)return;
+  const inside=game.interior||null;
+  if(!force&&state.mode===waterCheckMode&&inside===waterCheckInside&&dist(state.x,state.z,waterCheckX,waterCheckZ)<=3)return;
+  waterCheckX=state.x;waterCheckZ=state.z;waterCheckMode=state.mode;waterCheckInside=inside;
+  const show=waterModesVisible(w,state,inside,waterModesShown);
+  if(show===waterModesShown)return;
+  waterModesShown=show;
+  hudModes.classList.toggle('land-only',!show);
+  hudKayakBtn.hidden=!show;
+  hudSailBtn.hidden=!show
+}
 const active=()=>view==='game'||view==='photo';
 const flying=()=>!!game?.drone?.flying;
 const flash=$('#toast'),hint=$('#hint');
@@ -244,6 +277,10 @@ function mode(to){
     if(to!=='sail')race?.stop();
     // Without a street in reach nothing changes, except that a boat still lands.
     if(riding&&!player.ride.mount(state))return isAfloat(prev)?mode('walk'):undefined;
+    if(isAfloat(to)&&!isAfloat(prev)&&player&&active()&&!waterModesVisible(game?.world,state,game?.interior,waterModesShown)){
+      toast(`Move within ${WATER_MODE_RANGE} m of Lake Mendota to ${to==='sail'?'sail':'kayak'}`,2400,'Waves');
+      return
+    }
     if(!onLand(to)&&state.target?.bird)target(null);
     if(wheeled&&player&&active()&&!isAfloat(prev)&&!player.makeRoomForCycle(to)){
       toast('Step into a wider space to ride',2400,'Footprints');return
@@ -299,13 +336,13 @@ function mode(to){
   rides?.show(to==='moto',horn);
   hud.classList.toggle('sail',to==='sail');
   if(to==='sail'&&active())helm?.update();
-  hud.classList.toggle('kayak',to==='kayak')
+  hud.classList.toggle('kayak',to==='kayak');
+  syncWaterModes(true)
 }
 function unlock(){if(document.pointerLockElement)document.exitPointerLock?.()}
 function stop(){
   friends?.chat?.close();
   friends?.gestures.reset();
-  friends?.voice?.setPtt(false);
   game?.snack?.quiet();
   game?.fishing?.suspend();
   cancelGuide();
@@ -355,11 +392,12 @@ async function joinWorld(){
   })
 }
 function screen(to,{unavailable=false}={}){
-  if(to!=='game')friends?.chat?.close();
+  if(to!=='game'){friends?.chat?.close();closeClimateMenu()}
   photoSession.reset();
   view=to;title.hidden=to!=='title';hud.hidden=to!=='game';
   $('#photo').hidden=to!=='photo';$('#tools').hidden=to==='photo';
   action('friends').hidden=to!=='game';
+  action('bug').hidden=to!=='game';
   action('options').hidden=to!=='title';action('pause').hidden=to!=='game';
   document.body.classList.toggle('playing',to!=='title');
   if(to==='title')game?.bus?.leave();
@@ -387,8 +425,10 @@ async function prepare(startsInside=!!initialVisit){
   if(booting)return booting;
   booting=(async()=>{
     try{
-      window.__madverseRenderer=rendererChoice(location.search);
-      game=await new Runtime(canvas,state,settings,audio,toast).prepare(startsInside);
+      followMadison();
+      const runtime=new Runtime(canvas,state,settings,audio,toast);
+      runtime.outlook=climate.read();
+      game=await runtime.prepare(startsInside);
       player=game.player;
       atlas=new Atlas(game.world,{
         destinations:VENUES,onTravel:travel,onGame:id=>startActivity(id,'map'),
@@ -436,7 +476,7 @@ async function prepare(startsInside=!!initialVisit){
       if(game.cars){
         const talk=new CarTalk(hud);
         Object.assign(game.cars,{talk,board:()=>mode('car'),say:(text,where)=>talk.say(text,where),
-          honked:({first})=>{if(first)toast('Someone behind you honks',1900,'CarFront')}})
+          honked:({first,red})=>{if(first)toast(red?'You ran a red light · Someone had to brake for you':'Someone behind you honks',red?2600:1900,'CarFront')}})
       }
       indoors.actions.append(...invitations.map(g=>g.button),hotdogBtn,busButton,carButton);
       friends.roomName=id=>findSite(id)?.name;
@@ -464,30 +504,138 @@ async function prepare(startsInside=!!initialVisit){
   return booting
 }
 let sunlightUpdate,lightChange=0;
-async function changeSunlight(select){
-  const change=++lightChange,enabled=select.value==='afternoon';
-  const info=$('#sunlight-status');
-  settings.afternoon=enabled;
-  if(info)info.textContent='Changing light…';
-  select.disabled=true;
+const CLIMATE_FIELDS={season:'season',weather:'weather',sunlight:'time'};
+const CLIMATE_SELECT={season:'season',weather:'weather',time:'sunlight'};
+const climateMenu=$('#climate-menu'),clockToggle=$('#clock-toggle'),climatePop=$('#climate-popover');
+let climateHovered=false,climatePinned=false,climateLeaveTimer=0;
+const climateMenuOpen=()=>!!climatePop&&!climatePop.hidden;
+function setClimateMenu(open){
+  if(!climateMenu||!climatePop||!clockToggle)return;
+  climateMenu.classList.toggle('open',open);
+  climatePop.hidden=!open;
+  clockToggle.setAttribute('aria-expanded',String(open));
+  if(open)showClock()
+}
+function closeClimateMenu(focusTrigger=false){
+  clearTimeout(climateLeaveTimer);
+  const wasOpen=climateMenuOpen();
+  climateHovered=climatePinned=false;
+  setClimateMenu(false);
+  if(focusTrigger&&wasOpen)clockToggle?.focus({preventScroll:true})
+}
+function syncClimateUI(busy=false){
+  if(!climatePop)return;
+  for(const b of climatePop.querySelectorAll('.climate-pill')){
+    b.setAttribute('aria-pressed',String(settings[b.dataset.climateField]===b.dataset.climateValue));
+    b.disabled=busy
+  }
+}
+if(climatePop){
+  climatePop.innerHTML=climatePopover(settings);
+  climatePop.addEventListener('click',e=>{
+    const b=e.target.closest('.climate-pill');
+    if(!b||b.disabled)return;
+    sunlightUpdate=setClimate(b.dataset.climateField,b.dataset.climateValue)
+  })
+}
+if(clockToggle){
+  clockToggle.addEventListener('click',e=>{
+    e.stopPropagation();
+    clearTimeout(climateLeaveTimer);
+    if(climatePinned){closeClimateMenu();return}
+    climatePinned=true;
+    setClimateMenu(true)
+  })
+}
+if(climateMenu){
+  climateMenu.addEventListener('pointerenter',e=>{
+    if(e.pointerType!=='mouse'||view!=='game')return;
+    clearTimeout(climateLeaveTimer);
+    climateHovered=true;
+    setClimateMenu(true)
+  });
+  climateMenu.addEventListener('pointerleave',e=>{
+    if(e.pointerType!=='mouse')return;
+    clearTimeout(climateLeaveTimer);
+    climateLeaveTimer=setTimeout(()=>{
+      climateHovered=false;
+      if(!climatePinned)setClimateMenu(false)
+    },160)
+  })
+}
+document.addEventListener('pointerdown',e=>{
+  if(climateMenuOpen()&&!climateMenu.contains(e.target))closeClimateMenu()
+});
+async function applyScenery(scene){
+  await prepare();
+  if(problem)throw problem;
+  await game.setOutlook(scene)
+}
+function noteScenery(scene){
+  settings.afternoon=state.afternoon=scene.afternoon;
+  state.scenery=sceneryLink(settings)
+}
+async function setClimate(field,value){
+  if(!field||settings[field]===value)return;
+  const change=++lightChange,prior=settings[field];
+  const select=panel.querySelector('#'+CLIMATE_SELECT[field]);
+  const setStatus=text=>{
+    const info=$('#sunlight-status');
+    if(info)info.textContent=text;
+    const hudInfo=$('#hud-climate-status');
+    if(hudInfo)hudInfo.textContent=text
+  };
+  settings[field]=value;
+  if(select){select.value=value;select.disabled=true}
+  setStatus('Changing the scene…');
+  syncClimateUI(true);
+  climate.tick();
   try{
-    if(booting){
-      await prepare();
-      if(problem)throw problem;
-      await game.setAfternoon(enabled)
-    }
+    const scene=climate.read();
+    // Before the campus loads, a choice is saved at once.
+    if(booting)await applyScenery(scene);
+    persist(field);
     if(change!==lightChange)return;
-    settings.afternoon=state.afternoon=enabled;
-    persist('afternoon');
-    if(info)info.textContent=''
+    noteScenery(scene);
+    if(field==='time')persist('afternoon');
+    setStatus('')
   }catch(error){
     if(change!==lightChange)return;
-    settings.afternoon=state.afternoon=game?.light?.afternoon??false;
-    select.value=state.afternoon?'afternoon':'morning';
-    if(info)info.textContent='Could not load that sky. Check your connection and try again.';
-    console.warn('Lighting change was cancelled.',error)
-  }finally{select.disabled=false}
+    settings[field]=prior;
+    if(select)select.value=prior;
+    setStatus('Could not load that sky. Check your connection and try again.');
+    console.warn('Scenery change was cancelled.',error)
+  }finally{
+    if(select)select.disabled=false;
+    syncClimateUI(change!==lightChange);
+    showClock()
+  }
 }
+// A sky that fails to load on its own is tried again at the next change.
+async function updateScenery(){
+  try{
+    const scene=climate.read();
+    if(booting)await applyScenery(scene);
+    noteScenery(scene)
+  }catch(error){console.warn('Scenery did not update.',error)}
+  showClock()
+}
+function showClock(){
+  const now=new Date();
+  $('#clock').textContent=clockLabel(climate,now);
+  if(clockToggle)clockToggle.dataset.sky=clockIcon(climate,now);
+  const text=climateNote(climate,now);
+  const note=panel.querySelector('#climate-note');
+  if(note)note.textContent=text;
+  const hudNote=$('#hud-climate-note');
+  if(hudNote)hudNote.textContent=text
+}
+const CLOCK_CHECK=5000;
+// The title page asks no one for the weather. It waits for the campus or Settings.
+let outdoors=false;
+function followMadison(){outdoors=true;climate.tick();showClock()}
+setInterval(()=>{if(!document.hidden&&outdoors)followMadison()},CLOCK_CHECK);
+showClock();
 async function enter(site,i=-1,peer,others){
   if(!site||view==='loading'||backToSeat())return false;
   if(state.mode==='car')mode('walk');
@@ -806,7 +954,7 @@ function leaveVehicle(){
   if(bus.riding){bus.leave();game.cutView()}
   cars.reset();
   if(state.mode==='car')mode('walk');
-  refreshBus();refreshCar();
+  refreshBus();refreshCar();syncWaterModes(start);
   toast('Parked before joining multiplayer',3200,'UsersRound');
   return true
 }
@@ -834,9 +982,7 @@ function refreshBus(){
     busButton.dataset.label=label;busButton.querySelector('span').textContent=label;
     busButton.title=label+' (Enter)'
   }
-  busButton.setAttribute('aria-pressed',String(bus.requested));
-  const news=canBoard()&&bus.arrival();
-  if(news)toast(news,4200,'BusFront')
+  busButton.setAttribute('aria-pressed',String(bus.requested))
 }
 function useBus(){
   if(view!=='game'||flying())return false;
@@ -1016,7 +1162,7 @@ function telemetry(start=false){
     if(label)label.textContent=hdRole==='driver'?'Drive Hot Dog Mobile':'Ride as Passenger';
   }
   if(indoors.action.hidden)indoors.actions.classList.toggle('joint',nearby==='bowling'&&counters.near===sett);
-  refreshBus();refreshCar();
+  refreshBus();refreshCar();syncWaterModes(start);
   const name=counters?.near?.name||room||(player.chair&&!game.bus?.riding?'Memorial Union Terrace':areaName(nearest,best));
   if(area!==name||start){area=name;$('#area').textContent=name}
   $('#visited').textContent=room?'Campus map':visited.size+' / '+PLACES.length+' visited';
@@ -1148,6 +1294,7 @@ function rayOptions(){
   }
 }
 function popup(name,error){
+  closeClimateMenu();
   if(name==='chat'&&friends?.chat){
     if(panelName)dismiss();
     if(view==='game'){
@@ -1157,19 +1304,39 @@ function popup(name,error){
     return
   }
   previous=panelName==='pause'&&name!=='pause'&&name!=='error'?'pause':'';
+  if(panelName==='bug'&&name!=='bug'){disposeBugReport?.();disposeBugReport=null;bugReport=null}
   if(view==='game'){view='pause';stop()}
   panelName=name;
   showPage(name,{origin,settings,audio,touch,area,error,character:game?.character??settings.character??defaultCharacter(),race,flock,moto:state.mode==='moto'},!!previous);
+  if(name==='options')followMadison();
   if(name==='friends')friends?.mount();
   if(name==='gestures')friends.gestures.mount();
-  if(name==='options')rayOptions()
+  if(name==='options')rayOptions();
+  if(name==='bug'&&bugReport){
+    disposeBugReport?.();
+    disposeBugReport=mountBugReport(panel,bugReport)
+  }
 }
 function dismiss(silent=false,back=false){
   if(!panelName)return;
+  if(panelName==='bug'){disposeBugReport?.();disposeBugReport=null;bugReport=null}
   if(previous&&back){popup(previous);return}
   if(panelName==='friends')friends?.clearInvite();
   panelName=previous='';panel.close();
   if(view==='pause'&&!silent)screen('game')
+}
+async function openBugReport(){
+  if((view!=='game'&&view!=='pause')||!game||openBugReport.busy)return;
+  openBugReport.busy=true;
+  try{
+    const diagnostics=collectDiagnostics({
+      game,state,settings,area,climate,flying:flying(),seenFromBehind:seenFromBehind()
+    });
+    const snapshot=await captureCanvasSnapshot(game,canvas);
+    if(view!=='game'&&view!=='pause')return;
+    bugReport={diagnostics,snapshot};
+    popup('bug')
+  }finally{openBugReport.busy=false}
 }
 function photo(){
   if(!active())return;
@@ -1304,6 +1471,7 @@ function dispatch(what){
     case 'pack':if(view==='game')counters.servings.pack();break;
     case 'sit':if(view==='game')indoors.sit();break;
     case 'friends':if(friends&&(view==='game'||view==='pause'))popup('friends');break;
+    case 'bug':openBugReport();break;
     case 'chat':if(friends?.chat&&(view==='game'||view==='pause'))popup('chat');break;
     case 'gestures':
       if(view==='game'&&!flying())friends.gestures.toggle();
@@ -1408,7 +1576,7 @@ const updateVolumeSlider=(target,commit)=>{
 panel.addEventListener('input',e=>updateVolumeSlider(e.target,false));
 panel.addEventListener('change',e=>{
   updateVolumeSlider(e.target,true);
-  if(e.target.id==='sunlight')sunlightUpdate=changeSunlight(e.target);
+  if(Object.hasOwn(CLIMATE_FIELDS,e.target.id))sunlightUpdate=setClimate(CLIMATE_FIELDS[e.target.id],e.target.value);
   if(e.target.id==='rays'){
     settings.rays=savedRays=e.target.value;persist();game?.apply()
   }
@@ -1472,7 +1640,8 @@ window.addEventListener('keydown',e=>{
   if(key==='Slash'&&!e.shiftKey&&!e.repeat&&view==='game'&&friends?.chat){
     e.preventDefault();dispatch('chat');return
   }
-  if(view==='game'&&holdToTalk(e,friends?.voice))return;
+  const sailing=active()&&!flying()&&state.mode==='sail';
+  if(view==='game'&&!sailing&&toggleMicKey(e,friends?.voice))return;
   if(flying()&&view==='game'&&!motionKeys.has(key)&&!FLIGHT_KEYS.has(key)&&e.key!=='?')return;
   if(!flying()&&game?.fishing?.key(e))return;
   if((key==='Enter'||key==='Space')&&e.target.closest('button,a[href]'))return;
@@ -1487,7 +1656,6 @@ window.addEventListener('keydown',e=>{
   if(view==='game'&&!flying()&&state.mode==='walk'&&key==='Space'){
     e.preventDefault();if(!e.repeat)jump();return
   }
-  const sailing=active()&&!flying()&&state.mode==='sail';
   if(active()&&(motionKeys.has(key)||sailing&&(key==='KeyZ'||key==='KeyX'))){
     e.preventDefault();
     if(!e.repeat){
@@ -1502,6 +1670,7 @@ window.addEventListener('keydown',e=>{
   if(key==='KeyF')return dispatch('full');
   if(key==='Escape'){
     e.preventDefault();
+    if(climateMenuOpen()){closeClimateMenu(true);return}
     if(document.pointerLockElement){unlock();return}
     if(view==='photo')photo();else if(view==='game')popup('pause');return
   }
@@ -1517,7 +1686,10 @@ window.addEventListener('keydown',e=>{
     else if(key==='Digit4')mode('kayak');
     else if(key==='Digit5')mode('sail');
     else if(key==='Digit7')dispatch('moto');
-    else mode(MODES[(MODES.indexOf(state.mode)+1)%MODES.length]);
+    else{
+      const cycle=waterModesShown?MODES:LAND_MODES;
+      mode(cycle[(cycle.indexOf(state.mode)+1)%cycle.length])
+    }
     return
   }
   if(view==='title'){
@@ -1559,14 +1731,12 @@ window.addEventListener('keydown',e=>{
   }
 });
 window.addEventListener('keyup',e=>{
-  if(e.code===TALK_CODE)friends?.voice?.setPtt(false);
   game?.fishing?.keyUp(e);
   if(player?.keys.has(e.code)){physics(performance.now());player.keys.delete(e.code)}
 });
 window.addEventListener('storage',()=>flock?.refresh());
 window.addEventListener('pageshow',()=>flock?.refresh());
 window.addEventListener('blur',()=>{
-  friends?.voice?.setPtt(false);
   if(view==='game'&&race?.run&&!race.run.finished)popup('pause');
   else{cancelGuide();player?.stop()}
 });

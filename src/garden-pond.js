@@ -74,7 +74,7 @@ function pavilion(m,lod){
   const {x,z,y,r}=tea;
   m.at(x,0,z);
   const white=0xede7d7,h=9.848;
-  m.box(0,y-.756,0,3.327,1.512,3.38,0xb0a494,46,1.275,true);
+  m.box(0,y-.844,0,3.327,1.336,3.38,0xb0a494,46,1.275,true);
   m.box(0,y-.088,0,3.405,.176,3.454,white,CUT_STONE,.68,true);
   for(const d of [-1,1]){
     for(const a of [-r,r])m.box(d*r,(y+h)*.5,a,.167,h-y,.166,white,OAK,0,true);
@@ -87,7 +87,7 @@ function pavilion(m,lod){
     }
     // Low limestone return, with a projecting cap.
     const len=d>0?4.235:3.784,mid=d*(1.701+len*.5);
-    m.box(1.503,6.296,mid,.262,1.514,len,0xb2a496,46,1.177,true);
+    m.box(1.503,6.28,mid,.262,1.482,len,0xb2a496,46,1.177,true);
     if(!lod)m.box(1.5,7.069,mid,.377,.096,len,0xbeb0a1,CUT_STONE,.854,true)
   }
   m.box(0,h-.129,0,4.092,.26,4.211,white,OAK);

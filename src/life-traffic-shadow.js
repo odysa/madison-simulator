@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {common,material} from './light.js';
+import {roadUnder} from './park-bridge.js';
 
 const columns=6,rows=10,maxVehicles=36;
 const shared=`
@@ -38,10 +39,15 @@ void main(){
   float tires=1.-smoothstep(.452,1.124,rubber);
   float core=length(max(p-size+vec2(.307,.441),vec2(0.)));
   float ambient=.594*(1.-smoothstep(.115,.672,core));
-  float direct=.504*(.096+.904*daylight)*(1.-smoothstep(-.057,.069,body));
+  float direct=.504*(.06+.94*daylight)*(1.-smoothstep(-.057,.069,body));
   float alpha=1.-(1.-ambient)*(1.-direct)*(1.-.754*tires);
   gl_FragColor=vec4(.032,.031,.04,alpha*info.w);
 }`;
+
+export function roadShadowMaterial(light){
+  return material(light.u,vertex,fragment,{transparent:true,forceSinglePass:true,depthWrite:false,
+    polygonOffset:true,polygonOffsetFactor:-1.17,polygonOffsetUnits:-3})
+}
 
 // All visible vehicles share this draped mesh. Animation therefore costs
 // one translucent draw without invalidating either static shadow cascade.
@@ -60,8 +66,7 @@ export class RoadShadows{
       indices.push(a-columns-2,a-columns-1,a,a-columns-2,a,a-1)
     }
     g.setIndex(indices);
-    const mat=material(light.u,vertex,fragment,{transparent:true,forceSinglePass:true,depthWrite:false,
-      polygonOffset:true,polygonOffsetFactor:-1.17,polygonOffsetUnits:-3});
+    const mat=roadShadowMaterial(light);
     const mesh=this.mesh=new T.Mesh(g,mat);
     mesh.renderOrder=9;mesh.name='Moving vehicle shadows';mesh.frustumCulled=false;
     this.mesh.visible=false;this.count=0;this.sun=light.sun;
@@ -85,7 +90,7 @@ export class RoadShadows{
     for(let i=0;i<=rows;i++)for(let j=0;j<=columns;j++){
       const A=left+width*j/columns,B=back+length*i/rows;
       const X=x+A*dz+B*dx,Z=z-A*dx+B*dz;
-      this.position.setXYZ(index,X,w.altitude(X,Z)+.023,Z);
+      this.position.setXYZ(index,X,roadUnder(w,v,X,Z)+.023,Z);
       this.uv.setXY(index,A,B);
       this.footprint.setXYZW(index++,u,h,height,fade)
     }

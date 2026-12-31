@@ -1,16 +1,18 @@
 import * as T from 'three';
 import {clamp,RAD} from './geo.js';
 import {rgb} from './mesh.js';
+import {roadUnder} from './park-bridge.js';
 import {carPaint} from './life-motor.js';
 import {TrafficFlow} from './life-traffic-flow.js';
 import {motorGeometry} from './life-traffic-model.js';
-import {trafficFinish,coachSigns,roadEnvironment} from './life-traffic-surface.js';
+import {trafficFinish,roadEnvironment} from './life-traffic-surface.js';
 import {RoadShadows} from './life-traffic-shadow.js';
+import {Buses} from './bus-fleet.js';
 
 export function onGrade(w,v,mesh=v.mesh){
   const {x,z,dx,dz,bus}=v;
   const a=bus?3.12:1.35,b=bus?1.052:.81;
-  const h=(s,t)=>w.altitude(x+s*dx+t*dz,z+s*dz-t*dx);
+  const h=(s,t)=>roadUnder(w,v,x+s*dx+t*dz,z+s*dz-t*dx);
   const fl=h(a,b),fr=h(a,-b),rl=h(-a,b),rr=h(-a,-b);
   const pitch=(fl+fr-rl-rr)/(4*a),roll=(fl+rl-fr-rr)/(4*b);
   const y=(fl+fr+rl+rr)*.25+.009;
@@ -34,26 +36,25 @@ export class Traffic{
     this.prepareFinish()
   }
   prepareFinish(){
-    this.signs??={value:coachSigns()};
     this.environment??=roadEnvironment(this.light,this.world)
   }
   geometryFor(v,detail){
     // Four silhouettes/wheel combinations share shape buffers. Paint
     // colour, headlights, brake lamps and animation are per-instance.
-    const variant=v.bus?4:v.seed%3===0?v.seed%2?3:0:v.seed%2?1:2;
+    const variant=v.seed%3===0?v.seed%2?3:0:v.seed%2?1:2;
     const key=variant*2+Number(detail);
-    if(!this.geometry.has(key))this.geometry.set(key,motorGeometry(v.bus,variant,detail));
+    if(!this.geometry.has(key))this.geometry.set(key,motorGeometry(variant,detail));
     return this.geometry.get(key)
   }
   model(v,detail,group=this.group){
     const geometry=this.geometryFor(v,detail);
     if(!v.mesh){
-      const bodyColor=v.bus?[1,1,1]:rgb(carPaint(v.seed));
+      const bodyColor=rgb(carPaint(v.seed));
       v.ride=new T.Vector4();v.shape=new T.Vector4();
-      const uniforms={...this.light.u,...this.environment,signs:this.signs,bodyColor:{value:bodyColor},
+      const uniforms={...this.light.u,...this.environment,signs:{value:null},bodyColor:{value:bodyColor},
         wisconsin:this.surface.uniforms.wisconsin,ride:{value:v.ride},shape:{value:v.shape}};
       v.mesh=new T.Mesh(geometry,trafficFinish(uniforms));
-      v.mesh.name=v.bus?'Campus bus':'City car';v.mesh.renderOrder=12
+      v.mesh.name='City car';v.mesh.renderOrder=12
     }
     if(v.mesh.parent!==group)group.add(v.mesh);
     v.mesh.geometry=geometry;v.detail=detail
@@ -67,6 +68,8 @@ export class Traffic{
   }
   // Cars that the player has driven or left, and their former drivers.
   others=()=>[];
+  // The body of the player's motorcycle, for drivers who mean to go around it.
+  motorcycle=()=>undefined;
   // Someone in a vehicle is in nobody's way: the vehicle is the road user.
   riders=[];
   get aboard(){return this.riders.some(riding=>riding())}
@@ -76,7 +79,7 @@ export class Traffic{
       let vx=dt>0?(x-this.last.x)/dt:0,vz=dt>0?(z-this.last.z)/dt:0;
       // Faster than this is a jump on the map. Drivers see a motorcycle at every speed it has.
       if(Math.hypot(vx,vz)>(moto?Math.max(30,1.3*moto.speed||0):13))vx=vz=0;
-      users.push({x,z,vx,vz,radius:moto?moto.radius??1.1:.589})
+      users.push({x,z,vx,vz,radius:moto?moto.radius??1.1:.589,mine:!!moto,car:moto&&this.motorcycle()})
     }
     this.last.set(x,y,z);
     for(const [agent,{mesh}] of actors){
@@ -87,14 +90,13 @@ export class Traffic{
     users.push(...this.others());
     return users
   }
-  // The bus and its rider move ahead of the camera, once per frame.
-  moved=false;
   step(time,dt,actors,walker,moto){
     const fresh=!this.flow||time<this.lastTime||time>this.lastTime+2;
     if(!this.flow)this.begin(time);
     else if(fresh)this.flow.reset(time);
     if(fresh&&moto)this.flow.makeRoom(moto.x,moto.z,time);
     this.lastTime=time;
+    this.buses?.share(this.flow,time);
     this.users=this.vulnerable(walker,dt,actors,moto);
     this.flow.step(time,Math.min(.25,dt),this.users)
   }
@@ -103,10 +105,10 @@ export class Traffic{
     const avenue=x> -820-range&&x<435+range&&z>395-range&&z<562+range;
     const park=(x-clamp(x,-84,-40))**2+(z-clamp(z,148,783))**2<range*range;
     this.group.visible=avenue||park;
+    // Buses drive on all streets, not only where there are cars.
+    (this.buses??=new Buses(this)).update(...arguments);
     if(!this.group.visible)return;
-    // A rider's bus has already moved this frame, ahead of the camera.
-    if(!this.moved)this.step(time,dt,actors,walker,moto);
-    this.moved=false;
+    this.step(time,dt,actors,walker,moto);
     const {users}=this;
     const look=camera.getWorldDirection(this.look);
     const width=Math.atan(Math.tan(camera.fov*RAD*.5)*camera.aspect);

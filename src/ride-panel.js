@@ -1,13 +1,17 @@
 import './ride.css';
 import {icon} from './interface.js';
 
-// What the rider of the motorcycle sees and reads: the limit beside the speed, the horn, the street
+// What the rider of the motorcycle sees and reads: the limit beside the speed (in a car too), the horn, the street
 // when getting on, the controls the first time and the way to other motorcycles the second time. ride.js moves the motorcycle.
 const controls={
   keys:'W to ride at the limit · Shift for full throttle · Space to brake',
   touch:'Stick up to ride · Further for full throttle · Down to brake'
 };
 const others={keys:'C to see it from outside · 7 again for another motorcycle',touch:'Tap the standing person to see it from outside · Moto again for another motorcycle'};
+const driving={
+  keys:'W to drive at the limit · Shift to go faster · Space to brake',
+  touch:'Stick up to drive at the limit · Further for faster'
+};
 export class RidePanel{
   constructor({hud,player,toast,view,mode,touch}){
     Object.assign(this,{hud,player,toast,view,mode,touch,free:0,limit:0,taught:0});
@@ -20,7 +24,7 @@ export class RidePanel{
   }
   show(on,car=this.player.state.mode==='car'){
     const {horn}=this;
-    this.on=on;this.sign.hidden=!on;
+    this.on=on;this.sign.hidden=!on&&!car;
     this.hud.classList.toggle('moto',on);
     horn.title=car?'Sound the horn (R)':on?'Sound horn (R)':'Ring bell (R)';
     horn.setAttribute('aria-label',car?'Sound the horn':on?'Sound horn':'Ring bike bell');
@@ -39,12 +43,17 @@ export class RidePanel{
   // Hints about riding are for someone who rides, not for the pilot of a drone.
   hint(say){this.after(()=>{if(this.on&&!this.hud.classList.contains('flying'))say()})}
   update(start){
-    const {player:{state,ride},toast,sign}=this,on=state.mode==='moto';
+    const {player:{state,ride,driving:wheel},toast,sign}=this,on=state.mode==='moto',car=state.mode==='car';
     // Arriving too far from any street leaves the visitor on foot.
     if(on!==this.on)this.mode(state.mode);
-    if(on&&this.limit!==ride.limit){
-      this.limit=sign.lastChild.textContent=ride.limit;
-      sign.setAttribute('aria-label','Speed limit '+ride.limit+' mph')
+    const limit=on?ride.limit:car?wheel.limit:this.limit;
+    if(this.limit!==limit){
+      this.limit=sign.lastChild.textContent=limit;
+      sign.setAttribute('aria-label','Speed limit '+limit+' mph')
+    }
+    if(car&&!this.drove){
+      this.drove=true;
+      toast(driving[this.touch?'touch':'keys'],5200,'CarFront')
     }
     if(start||!ride.news)return;
     const {spot}=ride;

@@ -77,7 +77,8 @@
         if((base!==pages&&base!==site)||![base,base+'index.html'].includes(home.origin+home.pathname))return;
         const other=new URL(base===pages?site:pages);
         const fields={start:'terrace bascom lakeshore mendota steps redgym library science carillon observatory capitol garden boathouse picnic avenue union stadium',
-          mode:'walk bike recumbent kayak sail moto',bike:'sport tourer vfour racer cruiser',light:'morning afternoon'};
+          mode:'walk bike recumbent kayak sail moto',bike:'sport tourer vfour racer cruiser',light:'auto sunrise morning noon afternoon sunset night',
+          season:'auto spring summer fall winter',weather:'auto clear cloudy rain snow fog'};
         for(const [key,values] of Object.entries(fields)){
           const value=home.searchParams.get(key);
           if(values.split(' ').includes(value))other.searchParams.set(key,value)
@@ -222,7 +223,7 @@
     </footer>
   </main>
   <section id="hud" hidden aria-label="Game controls">
-    <div class="location"><img src="/crest.svg" alt=""><div><span>UW–Madison</span><strong id="area">Memorial Union Terrace</strong></div></div>
+    <div class="location"><img src="/crest.svg" alt=""><div><span>UW–Madison</span><strong id="area">Memorial Union Terrace</strong><div class="clock-menu" id="climate-menu"><button type="button" id="clock-toggle" class="clock-chip" data-sky="sun" aria-haspopup="true" aria-expanded="false" aria-controls="climate-popover" title="Change time, weather, or season"><span class="clock-sky" aria-hidden="true"><span class="sky-sun"><i data-icon="Sun"></i></span><span class="sky-moon"><i data-icon="Moon"></i></span></span><time id="clock"></time><span class="clock-caret" aria-hidden="true"><i data-icon="ChevronDown"></i></span></button><div id="climate-popover" class="glass" role="region" aria-label="Time, weather, and season" hidden></div></div></div></div>
     <div id="compass" aria-hidden="true"><div id="ribbon"></div></div>
     <div id="nav" class="glass" hidden>
       <span id="turn"><i data-icon="ArrowUp"></i></span>
@@ -266,10 +267,11 @@
     </a>
     <button class="round glass" data-do="chat" aria-label="Campus chat" title="Campus chat (/)" aria-keyshortcuts="/" aria-controls="world-chat" hidden><i data-icon="MessageCircle"></i></button>
     <button class="round glass" data-do="friends" aria-label="Friends" title="Friends (V)" aria-haspopup="dialog" hidden><i data-icon="UsersRound"></i><span></span></button>
+    <button class="round glass" data-do="bug" aria-label="Report a bug — captures your view and opens GitHub (leaves the game)" title="Report a bug — captures your view &amp; opens GitHub (leaves the game)" data-tip="Report a bug — captures your view &amp; opens GitHub (leaves the game)" aria-haspopup="dialog" hidden><i data-icon="Bug"></i></button>
     <button class="round glass" data-do="sound" aria-pressed="true" aria-label="Sound" title="Mute sound"><i data-icon="Volume2"></i></button>
     <button class="round glass" data-do="full" aria-label="Fullscreen" title="Fullscreen (F)"><i data-icon="Maximize"></i></button>
     <button class="round glass" data-do="options" aria-label="Settings" title="Settings"><i data-icon="Settings"></i></button>
-    <button class="round glass" data-do="pause" aria-label="Pause" title="Pause (Esc)" hidden><i data-icon="Pause"></i></button>
+    <button class="round glass" data-do="pause" aria-label="Settings &amp; menu" title="Settings &amp; menu (Esc)" hidden><i data-icon="Settings"></i></button>
   </div>
   <div id="photo" hidden>
     <button class="glass round" data-do="photo" title="Close photo mode (P)" aria-label="Close photo mode"><i data-icon="X"></i></button>

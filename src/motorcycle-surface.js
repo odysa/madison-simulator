@@ -178,6 +178,7 @@ void main(){
   bool lining=!gl_FrontFacing;
   if(lining)n=-n;
   vec2 uv=vUv;
+  exposedSurface=0.;lampSide=n;
   float sh=visibility(p,n);
   if(id==21){gl_FragColor=vec4(fogged(chromeAt(lining?b*.22:b,n,V,p,uv,vL.y,sh),p),1.);return;}
   float near=1.-smoothstep(5.,16.,distance(cameraPosition,p));
@@ -291,6 +292,7 @@ void main(){
     c=mix(c,world,min(.96,coat));
   }
   c+=spec*pow(glint,power)*sh*sunColor()*(1.-glow*.6);
+  if(id==6||id==7||id==8)nightGlow=b*glow;
   gl_FragColor=vec4(fogged(c,p),min(1.,opacity+spec*pow(glint,power)*(id==16?1.:0.)));
 }`;
 

@@ -153,6 +153,7 @@ vec3 eyeball(vec2 p,vec3 iris,float sh){
   return c;
 }
 void main(){
+  exposedSurface=0.;
   if(alpha<.998&&hash12(gl_FragCoord.xy)>alpha)discard;
   vec3 n=normalize(vN),base=vColor,p=vLocal;
   vec3 view=normalize(cameraPosition-vP),h=normalize(view+sun);

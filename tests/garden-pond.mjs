@@ -7,7 +7,7 @@ import {Campus,dist,contains,closest} from '../src/geo.js';
 import {Player} from '../src/player.js';
 import {Batch} from '../src/mesh.js';
 import {districtSeed,openDistrict} from '../src/district-packets.js';
-import {GARDEN_POND} from '../src/landmark-surfaces.js';
+import {CUT_STONE,GARDEN_POND} from '../src/landmark-surfaces.js';
 import {stand} from '../src/foliage.js';
 import {gardenPond} from '../src/garden-pond.js';
 import {span,planks,width,point,tea,rails,water,pool,turn,bx,bz,pondSeats,maple} from '../src/pond-site.js';
@@ -32,16 +32,33 @@ for(let lod=0;lod<3;lod++){
     if(Math.abs(v)<span+.29&&Math.abs(u)<width(v)+.07)
       assert(a.pos[3*i+1]<planks(v)-.037,'plant across the deck '+[u,v])
   }
-  let faceArea=0;
+  let faceArea=0,pavilionTopArea=0;
   for(let i=0;i<a.idx.length;i+=3){
     const [p,q,r]=a.idx.slice(i,i+3);
+    const X=a.pos[p*3],Y=a.pos[p*3+1],Z=a.pos[p*3+2];
+    const ux=a.pos[q*3]-X,uy=a.pos[q*3+1]-Y,uz=a.pos[q*3+2]-Z;
+    const vx=a.pos[r*3]-X,vy=a.pos[r*3+1]-Y,vz=a.pos[r*3+2]-Z;
+    const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
+    const area=Math.hypot(nx,ny,nz)*.5;
+    const cx=(X+a.pos[q*3]+a.pos[r*3])/3,cz=(Z+a.pos[q*3+2]+a.pos[r*3+2])/3;
+    if(Math.abs(cx-tea.x)<1.75&&Math.abs(cz-tea.z)<1.75&&ny>area*1.98&&
+      Math.abs(Y-tea.y)<.02&&Math.abs(a.pos[q*3+1]-tea.y)<.02&&Math.abs(a.pos[r*3+1]-tea.y)<.02){
+      assert.equal(a.tile[p],CUT_STONE,'coplanar floor face at pavilion LOD '+lod);
+      pavilionTopArea+=area
+    }
+    if(a.tile[p]===46&&Math.abs(cx-tea.x)<1.695&&Math.abs(cz-tea.z)<1.695){
+      for(const t of [p,q,r])assert(a.pos[3*t+1]<=tea.y-.17,'pedestal protrudes into pavilion cap LOD '+lod)
+    }
+    if(a.tile[p]===46&&Math.abs(cx-(tea.x+1.503))<.2&&Math.abs(cz-tea.z)>=1.7&&Math.abs(cz-tea.z)<6.2){
+      for(const t of [p,q,r])assert(a.pos[3*t+1]<=7.022,'return wall overlaps cap LOD '+lod)
+    }
     if(a.tile[p]!==GARDEN_POND)continue;
-    const X=a.pos[p*3],Z=a.pos[p*3+2];
     for(const t of [p,q,r])assert.equal(a.pos[3*t+1],water);
     const twice=(a.pos[q*3+2]-Z)*(a.pos[r*3]-X)-(a.pos[r*3+2]-Z)*(a.pos[q*3]-X);
     assert(twice>0);
     faceArea+=twice*.5
   }
+  assert(Math.abs(pavilionTopArea-3.405*3.454)<.05,'pavilion floor area '+pavilionTopArea+' at LOD '+lod);
   assert(faceArea>146&&faceArea<164,faceArea)
 }
 assert(counts[0]<9250&&counts[1]<2120&&counts[2]<360,'pond cost '+counts);
@@ -63,6 +80,11 @@ for(let i=0;i<=250;i++){
 }
 assert(width(0)>width(3.1)+.325);
 assert(Math.abs(w.floor(tea.x,tea.z)-7.061)<.002);
+for(let dx=-1.68;dx<=1.68;dx+=.21)for(let dz=-1.7;dz<=1.7;dz+=.21){
+  const x=tea.x+dx,z=tea.z+dz;
+  assert(w.altitude(x,z)<tea.y-.03,'terrain through pavilion '+[x,z]);
+  assert.equal(w.onLawn(x,z),false,'lawn on pavilion '+[x,z])
+}
 for(const d of [-1,1])assert(w.collide(tea.x+d*tea.r,tea.z,.12));
 
 for(let z=23.69;z<34.95;z+=.11)

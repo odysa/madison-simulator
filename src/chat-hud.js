@@ -8,7 +8,7 @@ function preview(text){
   const parts=characters?Array.from(characters.segment(text),part=>part.segment):Array.from(text);
   return parts.length>86?parts.slice(0,85).join('')+'…':text
 }
-const controls='#map-thumb, #nav, #stick, #sail-panel, #tools, #jump-button, #run-button, #gesture-button, #games-button, #serving, .location, .tackle-deck, #chat-preview, #world-chat';
+const controls='#map-thumb, #nav, #stick, #sail-panel, #tools, #jump-button, #run-button, #gesture-button, #games-button, #serving, .location, .tackle-deck, #chat-preview, #world-chat, #bus-card';
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
 
 // Find the unobstructed span containing this speaker's tail. Keep the

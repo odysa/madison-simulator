@@ -75,5 +75,45 @@ for(let step=0;step<70;step++){
   refitPeople(texture,range,start,actors,5);
 }
 console.log('13 skinned models, five-person refit',((performance.now()-startTime)/70).toFixed(2),'ms mean.');
+// Verify single contiguous band upload via renderer.copyTextureToTexture.
+{
+  const copies=[];
+  const props=new WeakSet([texture]);
+  const renderer={
+    properties:props,
+    getContext:()=>({isContextLost:()=>false}),
+    copyTextureToTexture(src,dst,region,pos){
+      copies.push({
+        dst,region,x:pos.x,y:pos.y,
+        width:src.image.width,height:src.image.height,
+        data:src.image.data.slice()
+      })
+    }
+  };
+  texture.userData.ready=true;
+  texture.clearUpdateRanges();
+  const prevVersion=texture.version;
+  actors[0].mesh.position.x+=.07;
+  const {rows}=refitPeople(texture,range,start,actors.slice(0,5),5,[],renderer);
+  assert.equal(copies.length,1);
+  assert.equal(copies[0].dst,texture);
+  assert.equal(copies[0].region,null);
+  assert.equal(copies[0].x,0);
+  assert.equal(copies[0].y,start/textureWidth);
+  assert.equal(copies[0].width,textureWidth);
+  assert.equal(copies[0].height,rows);
+  assert.deepEqual(copies[0].data,data.subarray(start*4,(start+rows*textureWidth)*4));
+  assert.equal(texture.version,prevVersion);
+  assert.equal(texture.updateRanges.length,0);
+  // Fallback to row updateRanges if copyTextureToTexture fails.
+  const failing={
+    properties:props,
+    getContext:()=>({isContextLost:()=>false}),
+    copyTextureToTexture(){throw Error('driver copy failed')}
+  };
+  refitPeople(texture,range,start,actors.slice(0,5),5,[],failing);
+  assert.equal(texture.updateRanges.length,rows);
+  assert.equal(texture.version,prevVersion+1)
+}
 refitPeople(texture,range,start,[],5);
 assert.equal(range.length(),0);

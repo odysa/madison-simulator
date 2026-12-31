@@ -4,6 +4,7 @@ import {PaddleWake,wakeSurface} from './paddle-wake.js';
 import {FloatingLeaves} from './shallows-leaves.js';
 import {gravel,convergence,shallowWater} from './shallows.js';
 import {specular,raySurface} from './ray-shader.js';
+import {openSky} from './climate-shader.js';
 import {common,material} from './light.js';
 import {buildHorizon,shoreField} from './horizon.js';
 import {waterline} from './waterfront.js';
@@ -38,10 +39,10 @@ void main(){
   vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);
   gl_Position=p.xyww;
 }`;
-const skyFrag=common+`
+const skyFrag=common+openSky+`
 varying vec3 ray;
 void main(){
-  gl_FragColor=vec4(skybox(normalize(ray)),1.);
+  gl_FragColor=vec4(openSky(normalize(ray)),1.);
 }`;
 // A camera-centered ring mesh resolves centimetre-scale waves beside the
 // landing. The outer rings run to the far clip plane at lake level. All
@@ -134,7 +135,7 @@ export const waterSlope=`
   micro+=wake.xy;
   vec3 n=normalize(vec3(micro.x-swell.x,1.,micro.y-swell.y));
 `;
-const waterFrag=common+specular+shallowWater+shoreLookup+`
+const waterFrag=common+openSky+specular+shallowWater+shoreLookup+`
 uniform mat4 mirrorVP;
 uniform sampler2D soundings;
 uniform vec4 soundingsUV;
@@ -167,7 +168,7 @@ void main(){
   float footprint=max(length(dx),length(dz));
   float rough=smoothstep(.038,.201,footprint);
   vec3 flatRay=vec3(-view.x,view.y,-view.z);
-  vec3 sky=skybox(normalize(mix(R,flatRay,.29*rough)));
+  vec3 sky=openSky(normalize(mix(R,flatRay,.29*rough)));
   vec3 env=sky;
   if(hasMirror>.01 && d<165. && reflectionPoint.w>.01){
     // Project a short stretch of the reflected ray with the same inverted
@@ -221,14 +222,17 @@ void main(){
     basin+=vec3(.047,.061,.055)*rim*(.47+.53*wet);
   }
   basin+=vec3(.028,.048,.055)*(wind.x+wave.y*.69);
+  // Under cloud the lake loses its blue and takes the gray of the sky.
+  basin=mix(basin,vec3(dot(basin,vec3(.3,.6,.1)))*vec3(.98,1.09,1.12),.6*climate.x)*climateTone();
   // The late sun is nearly grazing. The lake stays blue in shadow and
   // catches a warm streak only looking toward sunlit wave facets.
   float direct=mix(wet,smoothstep(.14,.93,wet),shoreLate);
   float sunlight=sat(dot(sun,R));
   float glitter=smoothstep(.779,.999,sunlight);
   basin*=mix(vec3(1.),mix(vec3(.71,.743,.828),vec3(.962,.845,.749),wet),shoreLate);
+  if(climate.y>.004)basin+=basin*lampLight(p)*climate.y;
   vec3 color=mix(basin,env,fres);
-  color*=.74+.26*wet;
+  color*=mix(1.,.74+.26*wet/max(.02,directPower()),smoothstep(.02,.3,directPower()));
   // Suppress unresolved, single-pixel flashes by spreading the same lobe
   // over the angular footprint of a pixel. Retain the high sun response.
   vec3 span=fwidth(R);
@@ -244,13 +248,14 @@ void main(){
   float sparkle=smoothstep(.065,.343,abs(ripple.y-.52*crossWind.x));
   // Crest orientation follows the wind, illumination follows the sun.
   vec3 foam=mix(vec3(.81,.885,.936),vec3(.927,.756,.546)*(.47+.97*sat(dot(n,sun))),shoreLate);
+  foam*=climateTone();
   crest*=(.59+.41*smoothstep(.22,5.,bank))*(1.-down*.683);
   color+=direct*foam*(.249+.51*glitter)*crest*(.158+sparkle);
   color*=1.-.389*wake.w;
   color=mix(color,foam*(.742+.163*wet),clamp(wake.z,.0,.746));
-  float air=1.-exp(-max(.0,d-85.)*.00057);
+  float air=1.-exp(-max(.0,d-85.)*.00057-max(0.,d-7.)*keyLight.w);
   vec3 distanceTint=mix(vec3(.379,.532,.658),vec3(.127,.172,.213)+sky*.458,shoreLate);
-  color=mix(color,distanceTint,air);
+  color=mix(color,atmosphere(distanceTint,-view),air);
   // The water already receives physical shadows. Avoid contact bands
   // from screen-space occlusion of a partly transparent surface.
   gl_FragColor=vec4(color,.111);

@@ -4,7 +4,7 @@ import {Engine} from './motorcycle-engine.js';
 import {density,gravity,rider} from './motorcycle-frame.js';
 import {bikeOf} from './motorcycle-garage.js';
 import {Ahead,reach,room,spare} from './ride-ahead.js';
-import {bodyRadius,mph,streets} from './streets.js';
+import {bodyRadius,mph,streets,unposted} from './streets.js';
 
 // How the motorcycle rides: throttle, brakes, lean, the view from the seat and what is in its way.
 // The engine pushes it, the brakes, the air and the tires hold it back, and hills do either. Every
@@ -200,7 +200,7 @@ export class Ride{
     // Space brakes as hard as the tires allow, like S with Shift or a stick pulled past its rim.
     const hard=p.keys.has('Space')||back&&boost;
     this.street=this.net.find(s.x,s.z,s.yaw,s.foot,this.street)??this.street;
-    this.limit=this.street?.mph??25;
+    this.limit=this.street?.mph??unposted;
     this.nearby=this.lookout();
     // How long the rider has been steering into the edge of the street, up to a second.
     this.press=clamp(this.press+(this.scraped?dt:-dt));this.scraped=false;
@@ -221,7 +221,7 @@ export class Ride{
       const pull=Math.min(1,front/.62);
       if(boost&&pull===1){aim=Infinity;this.pace=1}
       else{
-        aim=this.street?this.net.cruise(this.street,s.x,s.z,s.yaw):25*mph;
+        aim=this.street?this.net.cruise(this.street,s.x,s.z,s.yaw):unposted*mph;
         // Ease off through a held turn. At 25 mph no motorcycle gets round a street corner. To turn
         // round, it slows down further, until it is on the smallest circle it has.
         if(this.held>.35)aim=Math.min(aim,this.held>2.5?about:cornering);

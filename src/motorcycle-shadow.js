@@ -44,7 +44,7 @@ void main(){
   float body=min(disc(front),disc(rear));
   ${shadow.filter(b=>!leg(b)).map(swept).join('\n  ')}
   if(resting>.5){${shadow.filter(leg).map(swept).join('')}}
-  float direct=.504*(.096+.904*daylight)*(1.-smoothstep(-.057,.069,body));
+  float direct=.504*(.06+.94*daylight)*(1.-smoothstep(-.057,.069,body));
   float ambient=.30*(1.-smoothstep(.05,.42,length(vec2(local.x,max(0.,abs(local.y)-${(size.wheelbase/2-.15).toFixed(3)})))));
   float contact=.72*max(touch(vec2(0.,front.y),vec2(front.z+.03,.17)),max(touch(vec2(0.,rear.y),vec2(rear.z+.03,.18)),.7*resting*touch(vec2(${list([rest[0]+.02,rest[2]+.07])}),vec2(.10,.19))));
   gl_FragColor=vec4(.032,.031,.04,1.-(1.-direct)*(1.-ambient)*(1.-contact));

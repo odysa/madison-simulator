@@ -122,7 +122,7 @@ Surface castCurb(float kind,vec3 n,vec2 p,float d){
       if(d<32.&&pocket>.037){
         vec2 leafUV=mat2(.683,.73,-.73,.683)*p/1.41;
         vec4 fall=tex(71.,leafUV);
-        float cover=smoothstep(.23,.716,fall.a)*(.67+.3*edge)*pocket;
+        float cover=smoothstep(.23,.716,fall.a)*(.67+.3*edge)*pocket*(1.-foliageYear.w);
         vec3 leaves=fall.rgb/max(.36,fall.a)*vec3(.814,.778,.731);
         base=mix(base,leaves,cover*close);
         height+=cover;
@@ -240,6 +240,7 @@ Surface repair(vec3 n,vec2 p,float d){
 }
 
 Surface fallen(float kind,vec3 n,float d){
+  if(foliageYear.w>.01&&hash12(floor(vP.xz*4.))<foliageYear.w)discard;
   vec4 t=tex(kind,vUv);
   if(t.a<.405)discard;
   vec3 base=vColor*t.rgb/max(t.a,.406);
@@ -273,6 +274,9 @@ void main(){
     float cut=border(.005,width,seam)*min(1.,.007/width);
     s=Surface(stone*(1.-.221*cut),n,.782,.938,.313);
   }
+  // Match plowed asphalt snow coverage on roadway overlays and castings.
+  if(id==3.||id==-1.||id==-2.||id==-6.||id==-7.||id==-8.||id==-9.||id==-11.||id==-13.)
+    exposedSurface=1.-(climate.x>.94&&climate.w<.5?.52:.79);
   // A single visibility query and BRDF serve every finish. This also
   // skips shadow filtering on discarded leaf and worn-paint fragments.
   float sh=visibility(vP,n);

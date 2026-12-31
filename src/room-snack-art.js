@@ -237,20 +237,26 @@ void main(){
     float gleam=.41*pow(max(0.,dot(reflection,key)),21.);
     vec3 sky=vec3(.986,.904,.741);
   #else
+    exposedSurface=0.;
     vec3 q=(sunVP*vec4(point+n*.022,1.)).xyz*.5+.5;
     q.z-=.000321;
     float sh=shadeOn>.5&&max(abs(q.x-.5),abs(q.y-.5))<.486?texture(shadows,q):1.;
+    sh*=directPower();
     vec3 color=litAt(albedo,n,sh,point);
     if(abs(surface-2.)<.5||abs(surface-6.)<.5)color+=albedo*vec3(.146,.102,.063)*(1.-sh);
     float gleam=.77*sh*pow(max(0.,dot(reflection,sun)),34.);
-    vec3 sky=vec3(.786,.932,1.);
+    vec3 sky=skybox(reflection);
   #endif
   // Long reflections of nearby windows bend around the cup.
   float panes=pow(abs(reflection.z),19.)*(.33+.67*smoothstep(-.52,.57,reflection.y));
   float glint=smoothstep(.947,.997,abs(dot(reflection.xz,vec2(-.798,.603))));
   color=mix(color,sky,gloss*(.64*edge+.279*panes+.419*glint));
   color+=gloss*gleam;
-  gl_FragColor=vec4(color,1.);
+  #ifdef ROOM_SERVICE
+    gl_FragColor=vec4(color,1.);
+  #else
+    gl_FragColor=vec4(fogged(color,point),1.);
+  #endif
 }`;
 export function snackFinish(game){
   return material(game.light.u,vertex,fragment,{defines:game.interior?{ROOM_SERVICE:1}:{}})

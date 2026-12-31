@@ -1,6 +1,6 @@
 // Proximity voice session controller for Friend Rooms (WebRTC) and
 // Public Campus (server-enforced 16 kHz mu-law binary WebSocket).
-// Strictly opt-in: microphone is never requested until the player enables voice.
+// Strictly opt-in: microphone is never requested until the player opens their mic.
 import {
   SpatialVoiceMixer,
   VOICE_FRAME_SAMPLES,
@@ -8,21 +8,11 @@ import {
   encodeUlaw,
   packVoiceFrame
 } from './voice-spatial.js';
-import {TALK_LABEL} from './voice-keys.js';
 
 const VAD_ON=0.018;
 const VAD_OFF=0.011;
 const VAD_HOLD_MS=320;
-const MODE_KEY='madverse.voiceMode';
-
-function savedVoiceMode(){
-  try{
-    return globalThis.localStorage?.getItem(MODE_KEY)==='open'?'open':'ptt'
-  }catch{return 'ptt'}
-}
-function saveVoiceMode(mode){
-  try{globalThis.localStorage?.setItem(MODE_KEY,mode)}catch{}
-}
+const MIC_ON_TOAST='Mic on · Only people nearby (within 35 m) can hear you';
 
 const WORKLET_NAME='madverse-voice-capture';
 const WORKLET_CODE=`
@@ -89,10 +79,8 @@ export class VoiceController{
     this.onChange=onChange||(()=>{});
     this.mixer=new SpatialVoiceMixer(audio,volume);
     this.room=null;
-    this.mode='off'; // 'off' | 'ptt' | 'open' | 'listen'
-    this.preferredMode=savedVoiceMode();
+    this.mode='off'; // 'off' | 'listen' | 'open'
     this.deafened=false;
-    this.pttHeld=false;
     this.speaking=false;
     this.vadUntil=0;
     this.seq=0;
@@ -109,14 +97,13 @@ export class VoiceController{
     this.mutedPeers=new Set();
     this.speakingPeers=new Set();
     this.pendingStreams=new Map();
-    this.seen=new Set();
     this.enabling=null;
     this.onMuteSync=null;
   }
   get enabled(){return this.mode!=='off'}
+  get micOpen(){return this.mode==='open'&&!this.deafened}
   get volume(){return this.mixer.volume}
   get active(){return !!this.room&&!this.room.closed}
-  get pttReady(){return this.active&&this.mode==='ptt'&&!this.deafened}
   get supported(){
     if(!this.active)return false;
     return this.room.public?this.room.voiceSupported!==false:typeof RTCPeerConnection==='function'
@@ -147,7 +134,6 @@ export class VoiceController{
     this.room=null;
     this.enabling=null;
     this.stopMic();
-    this.pttHeld=false;
     this.speaking=false;
     this.vadUntil=0;
     this.mode='off';
@@ -172,7 +158,7 @@ export class VoiceController{
   }
   canTransmit(){
     return this.active&&
-      (this.mode==='ptt'||this.mode==='open')&&
+      this.mode==='open'&&
       !this.deafened&&
       !!this.micTrack&&
       this.audio?.enabled!==false&&
@@ -181,7 +167,6 @@ export class VoiceController{
   syncAudioState(){
     const hidden=typeof document!=='undefined'&&document.hidden;
     const soundOff=this.audio?.enabled===false;
-    if(hidden||soundOff||this.deafened||this.mode!=='ptt')this.pttHeld=false;
     const receiveMuted=this.mode==='off'||this.deafened||soundOff||hidden;
     this.mixer.setDeafened(this.deafened);
     this.mixer.setMuted(receiveMuted);
@@ -189,13 +174,12 @@ export class VoiceController{
     if(this.room?.public){
       this.room.setVoiceListen?.(!receiveMuted);
     }
+    const open=this.canTransmit();
     const nextSpeaking=this.computeLocalSpeaking(performance.now());
     if(this.micTrack){
-      const enabled=this.mode==='open'?this.canTransmit():nextSpeaking;
-      if(this.micTrack.enabled!==enabled)this.micTrack.enabled=enabled;
+      this.micTrack.enabled=open;
     }
-    if(this.rtcGate&&this.mixer.ctx&&this.gateOpen!==nextSpeaking){
-      this.gateOpen=nextSpeaking;
+    if(this.rtcGate&&this.mixer.ctx){
       this.rtcGate.gain.setTargetAtTime(nextSpeaking?1:0,this.mixer.ctx.currentTime,0.01)
     }
     if(nextSpeaking!==this.speaking){
@@ -204,18 +188,15 @@ export class VoiceController{
     }
   }
   computeLocalSpeaking(now){
-    if(!this.canTransmit())return false;
-    if(this.mode==='ptt')return this.pttHeld;
-    if(this.mode==='open')return now<this.vadUntil;
-    return false
+    return this.canTransmit()&&now<this.vadUntil
   }
   async setMode(next){
     if(!this.active)return false;
+    if(next!=='off'&&next!=='listen'&&next!=='open')return false;
     if(next==='off'){
       this.enabling=null;
       this.mode='off';
       this.deafened=false;
-      this.pttHeld=false;
       this.speaking=false;
       this.vadUntil=0;
       this.stopMic();
@@ -226,18 +207,26 @@ export class VoiceController{
       this.notify();
       return true
     }
-    if(next==='ptt'||next==='open'){
-      this.preferredMode=next;
-      saveVoiceMode(next)
-    }
     if(this.room.public&&this.room.voiceSupported===false){
       this.toast('Proximity voice is unavailable on this server',2600,'MicOff');
       return false
     }
-    // In particular, switching an active open mic to push-to-talk must
-    // silence the track immediately, even if the audio context is suspended.
-    if(!this.enabling&&this.micTrack&&(next==='ptt'||next==='open')){
+    // Switching between Mic on ('open') and Mic off while connected ('listen')
+    // silences or re-enables the existing mic track immediately without re-prompting.
+    if(!this.enabling&&this.micTrack){
+      const wasOpen=this.mode==='open'&&!this.deafened;
       this.mode=next;
+      this.deafened=false;
+      if(next==='listen'){
+        this.speaking=false;
+        this.vadUntil=0
+      }
+      this.syncAudioState();
+      if(next==='open'&&!wasOpen)this.toast(MIC_ON_TOAST,2800,'Mic');
+      this.notify();
+      return true
+    }
+    if(!this.enabling&&next==='listen'&&this.mode==='listen'){
       this.deafened=false;
       this.syncAudioState();
       this.notify();
@@ -259,19 +248,22 @@ export class VoiceController{
       }
       // Attach any pending remote WebRTC streams that arrived before voice was enabled.
       for(const [id,stream] of this.pendingStreams)this.mixer.attachStream(id,stream);
-      const hasMic=(next==='ptt'||next==='open')&&await this.startMic(ctx,targetRoom,current);
+      const hasMic=next==='open'&&await this.startMic(ctx,targetRoom,current);
       if(!current())return false;
       if(hasMic){
-        this.mode=next==='open'?'open':'ptt';
+        this.mode='open';
         this.deafened=false;
         if(!targetRoom.public){
           targetRoom.setLocalAudioTrack?.(this.rtcTrack||this.micTrack);
         }
+        this.toast(MIC_ON_TOAST,2800,'Mic');
       }else{
         this.mode='listen';
         this.deafened=false;
         if(!targetRoom.public)targetRoom.enableDirect?.();
-        this.toast('Microphone unavailable · Listen-only voice',2800,'Headphones');
+        if(next==='open'){
+          this.toast('Microphone unavailable · Listening to nearby voice',2800,'Headphones');
+        }
       }
       this.syncAudioState();
       this.notify();
@@ -286,18 +278,10 @@ export class VoiceController{
     }
   }
   async toggle(){
-    if(this.mode==='off')return this.setMode(this.preferredMode);
-    if(this.deafened){this.setDeafened(false);return true}
-    return this.setMode('off')
-  }
-  toggleTalkMode(){
-    if(!this.active||this.deafened||(this.mode!=='ptt'&&this.mode!=='open'))return false;
-    const next=this.mode==='open'?'ptt':'open';
-    this.setMode(next);
-    this.toast(next==='open'
-      ?'Open mic active · Speak freely'
-      :`Push-to-Talk · Hold ${TALK_LABEL} to talk`,2200,'Mic');
-    return true
+    if(!this.active)return false;
+    if(this.enabling?.mode==='open')return this.setMode(this.mode==='listen'?'listen':'off');
+    if(this.mode==='open'&&!this.deafened)return this.setMode('listen');
+    return this.setMode('open')
   }
   setVolume(volume){
     const next=this.mixer.setVolume(volume);
@@ -310,20 +294,12 @@ export class VoiceController{
     if(next===this.deafened)return;
     this.deafened=next;
     if(next){
-      this.pttHeld=false;
+      this.speaking=false;
+      this.vadUntil=0;
       this.speakingPeers.clear();
     }
     this.syncAudioState();
     this.notify()
-  }
-  setPtt(held){
-    if(this.mode!=='ptt'||this.deafened)return false;
-    const next=!!held&&this.canTransmit();
-    if(next===this.pttHeld)return next;
-    this.pttHeld=next;
-    this.syncAudioState();
-    this.notify();
-    return next
   }
   togglePeerMute(id){
     const key=String(id);
@@ -375,7 +351,7 @@ export class VoiceController{
         const gate=ctx.createGain();
         gate.gain.value=0;
         const dest=ctx.createMediaStreamDestination();
-        this.rtcGate=gate;this.gateOpen=false;
+        this.rtcGate=gate;
         this.rtcDest=dest;
         this.micSource.connect(gate);
         gate.connect(dest);
@@ -454,11 +430,9 @@ export class VoiceController{
   onCapturedFrame(samples){
     if(!this.room?.public||!this.canTransmit())return;
     const now=performance.now();
-    if(this.mode==='open'){
-      const rms=rmsOf(samples);
-      if(rms>=VAD_ON||(rms>=VAD_OFF&&now<this.vadUntil)){
-        this.vadUntil=now+VAD_HOLD_MS;
-      }
+    const rms=rmsOf(samples);
+    if(rms>=VAD_ON||(rms>=VAD_OFF&&now<this.vadUntil)){
+      this.vadUntil=now+VAD_HOLD_MS;
     }
     const tx=this.computeLocalSpeaking(now);
     if(tx!==this.speaking){
@@ -520,7 +494,7 @@ export class VoiceController{
       return
     }
     this.mixer.setListener(listenerPose);
-    const seen=this.seen;seen.clear();
+    const seen=new Set();
     let changed=false;
     if(peerPoses){
       for(const [id,pose] of peerPoses){
@@ -536,7 +510,7 @@ export class VoiceController{
         else if(!res.speaking&&was){this.speakingPeers.delete(key);changed=true}
       }
     }
-    for(const id of this.speakingPeers){
+    for(const id of [...this.speakingPeers]){
       if(!seen.has(id)){this.speakingPeers.delete(id);changed=true}
     }
     this.mixer.prune(seen);

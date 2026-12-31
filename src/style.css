@@ -159,7 +159,6 @@ body.playing #tools #contribute{display:none}
 #tools .glass:hover,.glass:is(button):hover{background:rgba(32,27,22,.79);border-color:#ffffff99}
 .round:hover{transform:translateY(-2px)}
 .round:active{transform:scale(.93)}
-#tools [data-do=pause] svg{fill:currentColor}
 #loading{
   display:flex;flex-direction:column;align-items:center;justify-content:center;
   background:rgba(29,20,13,.56);backdrop-filter:blur(25px);

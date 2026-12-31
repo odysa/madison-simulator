@@ -98,7 +98,7 @@
 @media(max-width:465px){
   #hud.sail{
     --helm-stick:clamp(74px,24vw,104px);
-    --helm-space:calc(100vw - 2 * var(--edge) - var(--helm-stick) - 8px)
+    --helm-space:calc(100vw - 2 * var(--edge) - var(--stick-x) - var(--helm-stick) - 8px)
   }
   #hud.sail #stick{width:var(--helm-stick);height:var(--helm-stick)}
   #hud.sail .modes{width:calc(var(--helm-space) - 50px);gap:2px;padding:3px}

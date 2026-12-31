@@ -22,10 +22,11 @@ vec4 surfaceFrom(vec3 viewPoint,vec3 p,vec3 n,float start,float reach){
   // litAt multiplies the shadow by clamped N·L. On the unlit side it
   // contributes exactly zero, including on backlit leaves.
   float shade=dot(h.normal,sun)>0.?visibility(meet,h.normal):1.;
+  if(h.layer>.5)h.diffuse=seasonLeaf(h.diffuse);
   vec3 color=litAt(h.diffuse,h.normal,shade,meet);
   if(h.layer>.5){
     float through=pow(max(0.,dot(ray,sun)),3.);
-    color+=h.diffuse*(through*.345+.087)*vec3(1.,.861,.605);
+    color+=h.diffuse*(through*.345+.087)*directPower()*vec3(1.,.861,.605);
   }
   // A fractional alpha carries logarithmic eye distance. Rejecting a
   // different surface in the primary shader keeps the reflected roof out

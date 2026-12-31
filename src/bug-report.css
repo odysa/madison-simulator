@@ -1,0 +1,124 @@
+/* Explicit dark-glass hover tooltip on the HUD Bug button so players know
+   clicking it captures their view and takes them out of the game to GitHub. */
+#tools:has([data-do=bug]:hover,[data-do=bug]:focus-visible){z-index:30}
+#tools [data-do=bug]{position:relative}
+#tools [data-do=bug]:hover,#tools [data-do=bug]:focus-visible{z-index:30}
+#tools [data-do=bug]::after{
+  content:attr(data-tip);
+  position:absolute;top:calc(100% + 9px);right:0;z-index:30;
+  width:max-content;max-width:min(260px,calc(100vw - 2 * var(--edge)));
+  padding:8px 12px;border-radius:10px;
+  background:rgba(24,19,14,.94);color:var(--cream);
+  border:1px solid #fff7e64a;box-shadow:0 8px 24px #1208016e;
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  font:560 12.5px/1.35 'DM Sans Variable',Arial,sans-serif;text-align:left;
+  white-space:normal;pointer-events:none;
+  opacity:0;visibility:hidden;transform:translateY(-3px);
+  transition:opacity .15s,transform .15s,visibility .15s
+}
+@media(hover:hover){
+  #tools [data-do=bug]:hover::after,
+  #tools [data-do=bug]:focus-visible::after{
+    opacity:1;visibility:visible;transform:none
+  }
+}
+
+/* Keep #tools clear of the compass, location, clock and drone across sizes.
+   On tight screens the same flow stays one tap away in the Pause menu. */
+@media(min-width:751px) and (max-width:855px){
+  body.playing #tools{gap:7px}
+  body.playing #tools .round{width:42px;height:42px}
+}
+@media(max-width:990px) and (max-height:500px){
+  #tools [data-do=bug]{display:none}
+}
+@media(max-width:374px){
+  #tools [data-do=bug]{display:none}
+}
+@media(max-width:665px){
+  body:has(#tools [data-do=chat]:not([hidden])) #tools [data-do=bug]{display:none}
+  body.playing:has(#tools [data-do=bug]:not([hidden])):has(#tools [data-do=chat][hidden]) .location{
+    max-width:calc(100vw - 192px - 2 * var(--edge))
+  }
+}
+
+#panel[data-name=bug]{width:min(508px,calc(100% - 32px))}
+#panel[data-name=bug] .panel-inner{padding:22px 24px}
+#panel[data-name=bug] header{margin-bottom:13px}
+.bug-report{display:grid;gap:10px}
+.bug-shot{
+  margin:0;border-radius:14px;overflow:hidden;border:1px solid var(--edge-line);
+  background:#221b14
+}
+.bug-shot img{
+  display:block;width:100%;max-height:164px;object-fit:contain;background:#1c1610
+}
+.bug-shot-empty{
+  padding:18px 16px;text-align:center;color:#f5ead6;font-size:13.5px;line-height:1.4
+}
+.bug-shot figcaption{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:6px 12px;background:#f4ecdc;color:#5c5041;font-size:12.5px;font-weight:620
+}
+.bug-shot figcaption span:first-child{white-space:nowrap;flex:none}
+.bug-shot figcaption span:last-child{
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right
+}
+.bug-fields{display:grid;gap:8px}
+.bug-fields label{display:grid;gap:4px;font-size:14px;font-weight:660;color:var(--ink)}
+.bug-fields label small{font-weight:500;color:#746858}
+.bug-fields input,.bug-fields textarea{
+  width:100%;min-width:0;font:500 15px/1.38 'DM Sans Variable',Arial,sans-serif;
+  color:#342516;background:#fffef9;border:1px solid #5435134d;border-radius:10px;
+  padding:8px 11px;user-select:text;-webkit-user-select:text
+}
+.bug-fields textarea{resize:vertical;min-height:56px}
+.bug-fields input:focus,.bug-fields textarea:focus{outline:2px solid #ad7035;outline-offset:2px}
+.bug-details{
+  border:1px solid var(--edge-line);border-radius:12px;background:#f7f0e2;padding:9px 12px
+}
+.bug-details summary{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  cursor:pointer;font-size:13.5px;font-weight:670;color:#3d3123;list-style:none
+}
+.bug-details summary::-webkit-details-marker{display:none}
+.bug-details summary::before{
+  content:"▸";display:inline-block;margin-right:6px;transition:transform .16s
+}
+.bug-details[open] summary::before{transform:rotate(90deg)}
+.bug-details summary span{margin-right:auto}
+.bug-details summary small{font-size:12px;font-weight:540;color:#6c5f4e}
+.bug-dl{
+  display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 12px;
+  margin:10px 0 2px;padding-top:9px;border-top:1px solid var(--edge-line);
+  font-size:12.5px;line-height:1.38
+}
+.bug-dl dt{font-weight:680;color:#5c4e3d;white-space:nowrap}
+.bug-dl dd{margin:0;color:#362d23;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+.bug-status:empty{display:none}
+.bug-status{
+  margin:0;padding:9px 12px;border-radius:10px;background:#eaf3ee;color:#1b4636;
+  border:1px solid #234a3d2b;font-size:13.5px;font-weight:600;line-height:1.4
+}
+.bug-status a{color:#8c271e;text-underline-offset:3px}
+.bug-paste-hint{margin:0;font-size:13px;line-height:1.38;color:#5c5041;text-align:center}
+#panel[data-name=bug] .primary{margin-top:0;height:48px}
+.bug-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.bug-secondary{
+  min-height:40px;padding:7px 8px;border-radius:11px;font-size:13.5px;font-weight:650;gap:6px;
+  border:1px solid #54351336;background:#f5ecdc;color:#35291c;white-space:nowrap
+}
+.bug-secondary:hover:not(:disabled){background:#ebdec5}
+.bug-secondary.bug-copy-shot{background:#234a3d;border-color:#234a3d;color:var(--cream)}
+.bug-secondary.bug-copy-shot:hover:not(:disabled){background:#2c5b4b}
+.bug-secondary:disabled{opacity:.48;cursor:default;transform:none}
+.bug-report .note{margin-top:0;font-size:12.5px;text-align:center}
+@media(max-width:480px){
+  .bug-actions{grid-template-columns:1fr 1fr}
+  .bug-secondary.bug-copy-shot{grid-column:1 / -1}
+  .bug-shot img{max-height:164px}
+}
+@media(max-height:600px){
+  .bug-shot img{max-height:132px}
+  .bug-fields textarea{min-height:54px}
+}

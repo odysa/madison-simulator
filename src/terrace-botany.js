@@ -136,6 +136,8 @@ void main(){
     if(id==3.)albedo*=1.11;
     gloss=.057;transmission=.221;
   }
+  // Frost leaves the beds standing but brown.
+  albedo=mix(albedo,vec3(.52,.41,.29)*(.35+.75*dot(albedo,vec3(.33,.52,.15))),.88*foliageYear.x);
   // A little of the sky and sun comes through the paper-thin petals.
   // Use fragment derivatives only at arm's reach, where a single bloom
   // can cover more than a thousand pixels.

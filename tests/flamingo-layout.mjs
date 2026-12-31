@@ -37,6 +37,7 @@ try{
       const mini=document.createElement('canvas');mini.className='atlas-mini';get('#map-thumb').prepend(mini);
       get('[data-do=options]').hidden=true;get('[data-do=pause]').hidden=false;
       get('#area').textContent='Bascom Hill';
+      get('#clock').textContent='12:46 PM in Madison · cloudy, 28°F';
       get('#tools [data-do=friends]').hidden=false;
       const state={mode:'walk',x:0,z:0};
       const hunt=new FlamingoHunt(true);

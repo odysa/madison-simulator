@@ -84,7 +84,7 @@ void main(){
     occlusion=max(ao.x,ao.y);
   }
   float penumbra=.086*(1.-smoothstep(.02,.35,min(left,right)));
-  float alpha=.51*shadow*(.121+.879*v.z);
+  float alpha=.51*shadow*(.07+.93*v.z);
   alpha=1.-(1.-alpha)*(1.-occlusion)*(1.-penumbra);
   gl_FragColor=vec4(.039,.042,.059,alpha*info.w);
 }`;

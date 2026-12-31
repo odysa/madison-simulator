@@ -428,12 +428,13 @@ void main(){
   gl_Position=projectionMatrix*viewMatrix*vec4(vPosition,1.);
 }`;
 
-const fragment=common+relief+`
+const fragment=`uniform vec3 rider;
+#define VIEW_EYE rider
+`+common+relief+`
 varying vec3 vPosition,vNormal,vLocal,vTint;
 varying vec2 vUv;
 varying float part;
 uniform vec2 direction;
-uniform vec3 rider;
 ${textiles}
 ${riderSurfaces}
 vec3 toWorld(vec3 p){
@@ -448,18 +449,18 @@ float closeShade(vec3 pos,vec3 normal){
   vec3 q=(sunVP*vec4(pos+.014*normal,1.)).xyz*.5+.5;
   q.z-=.000119+.000236*(1.-max(0.,dot(normal,sun)));
   float middle=texture(shadows,q);
-  if(highQuality<.5)return middle;
+  if(highQuality<.5)return middle*directPower();
   vec2 d=vec2(.917,.446)*max(.000459,.834*texel);
   float taps=texture(shadows,q+vec3(d,0.))+texture(shadows,q-vec3(d,0.))+
     texture(shadows,q+vec3(d.y,-d.x,0.))+texture(shadows,q+vec3(-d.y,d.x,0.));
-  return .272*middle+.182*taps;
+  return (.272*middle+.182*taps)*directPower();
 }
 vec3 reflected(vec3 r,float sh,float satin){
   vec3 cloud=skybox(r);
   vec3 noise=tex(31.,r.xz*1.13+.165*r.y).rgb;
   float t=r.y+.051*(noise.r-.5);
   float late=lowSun();
-  vec3 sky=mix(cloud,mix(vec3(.731,.806,.901),vec3(.841,.762,.655),late),.126+satin*.183);
+  vec3 sky=mix(cloud,climateSkyAt(mix(vec3(.731,.806,.901),vec3(.841,.762,.655),late),r),.126+satin*.183);
   vec3 road=mix(vec3(.191,.159,.124),vec3(.736,.697,.629),.75*sh+.19*noise.r);
   road*=.831+.197*noise.b;
   vec3 band=mix(road,vec3(.084,.091,.104),smoothstep(-.493,-.072,t));
@@ -567,7 +568,8 @@ void main(){
   }
   c*=max(.138,ao);
   c/=1.+max(vec3(0.),c-.87)*.87;
-  gl_FragColor=vec4(c,1.);
+  lampSide=N;
+  gl_FragColor=vec4(climateLit(c,pos),1.);
 }`;
 
 // Analytical 2-bone IK in 3D: given hip, ankle, thigh length L1 and shin length L2,

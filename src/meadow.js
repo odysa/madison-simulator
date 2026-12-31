@@ -11,6 +11,7 @@ import {Batch,unit,shade} from './mesh.js';
 
 const vertex=sodHeight+`
 uniform float time,highQuality;
+uniform vec4 climate;
 attribute vec3 tint;
 attribute float tile;
 varying vec3 blade;
@@ -32,7 +33,8 @@ void main(){
   float foot=mix(-.012,-.026,strip);
   float phase=1.78*time+p.x*1.62+p.z*2.28;
   float air=sin(phase)+.36*sin(phase*2.613);
-  float growth=life*instanceMatrix[1].y;
+  // Deep snow buries the shoots.
+  float growth=life*instanceMatrix[1].y*(1.-.93*smoothstep(.25,.8,climate.z));
   p.xz+=vec2(.009,.004)*air*uv.y*uv.y*growth;
   float ground=groundY(p.xz);
   blade.z=foot+(position.y-foot)*growth*smoothstep(.21,.59,ground);
@@ -63,6 +65,7 @@ void main(){
     // fine tips from flashing as mip levels change on a moving bike.
     base*=mix(vec3(.366,.468,.193),fiber,smoothstep(.288,.741,swatch.a));
   }
+  base=mix(seasonTurf(base),vec3(.86,.89,.93),smoothstep(.35,.85,climate.z));
   vec3 v=normalize(cameraPosition-vP);
   vec3 n=normalize(vN);
   float sh=visibility(vP,n);
@@ -79,7 +82,7 @@ void main(){
   // Warm transmitted light is confined to the free ends, so grass at
   // the foot of a maple darkens all the way to its leaf-covered roots.
   color+=vec3(.058,.057,.023)*sh*transmission*transmission*(.6+.92*apex)*life;
-  gl_FragColor=vec4(color,.208);
+  gl_FragColor=vec4(climateLit(color,vP),.208);
 }`;
 export function meadowMaterial(light,ground){
   return material({...light.u,...ground.uniforms,tufts:{value:fescueMap()}},vertex,fragment)

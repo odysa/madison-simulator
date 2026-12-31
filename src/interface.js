@@ -1,26 +1,28 @@
 import {
   createElement,Footprints,PersonRunning,Bike,ChevronDown,ArrowRight,MapPin,Gamepad2,Info,
-  Volume2,VolumeX,Maximize,Minimize,Settings,Sun,Check,ArrowUp,X,Map,Keyboard,
+  Volume2,VolumeX,Maximize,Minimize,Settings,Sun,Moon,Check,ArrowUp,X,Map,Keyboard,
   Camera,BellRing,Pause,ZoomIn,Play,House,ChevronRight,ChevronLeft,Armchair,
   Landmark,Trees,Sailboat,Castle,BookOpen,FlaskConical,Bell,Telescope,Flower2,Mic,MicOff,Headphones,HeadphoneOff,
   Waves,TreePine,Coffee,Trophy,BusFront,MousePointer2,RotateCcw,Compass,Navigation,
   Smartphone,SlidersHorizontal,CircleHelp,Leaf,Aperture,Kayak,GitPullRequest,ArrowUpRight,
-  DoorOpen,ShoppingBag,Utensils,Wallet,Plus,Minus,UserRound,UsersRound,Copy,Link2,Bird,LogOut,MessageCircle,Hand,Drone,ArrowDown,ChevronsUp,Shirt,PersonStanding,CarFront,Motorbike,Megaphone
+  DoorOpen,ShoppingBag,Utensils,Wallet,Plus,Minus,UserRound,UsersRound,Copy,Link2,Bird,LogOut,MessageCircle,Hand,Drone,ArrowDown,ChevronsUp,Shirt,PersonStanding,CarFront,Motorbike,Megaphone,Bug,Download,Image
 } from 'lucide';
-import {TALK_LABEL} from './voice-keys.js';
+import {MIC_LABEL} from './voice-keys.js';
 import {RecumbentIcon} from './ride-icons.js';
 import {activityPanel,loadActivityPictures} from './activities.js';
 import {BIKES,bikeOf,figures} from './motorcycle-garage.js';
 import {characterPanel,mountProfile} from './character-panel.js';
 import {PLACES} from './places.js';
+import {climateOptions} from './climate-panel.js';
+import {bugReportPanel} from './bug-report.js';
 
 const icons={Footprints,PersonRunning,Bike,ChevronDown,ArrowRight,MapPin,Gamepad2,Info,
-  Volume2,VolumeX,Maximize,Minimize,Settings,Sun,Check,ArrowUp,X,Map,Keyboard,
+  Volume2,VolumeX,Maximize,Minimize,Settings,Sun,Moon,Check,ArrowUp,X,Map,Keyboard,
   Camera,BellRing,Pause,ZoomIn,Play,House,ChevronRight,ChevronLeft,Armchair,
   Landmark,Trees,Sailboat,Castle,BookOpen,FlaskConical,Bell,Telescope,Flower2,Mic,MicOff,Headphones,HeadphoneOff,
   Waves,TreePine,Coffee,Trophy,BusFront,MousePointer2,RotateCcw,Compass,Navigation,
   Smartphone,SlidersHorizontal,CircleHelp,Leaf,Aperture,Kayak,GitPullRequest,ArrowUpRight,
-  DoorOpen,ShoppingBag,Utensils,Wallet,Plus,Minus,UserRound,UsersRound,Copy,Link2,Bird,LogOut,MessageCircle,Hand,Drone,ArrowDown,ChevronsUp,Shirt,PersonStanding,CarFront,Motorbike,Megaphone,RecumbentIcon};
+  DoorOpen,ShoppingBag,Utensils,Wallet,Plus,Minus,UserRound,UsersRound,Copy,Link2,Bird,LogOut,MessageCircle,Hand,Drone,ArrowDown,ChevronsUp,Shirt,PersonStanding,CarFront,Motorbike,Megaphone,Bug,Download,Image,RecumbentIcon};
 export const $=sel=>document.querySelector(sel),all=sel=>Array.from(document.querySelectorAll(sel));
 export function icon(name,size=20,width=1.875){
   return createElement(icons[name],{width:size,height:size,'stroke-width':width,'aria-hidden':'true'}).outerHTML
@@ -130,17 +132,18 @@ function controls(touch){
     ${line('Change mode','Tap a travel icon')}
     ${line('See yourself from behind','Tap the standing person')}
     ${line('Drive a car','Stand by a car and tap Drive')}
+    ${line('Drive at the posted limit / faster','Push the stick up / past the stick')}
     ${line('Find a landmark','Tap the minimap')}
     ${line('Games & activities','Tap the gamepad')}
     ${line('Invite friends','Tap the two people')}
-    ${line('Proximity voice','Tap Open mic or Voice pill · Hold to talk')}
+    ${line('Proximity voice','Tap Mic off / Mic on (nearby players within 35 m)')}
     ${line('Field goals','Tap Kick field goals at Camp Randall')}
     ${line('Bowling','Tap Bowl at the Sett at Union South')}
     ${line('Cornhole','Tap Play cornhole on the Alumni Park lawn')}
     ${line('Wave or dance','Tap the hand or Friends → Gestures')}
     ${line('Enter or leave','Tap the door prompt')}
     ${line('Sit or stand','Tap the chair prompt')}
-    ${line('Ride the bus','Tap Get on at a University Avenue stop')}
+    ${line('Ride the bus','Tap Get on when a bus is at its stop')}
     ${line('Pool in Der Stiftskeller','Tap Play pool')}
     ${line('Food & shops','Tap a counter or pause')}
     ${line('Eat or drink','Bag · Hold · Eat or Drink')}
@@ -150,7 +153,7 @@ function controls(touch){
     ${line('Launch or land a drone','Tap the drone')}
     ${line('Save a photo','Tap the camera')}
     ${line('Focus a photo','Tap the subject')}
-    ${line('Pause or adjust settings','Tap pause')}`:`
+    ${line('Pause or adjust settings','Tap the gear')}`:`
     ${line('Move',key('W','A','S','D')+' or '+key('↑','←','↓','→'))}
     ${line('Look around','Drag the view or '+key('Q','E'))}
     ${line('Look up or down',key('PgUp','PgDn'))}
@@ -163,11 +166,12 @@ function controls(touch){
     ${line('Get on the motorcycle',key('7'))}
     ${line('See yourself from behind',key('C'))}
     ${line('Get in or out of a car',key('Enter'))}
+    ${line('Drive at the posted limit / faster',key('W')+' / '+key('W','Shift'))}
     ${line('Brake / bell or horn',key('Space')+' / '+key('R'))}
     ${line('Map / photo',key('M')+' / '+key('P'))}
     ${line('Launch or land a drone',key('U'))}
     ${line('Friends / wave',key('V')+' / '+key('Y'))}
-    ${line('Voice: hold to talk / open mic',key(TALK_LABEL)+' / '+key('Shift',TALK_LABEL))}
+    ${line('Open / close mic (proximity voice)',key(MIC_LABEL))}
     ${line('Field goals at Camp Randall',key('Enter'))}
     ${line('Bowling at Union South',key('Enter'))}
     ${line('Cornhole in Alumni Park',key('Enter'))}
@@ -234,12 +238,7 @@ export function page(key,{origin,settings,audio,touch,area,character,race,flock,
           <option value="off" ${settings.rays==='off'?'selected':''}>Off</option>
         </select>
       </label>
-      <label class="quality">Sunlight
-        <select aria-label="Sunlight" id="sunlight">
-          <option value="morning" ${settings.afternoon?'':'selected'}>Morning</option>
-          <option value="afternoon" ${settings.afternoon?'selected':''}>Late afternoon</option>
-        </select>
-      </label>
+      ${climateOptions(settings)}
       <small id="sunlight-status" role="status"></small>
       ${optionRow('Sound','Lake, birds, footsteps, bike and motorcycle','sound',audio.enabled)}
       ${volumeRow('bg-volume','Background sound',settings.bgVolume,100)}
@@ -259,15 +258,18 @@ export function page(key,{origin,settings,audio,touch,area,character,race,flock,
       ${pauseRow('Character','character','Shirt')}
       ${pauseRow('Controls','help','Gamepad2')}
       ${pauseRow('Settings','options','Settings')}
+      ${pauseRow('Report a bug','bug','Bug')}
       ${pauseRow('About','about','Info')}
       ${pauseRow('Back to title','home','House')}`];
+    case 'bug':return ['Report a bug',bugReportPanel(icon)];
     case 'about':return ['Madverse',`<div class="about">
       <p>Madverse takes its name from Madison and metaverse. It’s a shared campus you can visit with friends, wherever you live now. <a target="_blank" rel="noopener noreferrer" href="https://odysa.github.io/madverse/watch/">Watch 30 seconds of gameplay</a>.</p>
       <p>Remember a shortcut to class or a favorite seat by the lake? <a target="_blank" rel="noopener noreferrer" href="https://github.com/odysa/madverse/issues/new?template=campus-detail.yaml">Share a campus detail</a> or <a target="_blank" rel="noopener noreferrer" href="https://github.com/odysa/madverse">contribute on GitHub</a>.</p>
       <p>The outdoor world uses mapped streets, paths, shorelines and building footprints, together with elevation and tree data. Architecture, vegetation, people and weather are artistic reconstructions. The title image is an illustration.</p>
-      <p class="note">An independent game, unaffiliated with the University of Wisconsin–Madison. Routes are for play only.</p>
+      <p class="note">An independent game, unaffiliated with the University of Wisconsin–Madison or Metro Transit. Routes are for play only.</p>
       <div class="sources">Map data © <a target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a target="_blank" rel="noopener noreferrer" href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a><br>
-      Elevation and lidar from USGS 3DEP · Materials from <a target="_blank" rel="noopener noreferrer" href="https://polyhaven.com/">Poly Haven</a> · Made with Three.js</div>
+      Bus times from <a target="_blank" rel="noopener noreferrer" href="https://www.cityofmadison.com/metro/routes-schedules">Metro Transit, City of Madison</a>, scheduled and not live<br>
+      Elevation and lidar from USGS 3DEP · Materials from <a target="_blank" rel="noopener noreferrer" href="https://polyhaven.com/">Poly Haven</a> · Live weather by <a target="_blank" rel="noopener noreferrer" href="https://open-meteo.com/">Open-Meteo</a> (<a target="_blank" rel="noopener noreferrer" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) · Made with Three.js</div>
       </div>`];
     case 'error':return ['Couldn’t load campus',`<p class="problem"></p><button class="primary" data-do="reload">${icon('RotateCcw')}Try again</button>`];
   }
@@ -287,7 +289,8 @@ export function showPage(name,context,back=false){
     const files=[['Credits & licenses','credits.txt'],['Campus data','world/campus.gz'],
       ['Height grid','world/height.gz'],['Horizon','world/backdrop.gz'],
       ['Shore trees','world/groves.gz'],['N Henry Street','world/henry.gz'],
-      ['Morning light','world/light.gz'],['Afternoon light','world/afternoon.gz']];
+      ['Morning light','world/light.gz'],['Afternoon light','world/afternoon.gz'],
+      ['Bus routes','world/bus-lines.gz'],['Bus times','world/bus-times.gz']];
     for(const [label,path] of files){
       if(path!=='credits.txt')row.append(' · ');
       const a=document.createElement('a');

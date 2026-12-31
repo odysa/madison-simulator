@@ -112,6 +112,7 @@ void main(){
       base*=1.+resolved*(.101*ledge-.133*smoothstep(.823,.997,cell.y));
     }
     base=mix(base,sash,windowTile.a);
+    nightGlow=litRoom(hash12(floor(vUv)+floor(n.xz*6.)))*windowTile.a*.62;
   }else if(isMasonry(id,n)){
     base*=distantStone(id,id==-34.||id==-41.?vUv:wallPlane(vP,n));
   }else if(isRoof(id,n)){
@@ -164,6 +165,7 @@ void main(){
       float bar=max(coverage.x,coverage.y);
       pane=mix(pane,litAt(frame,n,frameExposure(vP,n,bar,.88),vP),bar*.973);
     }
+    nightGlow=litRoom(seed)*.55;
     gl_FragColor=vec4(fogged(pane,vP),1.);
     return;
   }else if(id<=-16.&&id>=-29.){
@@ -194,6 +196,7 @@ void main(){
     pane=lateReflection(pane,ray,n)*(.74+.16*hash12(floor(vUv)));
     glass=k.x*k.y;
     base=mix(base,pane,glass);
+    nightGlow=litRoom(hash12(floor(vUv)))*glass*.7;
   }
   else if(id==-6.)base*=.994;
   else if(id==-11.&&base.r<.36)base=mix(base,vec3(.118,.311,.281),.41);
@@ -203,11 +206,13 @@ void main(){
 
   // Matte reflected daylight, with the same ambient and sun colours as
   // nearby limestone. Consult only the cached outer shadow cascade.
-  float sh=shadeOn>.5?outsideShadow(vP,n):1.;
+  float sh=(shadeOn>.5?outsideShadow(vP,n):1.)*directPower();
+  nightGlow*=1.-snowOn(n,vP);
   if(id==0.||(id<=-16.&&id>=-29.)){
     gl_FragColor=vec4(fogged(litAt(base,n,sh,vP),vP),1.);
     return;
   }
+  base=snowed(base,n,vP);
   float nl=max(dot(n,sun),0.);
   float up=n.y*.5+.5;
   float late=lowSun();

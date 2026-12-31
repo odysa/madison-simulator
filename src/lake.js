@@ -190,7 +190,7 @@ function marineFinish(light){
       }
       // Keep the backlit, translucent sails warm without bleaching out
       // the woven cloth or erasing seams and competition markings.
-      vec3 sailLight=mix(vec3(.743+.367*diffuse),
+      vec3 sailLight=mix(vec3(.743+.367*diffuse*sunlit),
         vec3(.584,.596,.637)+vec3(.478,.352,.187)*diffuse*(.22+.78*sunlit),shoreLate);
       color=base*sailLight*(.931+.128*cloth-.173*seam);
       color+=vec3(.088,.067,.049)*rim*sunlit;
@@ -1190,7 +1190,7 @@ class Wake{
       float shoreLate=lowSun();
       vec3 c=mix(vec3(.024,.106,.153),mix(vec3(.884,.936,.991),vec3(.858,.817,.751),shoreLate),
         foam/max(.01,weight));
-      gl_FragColor=vec4(c,v.w*min(.71,weight));
+      gl_FragColor=vec4(climateLit(c,cameraPosition),v.w*min(.71,weight));
     }`,{depthWrite:false,transparent:true,side:T.FrontSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
     const m=new T.Mesh(g,shader);m.name='Wake ripples';
     m.frustumCulled=false;m.renderOrder=47;group.add(m)

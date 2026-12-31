@@ -106,9 +106,10 @@ void main(){
   vUv=uv;vTint=tint;
   gl_Position=projectionMatrix*viewMatrix*vec4(vPosition,1.);
 }`;
-const scene=common+relief+varyings+`
+const scene=`uniform vec3 rider;
+#define VIEW_EYE rider
+`+common+relief+varyings+`
 uniform vec2 direction;
-uniform vec3 rider;
 vec3 toWorld(vec3 p){
   vec2 a=direction;
   return vec3(a.x*p.x-a.y*p.z,p.y,a.y*p.x+a.x*p.z);
@@ -121,7 +122,7 @@ float spread=0.;
 vec3 around(vec3 r,float sh,float satin){
   vec3 noise=tex(31.,r.xz*1.13+.165*r.y).rgb;
   float t=r.y+.051*(noise.r-.5),late=lowSun();
-  vec3 sky=mix(skybox(r),mix(vec3(.731,.806,.901),vec3(.841,.762,.655),late),min(1.,.126+satin*satin*.874+3.*spread));
+  vec3 sky=mix(skybox(r),climateSkyAt(mix(vec3(.731,.806,.901),vec3(.841,.762,.655),late),r),min(1.,.126+satin*satin*.874+3.*spread));
   vec3 road=mix(vec3(.170,.160,.150),vec3(.62,.60,.565),.75*sh+.19*noise.r);
   vec3 trees=mix(vec3(.108,.101,.08),vec3(.50,.33,.13),smoothstep(.389,.759,noise.r));
   vec3 land=mix(road,vec3(.084,.091,.104),smoothstep(-.493,-.072,t));
@@ -144,8 +145,8 @@ vec3 behind(vec3 r,float sh){
   // Crowns of different heights, with light and shade in the leaves.
   float turn=atan(r.z,r.x),crown=tex(31.,vec2(turn*1.27,.31)).g;
   vec2 leaf=tex(31.,vec2(turn*3.1,r.y*2.6)).rg;
-  vec3 air=mix(skybox(r),mix(vec3(.731,.806,.901),vec3(.841,.762,.655),lowSun()),.25);
-  vec3 wood=mix(vec3(.17,.19,.10),vec3(.55,.33,.12),smoothstep(.38,.66,.55*crown+.45*leaf.g));
+  vec3 air=mix(skybox(r),climateSkyAt(mix(vec3(.731,.806,.901),vec3(.841,.762,.655),lowSun()),r),.25);
+  vec3 wood=bareTwigs(seasonLeaf(mix(vec3(.17,.19,.10),vec3(.55,.33,.12),smoothstep(.38,.66,.55*crown+.45*leaf.g))));
   wood*=(.42+.9*leaf.r)*smoothstep(-.05,.05,r.y)*(.62+.38*sh);
   float ridge=.05+.17*crown+.05*(leaf.g-.5);
   // Widths of lines are taken before the early way out, they are undefined after it.
@@ -225,10 +226,10 @@ void main(){
     c=mix(c,mirrored(around(r,sh,.25),red),.07+.50*fres)+shine*sh*(.62*pow(a,170.)+.06*pow(a,22.));
   }else if(id==15.){
     float real=at.x>0.?rearShown.x:rearShown.y;
-    c=real<1.?behind(normalize(r),sh):vec3(0.);
+    c=real<1.?climateLit(behind(normalize(r),sh),pos):vec3(0.);
     if(real>0.)c=mix(c,rearward(r,at.x>0.),real);
     c=ownArm(c,at,sh);
-    c=mix(c,vec3(.70,.76,.82),.06);
+    c=mix(c,vec3(.70,.76,.82)*climateTone(),.06);
     vec2 q=abs(uv-.5);
     c*=1.-.35*smoothstep(.43,.50,max(q.x,q.y));
   }else if(id==17.){
@@ -249,7 +250,11 @@ void main(){
   if(!cloth&&id!=17.&&id!=15.&&id!=1.)ao*=mix(.42,1.,smoothstep(shade.x,shade.y,at.y));
   c*=ao;
   c/=1.+max(vec3(0.),c-.87)*.87;
-  gl_FragColor=vec4(c,1.);
+  // The dash has its own light.
+  if(id==17.)nightGlow=c*.5;
+  lampSide=N;
+  // The street in a mirror was already lit for this hour.
+  gl_FragColor=vec4(id==15.?c:climateLit(c,pos),1.);
 }`;
 // A curved sheet of clear plastic. Only its edge and its sheen can be seen.
 const pane=scene+`
@@ -275,7 +280,8 @@ void main(){
     float dark=max(smoothstep(.16,.18,-vUv.y),smoothstep(.03,.07,fwidth(vUv.y)));
     c=mix(vec3(.62,.67,.68)*(.55+.45*sh)+glare()*sh*.3*pow(a,20.),vec3(.12,.14,.15),dark);alpha=.85;
   }
-  gl_FragColor=vec4(c,min(.92,alpha));
+  lampSide=N;
+  gl_FragColor=vec4(climateLit(c,pos),min(.92,alpha));
 }`;
 
 export class MotorcycleCockpit{
@@ -305,8 +311,6 @@ export class MotorcycleCockpit{
   wear(id){
     if(!this.arms.wear(id))return;
     race(this.arms.visitor.shader,this.bike.jacket);
-    // No haze between the eyes and one's own sleeves, wherever the ride goes.
-    this.arms.visitor.shader.uniforms.haze={value:0};
     this.machine.add(this.arms.mesh);this.uniforms.dressed.value.set(...this.stance.forearm).multiplyScalar(.025)
   }
   // Bars, brake lever and throttle hand. Angles in radians, the others 0..1.

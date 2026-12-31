@@ -67,7 +67,7 @@
 body:has(dialog[open],#photo:not([hidden])) :is(#chat-preview,#chat-bubbles){display:none}
 @media(pointer:coarse),(max-width:780px){
   #chat-preview{
-    --lift:176px;width:min(308px,calc(100% - 2 * var(--edge) - 66px));
+    --lift:calc(176px + var(--stick-y));width:min(308px,calc(100% - 2 * var(--edge) - 66px));
     font-size:13.5px;border-radius:15px
   }
   #chat-preview li:nth-last-child(n+3),#chat-preview kbd{display:none}
@@ -77,17 +77,17 @@ body:has(dialog[open],#photo:not([hidden])) :is(#chat-preview,#chat-bubbles){dis
   .chat-bubble{font-size:14px;padding:7px 11px}
 }
 @media(max-width:665px) and (orientation:portrait){
-  #chat-preview{--lift:122px}
-  #hud:has(#door-actions button:not([hidden]),#hint.visible) #chat-preview{--lift:176px}
+  #chat-preview{--lift:calc(122px + var(--stick-y))}
+  #hud:has(#door-actions button:not([hidden]),#hint.visible) #chat-preview{--lift:calc(176px + var(--stick-y))}
   #hud.sail:not(.flying) #chat-preview{--lift:clamp(224px,100vh - 256px,247px)}
-  body:has(#toast.visible) #hud #chat-preview{--lift:214px}
+  body:has(#toast.visible) #hud #chat-preview{--lift:calc(214px + var(--stick-y))}
 }
 @media(max-height:540px) and (orientation:landscape){
-  #chat-preview{--lift:119px;width:min(284px,41vw);font-size:13px}
+  #chat-preview{--lift:calc(119px + var(--stick-y));width:min(284px,41vw);font-size:13px}
   #chat-preview li:nth-last-child(n+3){display:none}
   .chat-bubble bdi{-webkit-line-clamp:2}
 }
-@media(max-height:445px) and (orientation:landscape),(max-width:665px) and (max-height:600px){
+@media(max-height:445px) and (orientation:landscape),(pointer:coarse) and (max-height:470px) and (orientation:landscape),(max-width:665px) and (max-height:600px){
   #chat-preview{font-size:13px;grid-template-columns:32px minmax(0,1fr) 38px}
   #chat-preview .chat-open{min-height:44px;font-size:0;gap:0}
   #chat-preview .chat-close{grid-column:3;grid-row:1;width:38px}
@@ -104,13 +104,21 @@ body:has(dialog[open],#photo:not([hidden])) :is(#chat-preview,#chat-bubbles){dis
   #hud:not(.bike,.flying,.fishing,.sail){--run-clearance:calc(var(--atlas-diameter) + 90px)}
 }
 @media(pointer:coarse){
-  #hud:not(.bike,.flying,.fishing,.sail){--run-clearance:188px}
+  #hud:not(.bike,.flying,.fishing,.sail){--run-clearance:calc(188px + var(--stick-y))}
 }
 @media(max-width:665px),(max-height:540px) and (orientation:landscape){
-  #hud:not(.bike,.flying,.fishing,.sail){--run-clearance:169px}
+  #hud:not(.bike,.flying,.fishing,.sail){--run-clearance:calc(169px + var(--stick-y))}
 }
 @media(max-width:665px) and (orientation:portrait){
-  #hud:not(.bike,.flying,.fishing,.sail):has(#hint.visible,#door-actions button:not([hidden])){--run-clearance:233px}
+  #hud:not(.bike,.flying,.fishing,.sail):has(#hint.visible,#door-actions button:not([hidden])){--run-clearance:calc(233px + var(--stick-y))}
+}
+@media(pointer:coarse) and (orientation:landscape) and (min-width:640px) and (min-height:380px) and (max-height:470px){
+  #hud:not(.bike,.flying,.fishing,.sail){--run-clearance:calc(103px + var(--stick-y))}
+  #hud:not(.bike,.flying,.fishing,.sail) #chat-preview{left:calc(var(--edge) + var(--stick-x) + 95px)}
+  #chat-preview{--lift:calc(103px + var(--stick-y))}
+}
+@media(pointer:coarse) and (orientation:landscape) and (min-width:640px) and (min-height:350px) and (max-height:379px){
+  #chat-preview{--lift:calc(103px + var(--stick-y))}
 }
 @media(max-height:379px),(max-width:465px) and (max-height:449px){
   #hud:not(.bike,.flying,.fishing,.sail){--run-clearance:0px}
@@ -168,14 +176,14 @@ body:has(dialog[open],#photo:not([hidden])) :is(#chat-preview,#chat-bubbles){dis
 .chat-feedback:has([role=status]:empty) small:not(.near-limit){display:none}
 #world-chat .chat-feedback{order:-1}
 @media(max-width:750px),(max-height:570px){
-  #world-chat{bottom:calc(var(--btm) + 132px);width:min(306px,100vw - 2 * var(--edge))}
+  #world-chat{bottom:calc(var(--btm) + var(--stick-y) + 132px);width:min(306px,100vw - 2 * var(--edge))}
 }
 @media(max-height:480px) and (orientation:landscape){
   #world-chat{bottom:calc(var(--btm) + 56px);width:clamp(232px,40vw,306px)}
   #world-chat-log{max-height:min(96px,21dvh)}
 }
 @media(pointer:coarse) and (max-height:480px) and (orientation:landscape){
-  #world-chat{left:calc(var(--edge) + 103px);width:min(280px,100vw - 2 * var(--edge) - 215px)}
+  #world-chat{left:calc(var(--edge) + var(--stick-x) + 103px);width:min(280px,100vw - 2 * var(--edge) - var(--stick-x) - 215px)}
 }
 @media(max-width:920px){
   body:has(#tools [data-do=chat]:not([hidden])) #compass{display:none}

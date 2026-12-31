@@ -8,6 +8,8 @@ import {DistantShadow} from './distant-shadow.js';
 import {clamp,unpack} from './geo.js';
 import {webp} from './game-assets.js';
 import {loadSheets} from './texture-loader.js';
+import {BEAMS,climateUniforms,climateField,climateSky} from './climate-shader.js';
+import {BAKED_SUN} from './climate.js';
 
 export async function getImage(path,compact=false){
   return webp((compact?'art/compact/':'art/')+path+'.webp')
@@ -40,6 +42,9 @@ export async function loadDetails(compact,worker){
 // Color is authored in display space. Ambient sky fill, direct sun, distance
 // haze and the warm highlights are kept consistent across all world surfaces.
 export const common=radiance+`
+#ifndef VIEW_EYE
+#define VIEW_EYE cameraPosition
+#endif
 precision highp sampler2DArray;
 precision highp sampler2DShadow;
 uniform sampler2DArray palette;
@@ -56,20 +61,23 @@ uniform float time;
 uniform float shadeOn;
 uniform float haze;
 uniform float highQuality;
+uniform vec2 skyTurn;
+${climateUniforms}
 vec4 tex(float id,vec2 uv){return texture(palette,vec3(uv,id));}
 float hash12(vec2 p){
   vec3 a=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
   a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);
 }
 float sat(float v){return clamp(v,0.,1.);}
-float lowSun(){return 1.-smoothstep(.275637,.601815,sun.y);}
-// Rotate the environment so its sun, the directional light and all the
-// reflected highlights agree. Stretch only elevation to a Wisconsin fall sun.
-vec3 skybox(vec3 ray){
+float lowSun(){return (1.-smoothstep(.275637,.601815,sun.y))*(1.-keyLight.z);}
+${climateField}
+${climateSky}
+// skyTurn rotates the environment so its sun, the directional light and all
+// the reflected highlights agree. Only elevation is stretched.
+vec3 clearSky(vec3 ray){
   float late=lowSun();
-  // Both HDR fields are oriented from the measured brightest pixel.
-  float u=mix(.247748,-.07816840,late)+atan(ray.x,-ray.z)*.1591549431;
-  float v=atan(max(0.,ray.y)*mix(1.469,.7159,late),max(.000001,length(ray.xz)))*.63661977;
+  float u=skyTurn.x+atan(ray.x,-ray.z)*.1591549431;
+  float v=atan(max(0.,ray.y)*skyTurn.y,max(.000001,length(ray.xz)))*.63661977;
   float drift=.0043*sin(time*.0048)*(1.-smoothstep(.48,.941,dot(ray,sun)));
   vec3 a=textureLod(skyDome,vec2(u+drift,v),.02).rgb;
   float vivid=1.-smoothstep(.54,.89,a.r);
@@ -84,15 +92,17 @@ vec3 skybox(vec3 ray){
       +vec3(.138,.097,.044)*pow(side,487.);
     a=mix(a,vec3(.974,.814,.663),horizon*.213);
   }
-  return mix(a,mix(vec3(.812,.864,.916),vec3(.991,.821,.659),late),.327*(1.-smoothstep(.0,.14,v)));
+  a=mix(a,mix(vec3(.812,.864,.916),vec3(.991,.821,.659),late),.327*(1.-smoothstep(.0,.14,v)));
+  return a;
 }
+vec3 skybox(vec3 ray){return climateSkyAt(climate.x>=.85||climate.y>=1.?vec3(0.):clearSky(ray),ray);}
 vec3 fogged(vec3 c,vec3 pos){
-  vec3 ray=pos-cameraPosition;
+  vec3 ray=pos-VIEW_EYE;
   float d=max(0.,length(ray)-7.);
   float sunSide=pow(max(0.,dot(normalize(ray),sun)),5.);
   vec3 sky=mix(vec3(.805,.867,.918),vec3(1.,.92,.77),sunSide*.72);
   sky=mix(sky,mix(vec3(.746,.779,.801),vec3(.988,.782,.579),.25+.75*sunSide),lowSun());
-  return mix(c,sky,sat(1.-exp(-d*haze)));
+  return mix(climateLit(c,pos),atmosphere(sky,ray/max(.001,length(ray))),sat(1.-exp(-d*(haze+keyLight.w))));
 }
 float outsideShadow(vec3 pos,vec3 normal){
   vec3 q=(outsideVP*vec4(pos+normal*.154,1.)).xyz*.5+.5;
@@ -109,12 +119,12 @@ float outsideShadow(vec3 pos,vec3 normal){
   }
   return mix(.04+.96*cover,1.,fade);
 }
-float visibility(vec3 pos,vec3 normal){
+float sunReaching(vec3 pos,vec3 normal){
   if(shadeOn<.5)return 1.;
   vec3 q=(sunVP*vec4(pos+normal*.023,1.)).xyz*.5+.5;
   // Drive the near->far shadow blend from continuous camera distance so
   // 8 m shadow-box snaps never teleport the crossfade across walls ahead.
-  float camDist=length(pos.xz-cameraPosition.xz);
+  float camDist=length(pos.xz-(VIEW_EYE).xz);
   float distFade=highQuality>.5?smoothstep(42.,58.,camDist):0.;
   float boxFade=smoothstep(highQuality>.5?.43:.338,.495,max(abs(q.x-.5),abs(q.y-.5)));
   float fade=max(distFade,boxFade);
@@ -154,6 +164,10 @@ float visibility(vec3 pos,vec3 normal){
   }
   return mix(k*.25,distant,fade);
 }
+float visibility(vec3 pos,vec3 normal){
+  float power=directPower();
+  return power<=0.?0.:sunReaching(pos,normal)*power;
+}
 vec3 lit(vec3 col,vec3 n,float sh){
   float face=dot(n,sun);
   vec3 fill=mix(vec3(.505,.554,.64),vec3(.481,.518,.578),lowSun())*(.91+.131*n.y+.061*face);
@@ -161,6 +175,8 @@ vec3 lit(vec3 col,vec3 n,float sh){
   return col*(fill+direct);
 }
 vec3 litAt(vec3 col,vec3 n,float sh,vec3 p){
+  lampSide=n;
+  col=snowed(col*(1.-.24*dampness(n)),n,p);
   float face=dot(n,sun);
   vec3 fill=mix(vec3(.505,.554,.64),vec3(.481,.518,.578),lowSun())*(.91+.131*n.y+.061*face);
   vec3 direct=mix(vec3(.68,.59,.475),vec3(.795,.589,.354),lowSun())*pow(max(0.,face),.683)*sh;
@@ -231,6 +247,7 @@ void main(){
     glass=mix(glass*(.82+.31*r),sky,panes*(.18+.39*fres));
     if(r>.91 && f.y>.33 && f.y<.73)glass=mix(glass,vec3(.95,.76,.48),panes*.26);
     glossy=win.a*panes;strength*=1.-win.a;
+    nightGlow=litRoom(r)*win.a*panes;
     base=mix(base,glass,win.a);
     base*=.9+.1*smoothstep(0.,.21,uv.y);
   }else if(id>0.){
@@ -271,12 +288,12 @@ void main(){
     if(id==11.)base*=.809+.265*smoothstep(.02,.42,vUv.y);
   }
   float shadow=visibility(vP,n);
-  vec3 result=litAt(base,n,shadow,vP);
+  vec3 result;
   if(roughLayer>=0.&&roughLayer<24.)result=surfaceShading(base,n,vP,shadow,matUV,roughLayer,strength,gloss);
   else if(id>=48.&&id<=60.){
     vec3 vein=surfaceNormal(vP,n,dot(base,vec3(.3,.56,.14)),.00185);
     result=daylight(base,vein,vP,shadow,.631,.925,.216);
-  }
+  }else result=litAt(base,n,shadow,vP);
   result=mix(result,base,.52*glossy);
   gl_FragColor=vec4(fogged(result,vP),1.);
 }`;
@@ -306,12 +323,17 @@ export function cutoutMaterial(u,v,f){
   };
   return m
 }
+// Offsets come from the measured brightest pixel of each photograph.
+const PHOTOGRAPHED={
+  morning:{sun:BAKED_SUN.morning,turn:.247748,stretch:1.469},
+  afternoon:{sun:BAKED_SUN.afternoon,turn:-.0781684,stretch:.7159}
+};
 export class Light {
   constructor(renderer,palette,quality,world=null,bounce=null,options=palette.userData){
     this.renderer=renderer;this.compact=!!options.compact;
     this.world=world;this.states=[];
     this.afternoon=!!options.afternoon;
-    this.sun=new T.Vector3();this.orient(this.afternoon);
+    this.sun=new T.Vector3();
     this.shadowCamera=new T.OrthographicCamera(-36,36,36,-36,1,270);
     this.shadowCamera.layers.set(1);
     const {field,rect}=loadLighting(world,bounce);
@@ -321,9 +343,16 @@ export class Light {
       skyField:field,probeRect:rect,microContrast:{value:1},
       palette:{value:palette},closeTex:{value:options.closeTex},reliefMap:{value:options.reliefMap},skyDome:{value:options.skies},sun:{value:this.sun},time:{value:0},sunVP:{value:new T.Matrix4()},
       shadows:{value:null},blockers:{value:null},texel:{value:0},shadeOn:{value:1},haze:{value:.00114},highQuality:{value:1},
+      skyTurn:{value:new T.Vector2()},climate:{value:new T.Vector4(0,0,0,0)},foliageYear:{value:new T.Vector4(0,0,0,0)},
+      keyLight:{value:new T.Vector4(0,0,0,0)},dusk:{value:new T.Vector4(0,1,0,0)},
+      lampMap:{value:null},lampRect:{value:new T.Vector4()},
+      beamAt:{value:Array.from({length:BEAMS},()=>new T.Vector4(0,0,0,0))},
+      beamTo:{value:Array.from({length:BEAMS},()=>new T.Vector3(0,0,1))},
       leafWake:{value:Array.from({length:6},()=>new T.Vector4(0,0,-999,0))},
       leafVel:{value:new T.Vector2(0,0)}
     };
+    this.aim(BAKED_SUN[this.afternoon?'afternoon':'morning']);
+    this.distantSun=this.sun.clone();
     this.distant=new DistantShadow(world,this.u);
     this.solid=material(this.u,objVert,objFrag);
     this.depth=material({},`
@@ -350,10 +379,31 @@ export class Light {
     this.u.closeTex.value=closeTex;
     Object.assign(this.u.palette.value.userData,{reliefMap,closeTex})
   }
-  orient(afternoon){
-    if(afternoon)this.sun.set(-.86397629,.27563736,.42138939);
-    else this.sun.set(.654203,.601815,.458079);
-    this.sun.normalize()
+  orient(afternoon,direction=BAKED_SUN[afternoon?'afternoon':'morning']){
+    this.sun.set(...direction).normalize()
+  }
+  // Keep the photographed sun behind the direct light.
+  aim(direction){
+    const photo=this.afternoon?PHOTOGRAPHED.afternoon:PHOTOGRAPHED.morning;
+    this.orient(this.afternoon,direction);
+    const [x,y,z]=photo.sun,{x:X,y:Y,z:Z}=this.sun;
+    const turned=(Math.atan2(x,-z)-Math.atan2(X,-Z))/(2*Math.PI);
+    const stretch=(y/Math.hypot(x,z))/(Y/Math.hypot(X,Z));
+    this.u.skyTurn.value.set(photo.turn+turned,photo.stretch*T.MathUtils.clamp(stretch,.35,2.6))
+  }
+  setScene(scene){
+    const {climate,foliageYear,keyLight,dusk}=this.u,before=this.sun.clone(),bare=foliageYear.value.x;
+    this.aim(scene.key);
+    climate.value.set(scene.cloud,scene.night,scene.snow,scene.wet);
+    foliageYear.value.set(scene.bare,scene.green,scene.fresh,1-scene.litter);
+    keyLight.value.set(1-scene.power,+scene.moonlit,scene.moonlit?1:scene.cloud,scene.fog);
+    dusk.value.set(scene.dusk.x,scene.dusk.z,scene.dusk.strength,0);
+    // Rebuild the near shadow map when the sun or foliage changes, and keep
+    // the distant cascade cached until the sun moves by roughly a degree.
+    if(scene.bare!==bare||this.sun.distanceToSquared(this.distantSun)>.0003){
+      this.distant.cell=null;this.distantSun.copy(this.sun)
+    }
+    if(!this.sun.equals(before)||scene.bare!==bare)this.last=null
   }
   // Swap all three resources together. Geometry, route, actor positions
   // and uniform wrappers stay live while a different environment loads.
@@ -375,13 +425,13 @@ export class Light {
       this.states[slot]=[sky,loadLighting(this.world,illumination).field.value,trees]
     }
     if(this.pending!==request)return;
-    this.afternoon=afternoon;this.orient(afternoon);
+    this.afternoon=afternoon;this.aim(BAKED_SUN[afternoon?'afternoon':'morning']);
     [u.skyDome.value,u.skyField.value,crowns.value]=this.states[slot];
     for(const texture of this.states[slot])texture.needsUpdate=true;
     // Keep decoded images for a return visit but release the inactive
     // GPU copies. The opposite sun also invalidates both shadow maps.
     for(const t of prior)t?.dispose();
-    this.distant.cell=null;this.last=null
+    this.distant.cell=null;this.last=null;this.distantSun.copy(this.sun)
   }
   setQuality(q){
     this.distant.setQuality(q);
@@ -401,7 +451,7 @@ export class Light {
     this.last=null
   }
   updateShadow(scene,pos,force=false){
-    // The sun is stationary, so the depth map only needs redrawing when
+    // The sun rarely moves, so the depth map only needs redrawing when
     // the player travels. Anchoring its center avoids shivering edges.
     const step=this.u.highQuality.value>.5?8:9;
     const x=Math.round(pos.x/step)*step,z=Math.round(pos.z/step)*step,y=Math.round(pos.y/6)*6;
@@ -413,18 +463,14 @@ export class Light {
     this.u.sunVP.value.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
     this.distant.update(this.renderer,pos,this.sun,this.plants?.uniforms.trees.value);
     this.renderer.setRenderTarget(this.target);
-    const touched=this.shadowMaterials??=[];
+    const touched=[];
     scene.traverseVisible(o=>{
       if(!o.isMesh||!cam.layers.test(o.layers))return;
-      touched.push(o,o.material);o.material=o.userData.depth||this.depth;
+      touched.push([o,o.material]);o.material=o.userData.depth||this.depth;
     });
-    try{this.renderer.render(scene,cam)}
-    catch(error){this.last=null;throw error}
-    finally{
-      for(let i=0;i<touched.length;i+=2)touched[i].material=touched[i+1];
-      touched.length=0;
-      this.renderer.setRenderTarget(null)
-    }
+    this.renderer.render(scene,cam);
+    for(const [o,m] of touched)o.material=m;
+    this.renderer.setRenderTarget(null)
   }
 }
 

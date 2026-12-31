@@ -89,7 +89,7 @@
 }
 @media(max-width:665px) and (min-height:450px) and (orientation:portrait){
   body:has(#hud:not(.flying,.fishing,[hidden]) #nav:is(.hunting,.flock-route):not([hidden])) #toast{
-    bottom:calc(var(--btm) + 166px);padding:8px 12px;font-size:13px
+    bottom:calc(var(--btm) + var(--stick-y) + 166px);padding:8px 12px;font-size:13px
   }
 }
 @media(max-height:540px) and (orientation:landscape) and (max-width:665px){

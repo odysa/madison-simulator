@@ -1,5 +1,6 @@
 import {RAD} from './geo.js';
 import {signalPhase,signalTime} from './road-controls.js';
+import {roadLamp} from './road-lamps.js';
 
 // The south curb of University also carries an eastbound cycle track.
 // Keep each pole in the narrow gap between the two, off both crosswalks.
@@ -114,8 +115,19 @@ function head(m,lod,x,y,z,ns,overhead){
   }
 }
 
+const OVERHEAD=5.872,UPRIGHT=3.81;
+const northSouth=o=>Math.abs(Math.cos(o.a))>.707;
+// The upright head hangs on the curb side of its pole.
+const uprightAt=o=>[(o.arm?-Math.sign(o.arm):o.reverse?-1:1)*.463,o.bracket?.025:.154];
+// The lit lens of each head, in the space of its pole. Stage 0 is red.
+export function litLenses(o,eastWest,southNorth){
+  const stage=northSouth(o)?southNorth:eastWest,step=spacing*(stage-1),[x,z]=uprightAt(o);
+  const lenses=[{x,y:UPRIGHT-step,z,stage}];
+  if(o.arm)lenses.push({x:o.arm+step,y:OVERHEAD,z:.295,stage});
+  return lenses
+}
 export function crossing(m,o,lod){
-  const arm=o.arm||0,top=arm?6.36:4.86,ns=Math.abs(Math.cos(o.a))>.707;
+  const arm=o.arm||0,top=arm?6.36:4.86,ns=northSouth(o);
   const n=[9,6,4][lod];
   m.cyl(0,top*.5-.083,0,arm?.115:.084,top+.166,steel,n,arm?.075:.061,0,lod!==2);
   if(lod<2){
@@ -137,16 +149,18 @@ export function crossing(m,o,lod){
       const f=i/ties;
       tube([arm*f,lower(f),0],[arm*f,upper(f),0],.033)
     }
-    head(m,lod,arm,5.872,.295,ns,true)
+    head(m,lod,arm,OVERHEAD,.295,ns,true)
   }
-  // Mount the vertical face on the curb side of the pole. The brackets
-  // keep the black plate clear of the galvanized post at every angle.
-  const side=arm?-Math.sign(arm):o.reverse?-1:1,x=side*.463;
+  // The brackets keep the black plate clear of the post at every angle.
+  const [x,front]=uprightAt(o);
   if(lod<2)for(const h of [3.276,4.344]){
     m.box(x*.5,h,-.066,.469,.072,.051,base);
     m.box(x,h,-.061,.063,.066,.061,yellow)
   }
-  head(m,lod,x,3.81,o.bracket?.025:.154,ns,false);
+  head(m,lod,x,UPRIGHT,front,ns,false);
+  if(o.lamp!=null){
+    m.at(o.x,o.y,o.z,o.lamp);roadLamp(m,lod,top);m.at(o.x,o.y,o.z,o.a)
+  }
   if(o.walk==null||lod===2)return;
   m.at(o.x,o.y,o.z,o.walk);
   if(o.bracket){

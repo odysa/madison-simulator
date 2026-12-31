@@ -43,7 +43,10 @@ varying float vTile,lens;
 varying vec2 flush;
 uniform float time;
 uniform float highQuality;
+uniform vec4 foliageYear;
 void main(){
+  // A bare tree keeps its limbs, which belong to the trunk mesh.
+  if(tile>47.5&&tile<69.5&&foliageYear.x>.5){gl_Position=vec4(2.,2.,2.,1.);return;}
   vec3 pos=position;
   lens=clamp(projectionMatrix[1][1]*.625,1.,8.);
   vTile=tile;vUv=uv;vN=normal;vColor=tint;
@@ -110,7 +113,10 @@ void main(){
   // can be less than a millimetre apart on a kilometre-scale coordinate.
   // Interpolate relative to the camera for stable surface derivatives.
   vDelta=pos-cameraPosition;
-  gl_Position=projectionMatrix*viewMatrix*vec4(pos,1.);
+  vec4 clip=projectionMatrix*viewMatrix*vec4(pos,1.);
+  if(tile>35.15&&tile<35.4&&projectionMatrix[3][3]<.5&&dot(vDelta,vDelta)>1056.25)
+    clip.z=abs(clip.w)*2.+1.;
+  gl_Position=clip;
 }`;
 const frag=common+physicallyBased+leafModel+twigDistance+`
 uniform sampler2D trees;
@@ -221,35 +227,42 @@ void main(){
     sampleCol.rgb*=vec3(.831,.913,.853)+sampleCol.a*vec3(.168,.095,.138);
     cut=.572-.159*smoothstep(11.,74.,apparent);
     float closePine=1.-smoothstep(12.,40.,apparent);
-    // Break up conifer bough cards into radiating needle tufts, serrated
-    // needle-tip silhouettes, and grazing-angle edge softening.
-    vec3 px=dFdx(vDelta),py=dFdy(vDelta);
-    vec2 du=dFdx(vUv),dv=dFdy(vUv);
-    vec3 surf=normalize(cross(px,py));
-    float face=abs(dot(surf,view));
-    sampleCol*=mix(1.,smoothstep(.08,.36,face),closePine*.78);
-    vec2 off=vec2(vUv.x-.41016,vUv.y);
-    float sgn=off.x>=0.?1.:-1.;
-    vec2 nDir=normalize(vec2(sgn*.76,.65));
-    vec2 nPerp=vec2(-nDir.y,nDir.x);
     vec3 org=tex(31.,vUv*2.75).rgb-.5;
-    float across=dot(off,nPerp)+org.x*.042;
-    float along=dot(off,nDir)+org.y*.035;
-    float fine1=sin(across*195.+along*14.+org.z*4.5);
-    float fine2=sin(across*315.-along*22.+org.x*6.2);
-    pineRib=(fine1*.62+fine2*.38)*closePine;
-    pineTip=smoothstep(.12,.85,abs(off.x)*1.9+vUv.y*.45)*closePine;
-    float fringe=smoothstep(.18,.48,sampleCol.a)*(1.-smoothstep(.58,.92,sampleCol.a));
-    cut-=pineRib*.145*fringe+org.y*.055*fringe;
-    cut+=closePine*.038;
-    float lum=dot(sampleCol.rgb,vec3(.25,.67,.08))/max(.12,sampleCol.a);
-    vec3 tA=normalize(px*dv.y-py*du.y+vec3(1e-5)),tB=normalize(py*du.x-px*dv.x+vec3(1e-5));
-    vec3 needleT=normalize(tA*nPerp.x+tB*nPerp.y);
-    vec3 lGrad=tA*dFdx(lum)+tB*dFdy(lum);
-    normal=normalize(normal+needleT*(pineRib*.52)+clamp(lGrad*12.,vec3(-.55),vec3(.55))*closePine);
+    if(closePine>0.){
+      // Break up conifer bough cards into radiating needle tufts, serrated
+      // needle-tip silhouettes, and grazing-angle edge softening.
+      vec3 px=dFdx(vDelta),py=dFdy(vDelta);
+      vec2 du=dFdx(vUv),dv=dFdy(vUv);
+      vec3 surf=normalize(cross(px,py));
+      float face=abs(dot(surf,view));
+      sampleCol*=mix(1.,smoothstep(.08,.36,face),closePine*.78);
+      vec2 off=vec2(vUv.x-.41016,vUv.y);
+      float sgn=off.x>=0.?1.:-1.;
+      vec2 nDir=normalize(vec2(sgn*.76,.65));
+      vec2 nPerp=vec2(-nDir.y,nDir.x);
+      float across=dot(off,nPerp)+org.x*.042;
+      float along=dot(off,nDir)+org.y*.035;
+      float fine1=sin(across*195.+along*14.+org.z*4.5);
+      float fine2=sin(across*315.-along*22.+org.x*6.2);
+      pineRib=(fine1*.62+fine2*.38)*closePine;
+      pineTip=smoothstep(.12,.85,abs(off.x)*1.9+vUv.y*.45)*closePine;
+      float fringe=smoothstep(.18,.48,sampleCol.a)*(1.-smoothstep(.58,.92,sampleCol.a));
+      cut-=pineRib*.145*fringe+org.y*.055*fringe;
+      cut+=closePine*.038;
+      float lum=dot(sampleCol.rgb,vec3(.25,.67,.08))/max(.12,sampleCol.a);
+      vec3 tA=normalize(px*dv.y-py*du.y+vec3(1e-5)),tB=normalize(py*du.x-px*dv.x+vec3(1e-5));
+      vec3 needleT=normalize(tA*nPerp.x+tB*nPerp.y);
+      vec3 lGrad=tA*dFdx(lum)+tB*dFdy(lum);
+      normal=normalize(normal+needleT*(pineRib*.52)+clamp(lGrad*12.,vec3(-.55),vec3(.55))*closePine);
+    }else{
+      float fringe=smoothstep(.18,.48,sampleCol.a)*(1.-smoothstep(.58,.92,sampleCol.a));
+      cut-=org.y*.055*fringe;
+    }
     sampleCol.rgb*=mix(vec3(.78,.88,.74),vec3(1.),smoothstep(.35,.88,sampleCol.a));
     sampleCol.rgb*=.89+.16*pineRib+.08*org.z*closePine;
   }
+  // Only the lines of twigs stay in a distant crown without leaves.
+  if(distant&&foliageYear.x>.01)cut+=foliageYear.x*(.12+.5*smoothstep(.3,.62,softNoise(vUv*vec2(170.,120.))));
   if((vTile>39.5&&vTile<43.5)||(vTile>73.5&&vTile<75.5)){
     // Fade riverbank and garden shrubs smoothly before their 16 m landscape
     // cells stream out (39 / 59 / 79 m) so ground bushes never pop abruptly.
@@ -259,12 +272,16 @@ void main(){
   float alpha=solidNeedle?smoothstep(32.,18.,d):maskEdge(sampleCol.a,cut);
   if(alpha<.018)discard;
   vec3 vP=vDelta+cameraPosition;
+  bool broadleaf=vTile>29.5&&vTile<31.5||vTile>47.5&&vTile<69.5;
   vec3 leaf=vColor*sampleCol.rgb;
+  if(broadleaf)leaf=seasonLeaf(leaf);
   if(distant){
+    leaf=bareTwigs(leaf);
     leaf*=mix(vec3(.68,.75,.81),vec3(1.125,1.134,.998),vUv.y);
     if(vUv.y<.29&&sampleCol.r<.5)leaf=mix(leaf,sampleCol.rgb,.73);
   }else{
     leaf/=max(.104,sampleCol.a);
+    if(!broadleaf&&(vTile<34.5||vTile>35.5)&&vTile>.5)leaf=seasonTurf(leaf);
     vec3 n=normalize(normal);
     if(spray||blade){
       float sh=visibility(vP,leafReceiver(vN));
@@ -275,6 +292,7 @@ void main(){
     else {
       // Keep the needle, grass and flower materials independent of the
       // thin leaf treatment applied to broadleaf trees and woody shrubs.
+      leaf=mix(leaf,vec3(.88,.9,.94),.55*snowOn(vec3(n.x,abs(n.y)+.3,n.z),vP));
       float front=dot(n,sun);
       float sh=visibility(vP,n);
       float forward=max(0.,dot(-view,sun));

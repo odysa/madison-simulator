@@ -37,7 +37,7 @@ assert.equal(budget.diffuse(2,false,false,false),78000);
 
 // A photo preview can stop after eight settling frames, before cameraStill.
 // Check the actual uniforms on the move, throughout settling and at capture.
-const u={afternoon:{value:0}},light={u:{rayHeader:{value:{x:2}},rayAtlas:{value:{userData:{}}}}};
+const u={afternoon:{value:0},directPower:{value:1}},light={u:{keyLight:{value:{x:0,z:0}},rayHeader:{value:{x:2}},rayAtlas:{value:{userData:{}}}}};
 const rays=new RayLight({u,light,rayBudget:budget,layer:{},image:{width:1708,height:960},
   renderer:{setRenderTarget(){},render(){}}},()=>({}),'');
 for(let i=0;i<=8;i++){

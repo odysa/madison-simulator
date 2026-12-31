@@ -90,7 +90,7 @@ export class SharedCars{
       const a=p.yaw*Math.PI/180;
       car.distance+=Math.hypot(car.x-p.x,car.z-p.z);
       car.braking=Number(Math.abs(p.forward)<.1);
-      car.x=p.x;car.z=p.z;car.dx=Math.sin(a);car.dz=-Math.cos(a);car.speed=p.forward
+      car.x=p.x;car.z=p.z;car.foot=p.y;car.dx=Math.sin(a);car.dz=-Math.cos(a);car.speed=p.forward
     }
   }
 }

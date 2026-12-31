@@ -10,6 +10,7 @@ export const axle=.7;        // from the rider to each axle, on a wheelbase of 1
 export const bodyRadius=.4;  // against posts, trees and walls
 export const berthReach=200;
 export const mph=.44704;
+export const unposted=25;      // mph where no limit is listed, as in most of the city
 const level=.56;             // same tolerance as the railings in overpasses.js
 const easing=2.5;            // slowing down for a lower limit, m/s²
 
@@ -194,13 +195,15 @@ export class Streets{
     }
   }
   // The speed to hold here, so that the motorcycle is down to a lower limit when it gets there,
-  // and rolls to a stop where the street ends.
-  cruise(s,x,z,yaw){
+  // and rolls to a stop where the street ends. A car may drive on from there.
+  cruise(s,x,z,yaw,stops=true){
     const sign=Math.sin(yaw*RAD)*s.u-Math.cos(yaw*RAD)*s.v>=0?1:-1;
     const f=clamp((x-s.a)*s.u+(z-s.b)*s.v,0,s.length);
     let speed=s.mph*mph;
-    for(const [next,d] of this.ahead(s,f,sign))speed=Math.min(speed,next?
-      Math.hypot(next.mph*mph,Math.sqrt(2*easing*d)):Math.sqrt(2*easing*Math.max(0,d-axle-kerb))+.5);
+    for(const [next,d] of this.ahead(s,f,sign)){
+      if(next)speed=Math.min(speed,Math.hypot(next.mph*mph,Math.sqrt(2*easing*d)));
+      else if(stops)speed=Math.min(speed,Math.sqrt(2*easing*Math.max(0,d-axle-kerb))+.5)
+    }
     return speed
   }
   // The nearest clear lane within reach, on the right-hand side and facing with its traffic. On a

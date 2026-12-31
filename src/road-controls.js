@@ -7,7 +7,12 @@ import {stopApproaches} from './stops.js';
 // three seconds of amber followed by three seconds of all-red clearance.
 export const SIGNAL_CYCLE=66;
 const wrap=t=>t-SIGNAL_CYCLE*Math.floor(t/SIGNAL_CYCLE);
-const phaseClock=(time,axis,offset)=>wrap(time-offset-(axis==='EW'?0:40));
+let shift=0;
+/** Sets the signals to Madison time, so that every visitor sees the same
+ *  lamps: seconds to add to the clock of the game. */
+export const tuneSignals=s=>{shift=s};
+const phaseClock=(time,axis,offset)=>
+  wrap(time+shift-offset-(axis==='EW'?0:40));
 export function signalPhase(time,axis,offset=0){
   const t=phaseClock(time,axis,offset),green=axis==='EW'?34:20;
   return t<green?'green':t<green+3?'amber':'red';

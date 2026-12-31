@@ -101,7 +101,7 @@
 }
 @media(orientation:landscape) and (max-height:540px){
   #hud.inside .indoor-visits:has(#pool-near:not([hidden])){bottom:calc(var(--btm) + 61px)}
-  #hud.carrying.inside .indoor-visits:has(#pool-near:not([hidden])){left:calc(50% - 29px)}
+  #hud.carrying.inside .indoor-visits:has(#pool-near:not([hidden])){left:calc(50% - 29px + var(--stick-x) / 2)}
   #hud.inside .indoor-visits:has(#pool-near:not([hidden])) .market-visit kbd{display:none}
 }
 @media(orientation:landscape) and (max-width:559px){

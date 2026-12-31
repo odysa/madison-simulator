@@ -98,7 +98,8 @@ void main(){
   vec2 margin=min(st,1.-st);
   float lip=.189*smoothstep(.065,.38,edge)*smoothstep(.0,.017,min(margin.x,margin.y));
   float alpha=smoothstep(.11,.77,leaf.a);
-  gl_FragColor=vec4(mix(rim,color,alpha),mix(lip,1.,alpha));
+  if(hash12(floor(vec2(specimen,p.x*.5)))<foliageYear.w)discard;
+  gl_FragColor=vec4(climateLit(mix(rim,color,alpha),p),mix(lip,1.,alpha));
 }`;
 
 // At most one small, local batch. This is a child of the displaced water

@@ -3,6 +3,9 @@
  * and BRDF terms are evaluated in linear space. The rest of the pipeline
  * currently exchanges display-referred colours. */
 export const physicallyBased=`
+#ifndef VIEW_EYE
+#define VIEW_EYE cameraPosition
+#endif
 uniform sampler2DArray reliefMap;
 vec4 properties(float id,vec2 uv){
   return texture(reliefMap,vec3(uv,id));
@@ -31,7 +34,11 @@ float smith(float nv,float nl,float a){
   return .5/max(.00001,nl*sqrt(nv*nv*(1.-a2)+a2)+nv*sqrt(nl*nl*(1.-a2)+a2));
 }
 vec3 daylight(vec3 base,vec3 n,vec3 p,float shade,float rough,float cavity,float gloss){
-  vec3 v=normalize(cameraPosition-p);
+  lampSide=n;
+  float damp=dampness(n);
+  base=snowed(base*(1.-.27*damp),n,p);
+  rough=mix(rough,.3,.72*damp);gloss=mix(gloss,.92,.7*damp);
+  vec3 v=normalize(VIEW_EYE-p);
   vec3 h=normalize(v+sun);
   float nv=max(.033,dot(n,v)),nl=max(0.,dot(n,sun)),nh=max(0.,dot(n,h));
   float vh=max(0.,dot(v,h));
@@ -64,7 +71,7 @@ vec3 daylight(vec3 base,vec3 n,vec3 p,float shade,float rough,float cavity,float
   return sqrt(max(vec3(0.),diffuse+highlight+env));
 }
 vec3 surfaceShading(vec3 base,vec3 n,vec3 p,float shade,vec2 uv,float id,float strength,float gloss){
-  float d=distance(cameraPosition,p);
+  float d=distance(VIEW_EYE,p);
   float amount=1.-smoothstep(13.,84.,d);
   vec4 data=properties(id,uv);
   vec3 bumped=texturedNormal(p,n,uv,data.xy,strength*amount);

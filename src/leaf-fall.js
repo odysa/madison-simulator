@@ -152,6 +152,7 @@ offsets.push(faces.length);
 const vertex=sodHeight+`
 uniform float time;
 uniform vec3 sun;
+uniform vec4 foliageYear;
 uniform vec4 leafWake[6];
 uniform vec2 leafVel;
 attribute vec4 leafOrigin,form,axis,leafColor;
@@ -171,6 +172,8 @@ float rest(vec2 p){
   return h;
 }
 void main(){
+  // Raked, rotted or under the snow outside fall.
+  if(fract(axis.z*7.137)<foliageYear.w){gl_Position=vec4(2.,2.,2.,1.);return;}
   vec2 q=position.xy;
   vec2 right=form.xy,along=vec2(-right.y,right.x);
   float phase=axis.z,fold=axis.w;

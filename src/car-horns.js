@@ -16,9 +16,20 @@ export class Horns{
     if(this.loud)this.quiet();
     this.waited=0;this.due.clear();this.loud=false
   }
+  // The buses that wait for a car, as the traffic of its lane.
+  buses({lanes}){
+    return (this.cars.game.life.traffic.buses?.near??[]).filter(b=>b.why==='car'&&!b.door).flatMap(b=>{
+      const [front]=b.boxes,lane=lanes.find(l=>{
+        const at=l.at(l.project(front.x,front.z));
+        return Math.hypot(at.x-front.x,at.z-front.z)<SAME_LANE&&at.dx*front.dx+at.dz*front.dz>.7
+      });
+      return lane?[{...front,lane,bus:true,id:b.id,seed:b.id,speed:b.speed,dwell:0}]:[]
+    })
+  }
   // Standing vehicles in the player's lane, nearest first.
   queue(car){
-    return (this.cars.flow?.units??[]).map(v=>{
+    const {flow}=this.cars;
+    return (flow?[...flow.units,...this.buses(flow)]:[]).map(v=>{
       const u=v.x-car.x,w=v.z-car.z;
       return {v,behind:-(u*car.dx+w*car.dz),aside:Math.abs(w*car.dx-u*car.dz)}
     }).filter(({v,behind,aside})=>v.speed<STILL&&v.dwell<=0&&!v.around&&aside<SAME_LANE&&behind>CAR.half&&behind<BEHIND&&
@@ -35,8 +46,8 @@ export class Horns{
     }
     return this.cars.roomAhead(car,false)<BLOCKED_AHEAD
   }
-  update(time,dt){
-    const car=this.cars.current;
+  /** `car` is what the player drives or rides. */
+  update(time,dt,car){
     if(!car||Math.abs(car.speed)>STILL){
       if(car)car.excused=false;
       return this.reset()
@@ -47,9 +58,10 @@ export class Horns{
     if(car.excused)return this.reset();
     this.waited+=dt;
     queue.forEach(({v,behind},i)=>{
-      if(!this.due.has(v))this.due.set(v,this.waited+PATIENCE+i*JOIN);
-      if(this.waited<this.due.get(v))return;
-      this.due.set(v,this.waited+AGAIN[0]+Math.random()*AGAIN[1]);
+      const who=v.id??v;
+      if(!this.due.has(who))this.due.set(who,this.waited+PATIENCE+i*JOIN);
+      if(this.waited<this.due.get(who))return;
+      this.due.set(who,this.waited+AGAIN[0]+Math.random()*AGAIN[1]);
       this.honk({bus:v.bus,seed:v.seed,distance:behind,long:this.loud&&Math.random()<OFTEN_LONG,first:!this.loud});
       this.loud=true
     })

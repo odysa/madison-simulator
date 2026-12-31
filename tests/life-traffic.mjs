@@ -1,4 +1,5 @@
 // node tests/life-traffic.mjs
+// The cars. The buses have their own tests: bus-late.mjs and bus-street.mjs.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
@@ -54,7 +55,7 @@ function overlaps(u,v){
     Math.abs(x*a.dz-z*a.dx)<a.width+c*b.width+s*b.half;
   return test(u,v)&&test(v,u)
 }
-let passes=0,boardings=0,queues=0;
+let passes=0,queues=0;
 for(let i=0;i<5200;i++){
   const t=12+i*.05;
   const blocked=t>31&&t<114;
@@ -67,22 +68,18 @@ for(let i=0;i<5200;i++){
       assert.notEqual(signalPhase(t,v.lane.axis),'red','entry on red');
       passes++
     }
-    if(v.dwell>0){
-      assert.ok(v.bus&&v.speed<.06);
-      assert.ok(v.lane.berths.some(b=>Math.abs(b.s-v.s)<.032));
-      boardings++
-    }
+    assert.ok(!v.bus&&!v.dwell,'buses come from bus-fleet.js');
     if(v.reason==='queue')queues++;
     assert.ok(v.speed>=0&&v.speed<11.18)
   }
 }
-assert.ok(passes>120&&queues>100&&boardings>100);
+assert.ok(passes>120&&queues>100,`${passes} ${queues}`);
 for(const v of flow.units)assert.ok(v.distance>387,'stuck after a blocked intersection');
 
 // A walker or bicycle crosses the approach. Check the reaction before
 // impact, the stopping distance and the restart after they clear it.
-for(const vehicle of ['inner','bus']){
-  const sim=new TrafficFlow(w),v=sim.units.find(a=>a.lane.track===vehicle);
+{
+  const sim=new TrafficFlow(w),v=sim.units.find(a=>a.lane.track==='inner');
   const person={...v.lane.at(v.s+v.half+19),vx:0,vz:0,radius:.621};
   const start=v.s;
   let stopped=false;
@@ -112,21 +109,26 @@ for(const speed of [1.25,4.6]){
 const scene=new T.Scene(),light={u:{},sun:new T.Vector3(.62,.64,.47)};
 const camera=new T.PerspectiveCamera(65,1.8,.07,10500);
 const traffic=new Traffic(scene,w,light,{uniforms:{wisconsin:{value:null}}});
+// Cars only: with real buses this test would depend on the time of day.
+traffic.buses={update(){},share(){},near:[]};
 const users=new Map();
 camera.position.set(38,2.6,6);traffic.update(camera,12,.02,1,users);
 assert.ok(!traffic.group.visible&&!traffic.flow,'unnecessary lakefront work');
-camera.position.set(-8,w.floor(-8,403)+1.69,403);
-camera.rotation.set(0,-1.96,0,'YXZ');
+// beside a car on University Avenue, looking west
+traffic.group.visible=true;traffic.begin(12);
+const car=traffic.flow.units.find(v=>v.lane.track==='inner');
+camera.position.set(car.x+12,w.floor(car.x+12,car.z-3)+1.69,car.z-3);
+camera.rotation.set(0,1.4,0,'YXZ');
 traffic.update(camera,12,0,1,users);
-const bus=traffic.flow.units[0];
-assert.ok(bus.detail&&bus.mesh.visible&&bus.mesh.geometry.groups.length===2);
-assert.equal(bus.ride.w,1);
+assert.ok(car.detail&&car.mesh.geometry.groups.length===2);
 assert.ok(traffic.shadows.mesh.visible&&traffic.shadows.geometry.drawRange.count);
-for(let i=1;i<=96;i++)traffic.update(camera,12+.05*i,.05,1,users);
-assert.ok(bus.ride.x>1&&bus.ride.w===0);
-camera.position.x=bus.x;camera.position.z=bus.z;
-traffic.update(camera,16.8,0,1,users);
-assert.ok(!bus.mesh.visible,'walk-through camera obscured');
+const turned=car.ride.x;
+let time=12;
+while(car.ride.x<turned+1&&time<90)traffic.update(camera,time+=.05,.05,1,users);
+assert.ok(car.ride.x>=turned+1,'wheels turn');
+camera.position.x=car.x;camera.position.z=car.z;
+traffic.update(camera,time,0,1,users);
+assert.ok(!car.mesh.visible,'walk-through camera obscured');
 
 // Exercise the actual camera and student adapter with a stationary
 // person, and check a pedestrian bridge isn't treated as a roadblock.
@@ -153,7 +155,7 @@ for(const q of [0,1,2]){
   assert.ok(!traffic.group.visible)
 }
 for(const v of traffic.flow.units)for(const detail of [false,true])traffic.model(v,detail);
-assert.equal(traffic.geometry.size,10);
+assert.equal(traffic.geometry.size,8);
 let bytes=0;
 for(const g of traffic.geometry.values()){
   for(const attribute of [...Object.values(g.attributes),g.index]){

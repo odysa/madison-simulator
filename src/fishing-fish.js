@@ -48,10 +48,12 @@ void main(){
   gl_Position=projectionMatrix*viewMatrix*q;
 }`;
 
-const fragment=common+relief+`
+const fragment=`varying vec3 eye;
+#define VIEW_EYE eye
+`+common+relief+`
 uniform float onWater,species,rows,shoulder,immersion;
 uniform vec2 flecks;
-varying vec3 world,eye,N,color,rest;
+varying vec3 world,N,color,rest;
 varying vec2 st;
 varying float skin;
 
@@ -196,6 +198,7 @@ void markings(inout vec3 c,float x,float h,float y,vec2 pos,vec3 grain){
 }
 
 void main(){
+  exposedSurface=0.;
   float id=floor(skin+.5);
   vec3 n=normalize(N);
   vec3 V=normalize(eye-world),base=color;
@@ -370,7 +373,8 @@ void main(){
     c+=vec3(.198,.197,.172)*lip;
   }
   c/=1.+.87*max(vec3(0.),c-.873);
-  gl_FragColor=vec4(c,1.);
+  lampSide=n;
+  gl_FragColor=vec4(onWater>.5?fogged(c,world):climateLit(c,world),1.);
 }`;
 // One mesh follows the caught fish, from a breach in the world pass
 // through a close view in the net and finally back into moving water.

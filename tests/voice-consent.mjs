@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {VoiceController} from '../src/voice.js';
 
 const prompts=[];
+const toasts=[];
 Object.defineProperty(globalThis,'navigator',{configurable:true,value:{
   mediaDevices:{getUserMedia:()=>new Promise(resolve=>prompts.push(resolve))}
 }});
@@ -14,10 +15,19 @@ const ctx={
   createMediaStreamSource:()=>({connect(){},disconnect(){}}),
   createAnalyser:()=>({disconnect(){}})
 };
-const voice=new VoiceController();
+const voice=new VoiceController({toast:(msg,ms,sym)=>toasts.push({msg,ms,sym})});
 voice.mixer.ensureContext=async()=>ctx;
-const room={setLocalAudioTrack(track){this.track=track}};
+const room={setLocalAudioTrack(track){this.track=track},enableDirect(){this.direct=true}};
 voice.attach(room);
+
+// Joining a room never requests the microphone until the player explicitly opens mic.
+assert.equal(voice.mode,'off');
+assert.equal(voice.micOpen,false);
+assert.equal(prompts.length,0);
+
+// Removed Push-to-Talk mode is rejected cleanly.
+assert.equal(await voice.setMode('ptt'),false);
+assert.equal(prompts.length,0);
 
 // Switching off before Web Audio is ready must not even request a mic.
 const before=voice.setMode('open');
@@ -36,47 +46,59 @@ assert.equal(voice.mode,'off');
 assert.equal(voice.micTrack,null);
 assert.equal(room.track,null);
 
-// A stale grant must not supersede a newer mode or stop its stream.
-const open=voice.setMode('open');
+// Clicking toggle while permission is pending cancels cleanly and stops late grants.
+const opening=voice.toggle();
 await Promise.resolve();
-const ptt=voice.setMode('ptt');
-const duplicate=voice.setMode('ptt');
+assert.equal(prompts.length,1);
+assert.equal(await voice.toggle(),true);
+const cancelled=grant(prompts.shift());
+assert.equal(await opening,false);
+assert.ok(cancelled.stopped);
+assert.equal(voice.mode,'off');
+
+// 1-click Mic on -> Mic off (stays listening) -> Mic on (no re-prompt) -> Leave voice.
+toasts.length=0;
+const firstOpen=voice.toggle();
+const duplicate=voice.setMode('open');
 await Promise.resolve();
-assert.equal(prompts.length,2);
-const latest=grant(prompts.pop());
-assert.ok(await ptt);
+assert.equal(prompts.length,1);
+const live=grant(prompts.shift());
+assert.ok(await firstOpen);
 assert.ok(await duplicate);
-const stale=grant(prompts.shift());
-assert.equal(await open,false);
-assert.ok(stale.stopped);
-assert.equal(room.track,latest);
-assert.equal(latest.stopped,false);
-assert.equal(latest.enabled,false);
-assert.equal(voice.mode,'ptt');
-voice.setPtt(true);
-assert.ok(latest.enabled);
-voice.setPtt(false);
-assert.equal(latest.enabled,false);
-await voice.setMode('open');
-assert.ok(latest.enabled);
-assert.equal(voice.preferredMode,'open');
-assert.equal(voice.toggleTalkMode(),true);
-assert.equal(voice.mode,'ptt');
-assert.equal(latest.enabled,false);
-assert.equal(voice.toggleTalkMode(),true);
 assert.equal(voice.mode,'open');
-assert.ok(latest.enabled);
-voice.setDeafened(true);
-assert.equal(voice.toggleTalkMode(),false);
-voice.setDeafened(false);
-const switching=voice.setMode('ptt');
-assert.equal(latest.enabled,false);
-await switching;
-voice.detach();
-assert.ok(latest.stopped);
+assert.equal(voice.micOpen,true);
+assert.equal(room.track,live);
+assert.equal(live.stopped,false);
+assert.equal(live.enabled,true);
+assert.equal(toasts.length,1);
+assert.match(toasts[0].msg,/nearby.*35\s*m/i);
+
+// Closing mic mutes immediately without disconnecting audio or re-prompting.
+assert.equal(await voice.toggle(),true);
+assert.equal(voice.mode,'listen');
+assert.equal(voice.enabled,true);
+assert.equal(voice.micOpen,false);
+assert.equal(live.enabled,false);
+assert.equal(live.stopped,false);
+assert.equal(prompts.length,0);
+
+// Re-opening mic re-enables immediately without calling getUserMedia again and reminds about 35 m range.
+assert.equal(await voice.toggle(),true);
+assert.equal(voice.mode,'open');
+assert.equal(voice.micOpen,true);
+assert.equal(live.enabled,true);
+assert.equal(prompts.length,0);
+assert.equal(toasts.length,2);
+assert.match(toasts[1].msg,/nearby.*35\s*m/i);
+
+// Leave voice disconnects completely and stops the hardware mic track.
+assert.equal(await voice.setMode('off'),true);
+assert.ok(live.stopped);
+assert.equal(voice.mode,'off');
+assert.equal(voice.micTrack,null);
+assert.equal(room.track,null);
 
 // Leaving and immediately rejoining the same room invalidates old grants.
-voice.attach(room);
 const old=voice.setMode('open');
 await Promise.resolve();
 voice.detach();
@@ -110,14 +132,25 @@ assert.equal(world.listening,false);
 assert.equal(voice.captureNode,null);
 assert.equal(voice.mode,'off');
 
-// A failed setup must release the granted stream before listen-only fallback.
+// A failed setup must release the granted stream before listen-only fallback,
+// and toggling mic again retries microphone acquisition.
 ctx.createAnalyser=()=>{throw new Error('audio context closed')};
-const failed=voice.setMode('ptt');
+const failed=voice.setMode('open');
 await Promise.resolve();
 const broken=grant(prompts.shift());
 await failed;
 assert.ok(broken.stopped);
 assert.equal(voice.micTrack,null);
 assert.equal(voice.mode,'listen');
+assert.equal(voice.micOpen,false);
+
+const retry=voice.toggle();
+await Promise.resolve();
+assert.equal(prompts.length,1);
+const retried=grant(prompts.shift());
+await retry;
+assert.ok(retried.stopped);
+assert.equal(voice.mode,'listen');
+
 voice.dispose();
-console.log('Voice consent, cancellation, rejoin, capture teardown and mode transitions passed.');
+console.log('Voice consent, 2-state Mic on/off toggle, cancellation, rejoin and capture teardown passed.');

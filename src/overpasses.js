@@ -119,6 +119,14 @@ export function upperLevel(x,z){
   const o=plate(x,z);
   return o?height(o,along(o,x,z)):null;
 }
+// Deck height at (x,z) along the overpass that supports (vx,vz), even when
+// a wheel or shadow sample steps laterally past its railing.
+export function upperSpan(vx,vz,x,z){
+  const o=plate(vx,vz);
+  if(!o)return null;
+  const u=along(o,x,z);
+  return Math.abs(u)<=o.l?height(o,u):null;
+}
 export function upperBlocked(x,z,r,last){
   if(last===undefined)return false;
   if(nearPoint(x,z))return pointBlocked(x,z,r,last);

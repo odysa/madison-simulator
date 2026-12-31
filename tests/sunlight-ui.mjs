@@ -7,7 +7,7 @@ const mobile=process.env.MOBILE==='1';
 const request=mobile?'morning':'afternoon',other=mobile?'afternoon':'morning';
 const base=new URL(process.env.URL||'http://127.0.0.1:5174/');
 const startAt=mobile?'steps':'lakeshore';
-process.env.URL=new URL('?start='+startAt+'&mode=walk&light='+request,base).href;
+process.env.URL=new URL('?start='+startAt+'&mode=walk&season=fall&weather=clear&light='+request,base).href;
 const {browser,page,start,errors,shot,click}=await launch(mobile?390:900,mobile?706:533,mobile);
 const prefix='illum-'+(mobile?'mobile':'desktop')+'-';
 const check=async phase=>{

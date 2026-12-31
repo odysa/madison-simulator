@@ -79,11 +79,11 @@ export class Promenade{
 // figures at fixed heights. A shifted table keeps its occupants with it.
 export function guests(w,company){
   const occupants=[];
-  for(const [x,z,arr] of [
-    [24.2,1.1,[[1,6,.976]]],
-    [45,5.2,[[0,10,1.012],[2,3,.952]]],
-    [35.6,12.8,[[1,14,1.028]]],
-    [43.9,25.2,[[0,17,.993],[2,12,1.024]]]
+  for(const [x,z,nightRank,arr] of [
+    [24.2,1.1,.42,[[1,6,.976]]],
+    [45,5.2,.55,[[0,10,1.012],[2,3,.952]]],
+    [35.6,12.8,.1,[[1,14,1.028]]],
+    [43.9,25.2,.78,[[0,17,.993],[2,12,1.024]]]
   ]){
     const table=w.terraceSeats?.find(p=>dist(x,z,p.x,p.z)<.87);
     if(!table)continue;
@@ -92,7 +92,7 @@ export function guests(w,company){
       const seat=table.seats[i];
       if(!seat)continue;
       const [x,z,angle]=seat;
-      const guest=company(x,z,-angle,style,scale,party.length===0);
+      const guest=company(x,z,-angle,style,scale,party.length===0,nightRank);
       guest.seated=true;guest.tableX=table.x;guest.tableZ=table.z;
       guest.depth=dist(x,z,table.x,table.z);
       guest.look=0;

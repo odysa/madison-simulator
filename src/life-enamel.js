@@ -70,7 +70,9 @@ vec3 clearcoat(vec3 ref,float sunlit){
 void main(){
   float id=floor(-vTile+.5);
   if(id>=20.&&id<=25.){
-    gl_FragColor=vec4(fogged(signalFace(id,vUv),vP),1.);return;
+    vec3 face=signalFace(id,vUv);
+    nightGlow=face*smoothstep(.6,.95,max(face.r,face.g))*(1.-step(.5,min(face.r,face.g)))*.7;
+    gl_FragColor=vec4(fogged(face,vP),1.);return;
   }
   vec3 n=normalize(vN),base=vColor;
   if(id==${-STOP}.&&!gl_FrontFacing)n=-n;

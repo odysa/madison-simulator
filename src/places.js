@@ -74,7 +74,7 @@ export const PLACES = [
   {
     id: 'avenue', name: 'University Avenue', icon: 'BusFront',
     x: -7.2, z: 400.52, yaw: 115, pitch: 0, radius: 21,
-    note: 'Watch a campus bus go by, or follow the sidewalk west to the crossing at North Park Street.'
+    note: 'Watch the city buses go by, or follow the sidewalk west to the crossing at North Park Street.'
   },
   {
     id: 'union', name: 'Union South', icon: 'Coffee',

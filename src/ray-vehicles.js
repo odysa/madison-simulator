@@ -3,6 +3,7 @@ import {rigidModel} from './ray-people.js';
 import {rgb} from './mesh.js';
 import {carPaint} from './life-motor.js';
 import {onGrade} from './life-traffic.js';
+import {plainBody} from './bus-paint.js';
 
 // Reuse the complete far geometry, including the tyres. Behind the player
 // the traffic simulator still updates even if it has culled the body draw.
@@ -26,6 +27,17 @@ function streetModel(traffic,v){
   const model=rigidModel(position.array,colors,g.index.array);
   library.set(key,model);
   return model
+}
+
+// Rays cannot bend a mesh, so each body of a long bus is a model of its own.
+const coaches=new WeakMap();
+function coachModel({all,kind},i){
+  const g=all.shape(kind,false),list=coaches.get(g)??[];coaches.set(g,list);
+  if(!list[i]){
+    const {position,color,ids}=plainBody(g,kind,i>0);
+    list[i]=rigidModel(position,color,ids)
+  }
+  return list[i]
 }
 
 // Preserve the largest panels of sail and gelcoat, taking the cut from the
@@ -68,6 +80,11 @@ export class VehicleField{
         if(d<(v.bus?28:21)**2&&Math.min(v.s,v.lane.length-v.s)>4.5)near.push({d,v})
       }
     }
+    for(const {skin,boxes,fade} of traffic?.buses?.near??[])
+      if(skin&&fade>.5)for(const [i,o] of boxes.entries()){
+        const d=(eye.x-o.x)**2+(eye.z-o.z)**2;
+        if(d<28*28)near.push({d,skin,i})
+      }
     if(eye.y<16)for(const unit of game.lake.fleet){
       const d=unit.boat.position.distanceToSquared(eye);
       if(d<33*33)near.push({d,unit})
@@ -75,8 +92,11 @@ export class VehicleField{
     near.sort((a,b)=>a.d-b.d);
     const pieces=[];
     for(let j=0;j<Math.min(near.length,limit);j++){
-      const {v,unit}=near[j];
-      if(v){
+      const {v,skin,i,unit}=near[j];
+      if(skin){
+        const slot=this.slots[j];skin.along(i,slot);slot.updateMatrix();
+        pieces.push({matrix:slot.matrix,model:coachModel(skin,i)})
+      }else if(v){
         const slot=this.slots[j];
         onGrade(traffic.world,v,slot);slot.updateMatrix();
         pieces.push({matrix:slot.matrix,model:streetModel(traffic,v)})

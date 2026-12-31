@@ -38,6 +38,8 @@ import {updateSailing} from './sailing-scene.js';
 import {SailingBoat} from './sailing-boat.js';
 import {Player} from './player.js';
 import {Drone} from './drone.js';
+import {Precipitation} from './precipitation.js';
+import {NightLights} from './night-lights.js';
 import {DroneCatch} from './drone-catch.js';
 import {Cars} from './cars.js';
 import {ThirdPerson} from './third-person.js';
@@ -63,6 +65,8 @@ function softwareRasterizer(){
   gl.getExtension('WEBGL_lose_context')?.loseContext();
   return soft
 }
+// About three degrees. A smaller step of the sun blends into the last frame.
+const SUN_JUMP=.0027;
 export class Runtime{
   constructor(canvas,state,settings,audio,toast){
     Object.assign(this,{canvas,state,settings,audio,toast});
@@ -115,6 +119,7 @@ export class Runtime{
     light.install(palette);
     light.visitors=visitors;
     light.crowns=loadCrowns(light,crowns);
+    if(this.outlook)light.setScene(this.outlook);
     if(outside)await this.finishOutside(outside);
     if(this.world.summerPiers!==!!this.settings.summerPiers)this.setPiers(this.settings.summerPiers);
     this.ready=true;
@@ -147,6 +152,7 @@ export class Runtime{
     await breathe();
     if(!inside)this.wildlife=new Wildlife(this.scene,world,light);
     this.life=new CampusLife(this.scene,world,light);
+    this.precipitation=new Precipitation(this.scene,light);
     this.player=new Player(world,this.state,this.audio,this.toast);
     this.player.ride.around=()=>{
       const {cars,people}=this.life.around();
@@ -161,6 +167,7 @@ export class Runtime{
     this.bus=new BusRide(this,(text,ms)=>this.toast(text,ms,'BusFront'));
     this.eyes=new T.PerspectiveCamera();
     this.cars=new Cars(this);
+    this.nightLights=new NightLights(this.scene,world,light,this.life,this.cars);
     await breathe();
     this.signs=new Wayfinding(this.scene,world,light);
     this.roads=new Roadside(this.scene,world,light);
@@ -228,6 +235,21 @@ export class Runtime{
   async setAfternoon(enabled){
     await this.light.setAfternoon(!!enabled);
     this.optics.temporal.reset();this.optics.rays.reset();
+    this.force=true
+  }
+  // Season, weather and time of day arrive as one scene, see climate.js.
+  async setOutlook(scene){
+    this.outlook=scene;
+    const {light}=this;
+    if(!light?.crowns)return;
+    const sun=light.sun.clone(),{afternoon}=light;
+    await light.setAfternoon(scene.afternoon);
+    if(this.outlook!==scene)return;
+    const {climate,foliageYear}=light.u;
+    const before=[...climate.value,...foliageYear.value];
+    light.setScene(scene);
+    const changed=[...climate.value,...foliageYear.value].some((v,i)=>Math.abs(v-before[i])>.05);
+    if(changed||light.afternoon!==afternoon||light.sun.distanceToSquared(sun)>SUN_JUMP){this.optics.temporal.reset();this.optics.rays.reset()}
     this.force=true
   }
   setPiers(show){
@@ -389,7 +411,8 @@ export class Runtime{
     const meter=this.optics.u.exposure,target=exposureAt(light,camera.position)*(light.afternoon?1.061:1.);
     const settling=target>meter.value?1.304:2.897;
     meter.value+=((force&&!save)?1:1-Math.exp(-dt*settling))*(target-meter.value);
-    this.leaves.update(x,z,this.settings.reduce);
+    this.leaves.update(x,z,this.settings.reduce||light.u.foliageYear.value.w>0);
+    this.precipitation.update(this.outlook?.falling,q);
     this.regattaMarks?.update(this.time);
     this.flock?.render();
     light.u.time.value=this.time;
@@ -413,6 +436,7 @@ export class Runtime{
     this.solidTraffic.makeWay(dt);
     this.cars.update(camera,this.time,dt,q);
     this.busRiders.update(camera,this.time,dt,q);
+    this.nightLights.update(camera,this.state,!this.thirdPerson.active&&!this.drone.flying);
     this.lake.update(this.time,camera);
     this.wildlife.update(camera,this.time,dt,q);
     const planted=this.landscape.update(x,z,q,force,photo||flying?0:moto?.speed);

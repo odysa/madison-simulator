@@ -67,9 +67,14 @@ try{
         }
         if(play){
           // The readout of a bicycle, then the wider one of the motorcycle, which stays for the rest.
-          for(const moto of [false,true]){
-            hud.classList.toggle('moto',moto);document.querySelector('#limit').hidden=!moto;controls=bounds('#hud .modes');check(controls,'modes of '+(moto?'a motorcycle':'a bicycle'));
-            for(const k of ['#speed','#stick','.shortcuts'])if(overlap(controls,bounds(k)))problems.push('overlap '+k)
+          // A car shows the limit too.
+          for(const vehicle of ['bicycle','car','motorcycle']){
+            const moto=vehicle==='motorcycle',car=vehicle==='car';
+            hud.classList.toggle('moto',moto);hud.classList.toggle('driving',car);document.querySelector('#limit').hidden=!moto&&!car;
+            controls=bounds('#hud .modes');check(controls,'modes of a '+vehicle);
+            const speed=bounds('#speed');check(speed,'speed of a '+vehicle);
+            for(const k of ['#speed','#stick','.shortcuts'])if(overlap(controls,bounds(k)))problems.push('overlap '+k+' of a '+vehicle);
+            for(const k of ['#stick','.shortcuts','#map-thumb'])if(overlap(speed,bounds(k)))problems.push('speed over '+k+' of a '+vehicle)
           }
           // The switch to the view from outside is there on every motorcycle.
           const out=bounds('#view-button');check(out,'view button');if(!out.width)problems.push('no view button');

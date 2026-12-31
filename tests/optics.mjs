@@ -9,7 +9,7 @@ import {Optics} from '../src/optics.js';
 // Exercise the real history and target changes without uploading a campus.
 const renderer={domElement:{width:320,height:180},setRenderTarget(){},render(){}};
 const camera=new PerspectiveCamera(65,16/9,.1,500);
-const optics=new Optics(renderer,new Vector3(0,1,0),false,false,{u:{sunVP:{value:new Matrix4()}}});
+const optics=new Optics(renderer,new Vector3(0,1,0),false,false,{u:{keyLight:{value:{x:0,z:0}},sunVP:{value:new Matrix4()}}});
 optics.reflections.render=optics.rays.render=()=>{};
 const frame=(q,still)=>{
   optics.render(null,camera,0,q,still);
@@ -40,7 +40,7 @@ function makeOptics(color,depth,ext=true){
     getExtension:()=>ext,
     getInternalformatParameter:(_,format)=>Int32Array.from(format===gl.RGBA16F?color:depth)
   };
-  return new Optics({...renderer,getContext:()=>gl},new Vector3(0,1,0),false,false,{u:{sunVP:{value:new Matrix4()}}})
+  return new Optics({...renderer,getContext:()=>gl},new Vector3(0,1,0),false,false,{u:{keyLight:{value:{x:0,z:0}},sunVP:{value:new Matrix4()}}})
 }
 const opt2x=makeOptics([4,2],[4,2]);
 opt2x.reflections.render=opt2x.rays.render=()=>{};
@@ -202,7 +202,7 @@ try{
     scene.add(new T.Mesh(new T.PlaneGeometry(400,400).rotateX(-Math.PI/2),paint),box);
     camera.position.y=1.7;camera.rotation.x=-.1;
     // The shadow map lies elsewhere, which leaves everything here in the sun.
-    const light={u:{shadows:{value:null},sunVP:{value:new T.Matrix4().makeTranslation(9,9,9)}}};
+    const light={u:{keyLight:{value:{x:0,z:0}},shadows:{value:null},sunVP:{value:new T.Matrix4().makeTranslation(9,9,9)}}};
     const views=[];
     for(const [name,q,software,compact] of [['High',2],['Balanced',1],['Performance',0],['Software',1,true],['Phone',2,false,true]]){
       const optics=new Optics(renderer,new T.Vector3(.654,.602,.458),software,compact,light);

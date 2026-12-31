@@ -20,7 +20,7 @@ uniform highp sampler2DShadow shaftDepth;
 uniform mat4 sunVP,rayEye,rayHistoryVP;
 uniform vec3 sun;
 uniform vec2 rayOffset,rayPhase,rayPitch;
-uniform float afternoon,raySamples,rayHistoryWeight,raySun;
+uniform float afternoon,directPower,raySamples,rayHistoryWeight,raySun;
 uniform sampler2D rayHistory;
 ${rayKernel}
 ${coding}
@@ -57,6 +57,7 @@ vec3 firstBounce(vec3 source,vec3 dir,RayHit h){
   float face=dot(h.normal,sun);
   float key=max(.0,face);
   if(h.layer>.5)key+=.57*max(.0,-face);
+  key*=directPower;
   if(key>.005)key*=incident(p,h.normal);
   vec3 daylight=mix(vec3(.968,.853,.695),vec3(1.082,.777,.479),afternoon);
   vec3 sky=mix(vec3(.169,.199,.258),vec3(.157,.173,.218),afternoon);
@@ -255,7 +256,7 @@ export class RayLight{
     u.rayHistory.value=previous.texture;
     u.rayHistoryWeight.value=Math.min(.911,this.frames/(1.+this.frames));
     u.raySamples.value=photo?(software?2:4):q===2&&!software&&!compact?2:1;
-    u.raySun.value=q>0||photo?this.sunStrength:0;
+    u.raySun.value=q>0||photo?this.sunStrength*u.directPower.value:0;
     u.rayPhase.value.set((this.frames*.7548776662)%1,(this.frames*.569840291)%1);
     u.rayEye.value.copy(cam.matrixWorld);
     u.rayOffset.value.set(cam.projectionMatrix.elements[8],cam.projectionMatrix.elements[9]);

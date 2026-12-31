@@ -152,7 +152,7 @@ try{
   });
   await page.keyboard.press('Escape');
   await click('#title [data-do=about]');
-  for(const f of ['credits.txt','campus.gz','height.gz','backdrop.gz','groves.gz','henry.gz','light.gz','afternoon.gz']){
+  for(const f of ['credits.txt','campus.gz','height.gz','backdrop.gz','groves.gz','henry.gz','light.gz','afternoon.gz','bus-lines.gz','bus-times.gz']){
     const selector='#panel a[download="'+f+'"]';
     const type=await page.locator(selector).evaluate(a=>a.href.slice(0,5));
     assert.equal(type,'data:')

@@ -271,12 +271,13 @@ void main(){
   gl_Position=projectionMatrix*viewMatrix*vec4(vPosition,1.);
 }`;
 
-const fragment=common+relief+`
+const fragment=`uniform vec3 rider;
+#define VIEW_EYE rider
+`+common+relief+`
 varying vec3 vPosition,vNormal,vLocal,vTint;
 varying vec2 vUv;
 varying float part;
 uniform vec2 direction;
-uniform vec3 rider;
 ${textiles}
 vec3 toWorld(vec3 p){
   vec2 a=direction;
@@ -290,7 +291,7 @@ vec3 reflected(vec3 r,float sh,float satin){
   vec3 noise=tex(31.,r.xz*1.13+.165*r.y).rgb;
   float t=r.y+.051*(noise.r-.5);
   float late=lowSun();
-  vec3 sky=mix(cloud,mix(vec3(.731,.806,.901),vec3(.841,.762,.655),late),.126+satin*.183);
+  vec3 sky=mix(cloud,climateSkyAt(mix(vec3(.731,.806,.901),vec3(.841,.762,.655),late),r),.126+satin*.183);
   vec3 road=mix(vec3(.191,.159,.124),vec3(.736,.697,.629),.75*sh+.19*noise.r);
   road*=.831+.197*noise.b;
   road*=mix(vec3(1.),mix(vec3(.93,.931,.951),vec3(1.063,.948,.763),sh),late);
@@ -412,7 +413,8 @@ void main(){
   ao*=.873+.127*smoothstep(.025,.059,grip);
   c*=ao;
   c/=1.+max(vec3(0.),c-.87)*.87;
-  gl_FragColor=vec4(c,1.);
+  lampSide=N;
+  gl_FragColor=vec4(climateLit(c,pos),1.);
 }`;
 // Along the sleeve of the gloved hand, in the handlebar's frame.
 const WRIST=[.336,-.174,-.608],ELBOW=[.363,-.361,-.354],SHOULDER=[.381,-.57,-.142];

@@ -1,118 +1,264 @@
 // Surveyed local metres and packed attributes from terrace-wells.js,
-// terrace-botany-stone.js and quay.js. Never display packed radii as RGB.
-import {atan,cameraPosition,float,fwidth,mix,normalWorldGeometry,positionWorld,texture,uv,vec2,vec3} from 'three/tsl';
-import {daylight} from './campus-daylight.js';
+// terrace-botany-stone.js and quay.js. The tree well tint is a vector of
+// two radii and an age, never a colour. The tile indices are local too.
+import {cameraPosition,cameraViewMatrix,float,mix,normalWorldGeometry,positionWorld,
+  sampler,texture,uniform,uv,vec2,vec3,wgslFn} from 'three/tsl';
+import {SurfaceLighting,surfaceLight} from './campus-daylight.js';
+import {fogged} from './campus-climate.js';
+import {reflectionSky} from './game-lake.js';
+import {scannedRelief} from './game-relief.js';
 
-const world=positionWorld.xz;
-const near=positionWorld.sub(cameraPosition).length().smoothstep(8,31).oneMinus();
-function hash(p){
-  const a=p.xyx.mul(vec3(.1031,.103,.0973)).fract(),b=a.add(a.dot(a.yzx.add(33.33)));
-  return b.x.add(b.y).mul(b.z).fract()
+const live=w=>uniform(w.value).onRenderUpdate(()=>w.value);
+const axis=normalWorldGeometry;
+function pair(map){
+  const tex=texture(map.value);
+  return [tex,sampler(tex)]
 }
-export function treeWell(m,u,sizes,relief){
-  const p=uv(),q=p.abs(),root=sizes.x,width=sizes.y,age=sizes.z;
-  const edge=width.sub(q.x.max(q.y)),px=fwidth(p).length().mul(.42).max(.00045);
-  const filled=d=>d.smoothstep(px.negate(),px).oneMinus();
-  const st=world.mul(1.28),soil=u.closeTex?.value?.isDataArrayTexture?texture(u.closeTex.value,st).depth(4):texture(u.palette.value,st).depth(38);
-  const grain=texture(u.palette.value,world.mul(1.961).add(positionWorld.y.mul(.458))).depth(31);
-  const rust=grain.r.mul(.64).add(soil.a.mul(.38)).add(age.mul(.34)).smoothstep(.17,.86);
-  const patina=mix(vec3(.267,.245,.212),vec3(.514,.328,.217),rust).mul(grain.g.mul(.536).add(.724));
-  const r=p.length(),cut=r.sub(root),corner=q.sub(width.sub(.074)).length();
-  const seam=edge.sub(.032).abs().sub(.004).min(cut.sub(.026).abs().sub(.003)).min(q.x.min(q.y).sub(.0036));
-  const spoke=atan(p.y,p.x.add(.00001)).mul(12.732395).fract().sub(.5).abs().mul(.07854).mul(r);
-  const row=cut.sub(width.sub(root).mul(.5)).abs();
-  const opening=float(.051).sub(cut).max(float(.067).sub(edge)).max(float(.018).sub(row)).max(float(.076).sub(corner));
-  const slot=vec2(spoke,opening).max(0).length().sub(.0107),detail=px.smoothstep(.008,.033).oneMinus();
-  const vent=mix(filled(opening).mul(.233),filled(slot),detail);
-  const bolt=filled(corner.sub(.017)),socket=filled(corner.sub(.025)).sub(bolt);
-  const wear=filled(slot.abs().sub(.005)).mul(detail).mul(.57).add(filled(cut.sub(.012).abs().sub(.007)).mul(.423)).add(bolt.mul(.76));
-  const shadow=vent.max(filled(seam).mul(detail)).max(socket).max(filled(edge.sub(.013)));
-  const iron=mix(mix(patina,vec3(.526,.479,.403),wear),vec3(.083,.062,.045),shadow);
-  const dirt=filled(cut);
-  const ao=r.smoothstep(.306,root).mul(.386).add(.614).mul(cut.negate().smoothstep(0,.059).mul(.464).add(.536));
-  relief(m,u,float(20),st,dirt.mul(near).mul(.926));
-  m.roughnessNode=mix(rust.mul(.247).add(.591).sub(wear.mul(.217)),float(.96),dirt);
-  m.aoNode=mix(shadow.mul(.697).oneMinus().mul(.93),m.aoNode??float(1),dirt);
-  daylight(m,u,mix(shadow.oneMinus().mul(.721),float(.162),dirt));
-  return mix(iron,soil.rgb.mul(vec3(.868,.761,.656)).mul(ao),dirt)
+function maps(u){
+  return [...pair(u.palette),...pair(u.closeTex?.value?u.closeTex:u.palette),...pair(u.reliefMap?.value?u.reliefMap:u.palette)]
 }
+const inputs=`
+    palette:texture_2d_array<f32>,tiles:sampler,scan:texture_2d_array<f32>,filters:sampler,
+    relief:texture_2d_array<f32>,surface:sampler`;
+const common=`
+fn quayHash(p:vec2f)->f32{
+  var a=fract(p.xyx*vec3f(.1031,.103,.0973));
+  a+=vec3f(dot(a,a.yzx+33.33));
+  return fract((a.x+a.y)*a.z);
+}
+fn quayFinish(base:vec3f,n:vec3f,rough:f32,cavity:f32,gloss:f32,wet:f32)->mat4x4f{
+  return mat4x4f(vec4f(base,0.),vec4f(n,0.),vec4f(rough,cavity,gloss,wet),vec4f(0.));
+}
+${scannedRelief}`;
 
-export function granite(m,u,id,base,relief){
-  const tex=(i,p)=>texture(u.palette.value,p).depth(i).rgb;
-  const grid=world.mul(.99982).add(world.yx.mul(vec2(.018,-.018))).div(1.817);
-  const cast=world.div(1.469),d=grid.add(.5).fract().sub(.5).abs();
-  const span=fwidth(grid).mul(.63).add(.0001);
-  const crack=w=>{
-    const a=d.smoothstep(vec2(w).sub(span),span.add(w)).oneMinus();
-    return a.x.max(a.y)
-  };
-  const ripple=tex(31,world.mul(.159).add(positionWorld.y.mul(.077))).r.sub(.5);
-  const slab=u.closeTex?.value?.isDataArrayTexture?texture(u.closeTex.value,cast).depth(5).rgb:tex(37,grid);
-  const fine=mix(tex(2,world.mul(.726)),slab,.841);
-  const paved=mix(vec3(.73,.718,.663),mix(tex(37,grid),fine,.483),.885).mul(vec3(1.047,1.039,1.021))
-    .mul(hash(grid.floor()).mul(.068).add(.962).add(ripple.mul(.08)))
-    .mul(crack(.0037).mul(.32).add(crack(.0118).mul(.082)).oneMinus());
-  const face=id.equal(1).or(id.equal(4)),shore=id.lessThanEqual(2),walk=id.equal(3);
-  const tile=id.equal(4).and(normalWorldGeometry.z.abs().lessThan(.0001)).select(world.y,world.dot(vec2(.98116,.19318)));
-  const at=face.select(vec2(tile.mul(.475),positionWorld.y.mul(.61)),world.mul(.514)),st=at.mul(.87).add(.181);
-  const worn=tex(37,at.add(ripple.mul(.019))),rough=tex(5,st);
-  const stone=mix(worn,mix(rough,tex(10,at.mul(.469)),.53),shore.select(float(.52),float(.33)))
-    .mul(shore.select(vec3(.918,.913,.893),vec3(1.048,1.044,1.028)));
-  const crest=uv().x.min(uv().x.oneMinus()),grain=worn.g.add(rough.r.mul(.62));
-  const edge=crest.smoothstep(.0007,fwidth(uv().x).mul(.53).add(.0037));
-  const value=edge.mul(.32).add(.68).mul(uv().y.smoothstep(-.015,.072).mul(.16).add(.84))
-    .mul(face.select(float(1),uv().y.oneMinus().smoothstep(0,.148).mul(.179).add(.821)));
-  const line=float(.38).sub(stone.g).mul(.427).add(.238).add(ripple.mul(.133));
-  const wet=shore.select(positionWorld.y.smoothstep(line.sub(.198),line.add(.125)).oneMinus(),float(0));
-  const stain=stone.g.add(ripple.mul(.18)).smoothstep(.45,.675).oneMinus().mul(.57).add(.08);
-  const aged=mix(stone,vec3(.31,.305,.29).mul(grain.mul(.418).add(.731)),stain.mul(face.select(float(.82),float(.43))));
-  const lichen=grain.mul(.617).add(ripple.mul(.99)).smoothstep(.52,.785).mul(wet.mul(.65).add(.15));
-  const bank=mix(aged.mul(mix(vec3(1),vec3(.571,.694,.487),wet)),vec3(.264,.337,.094),lichen);
-  relief(m,u,walk.select(float(21),float(5)),walk.select(cast,st),near.mul(walk.select(float(.839),float(.65))));
-  m.roughnessNode=mix((m.roughnessNode??float(.86)).min(.86),float(.313),wet);
-  daylight(m,u,wet.mul(.496).add(.481));
-  return base.mul(walk.select(paved,shore.select(bank,stone).mul(value)))
+// Keep direct visibility on the original casting, even as near detail
+// turns individual facets away from the light.
+function finish(m,u,data,reflection){
+  const channels=data.toVar(),base=channels.element(0).rgb,n=channels.element(1).xyz,f=channels.element(2);
+  m.normalNode=n.transformDirection(cameraViewMatrix);
+  m.roughnessNode=f.x;
+  m.aoNode=f.y;
+  m.setupLightingModel=()=>new SurfaceLighting(u,axis,(color,shade)=>{
+    let result=surfaceLight(u,color,n,shade,f.x,f.y,f.z);
+    if(reflection)result=reflection(result,n,shade,f.w);
+    return fogged(u,result,n)
+  });
+  return base
 }
 
-// Tile IDs are local to terrace-botany-stone.js, not palette layers.
-export function planter(m,u,id,base,relief,sky){
-  const n=normalWorldGeometry,face=id.equal(2),cap=id.equal(1),soil=id.equal(4),rail=id.equal(5);
-  const run=vec2(world.dot(vec2(n.z,n.x.negate())),positionWorld.y);
-  const st=n.y.abs().greaterThan(.53).select(world,run).mul(cap.select(float(1.012),float(.708)));
-  const at=world.mul(.91).add(world.yx.mul(vec2(.34,-.34))).mul(1.411);
-  const grain=(i,p)=>texture(u.palette.value,p).depth(i).g;
-  const scan=(i,p)=>u.closeTex?.value?.isDataArrayTexture?texture(u.closeTex.value,p).depth(i):
-    texture(u.palette.value,p).depth(i===4?38:37);
-  const bark=scan(4,at),block=scan(5,st);
-  const mulch=mix(bark.rgb,scan(4,at.mul(1.588).add(.139)).rgb,.287)
-    .mul(vec3(.956,.909,.846)).mul(bark.a.mul(.753).add(.532));
-  const dust=grain(37,st.mul(2.418)),fleck=grain(2,st.mul(1.747).add(.352)),grit=block.a.sub(.612);
-  const mineral=mix(block.rgb,vec3(.634,.621,.556),.124).mul(dust.sub(.59).mul(.353).add(.914)
-    .add(fleck.sub(.62).mul(.405)).add(grit.clamp(-.23,.23).mul(.774)));
-  const row=uv().add(vec2(uv().y.floor().mul(.5).fract().mul(1.068),0));
-  const edge=row.add(.5).add(fleck.sub(.63).mul(.0026)).fract().sub(.5).abs();
-  const px=fwidth(uv()).mul(.596).min(.273);
-  const joint=edge.smoothstep(px.negate(),px.add(vec2(.0057,.029))).oneMinus();
-  const mortar=joint.x.max(joint.y),stain=grain(11,run.mul(vec2(.731,.208)));
-  const lip=uv().y.negate().smoothstep(0,.418).oneMinus();
-  const wall=mineral.mul(hash(row.floor()).mul(.151).add(.941).add(stain.sub(.41).mul(.146)).sub(mortar.mul(.349)))
-    .mul(lip.mul(stain.mul(.256).add(.214)).oneMinus());
-  const quartz=grain(45,st.mul(.618).add(st.yx.mul(vec2(-.292,.292))).add(.281));
-  const pocket=quartz.add(fleck.sub(.714).mul(.612)).add(grit.mul(.941)).add(dust.sub(.592).mul(.166))
-    .smoothstep(.213,.442).oneMinus();
-  const top=mix(mineral,vec3(.658,.647,.636),.485).mul(mix(vec3(1.03,1.024,1.016),vec3(.461,.476,.49),pocket));
-  const stone=id.greaterThanEqual(1).and(id.lessThan(4));
-  relief(m,u,soil.select(float(20),float(21)),soil.select(at,st),near.mul(soil.select(float(1.17),
-    stone.select(cap.select(float(1.47),float(1.23)),float(0)))));
-  const cavity=face.select(mortar.mul(.33),cap.select(pocket.mul(.411),float(0))).oneMinus();
-  m.aoNode=rail.select(float(.927),soil.select(float(.683),cavity.mul(.938).mul((m.aoNode??float(1)).mul(.71).add(.309))));
-  m.roughnessNode=rail.select(float(.341),soil.select(float(.92),(m.roughnessNode??float(.826)).add(cap.select(pocket.mul(.158),float(0)))));
-  daylight(m,u,rail.select(float(.884),float(.317)));
-  const view=cameraPosition.sub(positionWorld).normalize(),env=view.negate().reflect(n);
-  const reflected=mix(vec3(.489,.411,.308),sky(u,env).max(0).pow(1/2.2),env.y.smoothstep(-.47,.268));
-  const weight=view.dot(n).abs().oneMinus().pow(5).mul(.294).add(.231);
-  m.emissiveNode=rail.select(reflected.mul(weight).max(0).pow(2.2),vec3(0));
-  const brushed=grain(45,positionWorld.zy.mul(vec2(.86,5.73)).add(positionWorld.x)).mul(.188).add(.853);
-  return base.mul(rail.select(vec3(brushed.mul(weight.oneMinus())),soil.select(mulch,
-    stone.select(face.select(wall,cap.select(top,mineral)),vec3(1)))))
+const iron=wgslFn(`
+fn treeGrate(pos:vec3f,n:vec3f,eye:vec3f,p:vec2f,sizes:vec3f,${inputs})->mat4x4f{
+  let q=abs(p);
+  let root=sizes.x;
+  let halfWidth=sizes.y;
+  let edge=halfWidth-max(q.x,q.y);
+  let px=max(.00045,.42*length(fwidth(p)));
+  let r=length(p);
+  let closeBy=1.-smoothstep(8.,26.,length(pos-eye));
+  let mapUV=pos.xz*1.28;
+  let soil=textureSample(scan,filters,mapUV,4);
+  let pebble=textureSample(relief,surface,mapUV,20);
+  let grain=textureSample(palette,tiles,pos.xz*1.961+pos.y*.458,31).rgb;
+  let rust=smoothstep(.17,.86,grain.r*.64+soil.a*.38+sizes.z*.34);
+  let patina=mix(vec3f(.267,.245,.212),vec3f(.514,.328,.217),rust);
+  var albedo=patina*(.724+.536*grain.g);
+  var fine=grain.g*.42+soil.a*.247;
+
+  let cut=r-root;
+  let corner=length(q-vec2f(halfWidth-.074));
+  let rim=abs(edge-.032)-.004;
+  let joint=min(q.x,q.y)-.0036;
+  let seam=min(rim,min(abs(cut-.026)-.003,joint));
+  let angle=atan2(p.y,p.x+.00001);
+  let spoke=(abs(fract(angle*12.732395)-.5)*.07854)*r;
+  let row=abs(cut-(halfWidth-root)*.5);
+  let opening=max(.051-cut,max(.067-edge,max(.018-row,.076-corner)));
+  let slot=length(max(vec2f(spoke,opening),vec2f(0.)))-.0107;
+  let detail=1.-smoothstep(.008,.033,px);
+  let vent=mix(.233*filled(opening,px),filled(slot,px),detail);
+  let join=filled(seam,px)*detail;
+  let bevel=filled(abs(slot)-.005,px)*detail;
+  let bolt=filled(corner-.017,px);
+  let socket=filled(corner-.025,px)-bolt;
+  let wear=bevel*.57+filled(abs(cut-.012)-.007,px)*.423+bolt*.76;
+  let shadow=max(max(vent,join),max(socket,filled(edge-.013,px)));
+  albedo=mix(albedo,vec3f(.526,.479,.403),wear);
+  albedo=mix(albedo,vec3f(.083,.062,.045),shadow);
+  fine+=.121*wear-.612*shadow;
+
+  let dirt=filled(cut,px);
+  let ao=(.614+.386*smoothstep(.306,root,r))*(.536+.464*smoothstep(0.,.059,-cut));
+  albedo=mix(albedo,soil.rgb*vec3f(.868,.761,.656)*ao,dirt);
+  let cavity=mix(.93*(1.-shadow*.697),.39+.524*pebble.a,dirt);
+  let rough=mix(.591+rust*.247-.217*wear,.96,dirt);
+  let gloss=mix(.721*(1.-shadow),.162,dirt);
+  let bump=tangentMap(n,dpdx(pos),dpdy(pos),dpdx(mapUV),dpdy(mapUV),pebble.rg,dirt*closeBy*.926);
+  let raisedN=raised(bump,dpdx(pos),dpdy(pos),mix(fine,soil.a,dirt),.0078*closeBy);
+  return quayFinish(albedo,raisedN,rough,cavity,gloss,0.);
+}
+fn filled(d:f32,px:f32)->f32{
+  return 1.-smoothstep(-px,px,d);
+}
+${common}`);
+export function treeWell(m,u,sizes){
+  return finish(m,u,iron(positionWorld,axis,cameraPosition,uv(),sizes,...maps(u)))
+}
+
+const stone=wgslFn(`
+fn gardenStone(pos:vec3f,n:vec3f,eye:vec3f,st:vec2f,id:f32,tint:vec3f,${inputs})->mat4x4f{
+  let detail=1.-smoothstep(6.,24.,distance(eye,pos));
+  let dx=dpdx(pos);
+  let dy=dpdy(pos);
+  if(id==5.){
+    let brush=textureSample(palette,tiles,pos.zy*vec2f(.86,5.73)+pos.x,45).g;
+    return quayFinish(tint*(.853+.188*brush),n,.341,.927,.884,0.);
+  }
+  if(id==4.){
+    let at=mat2x2f(.91,-.34,.34,.91)*pos.xz*1.411;
+    let bark=textureSample(scan,filters,at,4);
+    let small=textureSample(scan,filters,at*1.588+.139,4);
+    let mulch=tint*mix(bark.rgb,small.rgb,.287)*vec3f(.956,.909,.846)*(.532+.753*bark.a);
+    let pebble=textureSample(relief,surface,at,20);
+    let bump=tangentMap(n,dx,dy,dpdx(at),dpdy(at),pebble.rg,detail*1.17);
+    return quayFinish(mulch,bump,.92,.683,.317,0.);
+  }
+  if(id<1.){return quayFinish(tint,n,.826,.938,.317,0.);}
+  let coping=id==1.;
+  let run=vec2f(dot(pos.xz,vec2f(n.z,-n.x)),pos.y);
+  let at=select(run,pos.xz,abs(n.y)>.53)*select(.708,1.012,coping);
+  let block=textureSample(scan,filters,at,5);
+  var fitted=textureSample(relief,surface,at,21);
+  let dust=textureSample(palette,tiles,at*2.418,37).g;
+  let fleck=textureSample(palette,tiles,at*1.747+.352,2).g;
+  let grit=block.a-.612;
+  var mineral=mix(block.rgb,vec3f(.634,.621,.556),.124);
+  mineral*=.914+(dust-.59)*.353+(fleck-.62)*.405+clamp(grit,-.23,.23)*.774;
+  let bumped=tangentMap(n,dx,dy,dpdx(at),dpdy(at),fitted.xy,detail*select(1.23,1.47,coping));
+  let grain=raised(n,dx,dy,dust+.212*fleck,.00141*detail);
+  var normal=normalize(bumped+clamp(grain-n,vec3f(-.316),vec3f(.316)));
+  var cavity=.938f;
+  if(id==2.){
+    let blockUV=st+vec2f(1.068*fract(.5*floor(st.y)),0.);
+    let seam=.0026*(fleck-.63);
+    let edge=abs(fract(blockUV+.5+seam)-.5);
+    let px=min(vec2f(.273),fwidth(st)*.596);
+    let joint=1.-smoothstep(-px,px+vec2f(.0057,.029),edge);
+    let mortar=max(joint.x,joint.y);
+    let stain=textureSample(palette,tiles,run*vec2f(.731,.208),11).g;
+    mineral*=.941+.151*quayHash(floor(blockUV))+.146*(stain-.41)-.349*mortar;
+    cavity*=1.-.33*mortar;
+    let lip=1.-smoothstep(0.,.418,-st.y);
+    mineral*=1.-lip*(.214+.256*stain);
+  }else if(coping){
+    let quartz=textureSample(palette,tiles,mat2x2f(.618,.292,-.292,.618)*at+.281,45).g;
+    let cut=quartz+.612*(fleck-.714)+.941*grit+.166*(dust-.592);
+    let pocket=1.-smoothstep(.213,.442,cut);
+    let silicate=mix(vec3f(.461,.476,.49),vec3f(1.03,1.024,1.016),1.-pocket);
+    mineral=mix(mineral,vec3f(.658,.647,.636),.485)*silicate;
+    let fractured=raised(normal,dx,dy,quartz-.246*pocket,.00437*detail);
+    normal=normalize(normal+clamp(fractured-normal,vec3f(-.372),vec3f(.372)));
+    cavity*=1.-.411*pocket;
+    fitted.b+=.158*pocket;
+  }
+  return quayFinish(tint*mineral,normal,fitted.b,cavity*(.593+.426*fitted.a),.317,0.);
+}
+${common}`);
+
+export function planter(m,u,id,base){
+  const data=stone(positionWorld,axis,cameraPosition,uv(),id,base,...maps(u));
+  return finish(m,u,data,(lit,n,shade)=>{
+    const view=cameraPosition.sub(positionWorld).normalize(),env=view.negate().reflect(n);
+    const sky=reflectionSky(u,env.add(vec3(0,.0001,0)).normalize());
+    const reflection=mix(vec3(.489,.411,.308),sky,env.y.smoothstep(-.47,.268));
+    const weight=view.dot(n).abs().oneMinus().max(0).pow(5).mul(.294).add(.231);
+    const glint=env.dot(live(u.sun)).max(0).pow(72).mul(shade);
+    const steel=mix(lit,reflection,weight).add(vec3(.49,.443,.314).mul(glint));
+    return id.equal(5).select(steel,lit)
+  })
+}
+
+const paving=wgslFn(`
+fn shorePaving(pos:vec3f,n:vec3f,eye:vec3f,st:vec2f,id:f32,tint:vec3f,settings:vec2f,${inputs})->mat4x4f{
+  let p=pos.xz;
+  let dx=dpdx(pos);
+  let dy=dpdy(pos);
+  let d=length(eye-pos);
+  let face=id==1.||id==4.;
+  let tile=select(dot(p,vec2f(.98116,.19318)),p.y,id==4.&&abs(n.z)<.0001);
+  let ripple=textureSample(palette,tiles,p*.159+pos.y*.077,31).r-.5;
+  var color=vec3f(0.);
+  var value=1.f;
+  var grain=0.f;
+  var wet=0.f;
+  var matUV=vec2f(0.);
+  let castUV=p/1.469;
+  var slabUV=castUV;
+  if(id==3.){
+    let grid=mat2x2f(.99982,-.018,.018,.99982)*p/1.817;
+    matUV=grid;
+    let sand=textureSample(palette,tiles,grid,37).rgb;
+    let slab=closeHit(scan,filters,5,castUV,dpdx(castUV),dpdy(castUV),dx,dy,n,normalize(eye-pos),d,.0032,settings);
+    slabUV=slab[1].xy;
+    let fine=mix(textureSample(palette,tiles,p*.726,2).rgb,slab[0].rgb,.841);
+    let j=slabJoint(grid,.0037);
+    let grout=slabJoint(grid,.0118);
+    color=mix(vec3f(.73,.718,.663),mix(sand,fine,.483),.885)*vec3f(1.047,1.039,1.021);
+    grain=-j*.42-grout*.24;
+    value=(.962+.068*quayHash(floor(grid))+.08*ripple)*(1.-.32*j-.082*grout);
+  }else{
+    let at=select(p*.514,vec2f(tile*.475,pos.y*.61),face);
+    let worn=textureSample(palette,tiles,at+.019*ripple,37).rgb;
+    matUV=at*.87+.181;
+    let rough=textureSample(palette,tiles,matUV,5).rgb;
+    let fine=textureSample(palette,tiles,at*.469,10).rgb;
+    let shore=id<=2.;
+    color=mix(worn,mix(rough,fine,.53),select(.33,.52,shore));
+    color*=select(vec3f(1.048,1.044,1.028),vec3f(.918,.913,.893),shore);
+    grain=worn.g+rough.r*.62;
+    let crest=min(st.x,1.-st.x);
+    let edge=smoothstep(.0007,.0037+fwidth(st.x)*.53,crest);
+    let cavity=smoothstep(-.015,.072,st.y);
+    value=(.68+.32*edge)*(.84+.16*cavity);
+    if(!face){value*=.821+.179*smoothstep(0.,.148,1.-st.y);}
+    if(shore){
+      let wetLine=.238+(.38-color.g)*.427+.133*ripple;
+      wet=1.-smoothstep(wetLine-.198,wetLine+.125,pos.y);
+      let stain=(1.-smoothstep(.45,.675,color.g+.18*ripple))*.57+.08;
+      color=mix(color,vec3f(.31,.305,.29)*(.731+grain*.418),stain*select(.43,.82,face));
+      color=mix(color,color*vec3f(.571,.694,.487),wet);
+      let lichen=smoothstep(.52,.785,grain*.617+ripple*.99)*(.15+.65*wet);
+      color=mix(color,vec3f(.264,.337,.094),lichen);
+    }
+  }
+  let nearStone=1.-smoothstep(8.,31.,d);
+  var micro=textureSample(relief,surface,matUV,select(5,0,id==3.));
+  let gloss=mix(.481,.977,wet);
+  var rough=mix(min(.86,micro.b),.313,wet);
+  var bump=tangentMap(n,dx,dy,dpdx(matUV),dpdy(matUV),micro.xy,nearStone*select(.65,.934,id==3.));
+  if(id==3.&&nearStone>0.){
+    let detail=textureSampleGrad(relief,surface,slabUV,21,dpdx(castUV),dpdy(castUV));
+    bump=tangentMap(bump,dx,dy,dpdx(castUV),dpdy(castUV),detail.xy,nearStone*.839);
+    rough=mix(rough,detail.b,.674*nearStone);
+    micro.a=mix(micro.a,detail.a,.681*nearStone);
+  }
+  let normal=raised(bump,dx,dy,grain,nearStone*.0098);
+  return quayFinish(color*value*tint,normal,rough,.421+micro.a*.579,gloss,wet);
+}
+fn slabJoint(grid:vec2f,width:f32)->f32{
+  let span=fwidth(grid)*.63+.0001;
+  let coverage=1.-smoothstep(width-span,width+span,abs(fract(grid-.5)-.5));
+  return max(coverage.x,coverage.y);
+}
+${common}`);
+
+export function granite(m,u,id,base){
+  const settings=vec2(live(u.highQuality),u.microContrast?live(u.microContrast):float(1));
+  const data=paving(positionWorld,axis,cameraPosition,uv(),id,base,settings,...maps(u));
+  return finish(m,u,data,(lit,n,shade,wet)=>{
+    const view=cameraPosition.sub(positionWorld).normalize(),ray=view.negate().reflect(n);
+    const fresnel=view.dot(n).saturate().oneMinus().pow(4);
+    const sky=reflectionSky(u,ray).mul(fresnel).mul(wet.mul(.185).add(.019));
+    const glint=ray.dot(live(u.sun)).saturate().pow(43).mul(shade).mul(wet.mul(.23).add(.034));
+    return lit.add(sky).add(vec3(1,.88,.704).mul(glint))
+  })
 }

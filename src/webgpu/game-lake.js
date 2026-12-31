@@ -1,8 +1,12 @@
-import {campusShadow} from './campus-daylight.js';
+import {rayInfluence,rayMap,raySample} from './game-rays.js';
+import {climateLit,fogged} from './campus-climate.js';
+import {campusShadow,litAt} from './campus-daylight.js';
 // Keep the surveyed texture fields from Weather. The game uses display-space
 // lighting, so only convert at the boundary of the linear HDR render target.
 import {DataTexture,LightingModel,LinearFilter,MeshBasicNodeMaterial} from 'three/webgpu';
-import {attribute,uv,cameraPosition,cameraViewMatrix,float,modelWorldMatrix,positionGeometry,positionWorld,sampler,texture,uniform,varying,vec3,vec4,wgslFn} from 'three/tsl';
+import {attribute,bool,uv,cameraPosition,cameraViewMatrix,dFdx,dFdy,float,frontFacing,mix,
+  modelWorldMatrix,modelWorldMatrixInverse,normalWorldGeometry,positionGeometry,positionWorld,
+  output,sampler,screenCoordinate,texture,uniform,varying,vec2,vec3,vec4,wgslFn} from 'three/tsl';
 
 const live=w=>uniform(w.value).onRenderUpdate(()=>w.value);
 function pair(w){
@@ -12,7 +16,7 @@ function pair(w){
 
 // light.js and climate-shader.js. Keep the same calibrated panorama rotation
 // in the main camera, the inverted camera and the facet reflections.
-const air=wgslFn(`
+export const air=wgslFn(`
 fn lakeAir(clear:vec3f,ray:vec3f,weather:vec4f,dusk:vec4f)->vec3f{
   let cloud=mix(clear,vec3f(.702,.735,.768),weather.x);
   let night=mix(cloud,mix(vec3f(.082,.094,.158),vec3f(.212,.19,.178),weather.x),weather.y);
@@ -26,36 +30,64 @@ fn lakeHash(p:vec2f)->f32{
   a+=vec3f(dot(a,a.yzx+vec3f(33.33)));
   return fract((a.x+a.y)*a.z);
 }`);
-const noise=wgslFn(`
+export const noise=wgslFn(`
 fn lakeNoise(p:vec2f)->f32{
   let i=floor(p);
   let f=smoothstep(vec2f(0.),vec2f(1.),fract(p));
   return mix(mix(lakeHash(i),lakeHash(i+vec2f(1.,0.)),f.x),
     mix(lakeHash(i+vec2f(0.,1.)),lakeHash(i+vec2f(1.)),f.x),f.y);
 }`,[hash]);
-const dome=wgslFn(`
-fn lakeSky(ray:vec3f,sun:vec3f,turn:vec2f,t:f32,weather:vec4f,key:vec4f,dusk:vec4f,
+const clearSky=wgslFn(`
+fn lakeClear(ray:vec3f,sun:vec3f,turn:vec2f,t:f32,weather:vec4f,key:vec4f,dusk:vec4f,
   skyTex:texture_2d<f32>,skySampler:sampler)->vec3f{
   let facing=dot(ray,sun);
   let side=saturate(facing);
   let up=max(0.,ray.y);
+  let drift=.0043*sin(t*.0048)*(1.-smoothstep(.48,.941,facing));
+  let st=vec2f(turn.x+atan2(ray.x,-ray.z)*.1591549431+drift,
+    atan2(up*turn.y,max(.000001,length(ray.xz)))*.63661977);
+  let a=textureSampleLevel(skyTex,skySampler,st,.02).rgb;
+  var color=a*mix(vec3f(1.,1.013,1.),vec3f(.879,1.014,1.058),1.-smoothstep(.54,.89,a.r));
+  let late=(1.-smoothstep(.275637,.601815,sun.y))*(1.-key.z);
+  if(late>.01){
+    let low=1.-smoothstep(0.,.36,up);
+    color*=mix(vec3f(.96,.995,1.026),vec3f(1.21,1.001,.817),low*(.49+.51*side));
+    color=mix(color,vec3f(1.,.936,.781),.164*pow(side,15.));
+    color+=vec3f(.64,.49,.33)*smoothstep(.999947,.999993,side)+vec3f(.138,.097,.044)*pow(side,487.);
+    color=mix(color,vec3f(.974,.814,.663),low*.213);
+  }
+  color=mix(color,mix(vec3f(.812,.864,.916),vec3f(.991,.821,.659),late),.327*(1.-smoothstep(0.,.14,st.y)));
+  return color;
+}`);
+export const skyAt=wgslFn(`
+fn lakeSkybox(ray:vec3f,sun:vec3f,turn:vec2f,t:f32,weather:vec4f,key:vec4f,dusk:vec4f,
+  skyTex:texture_2d<f32>,skySampler:sampler)->vec3f{
+  let up=max(0.,ray.y);
   var color=vec3f(0.);
   if(weather.y<1.){
     if(weather.x<.85){
-      let drift=.0043*sin(t*.0048)*(1.-smoothstep(.48,.941,facing));
-      let st=vec2f(turn.x+atan2(ray.x,-ray.z)*.1591549431+drift,
-        atan2(up*turn.y,max(.000001,length(ray.xz)))*.63661977);
-      let a=textureSampleLevel(skyTex,skySampler,st,.02).rgb;
-      color=a*mix(vec3f(1.,1.013,1.),vec3f(.879,1.014,1.058),1.-smoothstep(.54,.89,a.r));
-      let late=(1.-smoothstep(.275637,.601815,sun.y))*(1.-key.z);
-      if(late>.01){
-        let low=1.-smoothstep(0.,.36,up);
-        color*=mix(vec3f(.96,.995,1.026),vec3f(1.21,1.001,.817),low*(.49+.51*side));
-        color=mix(color,vec3f(1.,.936,.781),.164*pow(side,15.));
-        color+=vec3f(.64,.49,.33)*smoothstep(.999947,.999993,side)+vec3f(.138,.097,.044)*pow(side,487.);
-        color=mix(color,vec3f(.974,.814,.663),low*.213);
-      }
-      color=mix(color,mix(vec3f(.812,.864,.916),vec3f(.991,.821,.659),late),.327*(1.-smoothstep(0.,.14,st.y)));
+      color=lakeClear(ray,sun,turn,t,weather,key,dusk,skyTex,skySampler);
+    }
+    let clouds=mix(vec3f(.702,.735,.768),vec3f(.67,.696,.727),smoothstep(.01,.35,up));
+    color=mix(color,clouds,smoothstep(0.,.85,weather.x));
+  }
+  if(weather.y>.004){
+    let night=mix(vec3f(.071,.086,.15),vec3f(.018,.028,.069),smoothstep(0.,.62,up))+vec3f(.16,.105,.062)*exp(-up*7.);
+    let city=mix(vec3f(.212,.19,.178),vec3f(.125,.117,.128),smoothstep(.02,.6,up));
+    color=mix(color,mix(night,city,weather.x*.94),weather.y);
+  }
+  color=mix(color,lakeAir(color,ray,weather,dusk),dusk.z);
+  let fog=1.-exp(-key.w*420./(up*2.4+.35));
+  return mix(color,lakeAir(vec3f(.79,.83,.86),ray,weather,dusk),fog);
+}`,[clearSky,air]);
+const dome=wgslFn(`
+fn lakeSky(ray:vec3f,sun:vec3f,turn:vec2f,t:f32,weather:vec4f,key:vec4f,dusk:vec4f,
+  skyTex:texture_2d<f32>,skySampler:sampler)->vec3f{
+  let up=max(0.,ray.y);
+  var color=vec3f(0.);
+  if(weather.y<1.){
+    if(weather.x<.85){
+      color=lakeClear(ray,sun,turn,t,weather,key,dusk,skyTex,skySampler);
     }
     if(weather.x>.004){
       let p=ray.xz/(up+.19)+t*vec2f(.0021,.0009);
@@ -65,6 +97,7 @@ fn lakeSky(ray:vec3f,sun:vec3f,turn:vec2f,t:f32,weather:vec4f,key:vec4f,dusk:vec
     }
   }
   if(weather.y>.004){
+    let side=saturate(dot(ray,sun))*step(.001,key.y);
     let q=ray*104.;
     let cell=floor(q);
     let seed=lakeHash(cell.xy+cell.z*vec2f(17.13,41.71));
@@ -81,9 +114,17 @@ fn lakeSky(ray:vec3f,sun:vec3f,turn:vec2f,t:f32,weather:vec4f,key:vec4f,dusk:vec
   color=mix(color,lakeAir(color,ray,weather,dusk),dusk.z);
   let fog=1.-exp(-key.w*420./(up*2.4+.35));
   return mix(color,lakeAir(vec3f(.79,.83,.86),ray,weather,dusk),fog);
-}`,[air,noise]);
-function environment(u){
+}`,[clearSky,air,noise]);
+export function environment(u){
   return [live(u.sun),live(u.skyTurn),live(u.time),live(u.climate),live(u.keyLight),live(u.dusk),...pair(u.skyDome)]
+}
+// Window glass and polished metal use climateSkyAt. Keep the full stars,
+// cloud deck and moon disc on the dome and water as in climate-shader.js.
+export function reflectionSky(u,ray){
+  return skyAt(ray,...environment(u))
+}
+export function skybox(u,ray){
+  return reflectionSky(u,ray).max(0).pow(2.2)
 }
 export function sky(u,ray){
   return dome(ray,...environment(u)).max(0).pow(2.2)
@@ -226,19 +267,9 @@ fn sailingSurface(p:vec2f,v:vec2f,f:vec2f,s:vec2f,chop:vec2f,t:f32,boatState:vec
   return vec4f(n,foam,shade);
 }
 `);
-const surface=wgslFn(`
-fn mendota(visibility:f32,p:vec3f,eye:vec3f,swell:vec2f,sun:vec3f,turn:vec2f,t:f32,weather:vec4f,key:vec4f,dusk:vec4f,
-  skyTex:texture_2d<f32>,skySampler:sampler,
-  shore:texture_2d<f32>,ss:sampler,shoreUV:vec4f,seating:texture_2d<f32>,seats:sampler,
-  depthTex:texture_2d<f32>,ds:sampler,depthUV:vec4f,
-  slopes:texture_2d<f32>,waves:sampler,mirror:texture_2d<f32>,ms:sampler,mirrorVP:mat4x4f,hasMirror:f32,
-  focusTex:texture_2d<f32>,fs:sampler,bedTex:texture_2d<f32>,bs:sampler,
-  boatPose:vec4f,boatState:vec2f,sailU:vec4f,sailV:vec4f,mark0:vec4f,mark1:vec4f,mark2:vec4f,mark3:vec4f,
-  lamps:texture_2d<f32>,ls:sampler,lampRect:vec4f)->vec3f{
-  let q=p.xz;
-  let d=distance(eye,p);
-  let view=(eye-p)/max(.001,d);
-  let late=(1.-smoothstep(.275637,.601815,sun.y))*(1.-key.z);
+// Use exactly the same displaced vertices and filtered slopes for the
+// visible lake and the lower-resolution ray origins (including boat wakes).
+const lakeSlope=`
   let st=q*shoreUV.xy+shoreUV.zw;
   let edge=min(st,vec2f(1.)-st)/shoreUV.xy;
   let survey=textureSampleLevel(shore,ss,st,0.).r*42.5-1.;
@@ -265,6 +296,54 @@ fn mendota(visibility:f32,p:vec3f,eye:vec3f,swell:vec2f,sun:vec3f,turn:vec2f,t:f
   let wake=boatWake(q,ripple+chop+wave,t,boatPose,boatState,sailU,sailV,mark0,mark1,mark2,mark3);
   let micro=slope*(.305+.113*smoothstep(.1,7.,bank))+wake.xy-swell;
   let n=normalize(vec3f(micro.x,1.,micro.y));
+`;
+const localBoats=wgslFn(`
+fn sailRadius(q:vec2f,a:vec4f,b:vec4f)->f32{
+  let da=distance(q,a.xy)-a.z;
+  let db=distance(q,b.xy)-b.z;
+  return max(select(0.,1.-smoothstep(7.,16.,da),a.w>.5),select(0.,1.-smoothstep(7.,16.,db),b.w>.5));
+}`);
+const raySlope=wgslFn(`
+fn waterFacet(p:vec3f,eye:vec3f,swell:vec2f,t:f32,
+    shore:texture_2d<f32>,ss:sampler,shoreUV:vec4f,seating:texture_2d<f32>,seats:sampler,
+    slopes:texture_2d<f32>,waves:sampler,boatPose:vec4f,boatState:vec2f,sailU:vec4f,sailV:vec4f,
+    mark0:vec4f,mark1:vec4f,mark2:vec4f,mark3:vec4f,sail0:vec4f,sail1:vec4f)->vec4f{
+  let q=p.xz;
+  let d=distance(p,eye);
+${lakeSlope}
+  let atBow=boatState.x>.5&&d<5.1;
+  let near=bank<=12.||atBow||sailRadius(q,sail0,sail1)>0.;
+  let validFacet=d<=19.&&bank>0.&&near&&reflect(normalize(p-eye),n).y>=-.023;
+  return vec4f(n,select(0.,1.,validFacet));
+}`,[wakes,localBoats]);
+function lakeMotion(m,u){
+  const p=modelWorldMatrix.mul(vec4(positionGeometry,1));
+  const swell=motion(p.xz,positionGeometry.xz.length(),live(u.time));
+  m.positionNode=positionGeometry.add(vec3(0,swell.z,0));
+  return varying(swell.xy)
+}
+const list=w=>w.value.map((v,i)=>uniform(v).onRenderUpdate(()=>w.value[i]));
+export function waterFacet(m,u){
+  return raySlope(positionWorld,cameraPosition,lakeMotion(m,u),live(u.time),
+    ...pair(u.shore),live(u.shoreUV),...pair(u.seating),...pair(u.slopes),
+    live(u.boatPose),live(u.boatState),live(u.sailShadeU),live(u.sailShadeV),
+    ...list(u.bladeWaves),...list(u.nearSails))
+}
+const surface=wgslFn(`
+fn mendota(visibility:f32,p:vec3f,eye:vec3f,swell:vec2f,sun:vec3f,turn:vec2f,t:f32,weather:vec4f,key:vec4f,dusk:vec4f,
+  skyTex:texture_2d<f32>,skySampler:sampler,
+  shore:texture_2d<f32>,ss:sampler,shoreUV:vec4f,seating:texture_2d<f32>,seats:sampler,
+  depthTex:texture_2d<f32>,ds:sampler,depthUV:vec4f,
+  slopes:texture_2d<f32>,waves:sampler,mirror:texture_2d<f32>,ms:sampler,mirrorVP:mat4x4f,hasMirror:f32,displayMirror:bool,
+  focusTex:texture_2d<f32>,fs:sampler,bedTex:texture_2d<f32>,bs:sampler,
+  boatPose:vec4f,boatState:vec2f,sailU:vec4f,sailV:vec4f,mark0:vec4f,mark1:vec4f,mark2:vec4f,mark3:vec4f,
+  lamps:texture_2d<f32>,ls:sampler,lampRect:vec4f,
+  sail0:vec4f,sail1:vec4f,influence:f32,pixel:vec2f,viewport:vec4f,traces:texture_2d<f32>)->vec3f{
+  let q=p.xz;
+  let d=distance(eye,p);
+  let view=(eye-p)/max(.001,d);
+  let late=(1.-smoothstep(.275637,.601815,sun.y))*(1.-key.z);
+${lakeSlope}
   let ray=reflect(-view,n);
   let dx=dpdx(q);
   let dz=dpdy(q);
@@ -282,8 +361,20 @@ fn mendota(visibility:f32,p:vec3f,eye:vec3f,swell:vec2f,sun:vec3f,turn:vec2f,t:f
       let usable=smoothstep(.006,.075,min(border.x,border.y))*(1.-smoothstep(72.,165.,d));
       if(usable>0.){
         let reflected=textureSampleLevel(mirror,ms,uv,0.).rgb;
-        env=mix(env,pow(max(reflected,vec3f(0.)),vec3f(1./2.2)),usable*hasMirror);
+        // The live game's mirror is display-referred. Linear HDR preview
+        // targets must be decoded once before applying the wave coverage.
+        var color=reflected;
+        if(!displayMirror){color=pow(max(reflected,vec3f(0.)),vec3f(1./2.2));}
+        env=mix(env,color,usable*hasMirror);
       }
+    }
+  }
+  if(influence>0.&&d<19.&&ray.y>-.023){
+    let hull=boatState.x*(1.-smoothstep(2.91,5.1,d));
+    let boat=max(hull,sailRadius(q,sail0,sail1)*(1.-smoothstep(13.,19.,d)));
+    if(bank<12.||boat>0.){
+      let weight=max(boat,(1.-smoothstep(10.,19.,d))*(1.-smoothstep(6.,12.,bank)));
+      env=surfaceReflection(env,p,n,ray,influence*weight,eye,pixel,viewport,traces);
     }
   }
   let incidence=saturate(dot(n,view));
@@ -353,20 +444,20 @@ fn mendota(visibility:f32,p:vec3f,eye:vec3f,swell:vec2f,sun:vec3f,turn:vec2f,t:f
   let haze=1.-exp(-max(0.,d-85.)*.00057-max(0.,d-7.)*key.w);
   let distanceTint=mix(vec3f(.379,.532,.658),vec3f(.127,.172,.213)+skyColor*.458,late);
   return mix(color,lakeAir(distanceTint,-view,weather,dusk),haze);
-}`,[dome,wakes]);
+}`,[dome,wakes,localBoats,raySample]);
 
 // Use the same directional shadow map as the campus. The shader applies
 // visibility separately to the lake bed, crests and glints. Multiplying the
 // final color would incorrectly dim the sky reflected in the water.
 class LakeLighting extends LightingModel{
-  constructor(shade,u){
+  constructor(shade,u,n=vec3(0,1,0)){
     super();
-    this.shade=shade;this.u=u;
+    this.shade=shade;this.u=u;this.n=n;
     this.visibility=float(1)
   }
   direct({lightNode}){
-    if(lightNode.light.isDirectionalLight&&lightNode.shadowNode){
-      this.visibility=campusShadow(lightNode,this.u,vec3(0,1,0))
+    if(lightNode.light.isDirectionalLight){
+      this.visibility=campusShadow(lightNode,this.u,this.n)
     }
   }
   indirect(builder){
@@ -374,24 +465,27 @@ class LakeLighting extends LightingModel{
   }
 }
 
-export function water(u,m){
-  const p=modelWorldMatrix.mul(vec4(positionGeometry,1));
-  const swell=motion(p.xz,positionGeometry.xz.length(),live(u.time));
-  m.positionNode=positionGeometry.add(vec3(0,swell.z,0));
+export function water(u,m,displayMirror=false){
+  const swell=lakeMotion(m,u);
   // NightLights only paints the field after dusk. Give it an independent
   // binding from the first draw so a day-to-night transition can replace it.
   const lamps=texture(u.lampMap.value??u.lakeBed.value).onRenderUpdate(()=>u.lampMap.value??u.lakeBed.value);
   lamps.mergeable=false;
-  const marks=u.bladeWaves.value.map((v,i)=>uniform(v).onRenderUpdate(()=>u.bladeWaves.value[i]));
-  const inputs=[positionWorld,cameraPosition,varying(swell.xy),...environment(u),
+  const sails=u.nearSails?list(u.nearSails):[vec4(0),vec4(0)];
+  const rays=u.rayReflection?.value?[rayInfluence(u,positionWorld,1),screenCoordinate,live(u.rayViewport),rayMap(u)]:
+    [float(0),screenCoordinate,vec4(0),texture(u.lakeBed.value)];
+  const inputs=[positionWorld,cameraPosition,swell,...environment(u),
     ...pair(u.shore),live(u.shoreUV),...pair(u.seating),...pair(u.soundings),live(u.soundingsUV),
-    ...pair(u.slopes),...pair(u.reflection),live(u.mirrorVP),live(u.hasMirror),
+    ...pair(u.slopes),...pair(u.reflection),live(u.mirrorVP),live(u.hasMirror),bool(displayMirror),
     ...pair(u.focusField),...pair(u.lakeBed),live(u.boatPose),live(u.boatState),live(u.sailShadeU),
-    live(u.sailShadeV),...marks,lamps,sampler(lamps),live(u.lampRect)];
+    live(u.sailShadeV),...list(u.bladeWaves),lamps,sampler(lamps),live(u.lampRect),...sails,...rays];
   const shade=visibility=>surface(visibility,...inputs).max(0).pow(2.2);
   // Weather's ring mesh has no normal attribute. The GLSL visibility()
   // lookup uses world up for the normal bias even on steep wave facets.
   m.setupNormal=()=>vec3(0,1,0).transformDirection(cameraViewMatrix);
+  // weather.js outputs .111 as the contact-occlusion receiver weight.
+  // Keep water opaque. This channel is not blend opacity.
+  m.outputNode=vec4(output.rgb,.111);
   m.setupLightingModel=()=>new LakeLighting(shade,u);
   m.setupOutgoingLight=()=>shade(float(1));
   return vec3(1)
@@ -420,15 +514,14 @@ fn farPosition(pos:vec3f,n:vec3f,id:f32,st:vec2f,eye:vec3f,quality:f32,bounds:ve
     dist=distance(eye.xz,clamp(eye.xz,n.xz,n.xz+vec2f(128.)))+22.;
     farSide=1.;
   }
-  let limit=limits[u32(clamp(quality,0.,2.))];
+  let limit=limits[u32(clamp(floor(quality+.5),0.,2.))];
   let reveal=1.-farSide*(1.-smoothstep(limit-107.,limit,dist));
   return vec3f(xz.x,mix(sunk,pos.y,reveal),xz.y);
 }`);
 const distant=wgslFn(`
-fn farShore(pos:vec3f,eye:vec3f,n:vec3f,blockN:vec3f,id:f32,uv:vec2f,tint:vec3f,
+fn farShore(pos:vec3f,eye:vec3f,baseHeight:f32,id:f32,uv:vec2f,tint:vec3f,lighting:vec3f,
    sun:vec3f,quality:f32,weather:vec4f,key:vec4f,dusk:vec4f,season:vec4f,
-   palette:texture_2d_array<f32>,ps:sampler,woods:texture_2d<f32>,ws:sampler,
-   lamps:texture_2d<f32>,ls:sampler,lampRect:vec4f)->vec3f{
+   palette:texture_2d_array<f32>,ps:sampler,woods:texture_2d<f32>,ws:sampler)->vec3f{
   let coord=vec2f(pos.x*.57+pos.z*.82,pos.z*.57-pos.x*.82);
   let gradX=dpdx(coord);
   let gradY=dpdy(coord);
@@ -453,13 +546,12 @@ fn farShore(pos:vec3f,eye:vec3f,n:vec3f,blockN:vec3f,id:f32,uv:vec2f,tint:vec3f,
       base*=.55+.43*growth+.32*trees;
       if(id>.5){base*=.68+.32*uv.y;}
     }else{
-      let st=(vec2f(n.y%2.,1.-floor(n.y*.5))+uv)*.5;
-      let leaf=textureSampleGrad(woods,ws,st,dx*.5,dy*.5);
+      let leaf=textureSampleGrad(woods,ws,uv,dx,dy);
       var gaps=0.;
-      if(season.x>.01){gaps=season.x*.5*smoothstep(.35,.6,lakeNoise(st*vec2f(170.,120.)));}
+      if(season.x>.01){gaps=season.x*.5*smoothstep(.35,.6,lakeNoise(uv*vec2f(170.,120.)));}
       if(leaf.a<.34+gaps){discard;}
       base*=mix(leaf.rgb,leaf.rgb*vec3f(.81,.98,1.05),.58);
-      base*=.92+smoothstep(.04,.74,fract(st.y*2.))*.25;
+      base*=.92+smoothstep(.04,.74,fract(uv.y*2.))*.25;
     }
     let y=dot(base,vec3f(.38,.52,.1));
     base=mix(base,mix(vec3f(.52,.86,.27),vec3f(.78,1.08,.34),season.z)*y,season.y);
@@ -467,9 +559,6 @@ fn farShore(pos:vec3f,eye:vec3f,n:vec3f,blockN:vec3f,id:f32,uv:vec2f,tint:vec3f,
     if(id<1.5){base=mix(base,vec3f(.79,.82,.86),.52*weather.z);}
     base*=mix(vec3f(1.),vec3f(.966,.841,.739)*(.99-.379*glare),late);
   }else{
-    let ambient=mix(vec3f(.695),vec3f(.563,.589,.649),late);
-    let direct=mix(vec3f(.46),vec3f(.554,.382,.224),late);
-    base*=ambient+direct*max(0.,dot(blockN,sun))*power;
     let fw=abs(dx)+abs(dy);
     var seed=lakeHash(floor(uv));
     var amount=0.;
@@ -477,7 +566,7 @@ fn farShore(pos:vec3f,eye:vec3f,n:vec3f,blockN:vec3f,id:f32,uv:vec2f,tint:vec3f,
       let pane=step(.38,fract(uv.y))*step(.15,fract(uv.x));
       let coverage=1.-smoothstep(.4,1.2,fw.y);
       base*=mix(.935,1.-pane*.169,coverage);
-      seed=lakeHash(floor(uv)+vec2f(n.y));
+      seed=lakeHash(floor(uv)+vec2f(baseHeight));
       amount=mix(.22,pane,coverage);
     }else if(id<4.5 || id>5.5){
       let edge=abs(fract(uv)-vec2f(.5));
@@ -490,18 +579,12 @@ fn farShore(pos:vec3f,eye:vec3f,n:vec3f,blockN:vec3f,id:f32,uv:vec2f,tint:vec3f,
       amount=glass.x*glass.y;
       base=mix(base,pane,amount);
     }
-    if(pos.y<n.y){base=mix(base,vec3f(.218,.222,.163),.85);amount=0.;}
+    if(pos.y<baseHeight){base=mix(base,vec3f(.218,.222,.163),.85);amount=0.;}
     if(weather.y>.004){
       glow=amount*step(.34,fract(seed*7.31))*mix(vec3f(.98,.67,.34),vec3f(.87,.84,.71),fract(seed*23.7))*(.62+.5*fract(seed*3.17));
     }
   }
-  let tone=mix(vec3f(1.),vec3f(1.21,1.23,1.25),weather.x)*mix(vec3f(1.),mix(vec3f(.5,.515,.585),vec3f(.565,.52,.485),weather.x),weather.y);
-  var lit=base*tone;
-  if(weather.y>.004){
-    let field=textureSampleLevel(lamps,ls,(pos.xz-lampRect.xy)*lampRect.zw,0.);
-    let strength=field.g*field.g*1.6*(1.-smoothstep(4.5,10.5,pos.y-field.a*63.75));
-    lit+=weather.y*(glow+base*strength*.8*vec3f(1.,.79,.55));
-  }
+  let lit=base*lighting+weather.y*glow;
   let airColor=mix(vec3f(.717,.808,.907),vec3f(.984,.918,.804),glare*.74);
   let sky=mix(airColor,mix(vec3f(.637,.713,.799),vec3f(.991,.762,.506),glare),late);
   let path=max(d-30.,0.);
@@ -528,8 +611,308 @@ export function horizon(u,src){
   const m=new MeshBasicNodeMaterial({side:src.side,fog:false});
   const normal=attribute('normal','vec3'),id=attribute('tile','float'),quality=live(u.highQuality);
   m.positionNode=shoreVertex(positionGeometry,normal,id,uv(),cameraPosition,quality,live(u.bounds));
-  m.colorNode=distant(positionWorld,cameraPosition,normal,attribute('blockN','vec3'),id,uv(),attribute('tint','vec3'),
-    live(u.sun),quality,live(u.climate),live(u.keyLight),live(u.dusk),live(u.foliageYear),
-    ...pair(u.palette),...delayed(u.woods),...delayed(u.lampMap),live(u.lampRect)).max(0).pow(2.2);
+  // Apply the block normals and tree atlas transform per vertex, before
+  // interpolation. The packed blockN includes both sunny and shaded faces.
+  const tint=attribute('tint','vec3'),sun=live(u.sun),late=lowSun(u);
+  const ambient=mix(vec3(.695),vec3(.563,.589,.649),late);
+  const direct=mix(vec3(.46),vec3(.554,.382,.224),late);
+  const exposure=attribute('blockN','vec3').dot(sun).max(0).mul(live(u.keyLight).x.oneMinus());
+  const base=id.greaterThan(2.5).select(tint.mul(ambient.add(direct.mul(exposure))),tint);
+  const tree=id.greaterThan(1.5).and(id.lessThan(2.5));
+  const st=tree.select(vec2(normal.y.mod(2),normal.y.mul(.5).floor().oneMinus()).add(uv()).mul(.5),uv());
+  const lighting=climateLit(u,vec3(1),vec3(0));
+  m.colorNode=distant(positionWorld,cameraPosition,normal.y,id,varying(st),varying(base),lighting,
+    sun,quality,live(u.climate),live(u.keyLight),live(u.dusk),live(u.foliageYear),
+    ...pair(u.palette),...delayed(u.woods)).max(0).pow(2.2);
+  return m
+}
+
+// lake.js marineFinish uses negative tile IDs for materials rather than
+// palette layers. Keep panel screws, plank joins and floating deck ribs
+// in the original UVs, including continuous gradients across plank joins.
+// Columns are the albedo, relief normal and (reflection, gloss, exponent).
+const deck=wgslFn(`
+fn lakeDeck(p:vec3f,normal:vec3f,tint:vec3f,uv:vec2f,id:f32,quality:f32,
+  palette:texture_2d_array<f32>,ps:sampler,notices:texture_2d<f32>,ns:sampler)->mat3x3f{
+  let local=p.xy+p.z*vec2f(.733,.827);
+  let dx=dpdx(uv);let dy=dpdy(uv);
+  let du=dpdx(local);let dv=dpdy(local);
+  let w=fwidth(uv);
+  let h=w.y;
+  var n=normal;
+  var base=tint;
+  var clear=0.;var spec=0.;var rough=32.;
+  var height=0.;var strength=0.;
+  var cutout=false;
+  if(id>0.){
+    let layer=textureSampleGrad(palette,ps,uv,i32(id),dx,dy);
+    cutout=layer.a<.44;
+    base*=layer.rgb;
+    spec=.071;rough=26.;
+  }else if(id==-10.){
+    base*=textureSampleGrad(notices,ns,uv,dx,dy).rgb;
+    spec=.105;
+  }else if(id==-6.){
+    let span=abs(fract(uv.y+.5)-.5);
+    let grout=(1.-smoothstep(.008,.024+h*.737,span))*(1.-smoothstep(.134,.68,h));
+    let dark=lakeHash(vec2f(floor(uv.y),18.));
+    let f=vec2f(.645,.126);let g=vec2f(.38,.038);
+    let scratch=textureSampleGrad(palette,ps,uv*f,31,dx*f,dy*f).g;
+    let weathering=textureSampleGrad(palette,ps,uv*g,44,dx*g,dy*g).r;
+    let r=vec2f((.5-abs(uv.x-.5)-.037)*13.,abs(fract(uv.y)-.5)-.218);
+    let screw=1.-smoothstep(.014,.043+min(.144,h),length(r));
+    base*=.841+.115*dark+.125*scratch+.074*weathering-.49*grout-.55*screw*(1.-smoothstep(.08,.31,h));
+    height=.15*scratch+.3*weathering-grout-.47*screw;strength=.00132;
+    base*=.976+.043*scratch;
+    spec=.176+grout*.12;rough=31.;
+  }else if(id==-5.||id==-11.){
+    let specks=textureSampleGrad(palette,ps,local*.793,31,du*.793,dv*.793).rgb;
+    base*=.908+.158*specks.g+.048*specks.b;
+    base*=.54+.46*smoothstep(.025,.245,p.y+specks.b*.064);
+    clear=select(.12,.26,id==-11.);
+    spec=select(.247,.451,id==-11.);rough=select(34.,62.,id==-11.);
+  }else if(id==-9.){
+    let row=floor(uv.y);
+    let f=lakeHash(vec2f(row,23.));
+    let section=floor(uv.x+f);
+    let k=lakeHash(vec2f(139.4+section,row));
+    let plankY=(23.9+49.91*floor(k*9.)+42.*fract(uv.y))/512.;
+    let q=vec2f(uv.x+f+lakeHash(vec2f(row,section)),plankY);
+    let frequency=vec2f(1.,42./512.);
+    let wood=textureSampleGrad(palette,ps,q,44,dx*frequency,dy*frequency).rgb;
+    let edge=abs(fract(uv.y+.5)-.5);
+    var seam=(1.-smoothstep(.006,.021+h*.79,edge))*(1.-smoothstep(.04,.65,h));
+    let dotUV=vec2f((fract(uv.x*5.61+.004*f)-.5)*4.,abs(fract(uv.y)-.5)-.283);
+    let nail=(1.-smoothstep(.018,.038+.4*min(.2,h),length(dotUV)))*(1.-smoothstep(.026,.14,h));
+    let cut=abs(fract(uv.x+f+.5)-.5);
+    seam=max(seam,(1.-smoothstep(.0005,.0018+.76*w.x,cut))*(1.-smoothstep(.002,.021,w.x)));
+    let g=vec2f(.471,.039);
+    let tone=.879+.104*f+.165*textureSampleGrad(palette,ps,uv*g,31,dx*g,dy*g).g;
+    base*=wood*(tone-.562*seam-.414*nail);
+    height=.914*wood.r-seam-.414*nail;strength=.00179;
+    spec=.088;rough=26.;
+  }else if(id==-12.){
+    let patina=textureSampleGrad(palette,ps,local*2.13,31,du*2.13,dv*2.13).g;
+    base*=.81+.362*patina;
+    base=mix(base*vec3f(.423,.549,.394),base,smoothstep(.031,.348,p.y+patina*.13));
+    clear=.05;spec=.118;
+  }else if(id==-17.){
+    let grit=textureSampleGrad(palette,ps,local*2.4,37,du*2.4,dv*2.4).g;
+    let mark=p.y+.096*textureSampleGrad(palette,ps,local*3.11,31,du*3.11,dv*3.11).b;
+    let growth=smoothstep(.12,.189,mark)*(1.-smoothstep(.212,.274,mark));
+    base=mix(base*vec3f(.63,.718,.63),base,smoothstep(.061,.178,mark));
+    base+=vec3f(.233,.223,.166)*growth*(grit+.184);
+    base*=.535+.748*grit-.2*(1.-smoothstep(.01,.055,min(uv.x,1.-uv.x)));
+    clear=.073;spec=.069;
+  }else if(id==-13.){
+    let stripe=smoothstep(.387,.414,abs(fract(uv.x*4.+.5)-.5));
+    base=mix(base,vec3f(.956,.909,.859),stripe);
+    spec=.172;
+  }else if(id==-8.||id==-7.){
+    let grain=textureSampleGrad(palette,ps,local*2.26,31,du*2.26,dv*2.26).r;
+    base*=.917+.163*grain;
+    spec=select(.184,.066,id==-8.);rough=select(38.,22.,id==-8.);
+  }else if(id==-19.){
+    let q=vec2f(fract(uv.x),uv.y);
+    let edge=min(q.x,1.-q.x);
+    let contact=1.-smoothstep(.006,.025,edge);
+    let rolled=smoothstep(.10,.184,q.y)*(1.-smoothstep(.766,.863,q.y));
+    let d=abs(fract(uv.x*4.)-.5);
+    let rib=smoothstep(.258,.329,d)*(1.-smoothstep(.376,.426,d));
+    let dirt=textureSampleGrad(palette,ps,local*1.263,31,du*1.263,dv*1.263).rgb;
+    let shape=rib*rolled-contact;
+    let stain=smoothstep(.065,.275,p.y+dirt.g*.123);
+    base*=.639+.189*stain+.224*dirt.r+.203*shape;
+    base*=.741+.259*(1.-smoothstep(.641,1.,q.y));
+    height=shape;strength=.009;
+    clear=.126;spec=.216;rough=36.;
+  }else if(id==-18.){
+    let q=vec2f(abs(uv.y)-.697,abs(uv.x-.557)-.177);
+    let edge=length(max(q,vec2f(0.)));
+    let g=vec2f(2.17,.378);
+    let patina=textureSampleGrad(palette,ps,uv*g,31,dx*g,dy*g).g;
+    base*=.71+.197*smoothstep(.0,.065,edge)+.116*patina;
+    spec=.081;rough=34.;
+  }else if(id==-1.||id==-2.||id==-3.){
+    clear=select(select(.086,.567,id==-2.),.489,id==-1.);
+    spec=select(.725,.213,id==-3.);
+    rough=select(111.,47.,id==-3.);
+    if(id==-3.){
+      let stain=textureSampleGrad(palette,ps,local*.984,31,du*.984,dv*.984).rgb;
+      base*=.917+.083*stain.g+.038*stain.b;
+      let wet=smoothstep(.023,.387,p.y+stain.r*.134);
+      base=mix(vec3f(.62,.697,.728)*base,base,wet);
+      spec*=.643+.34*stain.b;
+    }
+  }
+  // Uniform control flow for derivatives even at boundaries between materials.
+  let x=dpdx(p);let y=dpdy(p);
+  let dh=vec2f(dpdx(height),dpdy(height));
+  if(strength>0.&&quality>.5){
+    let a=cross(y,n);let b=cross(n,x);
+    let det=dot(a,x);
+    let displacement=(dh.x*a+dh.y*b)*strength*sign(det);
+    n=normalize(n-displacement/max(abs(det),.000001));
+  }
+  if(cutout){discard;}
+  return mat3x3f(base,n,vec3f(clear,spec,rough));
+}`,[hash]);
+
+const boatFinish=wgslFn(`
+fn lakeBoat(lit:vec3f,finish:mat3x3f,view:vec3f,uv:vec2f,id:f32,front:bool,sunlit:f32,
+  sun:vec3f,turn:vec2f,t:f32,weather:vec4f,key:vec4f,dusk:vec4f,
+  skyTex:texture_2d<f32>,skySampler:sampler,
+  palette:texture_2d_array<f32>,ps:sampler,notices:texture_2d<f32>,ns:sampler)->vec3f{
+  var color=lit;var base=finish[0];let n=finish[1];let surface=finish[2];
+  let rim=1.-saturate(abs(dot(n,view)));
+  let late=(1.-smoothstep(.275637,.601815,sun.y))*(1.-key.z);
+  let dx=dpdx(uv);let dy=dpdy(uv);
+  let h=fwidth(uv.y);
+  if(id==-15.){
+    let g=vec2f(1.,4.);
+    let f=textureSampleGrad(palette,ps,uv*g,31,dx*g,dy*g).g;
+    let seam=smoothstep(.452,.482,uv.x)*(1.-smoothstep(.514,.532,uv.x));
+    let grain=sin(uv.y*42.+25.*uv.x+f*4.);
+    let strap=1.-smoothstep(.017,.039+min(.2,h*2.),abs(fract(5.*uv.y+.5)-.5));
+    color*=.919+.137*f+.057*grain-.142*seam;
+    color=mix(color,vec3f(.117,.132,.155),strap*.693);
+    color+=vec3f(.063*rim);
+  }
+  if(id==-4.||id==-16.){
+    let g=vec2f(2.1,1.26);
+    let cloth=textureSampleGrad(palette,ps,uv*g,31,dx*g,dy*g).r;
+    let nearest=abs(fract(uv.y+.5)-.5);
+    let seam=1.-smoothstep(.0,.024+min(h*.7,.237),nearest);
+    let diffuse=abs(dot(n,sun));
+    if(id==-16.){
+      var sig=vec2f((uv.x-.235)*1.64,uv.y-3.88);
+      let back=select(.861,.317,sig.y<0.);
+      let flip=front==(sig.y<0.);
+      if(flip){sig.x=1.-sig.x;}
+      if(sig.x>=0.&&sig.x<=1.&&abs(sig.y)<1.){
+        let scale=vec2f(select(1.64,-1.64,flip),1.)*.486;
+        let ink=textureSampleGrad(notices,ns,vec2f(.507+.486*sig.x,.007+.486*fract(sig.y)),dx*scale,dy*scale).rgb;
+        base*=mix(vec3f(1.),ink,back);
+      }
+    }
+    let sailLight=mix(vec3f(.743+.367*diffuse*sunlit),
+      vec3f(.584,.596,.637)+vec3f(.478,.352,.187)*diffuse*(.22+.78*sunlit),late);
+    color=base*sailLight*(.931+.128*cloth-.173*seam);
+    color+=vec3f(.088,.067,.049)*rim*sunlit;
+  }
+  let r=reflect(-view,n);
+  if(surface.x>.001){
+    let water=mix(vec3f(.113,.213,.277),vec3f(.099,.166,.204),late);
+    let sky=lakeSkybox(r,sun,turn,t,weather,key,dusk,skyTex,skySampler);
+    color=mix(color,mix(water,sky,smoothstep(-.19,.133,r.y)),surface.x*(.644+.538*rim));
+  }
+  let highlight=mix(vec3f(1.,.93,.88),vec3f(1.,.761,.514),late);
+  return color+highlight*sunlit*surface.y*pow(max(0.,dot(sun,r)),surface.z);
+}`,[skyAt]);
+
+const boatWake=wgslFn(`
+fn lakeWake(v:vec4f,waves:vec3f,t:f32,late:f32)->vec4f{
+  let q=v.xy;
+  let speed=abs(v.z);
+  let swell=sin(53.*q.x+29.*q.y-3.9*t+waves.r*6.);
+  let edge=length((q+vec2f(.051,0.))*vec2f(.279,1.))+.013*swell;
+  let contact=1.-smoothstep(.122,.211,edge);
+  let rings=smoothstep(.34,.97,sin(edge*209.-t*4.95+waves.b*6.17));
+  let rim=(1.-smoothstep(.119,.323,edge))*rings*smoothstep(.31,.586,waves.g);
+  let aft=max(.0,.42-q.x);
+  let run=max(.0,aft-.72);
+  let drift=.125*run*run;
+  let spread=.036+.218*aft;
+  let trail=abs(q.y+drift+.012*swell);
+  let bow=1.-smoothstep(.016,.056,abs(trail-spread));
+  let wake=1.-smoothstep(.022,.098,abs(trail-.105-.101*run));
+  let churn=smoothstep(.31,.82,.5+.5*sin(run*49.-t*4.15+waves.b*5.));
+  let wavy=.41+.34*waves.g+.19*swell;
+  var foam=(.38*bow*wavy+.27*wake*churn*smoothstep(.0,.23,run))*
+    smoothstep(.0,.39,aft)*(1.-smoothstep(.89,1.96,aft))*smoothstep(.09,1.82,speed);
+  foam+=.327*rim;
+  let weight=.534*contact+foam;
+  let c=mix(vec3f(.024,.106,.153),mix(vec3f(.884,.936,.991),vec3f(.858,.817,.751),late),
+    foam/max(.01,weight));
+  return vec4f(c,v.w*min(.71,weight));
+}`);
+
+function lowSun(u){
+  return live(u.sun).y.smoothstep(.275637,.601815).oneMinus().mul(live(u.keyLight).z.oneMinus())
+}
+export function marineLight(m,u,n,evaluate){
+  const shade=visibility=>evaluate(visibility.mul(live(u.keyLight).x.oneMinus())).max(0).pow(2.2);
+  m.setupNormal=()=>n.transformDirection(cameraViewMatrix);
+  m.setupLightingModel=()=>new LakeLighting(shade,u,n);
+  m.setupOutgoingLight=()=>shade(float(1));
+  m.colorNode=vec3(1)
+}
+function vessel(m,u){
+  const tile=attribute('tile','float'),id=tile.add(.5).floor();
+  const p=modelWorldMatrix.mul(vec4(positionGeometry,1));
+  const st=uv(),t=live(u.time),flag=tile.sub(21).abs().lessThan(.2);
+  const buoy=t.mul(2.8).add(p.x.mul(.46)).add(p.z.mul(.32)).sin().mul(.021)
+    .add(t.mul(1.35).add(p.x.mul(.174)).sub(p.z.mul(.811)).cos().mul(.018));
+  const dy=t.mul(4).sub(st.x.mul(6)).add(st.y).sin().mul(.091).mul(st.x);
+  const dz=t.mul(3).sub(st.x.mul(8)).sin().mul(.16).mul(st.x);
+  const offset=flag.select(vec3(0,dy,dz),vec3(0,tile.add(14).abs().lessThan(.15).select(buoy,float(0)),0));
+  m.positionNode=positionGeometry.add(modelWorldMatrixInverse.mul(vec4(offset,0)).xyz);
+  const n=normalWorldGeometry;
+  const atlas=[...pair(u.palette),...pair(u.notices)];
+  const view=cameraPosition.sub(positionWorld).normalize();
+  const finish=deck(positionWorld,n,attribute('tint','vec3'),st,id,live(u.highQuality),...atlas);
+  marineLight(m,u,n,visibility=>{
+    const normal=finish.element(1);
+    const color=litAt(u,finish.element(0),normal,visibility);
+    const paint=boatFinish(color,finish,view,st,id,frontFacing,visibility,...environment(u),...atlas);
+    return fogged(u,paint,normal)
+  })
+}
+function floating(m,u){
+  const tile=attribute('tile','float'),st=uv();
+  const leaf=texture(u.palette.value,st).depth(tile.toInt());
+  const radius=Math.log2(u.palette.value.image.width*.029);
+  const edge=texture(u.palette.value,st).depth(tile.toInt()).level(radius).a;
+  const seasonal=hash(vec2(tile,positionWorld.x.mul(.5)).floor()).greaterThanEqual(live(u.foliageYear).w);
+  m.maskNode=leaf.a.greaterThanEqual(.036).or(edge.greaterThanEqual(.065)).and(seasonal);
+  const margin=st.min(st.oneMinus());
+  const lip=edge.smoothstep(.065,.38).mul(.189).mul(margin.x.min(margin.y).smoothstep(0,.017));
+  const alpha=leaf.a.smoothstep(.11,.77);
+  m.opacityNode=mix(lip,float(1),alpha);
+  const flat=dFdx(positionWorld).cross(dFdy(positionWorld)).normalize();
+  const n=flat.y.lessThan(0).select(flat.negate(),flat);
+  const view=cameraPosition.sub(positionWorld).normalize();
+  const rgb=leaf.rgb.div(leaf.a.max(.21)).mul(vec3(.816,.838,.807));
+  const sun=live(u.sun);
+  const grad=vec2(dFdx(edge),dFdy(edge));
+  const dir=cameraViewMatrix.mul(vec4(sun,0)).xy;
+  const face=grad.dot(dir).div(grad.dot(grad).max(.000001).sqrt());
+  marineLight(m,u,n,sh=>{
+    const diffuse=litAt(u,rgb,n,sh).mul(leaf.a.smoothstep(.38,.87).mul(.28).add(.72));
+    const sheen=vec3(.074,.11,.13).mul(view.dot(n).saturate().oneMinus().pow(2));
+    const spec=vec3(.135,.115,.086).mul(sh).mul(view.add(sun).normalize().dot(n).saturate().pow(109));
+    const rim=mix(vec3(.018,.061,.049),vec3(.84,.885,.914),face.saturate().pow(5).mul(sh));
+    return climateLit(u,mix(rim,diffuse.add(sheen).add(spec),alpha),n)
+  })
+}
+function wake(m,u){
+  const t=live(u.time),st=positionWorld.xz.mul(.58).add(vec2(.083,.061).mul(t));
+  const waves=texture(u.palette.value,st).depth(31).rgb;
+  const foam=boatWake(attribute('trail','vec4'),waves,t,lowSun(u));
+  m.maskNode=cameraPosition.y.greaterThanEqual(0);
+  m.opacityNode=foam.a;
+  m.colorNode=climateLit(u,foam.rgb,vec3(0),vec3(0),cameraPosition).max(0).pow(2.2)
+}
+
+export function marineMaterial(mesh,src){
+  const u=src.uniforms,attrs=mesh.geometry.attributes;
+  const setup=u.notices?.value&&attrs.tile?vessel:
+    mesh.name==='Wake ripples'&&attrs.trail?wake:
+    mesh.name==='Floating autumn leaves'&&attrs.tile?floating:null;
+  if(!setup)return null;
+  const m=new MeshBasicNodeMaterial({fog:false});
+  for(const key of ['side','transparent','depthWrite','depthTest','polygonOffset','polygonOffsetFactor','polygonOffsetUnits'])
+    m[key]=src[key];
+  setup(m,u);
   return m
 }

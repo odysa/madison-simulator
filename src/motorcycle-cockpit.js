@@ -294,6 +294,8 @@ export class MotorcycleCockpit{
       canvas:{value:new T.Vector2(...bike.dash)},shade:{value:new T.Vector2(...bike.view.shade)},cuff:{value:bike.cuff[2]},
       dressed:{value:new V()},bars:{value:new T.Matrix4()},brake:{value:new T.Matrix4()},throttle:{value:new T.Matrix4()}};
     this.solid=new T.Mesh(seatMesh(bike,model),material(u,vertex,(bike.mirrorsOnBars?'#define ON_BARS\n':'')+fragment(model)));
+    this.solid.material.userData.motorcycle=bike.id;
+    this.solid.material.userData.mirrorsOnBars=!!bike.mirrorsOnBars;
     const {position,rig}=this.solid.geometry.attributes;mirrors.fit(position,i=>rig.getX(i)===machine+mirror);
     // The machine faces +z, the camera looks along -z.
     this.machine=new T.Group();this.machine.rotation.y=Math.PI;this.machine.add(this.solid);
@@ -301,6 +303,7 @@ export class MotorcycleCockpit{
     if(model.screen){
       this.glass=new T.Mesh(screenMesh(bike,model),material(shared,'#define PANE\n'+vertex,pane,{transparent:true,depthWrite:false,forceSinglePass:true}));
       // Drawn last, so the street, the dash and the hands show through it.
+      this.glass.material.userData.motorcycle=bike.id;
       this.glass.renderOrder=2;this.glass.frustumCulled=false;this.machine.add(this.glass)
     }
     this.arms=new CharacterLimbs(light,'arms');this.arms.mesh.rotation.y=Math.PI;

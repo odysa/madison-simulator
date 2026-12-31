@@ -90,7 +90,7 @@ export class BagsCourt{
       // release radius avoids rebuilding while walking along the lake edge.
       if(range>reach*reach)return;
       matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
-      if(!lens.setFromProjectionMatrix(matrix).intersectsSphere(target))return;
+      if(!lens.setFromProjectionMatrix(matrix,camera.coordinateSystem,camera.reversedDepth).intersectsSphere(target))return;
       this.build()
     }
     this.u.warm.value=game.light.sun.y<.4?1:0

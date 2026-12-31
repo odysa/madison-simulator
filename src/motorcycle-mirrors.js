@@ -224,7 +224,7 @@ export class MotorcycleMirrors{
     eye.projectionMatrix.multiply(spin.makeScale(k,k,1));
     eye.matrixWorldInverse.premultiply(spin.makeScale(1/k,1/k,1));
     eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert();
-    frustum.setFromProjectionMatrix(spin.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse));
+    frustum.setFromProjectionMatrix(spin.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse),eye.coordinateSystem,eye.reversedDepth);
     return eye
   }
   take(shot,seat,renderer,cam,{x,z,yaw,foot}){

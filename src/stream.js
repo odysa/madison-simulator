@@ -78,7 +78,7 @@ export class WorldStream{
       (!level||(this.lensDir.dot(forward)>.9978&&this.lensShape===camera.aspect)))return;
     this.level=level;this.lensDir=forward;this.lensShape=camera?.aspect;
     const cone=level?new T.Frustum().setFromProjectionMatrix(
-      new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)):null;
+      new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),camera.coordinateSystem,camera.reversedDepth):null;
     const center=new T.Vector3();
     this.lastX=px;this.lastZ=pz;
     const w=this.w,q=this.quality;
@@ -193,7 +193,7 @@ export class WorldStream{
     this.eye=cam?.position;
     this.schedule(x,z,cam,true);
     const view=new T.Frustum().setFromProjectionMatrix(
-      new T.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)
+      new T.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse),cam.coordinateSystem,cam.reversedDepth
     );
     const center=new T.Vector3();
     const initial=[],later=[];

@@ -1,11 +1,18 @@
 // Campus glazing uses the existing material IDs, opening attributes, and
 // glyph atlas. All paint below uses the same display-space RGB as mesh.js.
 import {counters,displays,plates} from '../shop-windows.js';
-import {facadeFinish} from './game-masonry.js';
+import {wallFinish,distantLight} from './game-masonry.js';
+import {reflectionHash,wallProbe} from './actor-reflections.js';
 import {reflectionMap} from '../landmark-reflections.js';
-import {CustomBlending,DataTexture,LinearFilter} from 'three/webgpu';
+import {SurfaceLighting,litAt,surfaceLight} from './campus-daylight.js';
+import {climateTone,fogged} from './campus-climate.js';
+import {outsideShadow} from './campus-shadow.js';
+import {windowPane} from './game-pane.js';
+import {rayInfluence,traceReflection} from './game-rays.js';
+import {behindGlass} from './game-interiors.js';
+import {CustomBlending,OneFactor,DataTexture,LinearFilter} from 'three/webgpu';
 import {attribute,cameraPosition,dFdx,dFdy,float,fwidth,mix,normalWorldGeometry,
-  positionWorld,sampler,texture,uniform,uv,vec2,vec3,vec4,wgslFn} from 'three/tsl';
+  output,positionWorld,sampler,texture,uniform,uv,vec2,vec3,vec4,wgslFn} from 'three/tsl';
 
 const live=slot=>uniform(slot.value).onRenderUpdate(()=>slot.value);
 
@@ -25,7 +32,7 @@ function cloth(seed){
 
 // Match landmark-letters.js. Regular implicit mip selection for tiny atlas
 // cells turns the whole glyph into a uniform translucent rectangle.
-function inscriptions(m,u,id,base,paint,eye,n){
+function inscriptions(m,u,id,base,wall,eye,n,near){
   const letter=id.equal(-12),mark=id.lessThanEqual(-16).and(id.greaterThanEqual(-29)).and(id.notEqual(-26));
   const cell=id.lessThanEqual(-27).select(vec2(id.negate().sub(23),0),
     id.lessThanEqual(-22).select(vec2(id.negate().sub(22),0),vec2(id.negate().sub(14),1)));
@@ -34,18 +41,22 @@ function inscriptions(m,u,id,base,paint,eye,n){
   const scale=letter.select(vec2(float(.71).div(pixel.mul(3).max(1))),unit);
   const sign=texture(u.letterMask.value,letter.select(uv(),atlas)).grad(dFdx(uv()).mul(scale),dFdy(uv()).mul(scale));
   const coverage=sign.a.sub(.025).mul(1.58).clamp(0,1).mul(pixel.smoothstep(.39,.86).oneMinus());
-  const alpha=m.opacityNode;
-  m.maskNode=letter.select(coverage.greaterThanEqual(.01),mark.select(sign.a.greaterThanEqual(.285),alpha.greaterThanEqual(.4)));
-  m.opacityNode=letter.select(coverage,float(1));
+  // Material masks are the first reference to the masonry calculation.
+  // Hoist it above any select so all branches reuse the same WGSL value.
+  m.maskNode=wall.mask.and(letter.not()).and(mark.not())
+    .or(letter.and(coverage.greaterThanEqual(.01))).or(mark.and(sign.a.greaterThanEqual(.285)));
+  m.outputNode=vec4(output.rgb,letter.select(coverage,float(1)));
   m.blending=CustomBlending;
-  m.alphaTest=0;
-  const sun=live(u.sun);
-  const glint=sun.add(eye).normalize().dot(n).add(.31).clamp(0,1);
+  m.blendSrcAlpha=OneFactor;
+  const glint=live(u.sun).add(eye).normalize().dot(n).add(.31).clamp(0,1);
   const ink=base.mul(glint.mul(.189).add(.761)).mul(sign.a.mul(.089).add(.911));
-  // GLSL returns the already-lit ink directly. Route that radiance through
-  // the emissive channel so sunlight and the wall's shadow cannot relight it.
-  m.emissiveNode=letter.select(ink.mul(climateTone(u)).max(0).pow(2.2),m.emissiveNode);
-  return letter.select(vec3(0),mark.select(base.mul(sign.r.mul(.98).add(.196)),paint))
+  const grain=near?texture(u.palette.value,plane(n).mul(.721)).depth(37).g:float(0);
+  const relief=base.mul(near?sign.r.mul(.98).add(.196).mul(grain.mul(.236).add(.842)):sign.r.mul(.941).add(.188));
+  return {letter,ink,mark,relief}
+}
+function plane(n){
+  const x=n.x.abs().greaterThan(n.z.abs()).select(positionWorld.z,positionWorld.x);
+  return n.y.abs().greaterThan(.75).select(positionWorld.xz,vec2(x,positionWorld.y))
 }
 
 // Project the original two texture slots onto the marked tenant panes.
@@ -74,8 +85,25 @@ function shopInterior(room,u,id,n,eye){
   const rack=hit.x.sub(index.mul(8.6)).mul(index.mul(.09).add(.84)).add(index.mul(1.18));
   const displayX=shirts.select(index.greaterThan(.5).select(rack.negate(),rack),hit.x.mul(cookies.select(float(.988),float(.782))));
   const st=vec2(service.select(hit.x,displayX),hit.y).div(vec2(8.5,3.4)).add(vec2(.5,0));
-  const plate=slot=>texture(slot.value,st).onRenderUpdate(()=>slot.value).rgb;
-  const picture=bar.select(plate(u.sideMap),plate(u.bayMap));
+  const offset=positionWorld.sub(vec3(-104.405,9.47,39.47));
+  const library=id.equal(-1).and(bay.equal(plates.library)).and(live(u.libraryReady).greaterThanEqual(.5))
+    .and(offset.x.abs().lessThanEqual(4.778)).and(offset.z.abs().lessThanEqual(.14))
+    .and(offset.y.greaterThanEqual(.055)).and(offset.y.lessThanEqual(3.279)).and(n.z.greaterThanEqual(.986));
+  const from=vec2(offset.xz.dot(axis),offset.y.sub(1.65));
+  const dir=vec2(eye.xz.dot(axis),eye.y).negate().div(facing.max(.128));
+  const limit=vec2(4.75,1.611).sub(dir.sign().mul(from.add(vec2(0,.039)))).div(dir.abs().max(.0001));
+  const depth=limit.x.min(limit.y).clamp(.243,3.58);
+  const at=from.add(dir.mul(depth)).div(vec2(4.013,1.605).mul(depth.max(2.13))).add(.5).clamp(.002,.998);
+  // Share the library and retail slot, including when the two images
+  // are still streaming. The full material uses 16 sampled textures.
+  const plate=(slot,coord)=>{
+    const image=texture(slot.value,coord).onRenderUpdate(()=>slot.value);
+    image.mergeable=false;
+    return image.rgb
+  };
+  const main=plate(u.bayMap,library.select(at,st));
+  const picture=bar.select(plate(u.sideMap,st),main);
+  const doorway=mix(room,main.mul(.78),distance.smoothstep(29,49).oneMinus());
   const display=mix(vec3(.15,.133,.121),mix(picture,vec3(.31,.274,.247),hit.y.smoothstep(3.33,3.42)),hit.y.smoothstep(0,.12));
   const ceiling=hit.y.smoothstep(3.36,3.465),height=float(3.4).sub(pos.y).div(slope.y.max(.002));
   const grid=vec2(pos.x.add(height.mul(slope.x)),height).div(vec2(1.47,1.75));
@@ -89,17 +117,11 @@ function shopInterior(room,u,id,n,eye){
   const goods=display.mul(shirts.select(float(.92),cookies.select(float(.906),float(.849))));
   const fade=service.select(distance.smoothstep(22,46).oneMinus(),
     distance.smoothstep(24,shirts.select(float(36),float(48))).oneMinus().mul(facing.smoothstep(.08,.32)));
-  const detail=live(u.highQuality).lessThan(.5).select(distance.smoothstep(12,36).oneMinus().mul(.52),
-    distance.smoothstep(42,91).oneMinus());
-  const amount=detail.smoothstep(.147,.654).mul(.887).mul(fade);
-  return mix(room,service.select(interior,goods),enabled.greaterThan(.5).select(amount,float(0)))
+  const isShop=enabled.greaterThan(.5).and(id.lessThan(0))
+    .and(service.or(id.equal(-14)).or(id.equal(-1)));
+  return library.select(doorway,mix(room,service.select(interior,goods),isShop.select(fade,float(0))))
 }
 
-function climateTone(u){
-  const weather=live(u.climate);
-  const tone=mix(vec3(1),vec3(1.21,1.23,1.25),weather.x);
-  return tone.mul(mix(vec3(1),mix(vec3(.5,.515,.585),vec3(.565,.52,.485),weather.x),weather.y))
-}
 function litRoom(seed){
   const lamps=mix(vec3(.98,.67,.34),vec3(.87,.84,.71),seed.mul(23.7).fract());
   return seed.mul(7.31).fract().greaterThanEqual(.34).select(lamps.mul(seed.mul(3.17).fract().mul(.5).add(.62)),vec3(0))
@@ -108,17 +130,11 @@ function litRoom(seed){
 // Match landmark-reflections.js and landmark-surfaces.js. Walk the existing
 // six-metre survey grid only on glass, never on the surrounding wall.
 // Explicit LOD keeps neighbouring cells from bleeding through atlas mips.
-const reflectionHash=wgslFn(`
-fn windowHash(p:vec2f)->f32{
-  var a=fract(p.xyx*vec3f(.1031,.103,.0973));
-  a+=vec3f(dot(a,a.yzx+vec3f(33.33)));
-  return fract((a.x+a.y)*a.z);
-}`);
 const projected=wgslFn(`
-fn windowProjection(source:vec3f,id:f32,p:vec3f,ray:vec3f,distanceToEye:f32,quality:f32,
+fn windowProjection(source:vec3f,trace:f32,p:vec3f,ray:vec3f,distanceToEye:f32,quality:f32,
   sun:vec3f,key:vec4f,season:vec4f,tone:vec3f,walls:texture_2d<f32>,trees:texture_2d<f32>,
   crowns:texture_2d<f32>,crownSampler:sampler)->vec3f{
-  if(!(id==-1.||id==-13.||id==-14.||id==-26.||id==-56.)){return source;}
+  if(trace<0.){return source;}
   let detail=select(1.-smoothstep(42.,91.,distanceToEye),.52*(1.-smoothstep(12.,36.,distanceToEye)),quality<.5);
   if(detail<=.08||ray.y>=.9||ray.y<=-.53){return source;}
   let origin=vec2f(${reflectionMap.ox}.,${reflectionMap.oz}.);
@@ -128,42 +144,12 @@ fn windowProjection(source:vec3f,id:f32,p:vec3f,ray:vec3f,distanceToEye:f32,qual
   let late=(1.-smoothstep(.275637,.601815,sun.y))*(1.-key.z);
   var outdoor=source;
   if(detail>.21&&ray.y<.867&&ray.y>-.412){
-    let slope=ray.y/max(.1,length(ray.xz));
-    for(var i=0;i<10;i++){
-      if(i>=6&&detail<.42){break;}
-      let along=6.4+f32(i)*6.9;
-      let cell=vec2i(floor((p.xz+along*horizontal-origin)/pitch));
-      if(any(cell<vec2i(0))||any(cell>=extent)){break;}
-      let data=floor(textureLoad(walls,cell,0)*255.+.5);
-      if(data.a<.5){continue;}
-      let turn=data.r*.0245436926;
-      let normal=vec2f(cos(turn),sin(turn));
-      let forward=dot(normal,horizontal);
-      if(abs(forward)<.179){continue;}
-      let plane=(vec2f(cell)+.5)*pitch+origin+normal*(data.g-128.)*.05;
-      let dist=dot(normal,plane-p.xz)/forward;
-      if(abs(dist-along)>6.1||dist<3.2){continue;}
-      let y=p.y+slope*dist;
-      let bottom=floor(data.b*.5)*.5;
-      let top=data.a*.5;
-      if(y<bottom-.546||y>top+.151){continue;}
-      let u=dot(p.xz+dist*horizontal,vec2f(normal.y,-normal.x));
-      let uv=vec2f(u*.342,(y-bottom)*.259);
-      let pane=1.-smoothstep(vec2f(.155,.249),vec2f(.204,.311),abs(fract(uv)-.5));
-      let sunward=dot(normal*sign(-forward),sun.xz);
-      var stone=mix(vec3f(.62,.515,.394),vec3f(.457,.226,.153),data.b%2.);
-      stone*=.616+max(0.,sunward)*.39;
-      if(late>.01){stone*=mix(vec3f(.916,.927,.962),vec3f(1.184,.982,.819),saturate(sunward));}
-      stone*=.826+.096*cos(y*14.)+.058*cos(y*6.58);
-      let dark=mix(vec3f(.099,.118,.125),vec3f(.188,.243,.309),windowHash(floor(uv)));
-      var face=mix(stone,dark,pane.x*pane.y);
-      if(abs(top-y-.27)<.16){face*=1.186;}
-      outdoor=mix(outdoor,face,.86*smoothstep(.13,.39,abs(forward))*(1.-.0056*dist));
-      break;
-    }
+    outdoor=reflectedWall(source,p,ray,horizontal,detail,sun,late,origin,pitch,walls);
   }
+  var distant=outdoor;
   let depths=array<f32,4>(26.,14.,7.,2.6);
   for(var i=0;i<4;i++){
+    if(i==1){distant=mix(distant,outdoor,.542);}
     if((i==0||i==3)&&detail<=.55){continue;}
     let cell=vec2i(floor((p.xz+horizontal*depths[i]-origin)/pitch));
     if(any(cell<vec2i(0))||any(cell>=extent)){continue;}
@@ -201,12 +187,12 @@ fn windowProjection(source:vec3f,id:f32,p:vec3f,ray:vec3f,distanceToEye:f32,qual
     color=mix(color,twigs,bare*bare)*tone;
     outdoor=mix(outdoor,color,smoothstep(.006,.036,min(edge.x,edge.y))*smoothstep(.052,.59,crown.a)*(1.-.72*bare));
   }
-  return outdoor;
-}`,[reflectionHash]);
+  return mix(outdoor,distant,trace*.976);
+}`,[reflectionHash,wallProbe]);
 
 // The atlas may still be streaming when architecture is translated.
 let placeholder;
-function shopReflection(color,u,id,ray){
+function shopReflection(color,u,trace,ray){
   if(!u.wallGrid?.value||!u.treeGrid?.value)return color;
   if(!u.canopyAtlas.value&&!placeholder){
     placeholder=new DataTexture(new Uint8Array(4),1,1);
@@ -215,95 +201,236 @@ function shopReflection(color,u,id,ray){
   }
   const atlas=texture(u.canopyAtlas.value??placeholder).onRenderUpdate(()=>u.canopyAtlas.value??placeholder);
   atlas.mergeable=false;
-  return projected(color,id,positionWorld,ray,cameraPosition.sub(positionWorld).length(),live(u.highQuality),
+  return projected(color,trace,positionWorld,ray,cameraPosition.sub(positionWorld).length(),live(u.highQuality),
     live(u.sun),live(u.keyLight),live(u.foliageYear),climateTone(u),texture(u.wallGrid.value),texture(u.treeGrid.value),
     atlas,sampler(atlas))
 }
 
-function panes(mesh,m,u,id,base,paint,n,eye,ray,sky){
-  const open=mesh.geometry.attributes.opening?attribute('opening','vec4'):vec4(0);
-  const registered=open.w.greaterThan(.002),seed=registered.select(open.z,float(.451));
-  const local=uv().fract(),d=local.min(local.oneMinus());
-  const pixel=fwidth(uv()).mul(.44).clamp(.0001,.123);
+function lowSun(u){
+  return live(u.sun).y.smoothstep(.275637,.601815).oneMinus().mul(live(u.keyLight).z.oneMinus())
+}
+function lateReflection(u,ray,n,shadow){
+  const forward=ray.dot(live(u.sun)).saturate(),sky=ray.y.smoothstep(-.02,.127);
+  const horizon=sky.mul(ray.y.smoothstep(.11,.477).oneMinus());
+  const shine=forward.smoothstep(.83,.997).mul(.133).add(forward.smoothstep(.99,.99972).mul(.105))
+    .add(forward.smoothstep(.99938,.99996).mul(.546));
+  const mask=mix(float(1),shadow.sub(.13).div(.87).saturate(),forward.smoothstep(.979,.995));
+  const light=n.dot(live(u.sun)).greaterThan(.013).select(shine.mul(mask),float(0));
+  const bounce=vec3(.046,.005,-.028).mul(horizon).mul(forward.mul(.47).add(.53))
+    .add(vec3(.112,.051,.012).mul(sky).mul(forward.pow(3)));
+  return lowSun(u).greaterThanEqual(.01).select(bounce.add(vec3(1,.81,.544).mul(light)),vec3(0))
+}
+
+function frameLight(u,n,coverage,ordinary){
+  const use=lowSun(u).greaterThanEqual(.01).and(live(u.sun).dot(n).greaterThanEqual(.015))
+    .and(coverage.greaterThanEqual(.052)).and(live(u.shadeOn).greaterThanEqual(.5));
+  return use.select(outsideShadow(u,n,positionWorld.add(n.mul(.166))),float(ordinary))
+}
+
+function reflected(u,n,V,detail,shade,sky,mask){
+  const ray=V.negate().reflect(n);
+  const forward=ray.dot(live(u.sun)).max(0),late=lowSun(u),environment=sky(u,ray).max(0).pow(1/2.2);
+  const shadow=shade.oneMinus().mul(forward.smoothstep(.979,.995));
+  const glow=forward.pow(12),shine=forward.pow(793);
+  const glint=shine.mul(.428).add(forward.smoothstep(.99948,.99996).mul(1.06));
+  const dusk=mix(environment,environment.min(vec3(.768,.689,.605)),shadow)
+    .add(vec3(1,.744,.409).mul(glow.mul(.116).add(glint)).mul(shadow.oneMinus()));
+  const day=environment.add(vec3(.96,.762,.55).mul(glow.mul(.254).add(shine.mul(1.48))));
+  const lake=positionWorld.z.lessThan(101).and(positionWorld.x.greaterThan(-212))
+    .and(positionWorld.x.lessThan(149)).and(ray.z.lessThan(-.42));
+  const shore=lake.select(vec3(.226,.449,.571),vec3(.328,.352,.253));
+  const grain=texture(u.palette.value,ray.xz.mul(vec2(1.3,1.6)).div(ray.y.abs().add(.148))).depth(31);
+  const ground=mix(shore,vec3(.485,.435,.371),ray.y.negate().smoothstep(.038,lake.select(float(.114),float(.317))))
+    .mul(mix(vec3(1),lake.select(vec3(1.113,.966,.944),vec3(1.067,.927,.834)),late))
+    .mul(grain.g.mul(.27).add(.86));
+  const outdoor=mix(ground,late.greaterThan(.01).select(dusk,day),ray.y.smoothstep(.006,lake.select(float(.043),float(.172))));
+  const trace=mask.select(rayInfluence(u,positionWorld,detail),float(-1));
+  const projected=shopReflection(outdoor,u,trace,ray);
+  return traceReflection(u,projected,positionWorld,n.mul(n.dot(V).sign()),ray,trace)
+}
+
+// The slat spacing, blind and hem follow the same room behind all sashes.
+// Keep the room and reflected sky in squared radiance until the final mix.
+const glazing=wgslFn(`
+fn paneGlass(room:vec3f,outside:vec3f,pane:vec2f,seed:f32,h:f32,blinds:f32,facing:f32,
+    slope:vec2f,worldY:f32,smudge:vec3f,late:f32)->vec4f{
+  let registered=step(.051,h);
+  let depth=.109+.045*seed;
+  let behind=pane-vec2f(slope.x,-slope.y)*depth/max(.48,h);
+  let span=clamp(.56*fwidthFine(behind.y),.0013,.096);
+  let roll=fract(seed*9.173);
+  let drop=step(.433,seed)*(.124+.789*roll*roll);
+  let blind=blinds*select(0.,1.-smoothstep(drop-span,drop+span,behind.y),drop>=.02)*registered;
+  let slat=(worldY-slope.y*depth)*39.13;
+  let resolved=1.-smoothstep(.194,.633,fwidth(slat));
+  var inside=room;
+  if(blind>.001){
+    let lip=.048-.21*(1.-smoothstep(.0,.402,fract(slat)));
+    let hem=1.-smoothstep(.006,.014+span,abs(drop-behind.y));
+    let strings=1.-smoothstep(.001,.004+span*.37,abs(abs(behind.x-.5)-.298));
+    var cloth=mix(vec3f(.334,.357,.369),vec3f(.592,.562,.496),fract(seed*16.831));
+    cloth*=(.91+.081*smudge.b+.084*pane.y)*(1.+resolved*lip-.156*hem-.156*strings*resolved);
+    inside=mix(room,cloth,blind*.96);
+  }
+  let light=(.32+1.7*dot(inside,vec3f(.4,.5,.1)))*(1.-.35*blind);
+  let fresnel=mix(.115+.041*seed,.793,pow(1.-facing,4.));
+  let mirror=outside*mix(vec3f(.823,.916,.952),vec3f(.886,.909,.937),late);
+  var color=sqrt(max(vec3f(.0),mix(inside*inside,mirror*mirror,fresnel)));
+  let edge=min(min(pane.x,pane.y),1.-max(pane.x,pane.y));
+  let trapped=(1.-smoothstep(.0,.071,edge))*registered;
+  let seal=(1.-smoothstep(.004,.019,edge))*registered;
+  color*=1.-.164*trapped-.216*seal;
+  color+=clamp((smudge.y+.17)*.084,0.,.045)*(.2+trapped)*vec3f(1.,.925,.847);
+  return vec4f(color*(1.+.043*smudge.b),light);
+}`);
+
+function sashFrame(u,id,n,near){
+  const pixel=near?fwidth(uv()).clamp(.0003,.28):fwidth(uv()).mul(.44).clamp(.0001,.123);
+  const d=uv().fract().min(uv().fract().oneMinus()),gap=d.x.min(d.y);
   const width=id.equal(-15).select(float(.048),id.equal(-13).select(float(.032),float(.025)));
-  const edge=d.smoothstep(width.sub(pixel).max(0),width.add(pixel)).oneMinus();
-  const diag=vec2(uv().x.add(uv().y),uv().x.sub(uv().y)).add(.5).fract().sub(.5).abs();
-  const lead=diag.x.min(diag.y).smoothstep(.007,pixel.x.max(pixel.y).mul(1.273).add(.034)).oneMinus();
-  const bar=edge.x.max(edge.y).max(id.equal(-26).select(lead,float(0)));
-  const frame=id.equal(-15).select(vec3(.719,.722,.661),id.equal(-13).select(vec3(.788,.769,.676),vec3(.165,.198,.177)));
+  const w=near?pixel.mul(.44):pixel;
+  const edge=d.smoothstep(w.negate().add(width).max(0),w.add(width)).oneMinus();
+  let bar=edge.x.max(edge.y);
+  let paint=id.equal(-15).select(vec3(.719,.722,.661),id.equal(-13).select(vec3(.788,.769,.676),vec3(.165,.198,.177)));
+  let gain=float(1);
+  if(near){
+    const diag=vec2(uv().x.add(uv().y),uv().x.sub(uv().y)).add(.5).fract().sub(.5).abs();
+    const lead=diag.x.min(diag.y).smoothstep(.007,pixel.x.max(pixel.y).mul(.56).add(.034)).oneMinus();
+    bar=bar.max(id.equal(-26).select(lead,float(0)));
+    const fringe=d.smoothstep(vec2(width),pixel.mul(.53).add(width.mul(1.79))).oneMinus();
+    gain=fringe.x.max(fringe.y).mul(.194).oneMinus();
+    paint=paint.mul(gap.smoothstep(0,width).mul(.117).add(.949))
+  }
+  const frame=litAt(u,paint,n,frameLight(u,n,bar,.88));
+  return {gap,apply:color=>mix(color.mul(gain),frame,bar.mul(.973))}
+}
+
+function nearWindows(mesh,u,id,base,n,V,shade,sky){
+  const glass=windowPane(mesh,u,id,n,V);
+  const {pane,seed,height,axis,blinds,smudge,paint,frame}=glass;
+  const distance=cameraPosition.sub(positionWorld).length();
+  const detail=live(u.highQuality).lessThan(.5).select(distance.smoothstep(12,36).oneMinus().mul(.52),
+    distance.smoothstep(42,91).oneMinus());
+  const pond=id.equal(-56),xz=positionWorld.xz.add(vec2(1112,28)),t=live(u.time);
+  const wave=texture(u.palette.value,xz.mul(vec2(.517,1.24)).add(vec2(.012,.037).mul(t))).depth(31).rg
+    .add(texture(u.palette.value,xz.yx.mul(vec2(1.4,.448)).sub(vec2(.025,.008).mul(t))).depth(31).gb).sub(1);
+  const normal=pond.select(vec3(wave.x.mul(.073),1,wave.y.mul(.119)).normalize(),glass.normal);
+  const outside=reflected(u,normal,V,detail,shade,sky,glass.mask.and(id.notEqual(-15)));
+  const facing=n.dot(V).abs().saturate(),slope=vec2(V.xz.dot(axis),V.y).div(facing.max(.122));
+  const back=mix(vec3(.077,.088,.088),vec3(.155,.138,.111),seed).mul(pane.y.smoothstep(.012,.31).mul(.185).add(.834));
+  const office=behindGlass(n,V,positionWorld,back,seed,pane,height,lowSun(u));
+  const room=mix(back,shopInterior(office,u,id,n,V),n.y.abs().lessThan(.267).select(detail.smoothstep(.147,.654).mul(.887),float(0)));
+  const field=glazing(room,outside,pane,seed,height,blinds,facing,slope,positionWorld.y,smudge,lowSun(u));
+  const frameShade=frame.w.lessThan(0).select(frame.w.negate(),frameLight(u,n,glass.bar,frame.w));
+  const joinery=litAt(u,paint.rgb,frame.xyz,frameShade).mul(paint.a);
+  const positive=mix(field.rgb.mul(glass.shade),joinery,glass.bar);
+  const sash=sashFrame(u,id,n,true),grain=texture(u.palette.value,plane(n).mul(1.724)).depth(37);
+  const block=vec3(.57,.637,.594).mul(grain.r.mul(.34).add(.66).add(hash12(uv().floor()).mul(.11)))
+    .mul(sash.gap.smoothstep(.056,.223).mul(.19).add(.83));
+  const milk=litAt(u,block,n,float(.89)).add(vec3(.056,.086,.11).mul(grain.g.smoothstep(.09,.27)));
+  const tinted=field.rgb.mul(base);
+  const negative=id.equal(-1).select(tinted,sash.apply(id.equal(-15).select(milk,tinted)));
+  const bottom=litAt(u,base,n,shade),grazing=V.dot(normal).saturate().oneMinus().pow(3);
+  const pool=mix(bottom,outside.mul(vec3(.78,.854,.754)),grazing.mul(.754).add(.141));
+  const color=pond.select(pool,id.greaterThanEqual(0).select(positive,negative));
+  const enabled=isPane(id).or(id.greaterThanEqual(100))
+    .or(id.greaterThanEqual(16).and(id.lessThanEqual(19)).and(distance.lessThan(103))).and(glass.inside);
+  const glow=glass.mask.and(id.notEqual(-15)).and(pond.not()).select(litRoom(seed).mul(field.a),vec3(0));
+  return {enabled,color,glow}
+}
+function isPane(id){
+  return id.equal(-56).or(id.equal(-1)).or(id.equal(-26)).or(id.lessThanEqual(-13).and(id.greaterThanEqual(-15)))
+}
+
+function farWindows(mesh,u,id,base,n,ray,late){
+  const open=mesh.geometry.attributes.opening?attribute('opening','vec4'):vec4(0);
+  const registered=open.w.greaterThan(.002),seed=registered.select(open.z,float(.45));
   const blind=blindMask(seed,open.y.oneMinus(),fwidth(open.y).max(.004));
   const amount=id.equal(-13).and(registered).select(blind,float(0));
-  let pane,glow=litRoom(seed).mul(.55);
-  const environment=sky(u,ray).max(.0001).pow(1/2.2);
-  if(u.canopyAtlas){
-    const back=mix(vec3(.077,.088,.088),vec3(.155,.138,.111),seed)
-      .mul(open.y.oneMinus().smoothstep(.012,.31).mul(.185).add(.834));
-    const inside=shopInterior(back,u,id,n,eye);
-    const room=mix(inside,cloth(seed),amount.mul(.96));
-    const grazing=n.dot(eye).abs().clamp(0,1).oneMinus().pow(4);
-    const fresnel=mix(seed.mul(.041).add(.115),float(.793),grazing);
-    const lake=positionWorld.z.lessThan(101).and(positionWorld.x.greaterThan(-212))
-      .and(positionWorld.x.lessThan(149)).and(ray.z.lessThan(-.42));
-    const shore=lake.select(vec3(.226,.449,.571),vec3(.328,.352,.253));
-    const ground=mix(shore,vec3(.485,.435,.371),ray.y.negate().smoothstep(.038,lake.select(float(.114),float(.317))));
-    const outdoor=mix(ground,environment,ray.y.smoothstep(.006,lake.select(float(.043),float(.172))));
-    glow=litRoom(seed).mul(room.dot(vec3(.4,.5,.1)).mul(1.7).add(.32)).mul(amount.mul(.35).oneMinus());
-    const reflected=shopReflection(outdoor,u,id,ray);
-    const late=live(u.sun).y.smoothstep(.275637,.601815).oneMinus().mul(live(u.keyLight).z.oneMinus());
-    const mirror=reflected.mul(mix(vec3(.823,.916,.952),vec3(.886,.909,.937),late));
-    pane=mix(room.mul(room),mirror.mul(mirror),fresnel).sqrt()
-  }else{
-    pane=mix(vec3(.159,.167,.157),vec3(.214,.266,.311),ray.y.smoothstep(-.034,.186)).mul(seed.mul(.381).add(.786));
-    pane=mix(pane,cloth(seed),amount.mul(.864))
-  }
-  const gap=open.xy.min(open.xy.oneMinus());
-  const seal=gap.x.min(gap.y).smoothstep(0,.116).mul(.242).add(.758);
-  pane=pane.mul(base).mul(registered.select(seal,float(1)));
-  pane=id.equal(-15).select(vec3(.486,.562,.521),pane);
-  const glass=id.equal(-26).or(id.lessThanEqual(-13).and(id.greaterThanEqual(-15)));
-  const pond=mix(base,environment,eye.y.abs().clamp(0,1).oneMinus().pow(3).mul(.462).add(.093));
-  // Only the joinery receives the exterior direct light. The pane already
-  // contains reflected sky and transmitted room radiance. Re-lighting the
-  // entire composite with MeshStandard made shaded shopfronts nearly black.
-  const trim=glass.select(bar.mul(.973),float(0));
-  const visible=id.equal(-1).or(glass);
-  const lit=pane.mul(climateTone(u)).add(glow.mul(live(u.climate).y));
-  const light=lit.max(0).pow(2.2).mul(trim.oneMinus());
-  m.emissiveNode=visible.select(light,id.equal(-56).select(pond.max(0).pow(2.2),vec3(0)));
-  const painted=frame.mul(trim.pow(1/2.2));
-  return visible.select(painted,id.equal(-56).select(vec3(0),paint))
+  const color=mix(vec3(.159,.167,.157),vec3(.214,.266,.311),ray.y.smoothstep(-.034,.186)).mul(seed.mul(.381).add(.786));
+  const d=open.xy.min(open.xy.oneMinus());
+  const seal=d.x.min(d.y).smoothstep(0,.116).mul(.242).add(.758);
+  const pane=mix(color,cloth(seed),amount.mul(.864)).add(late).mul(base).mul(registered.select(seal,float(1)));
+  const frame=sashFrame(u,id,n,false);
+  const sash=frame.apply(id.equal(-15).select(vec3(.486,.562,.521),pane));
+  const v=cameraPosition.sub(positionWorld).normalize();
+  const pond=mix(base,vec3(.34,.45,.544).add(late),v.y.saturate().oneMinus().pow(3).mul(.462).add(.093));
+  return {enabled:isPane(id),color:id.equal(-56).select(pond,id.equal(-1).select(pane,sash)),
+    glow:id.equal(-56).select(vec3(0),litRoom(seed).mul(.55))}
 }
 
-export function architecture(mesh,m,u,id,base,tinted,sky){
-  const n=normalWorldGeometry,eye=cameraPosition.sub(positionWorld).normalize(),ray=eye.negate().reflect(n);
-  const strip=id.equal(-53),far=strip.or(id.equal(-51)).or(id.equal(-52));
-  const w=fwidth(uv()).max(.0001),c=uv().fract().sub(vec2(.5,.52)).abs();
-  const half=vec2(strip.select(float(.6),float(.245)),.26);
-  const k=mix(half.sub(c).div(w).add(.5).clamp(0,1),vec2(strip.select(float(1),float(.49)),.52),w.smoothstep(.4,1));
-  const bay=mix(vec3(.181,.174,.145),vec3(.216,.303,.349),ray.y.smoothstep(.018,.242)).mul(hash12(uv().floor()).mul(.16).add(.74));
-  const finish=facadeFinish(u,id,n,base,tinted,hash12);
-  let paint=far.select(mix(finish,bay,k.x.mul(k.y)),finish);
-  paint=panes(mesh,m,u,id,base,paint,n,eye,ray,sky);
-  return inscriptions(m,u,id,base,paint,eye,n)
-}
-
-// The mid-distance material resolves the actual sash tile into iron or
-// timber dividers rather than reusing an average window colour at all LODs.
-export function sash(win,n){
-  const cell=uv().fract(),width=fwidth(uv()).clamp(.0001,2);
+function distantBays(u,id,base,n,V,ray,late){
+  const facade=id.greaterThanEqual(100),cell=uv().fract(),width=fwidth(uv()).clamp(.0001,2);
+  const win=texture(u.palette.value,uv()).depth(id.sub(100).max(0).mod(4).add(16).toInt());
   const seed=hash12(uv().floor().add(n.xz.mul(73).floor()).add(n.dot(positionWorld).mul(.46).floor()));
-  const eye=cameraPosition.sub(positionWorld).normalize(),ray=eye.negate().reflect(n);
   const row=hash12(vec2(uv().y.floor().add(19),n.z.mul(124).floor()));
   const reflected=mix(vec3(.133,.168,.154),vec3(.482,.575,.64),ray.y.add(row.mul(.026)).smoothstep(-.06,.18));
   const blind=blindMask(seed,float(.864).sub(cell.y).mul(1.52),width.y);
   const room=mix(mix(vec3(.112,.143,.156),vec3(.228,.242,.243),seed),cloth(seed),blind.mul(.874));
-  const grazing=eye.dot(n).abs().clamp(0,1).oneMinus().pow(3);
-  const pane=mix(room,reflected,grazing.mul(.32).add(.19).add(row.mul(.15))).mul(cell.y.smoothstep(.54,.97).mul(.218).oneMinus());
+  const grazing=V.dot(n).abs().saturate().oneMinus().pow(3);
+  const pane=mix(room,reflected,grazing.mul(.32).add(.19).add(row.mul(.15))).add(late)
+    .mul(cell.y.smoothstep(.54,.97).mul(.218).oneMinus());
   const x=cell.x.sub(.5).abs().smoothstep(.003,width.x.mul(.38).add(.019));
   const y=cell.y.sub(.673).abs().smoothstep(.002,width.y.mul(.5).add(.015));
   const bars=mix(pane,vec3(.502,.519,.497),x.min(y).oneMinus().mul(.848));
   const mask=win.g.smoothstep(.38,.64).oneMinus();
   const resolved=width.x.max(width.y).smoothstep(.063,.242).oneMinus();
   const tint=mix(win.rgb.mul(seed.mul(.31).add(.82)),vec3(.31,.365,.393),mask.mul(.174));
-  return mix(tint,bars,resolved.mul(mask).mul(.782))
+  const sash=mix(tint,bars,resolved.mul(mask).mul(.782));
+  const ledge=cell.y.sub(.119).abs().smoothstep(0,width.y.add(.029)).oneMinus();
+  const relief=ledge.mul(.101).sub(cell.y.smoothstep(.823,.997).mul(.133)).mul(resolved).add(1);
+  const color=mix(base.mul(relief),sash,win.a);
+  const strip=id.equal(-53),far=id.lessThanEqual(-51).and(id.greaterThanEqual(-53));
+  const w=fwidth(uv()).max(.0001),c=cell.sub(vec2(.5,.52)).abs();
+  const half=vec2(strip.select(float(.6),float(.245)),.26);
+  const k=mix(half.sub(c).div(w).add(.5).saturate(),vec2(strip.select(float(1),float(.49)),.52),w.smoothstep(.4,1));
+  const r=hash12(uv().floor());
+  const bay=mix(vec3(.181,.174,.145),vec3(.216,.303,.349),ray.y.smoothstep(.018,.242)).add(late).mul(r.mul(.16).add(.74));
+  const glow=litRoom(hash12(uv().floor().add(n.xz.mul(6).floor()))).mul(win.a).mul(.62);
+  const glass=far.select(k.x.mul(k.y),float(0));
+  return {color:facade.select(color,mix(base,bay,glass)),glass:facade.select(mask.mul(win.a),glass),
+    glow:facade.select(glow,litRoom(r).mul(glass).mul(.7))}
+}
+
+function solidBays(u,id,base,n,V,ray,sky){
+  const win=texture(u.palette.value,uv()).depth(id.sub(100).max(0).mod(4).add(16).toInt());
+  const r=hash12(uv().floor().add(n.xz.mul(6).floor()));
+  const rv=vec2(ray.xz.dot(vec2(n.z,n.x.negate())),ray.y);
+  const panes=win.g.smoothstep(.38,.64).oneMinus().mul(win.g.smoothstep(.08,.18));
+  const tree=texture(u.palette.value,rv.mul(.44).add(uv().mul(.05))).depth(31).r;
+  const field=mix(vec3(.221,.194,.124),sky(u,ray).max(0).pow(1/2.2).mul(.82),
+    ray.y.add(tree.mul(.59)).sub(.434).smoothstep(-.27,.33));
+  const glass=mix(win.rgb.mul(r.mul(.31).add(.82)),field,panes.mul(V.dot(n).abs().saturate().oneMinus().mul(.39).add(.18)));
+  const band=r.greaterThan(.91).and(uv().y.fract().greaterThan(.33)).and(uv().y.fract().lessThan(.73));
+  const view=mix(glass,vec3(.95,.76,.48),band.select(panes.mul(.26),float(0)));
+  const color=mix(base,view,win.a).mul(uv().y.smoothstep(0,.21).mul(.1).add(.9));
+  const facade=id.greaterThanEqual(100),amount=facade.select(win.a.mul(panes),float(0));
+  return {color:facade.select(color,base),glass:amount,glow:litRoom(r).mul(amount)}
+}
+
+export function architecture(mesh,src,m,u,id,base,sky){
+  const n=normalWorldGeometry,V=cameraPosition.sub(positionWorld).normalize(),ray=V.negate().reflect(n);
+  const near=!!u.canopyAtlas,distant=!near&&src.vertexShader.includes('vOpening');
+  const wall=wallFinish(u,id,n,base,near?'near':distant?'distant':'solid');
+  const shadow=distant?outsideShadow(u,n):undefined;
+  const late=distant?lateReflection(u,ray,n,shadow):null;
+  const bays=distant?distantBays(u,id,wall.color,n,V,ray,late):
+    near?{color:wall.color,glass:float(0),glow:vec3(0)}:solidBays(u,id,wall.color,n,V,ray,sky);
+  m.alphaTest=0;m.opacityNode=null;m.maskNode=wall.mask;
+  const signs=u.letterMask?.value?inscriptions(m,u,id,base,wall,V,n,near):null;
+  m.setupLightingModel=()=>new SurfaceLighting(u,n,(_,shade)=>{
+    const c=bays.color;
+    const lit=distant?distantLight(u,c,n,shade,bays.glass):
+      surfaceLight(u,c,wall.normal,shade,wall.roughness,wall.cavity,wall.gloss)
+        .add(wall.shadedGlow(shade).mul(shade.mul(.33).add(.482)));
+    let color=wall.litAt.select(litAt(u,c,n,shade),lit),glow=bays.glow;
+    if(!distant&&!near)color=mix(color,c,bays.glass.mul(.52));
+    if(signs){
+      const pane=near?nearWindows(mesh,u,id,base,n,V,shade,sky):farWindows(mesh,u,id,base,n,ray,late);
+      color=signs.letter.select(signs.ink,signs.mark.select(litAt(u,signs.relief,n,shade),pane.enabled.select(pane.color,color)));
+      glow=pane.enabled.select(pane.glow,glow)
+    }
+    return fogged(u,color,n,glow).mul(wall.postTint)
+  },shadow);
+  return vec3(1)
 }

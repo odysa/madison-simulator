@@ -305,7 +305,7 @@ class ReflectionArea{
     const p=cam.position,[x0,z0,x1,z1]=this.bounds;
     if(p.x<x0+165||p.x>x1-165||p.z<z0+165||p.z>z1-165)return true;
     const i=Math.floor((p.x-x0)/32),j=Math.floor((p.z-z0)/32);
-    this.frustum.setFromProjectionMatrix(this.vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
+    this.frustum.setFromProjectionMatrix(this.vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse),cam.coordinateSystem,cam.reversedDepth);
     for(let v=Math.max(0,j-6);v<=Math.min(this.rows-1,j+6);v++)
       for(let u=Math.max(0,i-6);u<=Math.min(this.cols-1,i+6);u++){
         const idx=v*this.cols+u,state=this.cells[idx];
@@ -340,6 +340,7 @@ export class Weather{
     this.horizon=buildHorizon(world,light,prepared?.geometry);
     if(this.horizon)scene.add(this.horizon);
     this.rt=new T.WebGLRenderTarget(576,320,{minFilter:T.LinearFilter,magFilter:T.LinearFilter});
+    if(import.meta.env?.MODE==='campus')this.rt.texture.userData.campusColor=true;
     this.mirrorCam=new T.PerspectiveCamera();
     const waves=slopes(prepared?.waves);
     this.wake=new PaddleWake();

@@ -82,7 +82,10 @@ export class Runtime{
     }
     this.renderer.info.autoReset=false;
     this.scene=new T.Scene();this.camera=new T.PerspectiveCamera(64,innerWidth/innerHeight,.065,11200);
-    if(import.meta.env?.MODE==='campus')this.camera.coordinateSystem=T.WebGPUCoordinateSystem;
+    if(import.meta.env?.MODE==='campus'){
+      this.camera.coordinateSystem=T.WebGPUCoordinateSystem;
+      this.camera.updateProjectionMatrix()
+    }
     this.shadowEye=new T.Vector3();
     this.scale=1;this.time=12;this.frame=0;this.average=0;this.handling=0;
     this.q=this.quality();
@@ -480,7 +483,7 @@ export class Runtime{
       this.state.mode==='hotdog'?this.shadowEye.set(x,this.state.foot??0,z):camera.position;
     perf?.beginPass('shadow');
     const dirty=force||changed||tables||street||planted||signs||curbs||bridge;
-    if(import.meta.env?.MODE==='campus')this.optics.updateShadow(shaded,dirty,q);
+    if(import.meta.env?.MODE==='campus')this.optics.updateShadow(scene,shaded,dirty);
     else light.updateShadow(scene,shaded,dirty);
     perf?.endPass('shadow');
     const reflections=save&&!this.software?Math.max(1,q):q;

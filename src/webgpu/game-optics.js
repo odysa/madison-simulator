@@ -1,122 +1,108 @@
 import * as T from 'three/webgpu';
-import {BasicShadowFilter,Fn,If,PCFShadowFilter,float,uniform} from 'three/tsl';
+import {updateShadow} from './campus-shadow.js';
 import {RayBudget} from '../ray-budget.js';
-import {AmbientOcclusion} from './ao.js';
-import {TemporalUpscaler} from './temporal.js';
-import {ReflectionTracer} from './temporal-bvh.js';
+import {Temporal} from '../temporal.js';
+import {CampusPost} from './campus-post.js';
+import {RayField} from './game-rays.js';
+import {RayReflections} from './game-reflections.js';
+import {RayLight} from './game-ray-light.js';
 
 export class Optics{
   constructor(renderer,sun,software,compact,light){
     const device=renderer.backend.device;
-    this.renderer=renderer;this.light=light;
-    this.image=new T.RenderTarget(1,1,{type:T.HalfFloatType,depthTexture:new T.DepthTexture(1,1,T.FloatType)});
-    this.temporal=new TemporalUpscaler(device);
-    this.rays={reset:()=>{this.generation=null;this.temporal.reset()}};
-    this.tracer=new ReflectionTracer(device);
+    Object.assign(this,{renderer,software,compact,light});
+    this.u={exposure:{value:1},localStrength:{value:1}};
+    this.temporal=new Temporal(this.u);
+    this.post=new CampusPost(device,this.temporal);
     this.rayBudget=new RayBudget();
-    this.reflections={};
-    this.u={exposure:{value:1}};
-    this.ao=new AmbientOcclusion(device);
+    this.field=new RayField(renderer,light.u);
+    this.reflections=new RayReflections(this);
+    this.rays=new RayLight(this);
     this.sun=new T.DirectionalLight(0xffefd4,2.15);
-    renderer.shadowMap.enabled=true;
-    this.sun.castShadow=true;
-    this.sun.shadow.autoUpdate=false;
-    this.sun.shadow.camera.layers.set(1);
-    renderer.shadowMap.type=T.PCFShadowMap;
-    // light.js uses one bilinear comparison at tier zero. Keep PCF's
-    // linear sampler and switch kernels via a draw-uniform branch so
-    // a quality change needs neither a new shadow map type nor a rebuild.
-    const quality=uniform(0).onRenderUpdate(()=>light.u.highQuality.value);
-    this.sun.shadow.filterNode=Fn(({depthTexture,shadowCoord,shadow,depthLayer})=>{
-      const inputs={depthTexture,shadowCoord,shadow,depthLayer};
-      const visibility=float(1).toVar();
-      If(quality.lessThan(.5),()=>{
-        visibility.assign(BasicShadowFilter(inputs))
-      }).Else(()=>{
-        visibility.assign(PCFShadowFilter(inputs))
-      });
-      return visibility
-    });
-    this.sun.shadow.normalBias=.023;
-    this.sun.shadow.bias=-.00015;
     this.fill=new T.HemisphereLight(0xeaf4ff,0xe5c292,1.2);
-    this.previous=new T.Matrix4();this.inv=new T.Matrix4();this.vp=new T.Matrix4();this.motion=new T.Matrix4();
+    this.eyeToLight=new T.Matrix4();this.key=new T.Vector3();this.sunUV=new T.Vector3();
     this.screen=renderer.getContext();
     this.screen.configure({device,format:navigator.gpu.getPreferredCanvasFormat(),alphaMode:'opaque',
-      usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.COPY_SRC});
+      usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.COPY_SRC})
   }
-  updateShadow(pos,dirty,q){
-    const {sun,light}=this,step=q?8:9;
-    const x=Math.round(pos.x/step)*step,y=Math.round(pos.y/6)*6,z=Math.round(pos.z/step)*step;
-    if(this.quality!==q){
-      this.quality=q;
-      const side=[1536,2048,3072][q],span=q?64:36;
-      sun.shadow.mapSize.set(side,side);
-      sun.shadow.map?.dispose();sun.shadow.map=null;
-      Object.assign(sun.shadow.camera,{left:-span,right:span,bottom:-span,top:span,near:1,far:270});
-      sun.shadow.camera.updateProjectionMatrix();
-      dirty=true
-    }
-    // Reuse main's surveyed roof extrusions, tree masks and 40 m cache.
-    // Its VP must be calculated after choosing WebGPU's [0,1] depth range.
-    const far=light.distant;
-    if(far.camera.coordinateSystem!==T.WebGPUCoordinateSystem){
-      far.camera.coordinateSystem=T.WebGPUCoordinateSystem;
-      far.camera.updateProjectionMatrix()
-    }
-    const previous=this.renderer.getRenderTarget();
+  updateShadow(scene,pos,dirty){updateShadow(scene,this.light,pos,dirty)}
+  targets(width,height,q,inside){
+    const history=q>0||!!this.autoAA||!!this.lens||inside&&this.capturing;
+    // WebGPU only supports one or four samples for render attachments.
+    const samples=this.software||this.compact||q<2?0:4;
+    const wide=!this.compact&&q>0&&width*height<=(samples?5.2e6:4.45e6);
+    if(this.image?.width===width&&this.image.height===height&&this.q===q&&
+      this.history===history&&this.inside===inside)return;
+    Object.assign(this,{q,history,samples,wide,inside});
+    this.image?.dispose();
+    this.image=new T.RenderTarget(width,height,{
+      samples,type:wide?T.HalfFloatType:T.UnsignedByteType,storeMultisampledDepthBuffer:true,
+      depthTexture:new T.DepthTexture(width,height,T.UnsignedIntType)});
+    this.image.texture.userData.campusColor=true;
+    const factor=this.software?.42:q===0?.45:q===2?.75:.57;
+    this.post.setup(width,height,q,history,!this.compact&&q>0&&!inside,factor,inside)
+  }
+  renderInterior(scene,camera,q){
+    const exposures=this.capturing&&q&&!this.software?4:1;
+    if(exposures>1)this.temporal.reset();
+    for(let i=0;i<exposures;i++)this.render(scene,camera,0,q,exposures>1?i:-1,true);
+    if(exposures>1)this.temporal.reset()
+  }
+  photograph(scene,camera,time){
+    this.temporal.reset();
     try{
-      far.update(this.renderer,pos,light.sun,light.plants?.uniforms.trees.value)
-    }finally{
-      if(previous!==this.renderer.getRenderTarget())this.renderer.setRenderTarget(previous)
-    }
-    const p=sun.target.position;
-    if(!dirty&&x===p.x&&y===p.y&&z===p.z&&this.direction?.distanceToSquared(light.sun)<.00001)return;
-    p.set(x,y,z);
-    sun.position.copy(light.sun).multiplyScalar(140).add(p);
-    this.direction=light.sun.clone();sun.shadow.needsUpdate=true
+      for(let i=0;i<4;i++)this.render(scene,camera,time,this.compact?1:2,i)
+    }finally{this.temporal.reset()}
   }
-  renderInterior(scene,camera){this.render(scene,camera,0,0,true)}
-  photograph(scene,camera,time){this.render(scene,camera,time,2)}
-  render(scene,camera,time,q,inside=false){
-    const {renderer:r,image,light}=this,device=r.backend.device;
-    const {width,height}=r.domElement;
-    image.setSize(width,height);
+  render(scene,camera,time,q,still=-1,inside=false){
+    const {renderer:r,light,temporal:t,post,u,key,sunUV,eyeToLight}=this;
+    const device=r.backend.device,{width,height}=r.domElement;
+    this.targets(width,height,q,inside);
     if(this.sun.parent!==scene){
       scene.add(this.sun,this.sun.target,this.fill);
-      this.temporal.reset()
+      t.reset()
     }
-    this.sun.intensity=2.15*Math.max(0,1-light.u.keyLight.value.x);
+    const weather=light.u.keyLight.value;
+    this.sun.intensity=2.15*Math.max(0,1-weather.x);
     this.fill.intensity=1.2-.92*light.u.climate.value.y;
-    this.sun.castShadow=!inside;
-    r.setRenderTarget(image);
-    r.render(scene,camera);
-    r.setRenderTarget(null);
-    const color=r.backend.get(image.texture).texture,depth=r.backend.get(image.depthTexture).texture;
-    const encoder=device.createCommandEncoder();
-    this.vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
-    this.inv.copy(this.vp).invert();
-    this.motion.multiplyMatrices(this.previous,this.inv);
-    this.previous.copy(this.vp);
-    const atlas=light.u.rayAtlas?.value,header=light.u.rayHeader?.value;
-    if(!inside&&header?.x>0&&atlas.image.data&&this.generation!==atlas.userData.generation){
-      this.tracer.setField({data:atlas.image.data,end:header.x});
-      this.generation=atlas.userData.generation
-    }
-    const reflections=!inside&&header?.x>0&&this.tracer.atlas?this.tracer.encode(encoder,
-      {depth,inverseViewProjection:this.inv,cameraPosition:camera.position,waterHeight:0}):null;
-    const shaded=this.ao.encode(encoder,{camera,color,depth});
-    const spatial=!inside&&q===0&&!this.autoAA&&!this.capture;
-    const frame=this.temporal.encode(encoder,{color:shaded,depth,width,height,reprojection:this.motion.elements,historyWeight:.844,movementFalloff:.287,reflections});
-    r.campusPresent(encoder,this.screen.getCurrentTexture(),frame,this.u.exposure.value,light.afternoon?1-light.u.keyLight.value.z:0,Number(spatial));
-    if(this.capture){
-      const row=Math.ceil(width/64)*256;
-      const read=device.createBuffer({size:row*height,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST});
-      encoder.copyTextureToBuffer({texture:this.screen.getCurrentTexture()},{buffer:read,bytesPerRow:row},[width,height]);
+    this.sun.position.copy(light.sun);
+    t.start(camera,width,height,still);
+    try{
+      const single=still<0&&!this.capturing&&!this.samples&&!u.historyMix.value;
+      const spatial=single?(this.history?.76:1):0;
+      key.copy(light.sun).transformDirection(camera.matrixWorldInverse);
+      sunUV.copy(key);
+      if(key.z<0)sunUV.applyMatrix4(camera.projectionMatrix).multiplyScalar(.5).addScalar(.5);
+      sunUV.z=-key.z;
+      // light.js provides a WebGPU projection with Z already in [0,1].
+      eyeToLight.set(.5,0,0,.5,0,.5,0,.5,0,0,1,0,0,0,0,1)
+        .multiply(light.u.sunVP.value).multiply(camera.matrixWorld);
+      const {image}=this;
+      if(!inside){
+        this.field.update();
+        this.reflections.render(scene,camera,q,still)
+      }else{
+        this.reflections.release();
+        this.rays.release()
+      }
+      r.setRenderTarget(image);
+      r.render(scene,camera);
+      r.setRenderTarget(null);
+      const color=r.backend.get(image.texture).texture;
+      const encoder=device.createCommandEncoder({label:'Campus optics'});
+      const depth=post.prepareDepth(encoder,r.backend.get(image.depthTexture).texture);
+      const output=still<0||still===3?this.screen.getCurrentTexture().createView():null;
+      const sunDepth=inside?null:r.backend.get(light.u.shadows.value).texture;
+      const bounce=inside?null:this.rays.encode(encoder,camera,color,depth,sunDepth,q,still);
+      post.encode(encoder,{camera,color,depth,sunDepth,output,bounce,rayStrength:u.rayStrength.value,eyeToLight,key,sunUV,weather,
+        late:light.afternoon?1-weather.z:0,exposure:u.exposure.value,time,spatial,lens:this.lens,
+        capturing:this.capturing,localStrength:u.localStrength.value});
       device.queue.submit([encoder.finish()]);
-      this.capture(read,width,height,row);this.capture=null
-    }else device.queue.submit([encoder.finish()]);
-    const status=window.__madverseRenderer;
-    status.frames++;status.ready=true
+      const status=window.__madverseRenderer;
+      if(status&&output){status.frames++;status.ready=true}
+    }finally{
+      if(r.getRenderTarget())r.setRenderTarget(null);
+      t.finish(camera)
+    }
   }
 }

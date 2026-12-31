@@ -222,7 +222,7 @@ export function updateCanopy(stands,x,z,q,cam){
   const paired=twigRadius(q,lens)+3.48,small=twigRadius(q,lens,true)+3.48;
   if(cam){
     eye.copy(cam.position);
-    frustum.setFromProjectionMatrix(pv.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
+    frustum.setFromProjectionMatrix(pv.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse),cam.coordinateSystem,cam.reversedDepth)
   }else eye.set(x,2,z);
   const reflect=!!cam&&q>0&&eye.y<15&&z<135;
   // Sway and third-person views can offset the eye from the stream center.

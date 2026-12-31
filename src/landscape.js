@@ -55,12 +55,19 @@ function square(w,light,x,z,size,layer,q,turf,fall,parent){
   const seed=6719*x+15373*z;
   const r=random(seed+layer*772);
   if(layer===2)return colorGrass(meadow(w,turf,x,z,size,q,r));
-  const ground=layer===0?null:new Litter(x,z,size,parent),bush=new Batch();
-  const covers=w.areasGrid.get(x,z).filter(a=>a[0]===5||a[0]===6);
-  const trees=[...w.treesGrid.near(x+size*.5,z+size*.5,size*.5+12)];
+  const ground=layer===0?null:new Litter(x,z,size,parent);
+  const trees=layer===0?null:w.treesGrid.near(x+size*.5,z+size*.5,size*.5+12);
   if(layer===3){
     const species=new Map();
-    leafPockets(w,x,z,size,q,trees,(u,v,a,width,col,t)=>{
+    // leafPockets seeds extend 2 m beyond a cell. Cover can only
+    // be positive within sqrt(.33) times the tree's height.
+    const close=[];
+    for(const t of trees){
+      if(t[3])continue;
+      const reach=2+.575*t[2];
+      if(t[0]+reach>=x&&t[0]-reach<=x+size&&t[1]+reach>=z&&t[1]-reach<=z+size)close.push(t)
+    }
+    leafPockets(w,x,z,size,q,close,(u,v,a,width,col,t)=>{
       // Small isolated tree wells on paved walks have no deep drifts.
       if(t?.crownScale)return;
       if(t&&!species.has(t))species.set(t,identity(t).species);
@@ -69,6 +76,7 @@ function square(w,light,x,z,size,layer,q,turf,fall,parent){
     return ground.draw(fall,x,z,size,q)
   }
   if(layer===0){
+    const bush=new Batch();
     riverbank(w,bush,x,z);
     // Planted borders are sampled in the actual mapped garden outlines.
     for(const p of w.gardensGrid.get(x,z)){
@@ -92,11 +100,12 @@ function square(w,light,x,z,size,layer,q,turf,fall,parent){
         }
       }
     }
+    const covers=w.areasGrid.get(x,z).filter(a=>a[0]===6);
     // The paths wind between open stretches and patches of woodland.
     for(let i=0;i<(w.texturedShore?14:45);i++){
       const u=x+size*r(),v=z+size*r(),y=w.altitude(u,v);
       const shore=u< -35&&v<36&&y<2.36;
-      const outdoors=covers.some(([type,p])=>type===6&&inPolygon(p,u,v));
+      const outdoors=covers.some(([,p])=>inPolygon(p,u,v));
       if(!(shore||outdoors)||y<.29||!w.onLawn(u,v))continue;
       const hedge=r()<.34,straw=shore&&!w.texturedShore&&r()<.286;
       const H=(.156+r()**1.46*.61)*(hedge?1.42:1);
@@ -109,7 +118,12 @@ function square(w,light,x,z,size,layer,q,turf,fall,parent){
         plant(bush,X,w.altitude(X,Z)-h*.137,Z,h*1.16,h*(hedge?1.65:.89),hedge?41:straw?43:40,shade(co,.73+.44*r()),r,hedge?3:2)
       }
     }
-  }else if(layer===1){
+    if(!bush.idx.length)return null;
+    const g=new T.Group(),m=bush.mesh(light.plants,true);
+    m.userData.depth=light.plantDepth;g.add(m);
+    return g
+  }
+  if(layer===1){
     pathLeaves(w,x,z,size,q,(u,v)=>{
       const color=shade(randColor(litter,r),.539+r()*.493);
       ground.add(w,u,v,r()*TAU,.059+r()*.102,color);
@@ -118,15 +132,20 @@ function square(w,light,x,z,size,layer,q,turf,fall,parent){
     // A light scattering of curled leaves with heavier drifts under crowns.
     for(const t of trees){
       const [a,c,h,pine]=t;if(pine)continue;
+      // The broad spatial grid extends well beyond a cell. Skip trees
+      // whose entire wind-shifted scatter misses it. Those samples only
+      // advance the tree's private seed, never the cell's random stream.
+      const radius=t.crownScale ? .86 : Math.min(11,.586*h);
+      const shift=h*.079,center=a-shift,reach=radius*1.035;
+      if(center+reach<x||center-reach>x+size||c+reach<z||c-reach>z+size)continue;
       const k=random(t.id*742+983),species=identity(t).species;
       // A few leaves caught in each small well. Isolate their seed
       // so surrounding scatter and mature trees retain their colors.
-      const radius=t.crownScale ? .86 : Math.min(11,.586*h);
       const n=t.crownScale?4:q===2?627:q===1?462:306;
       const sample=t.crownScale?random(t.id*742+984):r;
       for(let i=0;i<n;i++){
         const angle=k()*TAU,l=radius*(.034+Math.pow(k(),.692));
-        const u=a+Math.sin(angle)*l-h*.079,v=c+Math.cos(angle)*l;
+        const u=a+Math.sin(angle)*l-shift,v=c+Math.cos(angle)*l;
         if(u<x||v<z||u>=x+size||v>=z+size||w.altitude(u,v)<.322)continue;
         ground.add(w,u,v,sample()*TAU,.076+sample()*.117,shade(randColor(litter,sample),.728+.59*sample()),species)
       }
@@ -137,14 +156,7 @@ function square(w,light,x,z,size,layer,q,turf,fall,parent){
       ground.add(w,u,v,r()*TAU,.072+r()*.094,randColor(litter,r))
     }
   }
-  const g=new T.Group();
-  if(bush.idx.length){
-    const m=bush.mesh(light.plants,true);
-    m.userData.depth=light.plantDepth;g.add(m)
-  }
-  if(ground?.count)return ground.draw(fall,x,z,size,q);
-  if(!g.children.length)return null;
-  return g
+  return ground.draw(fall,x,z,size,q)
 }
 export class Landscape{
   constructor(scene,w,light){

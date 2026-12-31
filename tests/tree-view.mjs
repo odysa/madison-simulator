@@ -39,7 +39,9 @@ const fr=new T.Frustum();
   mesh.setColorAt(0,new T.Color());
   const patch=patchView(mesh,2,2),cells=new Map([[0,mesh]]);
   let passes=0;
-  mesh.userData.patch={apply:v=>{passes++;patch.apply(v)}};
+  mesh.userData.patch=patch;
+  const apply=patch.apply;
+  patch.apply=v=>{passes++;apply(v)};
   const draw=()=>{
     cam.updateProjectionMatrix();cam.updateMatrixWorld();
     view.render(cells,cam,false);
@@ -55,8 +57,72 @@ const fr=new T.Frustum();
   cam.rotation.z=Math.PI/2;
   assert.equal(draw(),0);
   assert.equal(passes,5);
-  cam.position.x=1.25;draw();assert.equal(passes,5);
-  cam.position.x=1.7;draw();assert.equal(passes,6);
+  cam.position.x=1.13;draw();assert.equal(passes,5);
+  // A new cell uses the same frustum as its neighbours, including the
+  // motion margin. Refresh both once the camera leaves that margin.
+  let arrivals=0;
+  cells.set(1,{userData:{patch:{apply(){arrivals++}}}});
+  view.changed=true;draw();assert.equal(arrivals,1);assert.equal(passes,5);
+  cam.position.x=1.17;draw();assert.equal(passes,6);assert.equal(arrivals,2);
+  mesh.dispose();mesh.geometry.dispose()
+}
+
+// A patch can be outside Three's frustum for several changes. Keep the
+// pending writes for both attributes even when the next draw is shorter.
+{
+  const mesh=new T.InstancedMesh(new T.PlaneGeometry(),light.solid,8);
+  for(let i=0;i<8;i++){
+    mesh.setMatrixAt(i,new T.Matrix4().makeTranslation(i,0,0));
+    mesh.setColorAt(i,new T.Color(i,1,1))
+  }
+  const patch=patchView(mesh,2,2);
+  const ranges=(start,n)=>{
+    for(const a of [mesh.instanceMatrix,mesh.instanceColor]){
+      assert.deepEqual(a.updateRanges,n?[{start:start*a.itemSize,count:n*a.itemSize}]:[])
+    }
+  };
+  patch.apply({sees:x=>x<6&&x!==3});ranges(3,2);
+  patch.apply({sees:x=>x===0||x===2});ranges(1,4);
+  mesh.instanceMatrix.clearUpdateRanges();mesh.instanceColor.clearUpdateRanges();
+  patch.apply({sees:x=>x===0});
+  patch.apply({sees:x=>x===0||x===2});ranges(0,0);
+  patch.apply(null);ranges(1,4);
+  assert.equal(mesh.count,8);
+  for(let i=0;i<8;i++){
+    assert.equal(mesh.instanceMatrix.array[16*i+12],i);
+    assert.equal(mesh.instanceColor.array[3*i],i)
+  }
+  mesh.dispose();mesh.geometry.dispose()
+}
+
+// A bank seen only below the waterline must survive the mirror pass.
+{
+  const view=new GroundView(),cam=new T.PerspectiveCamera(22,1,.1,80);
+  cam.position.y=2;cam.rotation.x=-Math.atan(1.5);cam.updateMatrixWorld();
+  const mesh=new T.InstancedMesh(new T.PlaneGeometry(),light.solid,1);
+  mesh.setMatrixAt(0,new T.Matrix4().makeTranslation(0,4,-4));
+  mesh.setColorAt(0,new T.Color());
+  mesh.userData.patch=patchView(mesh,2,2);
+  const cells=new Map([[0,mesh]]);
+  view.render(cells,cam,false);assert.equal(mesh.count,0);
+  view.render(cells,cam,true);assert.equal(mesh.count,1);
+  // Check the longest living grass strip at each tier as the camera
+  // approaches the limit for reuse. See the life cutoff in meadow.js.
+  cam.rotation.x=0;
+  for(let q=0;q<3;q++){
+    const reach=7.44+1.54*q;
+    const d=.90*reach;
+    const life=distance=>1-T.MathUtils.smoothstep(distance,.393*reach,reach);
+    assert(life(d+.74)<.063&&life(d)>.063);
+    mesh.setMatrixAt(0,new T.Matrix4().makeTranslation(0,2,-(d+.74)));
+    mesh.count=1;mesh.userData.patch=patchView(mesh,2,q);
+    cam.position.z=0;cam.updateMatrixWorld();view.changed=true;
+    view.render(cells,cam,false);assert.equal(mesh.count,1);
+    cam.position.z=-.74;cam.updateMatrixWorld();
+    view.render(cells,cam,false);assert.equal(mesh.count,1);
+    cam.position.z=.8;cam.updateMatrixWorld();
+    view.render(cells,cam,false);assert.equal(mesh.count,0)
+  }
   mesh.dispose();mesh.geometry.dispose()
 }
 

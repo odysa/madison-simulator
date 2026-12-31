@@ -88,10 +88,16 @@ for(const id of ['terrace','lakeshore','bascom','redgym']){
 }
 assert.equal(all.size,13);
 const set=new Litter();
+assert.equal(set.data.length,0);
 for(let k=0;k<1024;k++)set.add(w,-697+Math.sin(k),-101+k*.002,k,.1,0xac4516,1);
 const g=set.draw(landscape.fall,-704,-112,16,2);
 const [blade,shadow]=g.children;
 const data=blade.geometry.attributes.leafOrigin.data.array;
+// Streaming uploads exactly the populated prefix, independent of staging
+// capacity. Later culling must never overwrite the builder's source.
+assert.equal(set.data.length,16*set.count);
+assert.deepEqual(data,new Float32Array(set.data));
+assert.notEqual(data.buffer,set.data.buffer);
 let associated=0;
 for(let i=6;i<data.length;i+=16)if([49,53,54,56,57,59,48].includes(data[i]))associated++;
 assert(associated>set.count*.85);
@@ -129,6 +135,15 @@ console.log('Species tint and LOD preservation',associated,set.count);
     }
     return leaves
   };
+  // The 16 m cell ends at -976. The private seed on this tree
+  // drops leaves across that seam only with both wind and the
+  // outer .034 of the scatter radius included.
+  const edge=Object.create(w),shifted=Object.assign([-969.3,344,10,false],{id:17});
+  const distant=[-900,344,10,false];
+  Object.defineProperty(distant,'id',{get(){assert.fail('Sampled an out-of-range tree')}});
+  edge.treesGrid={near:()=>[distant,shifted]};
+  const crossing=[...collect(edge).values()].filter(v=>v[0]>-976.2&&v[0]<-976&&Math.abs(v[2]-344)<1);
+  assert(crossing.length>0,'lost the wind-shifted edge of the scatter');
   const before=Object.create(w);
   before.treesGrid={near:(...p)=>[...w.treesGrid.near(...p)].filter(t=>!wells.includes(t))};
   const prior=collect(before),after=collect(w);

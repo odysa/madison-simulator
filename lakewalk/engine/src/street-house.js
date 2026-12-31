@@ -136,7 +136,9 @@ function porch(m,b,w,plan,two,tint,floor){
     // fixed, embed the post feet, and stop the top tread at that edge.
     m.box(x,k?y-.1:(y+ground)/2-.2,(d-.018)/2,W,k?.22:y-ground+.4,d+.018,k?white:0xb3aea2,k?ENAMEL:CUT_STONE,3);
     for(let u=l+.09;u<r+.01;u+=step)m.box(Math.min(u,r-.09),y+H/2-.006,d-.1,.15,H+.012,.15,white,ENAMEL);
-    railing(m,l,k?r:gate,y+.02,d-.08,0,'picket',white)
+    // Terminate the front railing at the stair opening. The side rail
+    // belongs on the deck edge so the landing connects to the doorway.
+    railing(m,l,k?r:gate,y+.02,d-.08,0,'picket',white,r)
   }
   if(!near)return;
   const n=Math.max(1,Math.round((deck-ground)/.18));
@@ -174,7 +176,9 @@ export function houseSpec(b,w,o={}){
   const shed=/garage|shed/.test(kind)||q.size<50||h<3.4;
   const brick=o.brick??(mat==='brick'||!shed&&r()<.13);
   const tint=o.tint??(brick?choose(r,[0x8a5a45,0x9c5a45,0xb18d66]):choose(r,boards)),skin=[brick?STREET_BRICK:SIDING,tint];
-  const box=q.fill>.7,flat=roof==='flat'||!box&&q.w>15;
+  // The deep recess on North Prospect leaves a rectangular eave over
+  // three metres from the wall. Follow the surveyed outline here.
+  const box=q.fill>.7&&id!==439630183,flat=roof==='flat'||!box&&q.w>15;
   const hip=o.hip??(!shed&&r()<.3),cover=choose(r,roofs);
   let rise=flat?0:Math.min(q.w*(hip?.36:.44),h*.45,4.6);
   if(!box)rise=Math.min(rise,2.1);

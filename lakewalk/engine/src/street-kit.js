@@ -137,7 +137,7 @@ function block(m,x,y,z,w,h,d,tint,tile=ENAMEL,ends=true){
   m.quad([l,b,n],[l,b,f],[l,t,f],[l,t,n],tint,tile,d/3,h/3);
   m.quad([r,b,f],[r,b,n],[r,t,n],[r,t,f],tint,tile,d/3,h/3)
 }
-export function railing(m,l,r,y,d,back,style,tint){
+export function railing(m,l,r,y,d,back,style,tint,right=r){
   const h=1.07,tile=style==='picket'?PICKETS:style==='glass'?IRON_SASH:PANELS;
   const co=style==='glass'?0xb9cdd2:tint;
   const run=(a,b,len)=>{
@@ -146,7 +146,7 @@ export function railing(m,l,r,y,d,back,style,tint){
   };
   run([l,d],[r,d],r-l);
   if(m.buildingLod===2)return;
-  if(d-back>.3){run([l,back],[l,d],d-back);run([r,d],[r,back],d-back)}
+  if(d-back>.3){run([l,back],[l,d],d-back);run([right,d],[right,back],d-back)}
   if(m.buildingLod===0)block(m,(l+r)/2,y+h,d,r-l+.05,.055,.06,tint,ENAMEL,false)
 }
 function balcony(m,cx,y,a,width){

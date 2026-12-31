@@ -1,5 +1,5 @@
 import {readFileSync} from 'node:fs';import {gunzipSync} from 'node:zlib';import assert from 'node:assert/strict';
-import {Campus,closest} from './candidate/src/geo.js';import {Campus as Baseline} from './original/src/geo.js';
+import {Campus,closest,contains} from './candidate/src/geo.js';import {Campus as Baseline} from './original/src/geo.js';
 import {Batch} from './candidate/src/mesh.js';import {building as before} from './original/src/architecture.js';import {building as after} from './candidate/src/architecture.js';
 const data=n=>gunzipSync(readFileSync('stage/dist/world/'+n+'.gz'));
 function load(C){const raw=data('height');return new C(JSON.parse(data('campus')),new Int16Array(raw.buffer,raw.byteOffset,raw.byteLength/2))}
@@ -36,3 +36,39 @@ for(const b of w.buildings){
  }
 }
 assert(totals>0);console.log('original exposed probes across LOD',totals);
+
+// Chamberlain Avenue. The side railing must follow the outer edge of
+// the landing, leaving a lateral passage behind the first front post.
+function railAtWall(mesh){
+ const xs=[];
+ for(let i=0;i<mesh.tile.length;i++){
+  const [x,,z]=mesh.pos.slice(i*3,i*3+3);
+  if(mesh.tile[i]===-50&&Math.abs(z-721)<.01)xs.push(x)
+ }
+ assert(xs.length>=4);
+ return Math.min(...xs)
+}
+for(const lod of [0,1]){
+ const b=w.buildings.find(b=>b[0]===442675605),a=new Batch(),c=new Batch();
+ before(a,b,w,lod);after(c,b,w,lod);
+ assert(railAtWall(a)>-3022.1);assert(Math.abs(railAtWall(c)+3024.55)<.01);
+ console.log('Chamberlain side rail moved',lod,(railAtWall(a)-railAtWall(c)).toFixed(3))
+}
+// North Prospect Avenue. Measure horizontal projection beyond the footprint
+// at the eave, excluding the lower porch roof.
+function overhang(mesh,b){
+ const p=b[6][0],d=[];
+ for(let i=0;i<mesh.tile.length;i++){
+  const [x,y,z]=mesh.pos.slice(i*3,i*3+3);
+  if(mesh.tile[i]===13&&y>b[3]+4.25&&!contains(p,x,z))d.push(closest(p,x,z,true).dist)
+ }
+ assert(d.length>0);
+ return Math.max(...d)
+}
+for(const lod of [0,1,2]){
+ const b=w.buildings.find(b=>b[0]===439630183),a=new Batch(),c=new Batch();
+ before(a,b,w,lod);after(c,b,w,lod);
+ const last=overhang(a,b),now=overhang(c,b);
+ console.log('North Prospect eave',lod,last.toFixed(3),now.toFixed(3));
+ assert(last>3&&now<.51)
+}

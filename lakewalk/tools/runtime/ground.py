@@ -8,6 +8,11 @@ trees="""for(const [x,z,height,X,Z] of [[-1223,405,11.8,-1222.1,408.8],[-1128,10
       if(t){t[0]=X;t[1]=Z}
     }"""
 def ground(s):
+ s=one(s,'_=d.fill>.7,v=u===','_=d.fill>.7&&r!==439630183,v=u===')
+ rail,shade=re.findall(r'([\w$]+)\(e,d,t\?f:S,n\+\.02,c-\.08,0,`picket`,([\w$]+)\)',s)[0]
+ s=one(s,'function '+rail+'(e,t,n,r,i,a,o,s){','function '+rail+'(e,t,n,r,i,a,o,s,right=n){')
+ s=one(s,'u([n,i],[n,a],i-a)','u([right,i],[right,a],i-a)')
+ s=one(s,'t?f:S,n+.02,c-.08,0,`picket`,'+shade+')','t?f:S,n+.02,c-.08,0,`picket`,'+shade+',f)')
  s=one(s,'(n+h)/2-.2,c/2,l,t?.22:n-h+.4,c,','(n+h)/2-.2,(c-.018)/2,l,t?.22:n-h+.4,c+.018,')
  s=one(s,'n+v/2,c-.1,.15,v,.15,','n+v/2-.006,c-.1,.15,v+.012,.15,')
  s=one(s,'(g-h)/C+.1,.29,0xa8a397','(g-h)/C+.1,t===C-1?.28:.29,0xa8a397')

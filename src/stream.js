@@ -1,3 +1,4 @@
+import {pavement} from './walk-bridge.js';
 import * as T from 'three';
 import {profiling} from '../devtool/perf/enabled.js';
 import {Grid,dist} from './geo.js';
@@ -34,6 +35,7 @@ export class WorldStream{
     this.scene=scene;this.w=w;this.light=light;this.quality=q;
     this.active=new Map();this.jobs=[];this.reach=1;
     this.walk=new WalkField();
+    this.paintWalk=pavement();
     this.forests=new Map();this.dirtyForests=new Set();
     const {blocks,permanent}=blocksFor(w);
     this.blocks=blocks;this.stands=new Grid(48);
@@ -61,7 +63,7 @@ export class WorldStream{
     this.reach=reach;this.lastX=Infinity;this.queued=false
   }
   schedule(px,pz,camera=null,arriving=false){
-    this.walk.update(this.w,px,pz);
+    this.walk.update(this.w,px,pz,this.paintWalk);
     // The nearest shop using each texture slot can change halfway
     // through a block. Check before a full 15 m geometry refresh.
     if(arriving||this.shopX===undefined||dist(px,pz,this.shopX,this.shopZ)>1.5){

@@ -1,6 +1,6 @@
 # Madverse WebAssembly experiment
 
-This is an isolated developer tool built against Madverse main at `e7cd322394c7770408c8bf147f3ec1169202ffcb`. It keeps the original browser renderer, geometry budgets, materials and multiplayer code. Production includes static ray selection, packing and BVH construction in the ray worker and a scalar terrain kernel in the district worker. This lab keeps an explicit JS baseline and separate selectable WASM builds.
+This is an isolated developer tool built against Madverse main at `e7cd322394c7770408c8bf147f3ec1169202ffcb`. It keeps the original browser renderer, geometry budgets, materials and multiplayer code. Production includes static ray selection, packing and BVH construction in the ray worker, a scalar terrain kernel in the district worker and a scalar pavement kernel on the main thread. This lab keeps an explicit JS baseline and separate selectable WASM builds.
 
 ## Try it locally
 
@@ -75,6 +75,9 @@ Use the toolchain above. Regenerate the checked-in modules after editing the Rus
 ```sh
 node scripts/build-ray-wasm.mjs
 node scripts/build-terrain-wasm.mjs
+node scripts/build-walk-wasm.mjs
+node tests/walk-surface.mjs
+node devtool/wasm/run.mjs --walk
 node tests/ray-kernel.mjs
 node tests/terrain-worker.mjs --full
 node devtool/wasm/build.mjs

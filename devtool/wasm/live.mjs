@@ -33,9 +33,10 @@ export async function serve(port=0){
         return insert(source,'const g=packet===undefined?terrainGeo(w,x,z,step,scale):terrainGeometry(packet);',
           'const g=packet===undefined?(globalThis.wasmLab?.terrain || terrainGeo)(w,x,z,step,scale):terrainGeometry(packet);');
       }
-      if(file===root+'src/walk-surface.js'){
-        if(source.split('writeWalk(this.data,').length!==6)throw Error('Check WalkField against main');
-        return source.replaceAll('writeWalk(this.data,','(globalThis.wasmLab?.paint || writeWalk)(this.data,');
+      if(file===root+'src/stream.js'){
+        return insert(source,'this.paintWalk=pavement();','this.paintWalk=undefined;')
+          .replace('this.walk.update(this.w,px,pz,this.paintWalk);',
+            'this.walk.update(this.w,px,pz,globalThis.wasmLab?.paint);');
       }
       if(file===root+'src/ray-worker.js'&&!id.includes('worker&url')){
         // Isolate the lab's JS baseline and selectable modules from the

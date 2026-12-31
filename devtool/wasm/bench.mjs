@@ -1,7 +1,6 @@
 import {readCampus} from '../../src/geo.js';
 import {WalkField} from '../../src/walk-surface.js';
-import {WalkField as Adapted} from './dist/walk-surface.mjs';
-import {verify,makeKernels,terrainInputs,points,places,check} from './verify.mjs';
+import {verify,makeKernels,terrainInputs,points,places,check,rides,route,identical} from './verify.mjs';
 import {specialTile} from './bridge.mjs';
 import {loadWasm,now,ordered,summarize,mark} from './timing.mjs';
 import {runRays} from './rays.mjs';
@@ -23,12 +22,8 @@ function timedTerrain(w,method,tiles){
   return tiles.length;
 }
 
-function newWalk(key,paint){
-  if(key==='js'){
-    const field=new WalkField();
-    return {field,update:(w,x,z)=>field.update(w,x,z)};
-  }
-  const field=new Adapted();
+function newWalk(paint){
+  const field=new WalkField();
   return {field,update:(w,x,z)=>field.update(w,x,z,paint)};
 }
 
@@ -44,9 +39,9 @@ function timedWalk(w,walk,seq){
 // Each timed group is a matched replay. Divide the group duration by the
 // actual number of refreshed tiles or patches. Percentiles describe group
 // means, not individual tasks or frames.
-async function runCpu(w,kit,rounds,progress){
+async function runCpu(w,kit,rounds,progress,walkOnly=false){
   const names=Object.keys(kit);
-  const walks=Object.fromEntries(names.map(key=>[key,newWalk(key,kit[key].paint)]));
+  const walks=Object.fromEntries(names.map(key=>[key,newWalk(kit[key].paint)]));
   const scenarios=[];
   async function bench(id,prepare,run){
     const data=Object.fromEntries(names.map(key=>[key,[]]));
@@ -69,10 +64,12 @@ async function runCpu(w,kit,rounds,progress){
     scenarios.push({id,units,stats,samples:data});
     progress(id+' · '+units+' updates per round · '+names.map(k=>k+' '+stats[k].p50.toFixed(3)).join(' / '));
   }
-  const all=terrainInputs(w);
-  const ordinary=all.filter(([x,z,step])=>step===2&&!specialTile(w,x,z));
-  await bench('terrain-2m',()=>ordinary,(key,args)=>timedTerrain(w,kit[key].terrain,args));
-  await bench('terrain-mixed',()=>all,(key,args)=>timedTerrain(w,kit[key].terrain,args));
+  if(!walkOnly){
+    const all=terrainInputs(w);
+    const ordinary=all.filter(([x,z,step])=>step===2&&!specialTile(w,x,z));
+    await bench('terrain-2m',()=>ordinary,(key,args)=>timedTerrain(w,kit[key].terrain,args));
+    await bench('terrain-mixed',()=>all,(key,args)=>timedTerrain(w,kit[key].terrain,args));
+  }
   await bench('walk-full',key=>{
     walks[key].field.origin.set(Infinity,Infinity);
     return points;
@@ -87,7 +84,7 @@ async function runCpu(w,kit,rounds,progress){
   const views={};
   for(const key of names){
     views[key]=lines.map(({X,Z})=>{
-      const walk=newWalk(key,kit[key].paint);
+      const walk=newWalk(kit[key].paint);
       walk.update(w,X,Z);
       return walk;
     });
@@ -107,6 +104,20 @@ export async function run({cpuRounds=24,workerRounds=12,scope='all',progress=con
   progress('Loaded surveyed campus · '+w.trees.length+' trees / '+w.buildings.length+' buildings');
   const report={cpuRounds,workerRounds,scope,userAgent:navigator.userAgent,crossOriginIsolated,
     sourceTiles:terrainInputs(w).length,elevationBytes:w.elevation.byteLength};
+  if(scope==='walk'){
+    const {createPainter}=await import('../../src/walk-bridge.js');
+    const paint=createPainter();
+    check(await paint.ready,'Production pavement module unavailable');
+    const kit={js:{paint:undefined},wasm:{paint}};
+    const a=new WalkField(),b=new WalkField();
+    for(const [x,z] of [...points,...rides,...route]){
+      check(a.update(w,x,z)===b.update(w,x,z,paint),'walk trigger');
+      identical(a.data,b.data,'production walk '+x+','+z);
+    }
+    report.scenarios=await runCpu(w,kit,cpuRounds,progress,true);
+    check(paint.active(),'Unexpected pavement fallback');
+    return report;
+  }
   if(scope!=='rays'){
     const {modules,startup}=await loadWasm();
     const kit=makeKernels(w,modules);

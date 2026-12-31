@@ -616,9 +616,9 @@ The game uses Three.js and custom WebGL 2 shaders. A link can add `&quality=high
 
 **Settings → Ray tracing** adds nearby reflections and diffuse light in WebGL 2. Try [the Terrace on High with ray tracing](https://odysa.github.io/madverse/?start=terrace&quality=high&rt=on). Links accept `rt=on`, `rt=off` or `rt=auto`. Auto enables tracing on Balanced and High with hardware acceleration and the full texture set. On slower GPUs, turn it off first if riding feels sluggish.
 
-The ray worker selects triangles, packs their materials and builds the static reflection tree with WebAssembly SIMD. The district worker prepares nearby terrain meshes along the direction of travel. If a terrain result arrives late, the game builds that tile immediately in JavaScript. Custom grades and landings keep their original sampler. Neither feature requires a client install.
+The ray worker selects triangles, packs their materials and builds the static reflection tree with WebAssembly SIMD. The district worker prepares nearby terrain meshes along the direction of travel. If a terrain result arrives late, the game builds that tile immediately in JavaScript. Custom grades and landings keep their original sampler. A separate scalar WASM module paints pavement joints and edges. It compiles asynchronously and uses JavaScript for any updates before it is ready or if it fails.
 
-For comparisons, use `?rt=on&selection=off` for JavaScript triangle selection with the SIMD tree, or `?rt=on&wasm=off` to disable both workers' WASM paths. JavaScript remains available when the browser blocks WASM. See [the worker benchmarks](devtool/wasm/README.md) for rebuild commands and test coverage.
+For comparisons, use `?rt=on&selection=off` for JavaScript triangle selection with the SIMD tree, `?walkWasm=off` for JavaScript pavement updates, or `?wasm=off` to disable all three WASM paths. JavaScript remains available when the browser blocks WASM. See [the worker benchmarks](devtool/wasm/README.md) for rebuild commands and test coverage.
 
 When the outdoor scene first opens, the game checks whether the graphics driver can link the detailed facade shader. If the driver rejects it, the same walls, entrances and window meshes use simpler shading and reflections. Run `node tests/facade-fallback.mjs` against the development server to simulate this failure and verify two districts.
 

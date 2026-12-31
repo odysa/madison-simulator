@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url';
 const suites={
   perf:{node:'perf-probe'},
   rooms:{node:'rooms friend-cars shared-cars hunt-props friends world-avatars room-profiles player-profile presence room-activities room-snack room-dropout voice-spatial voice-consent voice-range voice-keys voice-link',browser:'voice-rtc'},
+  walkSurface:{node:'walk-surface'},
   terrainWorker:{node:'terrain-worker'},
   rayCover:{node:'ray-kernel',browser:'ray-cover'},
   chat:{browser:'chat-bubbles'},
@@ -114,7 +115,8 @@ const rules=[
   [/^src\/overpasses\.js$/, 'point roads campus travel'],
   [/^src\/campus-surfaces\.js$/, 'alumni roads campus travel'],
   [/^src\/(ground\.|terrain-|district-client\.)/, 'roads campus travel terrainWorker'],
-  [/^src\/(street\.|henry|district-|walk-|park-bridge|hill-paths|ramp|trail)/, 'roads campus travel'],
+  [/^src\/walk-/, 'roads campus travel walkSurface'],
+  [/^src\/(street\.|henry|district-|park-bridge|hill-paths|ramp|trail)/, 'roads campus travel'],
   [/^src\/life-shadows\.js$/, 'roads visitors rooms'],
   [/^src\/(life[.-]|visitor-)|^scripts\/visitor-/, 'visitors rooms'],
   [/^src\/(arbor|botany|foliage|leaf-|tree|twig-|grass-|lawn-|meadow|fescue|near-canopy|shoot\.|petiole|scaffolds|woodbine|woodland|landscape|groves|understory)/, 'foliage'],

@@ -12,7 +12,7 @@ import {paverFinish} from './pavers.js';
 import {closeSurface} from './closeup.js';
 import {physicallyBased} from './surface.js';
 import {asphaltBase,asphaltFine,asphaltWear} from './road-surface.js';
-import {clamp,dist,bbox} from './geo.js';
+import {clamp,bbox} from './geo.js';
 
 const vert=`
 attribute float heightDelta;
@@ -269,6 +269,34 @@ const path=(ctx,pts,s=0)=>{
   if(pts.length<2)return;
   ctx.moveTo(pts[0],pts[1]);for(let i=2;i<pts.length;i+=2)ctx.lineTo(pts[i],pts[i+1]);
 };
+// Only the vehicle surface takes paint. The rest of each crossing is
+// a paved approach. Build the union once per marked tile, with the same
+// winding for round joints and rectangles, including reversed streets.
+export function crossingPaint(ctx,roads,stroke,white){
+  if(!roads.some(([k])=>k===5))return;
+  ctx.save();
+  ctx.beginPath();
+  for(const [kind,width,material,,p] of roads){
+    if(kind<1||kind>3||material===4||width<=0||width>24)continue;
+    const r=width*.5;
+    for(let i=0;i<p.length;i+=2){
+      const x=p[i],z=p[i+1];
+      ctx.moveTo(x+r,z);ctx.arc(x,z,r,0,Math.PI*2);
+      if(!i)continue;
+      const a=p[i-2],b=p[i-1],u=x-a,v=z-b,d=Math.hypot(u,v);
+      if(d<.001)continue;
+      const h=-v*r/d,j=u*r/d;
+      ctx.moveTo(a-h,b-j);ctx.lineTo(x-h,z-j);
+      ctx.lineTo(x+h,z+j);ctx.lineTo(a+h,b+j);ctx.closePath()
+    }
+  }
+  ctx.clip();
+  for(const [k,w,,,p] of roads){
+    if(k===5&&p.length>2&&Math.hypot(p[0]-p.at(-2),p[1]-p.at(-1))>3.55)
+      stroke(p,w,white,'butt',[.46,.54])
+  }
+  ctx.restore()
+}
 function splat(world,x,z,scale){
   // Cartographic polygons and road centerlines are antialiased directly
   // into a local material mask, keeping crosswalks and markings crisp.
@@ -293,12 +321,13 @@ function splat(world,x,z,scale){
     if(world.islands.has(area))for(const p of world.islands.get(area))shape(terrainColors[0],p);
   }
   mallBase(ctx,x,z);
-  for(const list of [[7],[3],[0,4,6,8],[1,2]]){
+  for(const list of [[5],[7],[3],[0,4,6,8],[1,2]]){
     for(const [k,w,m,,p] of roads)if(list.includes(k)&&m!==4){
       if(k===1||k===2)stroke(p,w+.55,'#eb1500')
     }
     for(const [k,w,m,name,p] of roads)if(list.includes(k)){
       if(m===4&&name==='Howard Temin Lakeshore Path'&&x< -128&&z<128)continue;
+      if(k===5){stroke(p,w,terrainColors[1],'butt');continue}
       stroke(p,w,name==='Howard Temin Lakeshore Path'&&x>=-128&&z<128?terrainColors[1]:terrainColors[m]);
       if(k===7&&scale>=1){
         stroke(p,2.62,'#01cffe','butt',[.2,.44]);stroke(p,1.72,'#193000');
@@ -313,8 +342,9 @@ function splat(world,x,z,scale){
       stroke(p,.23,yellow,'butt');stroke(p,.07,'#00ff00','butt');
     }else if(k===4&&m===2&&w>2.7&&name!=='Howard Temin Lakeshore Path'){
       stroke(p,.092,yellow,'butt',[2,3])
-    }else if(k===5&&p.length>2&&dist(p[0],p[1],p[p.length-2],p[p.length-1])>3.55)stroke(p,w,white,'butt',[.46,.54])
+    }
   }
+  if(scale>=1)crossingPaint(ctx,roads,stroke,white);
   treeWells(ctx,world,x,z);
   // Baked soft contact shadows beneath footprints and the measured canopy.
   ctx.globalCompositeOperation='destination-out';

@@ -63,4 +63,15 @@ with TemporaryDirectory() as temp:
   head=fragment.split('  // Evaluate the material')[0]
   patch=fragment if kind=='release' else fragment.removesuffix('  return result;').rstrip()
   js=one(js,head+mask+tail,patch)
+  # Keep the canvas mask and lawn clearance shared with the source renderer.
+  surface=(source/'ground.js').read_text()
+  paint=part(surface,'function crossingPaint(','\nfunction splat(')
+  js=one(js,'[[7],[3],[0,4,6,8],[1,2]]','[[5],[7],[3],[0,4,6,8],[1,2]]')
+  js=one(js,'l(u,a,c===`Howard Temin Lakeshore Path`','if(i===5){l(u,a,gI[1],`butt`);continue}l(u,a,c===`Howard Temin Lakeshore Path`')
+  js=one(js,':e===5&&o.length>2&&ci(o[0],o[1],o[o.length-2],o[o.length-1])>3.55&&l(o,r,ave,`butt`,[.46,.54]);',':void 0;if(r>=1)('+paint+')(a,s,l,ave);')
+  clearance=part((source/'lawn-ground.js').read_text(),'  // East Campus Mall','  for(const area of w.paved')
+  marker='l(c,n*.5+e,!1)}'
+  js=one(js,marker,marker+'((X,Z,size,beds,add)=>{\n'+clearance+'})(t,n,r,c,l);')
+  if kind=='lab':
+   assert 'function M$(e){if(l$?.interior' in js
   check(name,bloom(js),tmp)

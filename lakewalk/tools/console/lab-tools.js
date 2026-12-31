@@ -70,6 +70,9 @@ async function go(q,options={}){
   check(g);
   if(document.querySelector('#hud')?.hidden)throw Error('Game left the outdoor view');
   if(g.state.mode!==p.mode||Math.hypot(g.state.x-p.x,g.state.z-p.z)>.6)throw Error('Landing moved. Check the actual position.');
+  // Refresh the same HUD controls as a normal mode change after arrival.
+  // The mode is already set, so no shore transition or preference write runs.
+  if(typeof M$==='function')M$(p.mode);
   l.change(id);check(g);ok=true;dest.value=p.key;
   if(favorites.includes(p.key))pick.value=p.key;
   const n=pos();status(n.backend+' · '+p.key+' · '+n.x.toFixed(2)+', '+n.z.toFixed(2)+' · view '+id);

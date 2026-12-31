@@ -17,6 +17,9 @@ fi
 node tools/regression/verify-gpu-fixture.mjs
 node tools/regression/verify-pigments.mjs
 node tools/console/verify-landings.mjs
+node engine/tests/stadium.mjs
+node engine/tests/slope-windows.mjs --v22
+node engine/tests/west-shore.mjs --v22
 mkdir -p "$tmp/original"
 git -C "$(git rev-parse --show-toplevel)" archive "$expected" src package.json | tar -xf - -C "$tmp/original"
 ln -s "$root/engine" "$tmp/candidate"

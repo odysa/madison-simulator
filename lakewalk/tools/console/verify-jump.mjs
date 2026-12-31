@@ -37,6 +37,7 @@ assert.equal(api.view(26),26);assert.throws(()=>api.view(66));assert.equal(api.f
 let result=await api.queue(['r10c2/N','r20c7/E','r21c22/N']);assert.equal(result.length,3);assert(l.hold);
 assert.equal((await api.queue(['r10c2/N','r20c7/E'],()=>api.stop())).length,1);
 assert(new URL(api.link()).searchParams.get('qa').includes('walk'));
+assert.equal(new URL(api.link()).searchParams.get('renderer'),'webgl2');
 await assert.rejects(api.go('r0c41/N'));await assert.rejects(api.go('r10c2/N',{view:302}));
 const ongoing=api.go('r10c2/N');await assert.rejects(api.go('r10c2/S'));await ongoing;
 const original=g.settings;

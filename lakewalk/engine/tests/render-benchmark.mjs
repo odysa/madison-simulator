@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
 const [gl,gpu]=process.argv.slice(2,4).map(dir=>JSON.parse(readFileSync(join(dir,'samples.json'))))
 assert(gl.benchmark && gpu.benchmark)
-assert.equal(gl.backend,'webgl')
+assert.equal(gl.backend,'webgl2')
 assert.equal(gpu.backend,'native')
 assert.equal(gl.software,gpu.software)
 assert.equal(gl.results.length,gpu.results.length)

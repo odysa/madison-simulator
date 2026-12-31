@@ -52,7 +52,7 @@ function freeze(on){if(on!==undefined&&typeof on!=='boolean')throw Error('Freeze
 function view(id){if(busy)throw Error('Jump in progress');const [l]=ready();l.change(modeId(l,id));return l.mode}
 function check(g){
  if(fault)throw Error(fault);
- if(!g.native){const gl=g.renderer.getContext();if(gl.isContextLost()||gl.getError()!==gl.NO_ERROR)throw Error('WebGL frame invalid')}
+ if(!g.native){const gl=g.renderer.getContext();if(gl.isContextLost()||gl.getError()!==gl.NO_ERROR)throw Error('WebGL 2 frame invalid')}
  else if(g.renderer.errors?.length)throw Error('WebGPU frame invalid')
 }
 async function go(q,options={}){
@@ -87,7 +87,7 @@ function step(k){pick.selectedIndex=(pick.selectedIndex+k+favorites.length)%favo
 function here(){const n=pos();return [n.x,n.z,n.yaw,n.pitch].map(x=>Number(x.toFixed(4))).concat(n.mode).join(',')}
 function link(){
  const n=pos(),url=new URL(location.pathname,location.origin);
- url.searchParams.set('qa',here());url.searchParams.set('view',n.view);url.searchParams.set('freeze',Number(n.frozen));url.searchParams.set('renderer',n.backend==='WebGPU'?'webgpu':'webgl');for(const [k,v] of Object.entries(settings))if(k!=='clock')url.searchParams.set('lab'+k,String(v));return url.href
+ url.searchParams.set('qa',here());url.searchParams.set('view',n.view);url.searchParams.set('freeze',Number(n.frozen));url.searchParams.set('renderer',n.backend==='WebGPU'?'webgpu':'webgl2');for(const [k,v] of Object.entries(settings))if(k!=='clock')url.searchParams.set('lab'+k,String(v));return url.href
 }
 async function queue(list,each){
  if(!Array.isArray(list)||!list.length||list.length>5000)throw Error('Expected 1–5000 locations');

@@ -8,7 +8,7 @@ On GitHub the development copy lives under `lakewalk/` on `candong/dev`. Enter t
 | dist/test-v22.html | V22 candidate for gameplay checks. No field console or Light Lab. |
 | dist/lighting-lab.html | V22 development build with Light Lab and field console. |
 
-Run `python3 -m http.server 4173 --bind 127.0.0.1 --directory dist` and open the relevant path on http://127.0.0.1:4173. A working WebGL 2 or WebGPU device is needed. The game prefers WebGL 2 and the lab prefers WebGPU. Check the actual backend. The Diagnostics button works before entering a scene.
+Run `python3 -m http.server 4173 --bind 127.0.0.1 --directory dist` and open the relevant path on http://127.0.0.1:4173. A working WebGL 2 or WebGPU device is needed. The rebuilt V22 game and lab request native WebGPU by default. Use `?renderer=webgl2` to select WebGL 2. If WebGPU fails after acquiring the canvas, the page reloads once in WebGL 2. The FPS badge shows the actual backend. The V21 landing page keeps its original behavior. The Diagnostics button works before entering a scene.
 
 ## Restoring or testing a checkout
 
@@ -27,6 +27,9 @@ The engine directory is the recovered graphics-000002 tree plus the V22 engine c
 ```sh
 (cd engine && npm ci --ignore-scripts && npm run build && node tests/district-geometry.mjs)
 bash tools/regression/run.sh
+(cd engine && node tests/renderer-start.mjs)
+# With the V22 static server running and CHROME set to a Chromium binary
+(cd engine && URL=http://127.0.0.1:4173/lighting-lab.html node tests/renderer-routing.mjs)
 # Optional Linux x64 software shader regression
 (cd tools/regression/shader-check && npm ci --ignore-scripts)
 bash tools/regression/run.sh --shader

@@ -5,7 +5,8 @@ import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {resolve} from 'node:path';
-const url=process.env.URL||'http://127.0.0.1:5197/';
+const url=new URL(process.env.URL||'http://127.0.0.1:5197/');
+url.searchParams.set('renderer','webgl2');
 const mobile=process.env.TOUCH==='1',base=process.env.BASE;
 const q=Number(process.env.Q??(mobile?0:1));
 const prefix='road-'+(base?'before-':'')+(mobile?'touch-':'')+(process.env.TAG||'');
@@ -78,7 +79,7 @@ try{
     await route.fulfill({response,body})
   });
   const began=Date.now();
-  await page.goto(url,{waitUntil:'load',timeout:55000});
+  await page.goto(url.href,{waitUntil:'load',timeout:55000});
   await page.waitForFunction(()=>window.tour,null,{timeout:55000});
   console.log('Ready',Date.now()-began,'ms');
   for(const test of selected){

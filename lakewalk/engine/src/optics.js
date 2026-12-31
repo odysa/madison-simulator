@@ -1,4 +1,3 @@
-import {drawWithoutParticles} from './particles.js';
 import {DistrictView} from './district-view.js';
 import {sunEffects,daylight,sunVertex,lensShader,forestShader} from './daylight-optics.js';
 import {ClusterLight,clusterShader} from './cluster-light.js';
@@ -459,13 +458,8 @@ export class Optics{
     t.z=vis*(1.-this.light.u.twilight.value);
     this.reflections.render(scene,cam,q,still);
     r.setRenderTarget(this.image);
-    const gpu=this.gpu?.active&&still<0&&this.temporal.buffers&&!this.photo&&!this.capturing&&!this.lens?this.gpu:null;
-    if(gpu)drawWithoutParticles(this.game,()=>this.districtView.draw(r,scene,cam,this.game?.stream));
-    else{
-      this.gpu?.hide();
-      this.districtView.draw(r,scene,cam,this.game?.stream)
-    }
-    this.clusters.update(this.game,cam,this.image.width,this.image.height,!!gpu);
+    this.districtView.draw(r,scene,cam,this.game?.stream);
+    this.clusters.update(this.game,cam,this.image.width,this.image.height);
     this.rays.render(cam,q,still);
     u.bloomStrength.value=this.bloomEnabled===false?0:.88+1.38*u.twilight.value;
     if(q>0&&u.bloomStrength.value>0){
@@ -473,20 +467,6 @@ export class Optics{
     }
     this.layer.material=this.local?this.localFilter:this.filter;r.setRenderTarget(this.low);r.render(this.pass,this.flat);
     u.storeDepth.value=!!this.temporal.buffers;
-    if(gpu){
-      const mix=u.historyMix.value;
-      try{
-        u.historyMix.value=0;u.previous.value=null;
-        this.layer.material=this.local?this.localFinish:this.final;
-        r.setRenderTarget(null);r.render(this.pass,this.flat);
-        gpu.draw(cam,mix);
-        this.temporal.finish(cam);
-        return
-      }catch(error){
-        gpu.fail(error);
-        this.clusters.update(this.game,cam,this.image.width,this.image.height)
-      }finally{u.historyMix.value=gpu.active?mix:0}
-    }
     this.layer.material=this.local?this.localFinish:this.final;
     r.setRenderTarget(this.temporal.buffers?.[0]||null);r.render(this.pass,this.flat);
     if(this.temporal.buffers){

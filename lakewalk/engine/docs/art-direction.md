@@ -223,7 +223,7 @@ For the right apron joint at x 720–755 and y 390–423, take the minimum 8-bit
 
 ### V9 outdoor precipitation review
 
-The art director compared V8 (`5e21c07`) with the V9 working tree at Colectivo on State Street. Both used the WebGPU hybrid path in Chromium with SwiftShader, a 393 × 682 touch viewport at DPR 1, High quality and ray tracing off. The walking camera was at (354, 5.96, 237), yaw 174°, pitch 2°, vertical FOV 77°. The browser random seed was 529928. The particle generator used its own seed 8191. Run the three conditions below in order. Reset the game and traffic clocks to 12 s, clear the climate and rain travel offset before each arrival, then advance twice by 40 ms to 12.08 s. Hide the HUD in both builds.
+The art director compared V8 (`5e21c07`) with the V9 working tree at Colectivo on State Street. Both used the retired V9 renderer in Chromium with SwiftShader, a 393 × 682 touch viewport at DPR 1, High quality and ray tracing off. The walking camera was at (354, 5.96, 237), yaw 174°, pitch 2°, vertical FOV 77°. The browser random seed was 529928. The particle generator used its own seed 8191. Run the three conditions below in order. Reset the game and traffic clocks to 12 s, clear the climate and rain travel offset before each arrival, then advance twice by 40 ms to 12.08 s. Hide the HUD in both builds.
 
 | Condition | V9 submitted instances | Static visual decision |
 | --- | ---: | --- |

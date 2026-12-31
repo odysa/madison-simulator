@@ -53,7 +53,7 @@ class Farm(unittest.TestCase):
                     return {'element-6066-11e4-a52e-4f735466cecf': 'play'}
                 if path == '/execute/async':
                     return json.dumps(sample(next(backends)))
-            backends = iter(['webgpu', 'webgl'])
+            backends = iter(['webgpu', 'webgl2'])
             with tempfile.TemporaryDirectory() as folder, patch.object(
                     farm, 'aws', side_effect=[{'remoteAccessSession': session},
                                               {'device': device}]), patch.object(
@@ -64,7 +64,7 @@ class Farm(unittest.TestCase):
 
     def test_reject(self):
         data = sample('webgpu')
-        for changes in [dict(backend='webgl'), dict(issues=['software']), dict(frames=[]),
+        for changes in [dict(backend='webgl2'), dict(issues=['software']), dict(frames=[]),
                         dict(scene=[585, 1050]), dict(dpr=2), dict(hour=18)]:
             with self.assertRaises(ValueError):
                 farm.validate(dict(data, **changes), 'webgpu')

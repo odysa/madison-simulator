@@ -1,17 +1,17 @@
 # WebGPU rendering
 
-## V13 native renderer
+## Native renderer and fallback
 
-The default URL uses WebGL 2. The native WebGPU path is opt-in on
-secure origins while device performance and appearance are under review.
-An unavailable adapter or unsupported initialization falls back to WebGL 2. A lost WebGPU device requires a fresh canvas. The page
-reloads with `renderer=webgl` to prevent repeated device-loss reloads.
+The game opens WebGPU by default on a secure origin. No WebGL context is
+created on a successful WebGPU launch. If the API, adapter or device is
+unavailable, the game opens WebGL 2 on the same canvas. A failure after
+binding WebGPU or loss of the active device requires a fresh canvas. The
+page reloads once with `renderer=webgl2` and preserves the other URL options.
+If WebGL 2 also fails, the game displays the error.
 
-- `?renderer=native&quality=high` or `?renderer=webgpu&quality=high` requests
-  native WebGPU even on a software adapter. Check the FPS badge for the
-  actual backend. A native frame uses the game canvas alone.
-- `?renderer=webgl&quality=high&scale=1` selects the previous full-size
-  WebGL 2 renderer. `?renderer=hybrid&quality=high` selects the V9 bridge.
+- `?renderer=webgpu` and `?renderer=native` follow the default policy. Check
+  the FPS badge for the actual backend. A software adapter can run WebGPU.
+- `?renderer=webgl2` selects WebGL 2 directly. All other values follow the default policy.
 - Append `&stats=1` for local frame time percentiles, early and late ride
   windows, mesh bytes and shadow passes. On adapters with timestamp queries the
   HUD samples existing render and compute passes every 30 frames. Scene
@@ -42,10 +42,9 @@ Performance remain explicit alternatives.
 
 Features with different implementations include room windows, reflections,
 glass, material responses, vegetation animation and close vehicle details.
-The native renderer currently lacks the WebGL ray effects, live planar lake
-reflections, full photo lens model and temporal reconstruction. Its spatial
-filter does not jitter the camera. Keep both older backends available for
-visual comparisons. Do not interpret this migration as device certification.
+The native renderer uses a planar lake reflection pass and spatial
+filtering. The WebGL 2 fallback retains its own ray effects, temporal
+reconstruction and photo lens. Compare both with identical camera settings.
 
 ### Regression and performance checks
 
@@ -66,49 +65,13 @@ used Chromium SwiftShader at 393 × 682. The visible batches also differed
 slightly during iteration. These counters exclude textures, attachments,
 CPU memory and driver allocations. They are not peak memory measurements.
 
-## V9 hybrid renderer
-
-Use `/?renderer=hybrid&quality=high` on a secure origin.
-In the game, a visible `#gpu-world` canvas means the hybrid path is presenting.
-An absent canvas means WebGL 2, including on an adapter or pipeline failure.
-A hidden canvas means a temporary switch for an interior, a photograph or a mode
-without temporal reconstruction. Controls and the bike overlay stay on #game.
-
-The live camera and streamed emitters feed the same native WGSL compute passes as
-the isolated State Street test. JavaScript keeps distance and projected-size
-selection but skips all per-cluster CPU assignment and integer texture updates.
-At night a second, reduced image transports 16-bit linear eye depth out to 128 m
-and an octahedral world normal. The native grid supports 192 emitters per cell.
-Lighting is added to display-referred colour before temporal reconstruction, so
-the original pre-tonemap interaction with bloom is approximate.
-
-One WebGL canvas transfer per frame carries RGB and log depth. A second transfer
-is needed only with active emitters. No JavaScript pixel readback is used.
-A browser can still synchronize or stage these copies. Rasterization, shadows,
-materials, lens effects, interiors and cockpit still require WebGL 2. Do not use
-this build as evidence of a fully native renderer or a mobile performance gain.
-
-Run `node tests/webgpu-game.mjs` with CHROME pointed at Chromium and URL at a
-running Vite development build. It forces software Vulkan for repeatability.
-Exercise the live bike, day, dusk, turns, portrait/landscape and fallback. On
-hardware compare the same route with and without renderer=hybrid. Record device,
-browser, dropped frames and P95 after warm-up before changing the default.
-
-## V9 weather and light buffers
-
-The hybrid outdoor path draws rain, snow and impacts at output resolution after
-temporal reconstruction and before the cockpit. This keeps moving streaks out
-of colour history. The CPU still simulates flakes and impacts. Rain seeds stay
-resident and the cached overhead cover map uploads on revision. Scene depth for
-this pass is the 8-bit log depth in the history alpha channel. Thin silhouettes
-and distant occluders need a hardware check. Photos and fallback draws retain
-the original WebGL particles.
-
-The live clustered light output uses one hardware-filtered RGBA16F texture
-(8 bytes per texel, previously 16). The standalone numerical test retains the
-float32 reference. Run tests/webgpu-precipitation.mjs for the isolated cover
-and depth checks, then tests/webgpu-game.mjs for weather, photo mode, reduced
-motion, resize and fallback with the scene loaded.
+Run `node tests/renderer-start.mjs` for the selection policy. With CHROME set
+to a Chromium binary and URL pointing at the Vite dev server or a V22
+`lighting-lab.html` build, run `node tests/renderer-routing.mjs`. This
+records context requests and checks device loss and fallback navigation.
+Run `node tests/webgpu-precipitation.mjs` to check occlusion against actual
+depth and the roof cache, and `node tests/webgpu-clusters.mjs` for the
+isolated cluster reference.
 
 To isolate the physical-size check, use `DPR=3 STILL=1 node tests/native.mjs`.
 At 393 × 682 CSS pixels the release test observed 1179 × 2046 for the scene

@@ -290,7 +290,7 @@ for(let i=0;i<3;i++)el('#tab'+i).onclick=()=>{
 // This panel only observes game initialization and never opens a second device.
 function startup(){
  const g=lab()?.game,selected=params.get('renderer');
- return {build:'V22 test',requested:['native','webgpu','webgl','hybrid'].includes(selected)?selected:'default',active:g?.renderer?(g.native?'WebGPU':'WebGL 2'):'No active renderer',secure:globalThis.isSecureContext===true,webgpuAPI:!!globalThis.navigator?.gpu,webgl2API:typeof WebGL2RenderingContext!=='undefined',viewport:[window.innerWidth,window.innerHeight],pixelRatio:window.devicePixelRatio,invalid:!!fault,events:events.slice()}
+ return {build:'V22 test',requested:['webgpu','webgl2'].includes(selected)?selected:'default',active:g?.renderer?(g.native?'WebGPU':'WebGL 2'):'No active renderer',secure:globalThis.isSecureContext===true,webgpuAPI:!!globalThis.navigator?.gpu,webgl2API:typeof WebGL2RenderingContext!=='undefined',viewport:[window.innerWidth,window.innerHeight],pixelRatio:window.devicePixelRatio,invalid:!!fault,events:events.slice()}
 }
 function startupUI(){
  const title=document.getElementById('title');if(!title)return;

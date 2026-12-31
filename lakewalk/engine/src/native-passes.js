@@ -63,10 +63,10 @@ export async function pipelines(d,game,format){
       vertex:{module:skyModule,entryPoint:'triangle'},
       depthStencil:{format:'depth24plus',depthWriteEnabled:false,depthCompare:'less-equal'},
       fragment:{module:skyModule,entryPoint:'atmosphere',targets:[{format:'rgba16float'}]}}),
-    createPost(d,format),createWeather(d,'rgba16float',true),createSpray(d),createDetails(d,game,surface,layout,lighting,module),
+    createPost(d,format),createWeather(d,'rgba16float'),createSpray(d),createDetails(d,game,surface,layout,lighting,module),
     createLakePass(d,layout,lighting,sky),
     d.createComputePipelineAsync({layout:'auto',compute:{
-      module:d.createShaderModule({code:clusterWGSL(false)}),entryPoint:'classify'}}),...hot
+      module:d.createShaderModule({code:clusterWGSL()}),entryPoint:'classify'}}),...hot
   ]);
   const sampler=d.createSampler({compare:'less-equal',magFilter:'linear',minFilter:'linear'});
   const buffer=(size,usage=GPUBufferUsage.STORAGE)=>d.createBuffer({size,usage:usage|GPUBufferUsage.COPY_DST});

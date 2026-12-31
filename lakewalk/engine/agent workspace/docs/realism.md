@@ -1,6 +1,6 @@
 # Realism in the existing renderer
 
-Optimize the current raster and hybrid paths first. Compare against the
+Optimize the native WebGPU and fallback WebGL 2 paths first. Compare against the
 [art direction](../../docs/art-direction.md) at walking height, along moving
 routes and across the lake. Apply the [device budgets](../../docs/mobile-art-budget.md).
 
@@ -8,8 +8,7 @@ routes and across the lake. Apply the [device budgets](../../docs/mobile-art-bud
    density, roughness, normal response, occlusion, water intersections
    and repeated assets in direct sun, shade and wet weather.
 2. Lighting. Trace surface inputs through direct and indirect light, shadows,
-   reflections, fog, exposure and tone mapping. Verify both hybrid effects
-   and fallback behavior with active and control views.
+   reflections, fog, exposure and tone mapping. Verify both rendering backends with active and control views.
 3. Distance. Check facade cues, foliage silhouettes, atmospheric perspective
    and landmarks at transitions between levels of detail.
 4. Motion. Check approaching, leaving and settling at transitions for

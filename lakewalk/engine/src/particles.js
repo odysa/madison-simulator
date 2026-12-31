@@ -6,18 +6,7 @@ import {coverShader,coverUniforms,updateCover,covered} from './rain-cover.js';
 const effects=new WeakMap();
 const transientCount=64;
 
-// Hide only in the main colour pass. Photograph, probe and fallback draws
-// keep their original visibility even when the scene draw throws.
 export function particleState(game){return effects.get(game)}
-export function drawWithoutParticles(game,draw){
-  const fx=particleState(game);
-  if(!fx)return draw();
-  const {points,rain}=fx,show=points.visible,wet=rain?.visible;
-  points.visible=false;
-  if(rain)rain.visible=false;
-  try{return draw()}
-  finally{points.visible=show;if(rain)rain.visible=wet}
-}
 function createRain(game,random){
   const count=game.compact||game.software?1200:2880;
   const geometry=new T.InstancedBufferGeometry();

@@ -84,7 +84,7 @@ with TemporaryDirectory() as temp:
   if kind=='release':
    js=one(js,'uCe=`v21`','uCe=`v22 rc`')
    hook='O(l$,AQ,i$),y(l$,AQ,i$)'
-   js=one(js,hook,'AQ.querySelectorAll(".location .build-version").forEach(el=>el.textContent=l$.native?"v22 rc · WebGPU":"v22 rc · WebGL"),'+hook)
+   js=one(js,hook,'AQ.querySelectorAll(".location .build-version").forEach(el=>el.textContent=l$.native?"v22 rc · WebGPU":"v22 rc · WebGL 2"),'+hook)
   else:
    js=one(js,'uCe=`v21 lab`','uCe=`v22 rc lab`')
    bench=(console/'lab-tools.js').read_text()

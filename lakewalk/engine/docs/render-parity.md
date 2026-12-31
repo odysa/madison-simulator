@@ -1,8 +1,8 @@
 # V11 renderer checks
 
-WebGL 2 is the default while hardware acceptance is pending. Use
+WebGPU is the default. For an explicit comparison use
 `?renderer=webgpu&quality=high&rt=off&scale=1&stats=1` and
-`?renderer=webgl&quality=high&rt=off&scale=1&stats=1` on the same device.
+`?renderer=webgl2&quality=high&rt=off&scale=1&stats=1` on the same device.
 Confirm the actual API in the meter. A missing WebGPU adapter can select
 WebGL. Check scene and canvas pixel counts, especially on a phone with
 a high device pixel ratio. The optional ray path is excluded here.
@@ -16,7 +16,7 @@ the same Chromium binary and no other clients controlling the game.
 
 ```sh
 export URL=http://127.0.0.1:5173/
-OUT=../qa/gl BACKEND=webgl node tests/render-parity.mjs
+OUT=../qa/gl BACKEND=webgl2 node tests/render-parity.mjs
 OUT=../qa/old BACKEND=native node tests/render-parity.mjs
 export URL=http://127.0.0.1:5174/
 OUT=../qa/new BACKEND=native node tests/render-parity.mjs
@@ -45,7 +45,7 @@ This prevents pipelining and is unsuitable for measuring display FPS.
 ```sh
 export URL=http://127.0.0.1:5174/
 export BENCH=1 ONLY='lawn pier night' SAMPLES=6
-OUT=../qa/benchGL BACKEND=webgl node tests/render-parity.mjs
+OUT=../qa/benchGL BACKEND=webgl2 node tests/render-parity.mjs
 OUT=../qa/benchGPU BACKEND=native node tests/render-parity.mjs
 node tests/render-benchmark.mjs ../qa/benchGL ../qa/benchGPU
 ```
@@ -53,8 +53,7 @@ node tests/render-benchmark.mjs ../qa/benchGL ../qa/benchGPU
 The default Chromium launch explicitly selects SwiftShader. For a hardware
 latency check set HARDWARE=1, SAMPLES=120 or more and pass --strict to
 render-benchmark. Verify the reported adapter and use a separate phone test
-for frame pacing. Do not promote WebGPU automatically until real devices
-hold the native-resolution frame budget (16.67 ms at 60 Hz), including on
+for frame pacing. Check whether the real devices under test hold the native-resolution frame budget (16.67 ms at 60 Hz), including on
 a warm ride past the lake, grass, traffic, snow and night lighting. Record
 p50, p95, slow-frame fraction and thermal drift. Recheck background/resume.
 
@@ -137,7 +136,7 @@ Using the original V11 samples above instead gives 60.4%, 54.6% and 56.5%
 respectively. These are short software samples only. There is no phone
 power, sustained throughput or cold-start conclusion. Seven additional
 pipeline variants carry startup and driver memory costs worth checking on
-the target device. The release retains the existing WebGL default.
+the target device. These older results used the V11 WebGL default.
 
 ### V13 performance and material review
 
@@ -161,7 +160,7 @@ with three warmup frames and eight measured 4 cm steps per version.
 
 These small samples include browser scheduling and the serial fence.
 P95 here is the maximum. The software results are unsuitable for a device
-rollout decision. Keep WebGL as default pending hardware profiling. Include
+rollout decision. Include
 cool and warm starts when measuring the two extra pipeline variants,
 and record thermal behavior on the target phone. The packed grass pool
 adds up to 320 KiB each of CPU staging and GPU vertex memory. It falls

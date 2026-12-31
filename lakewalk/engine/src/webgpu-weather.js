@@ -1,18 +1,16 @@
-import {weatherShader} from './webgpu-precipitation.js';
+import {precipitationWGSL} from './webgpu-precipitation.js';
 
-// The presentation pass already reads the resolved colour/depth history.
-// Add weather to the swap chain alone, before the cockpit is composited.
-// No extra render target and no previous-frame rain in the history.
-export async function createWeather(device,format,native=false){
+// Sample opaque scene depth before composing the cockpit.
+export async function createWeather(device,format){
   const d=device,V=GPUShaderStage.VERTEX,F=GPUShaderStage.FRAGMENT;
   const layout=d.createBindGroupLayout({entries:[
     {binding:0,visibility:V|F,buffer:{type:'uniform',minBindingSize:160}},
     {binding:1,visibility:V,texture:{sampleType:'unfilterable-float'}},
-    {binding:2,visibility:F,texture:{sampleType:native?'depth':'float'}},
+    {binding:2,visibility:F,texture:{sampleType:'depth'}},
     ...[3,4,5].map(binding=>({binding,visibility:V,buffer:{type:'read-only-storage'}}))
   ]});
   const pipelineLayout=d.createPipelineLayout({bindGroupLayouts:[layout]});
-  const module=d.createShaderModule({label:'Outdoor weather',code:weatherShader(native)});
+  const module=d.createShaderModule({label:'Outdoor weather',code:precipitationWGSL});
   const blend={color:{srcFactor:'src-alpha',dstFactor:'one-minus-src-alpha'},
     alpha:{srcFactor:'zero',dstFactor:'one'}};
   const [rain,points]=await Promise.all(['rainVS','snowVS'].map(entryPoint=>
@@ -46,7 +44,7 @@ export async function createWeather(device,format,native=false){
       ceiling=tex;version=tex.version
     }
   }
-  function draw(pass,history,cam,width,height,fx){
+  function draw(pass,depthView,cam,width,height,fx){
     const wet=fx?.rain?.visible,active=fx?.points.visible;
     if(!wet&&!active)return 0;
     const u=fx.points.material.uniforms;
@@ -75,11 +73,11 @@ export async function createWeather(device,format,native=false){
     data[36]=count;data[37]=height*.5*p[5];
     data[38]=(1-p[10])/-p[14];data[39]=2/p[14];
     d.queue.writeBuffer(buffer(0,160,GPUBufferUsage.UNIFORM),0,data);
-    let group=groups.get(history);
+    let group=groups.get(depthView);
     if(!group){
-      bindings[2]=history;
+      bindings[2]=depthView;
       group=d.createBindGroup({layout,entries:bindings.map((resource,binding)=>({resource,binding}))});
-      groups.set(history,group);bindings[2]=null
+      groups.set(depthView,group);bindings[2]=null
     }
     const streaks=wet?fx.rain.geometry.instanceCount*5:0;
     const particles=count?count*fx.points.geometry.instanceCount:0;

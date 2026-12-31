@@ -1,3 +1,4 @@
+import {renderer} from './renderer.mjs';
 import {patchVisibility} from "./visibility.mjs";
 import {quaySeam} from './quay-seam.mjs';
 import {glDensity} from './gl-density.mjs';
@@ -21,7 +22,7 @@ const js=await read(pinned);
 if(hash(js)!=='b6c563ebb3f4dbb8cd36f8cef344bf1334ca03f81bbea0306ea80126aaba628d')throw Error('Use the V18 release. Review the shader anchors for any new release.');
 // Experimental. Keep the normal release and its diagnostic twin on the
 // same geometry path. No per-frame toggle or extra shader variant.
-const originalGeometry=quaySeam(js);
+const originalGeometry=quaySeam(renderer(js));
 const geometry=process.env.MADISON_BRANCH_CULL==='1'?patchVisibility(originalGeometry):originalGeometry;
 if(target==='release'){
   const release=realGPU(realGL(geometry)).replace('uCe=`v18`','uCe=`v21`');
@@ -46,7 +47,6 @@ edit('O(l$,AQ,i$),y(l$,AQ,i$)','globalThis.__lightLab.attach(l$),O(l$,AQ,i$),y(l
 edit('let e=performance.now(),t=e-x$;W$(e)',`if(globalThis.__lightLab.hold&&a$==="game"){
   x$=S$=performance.now();w$=requestAnimationFrame(G$);return;
 }let e=performance.now(),t=e-x$;W$(e)`);
-edit('n=IQ.get(`renderer`);if(navigator.gpu','n=IQ.get(`renderer`)||"webgpu";if(navigator.gpu');
 // The local shadow atlas normally advances one light per frame. Refresh
 // slot bindings but do not advance the atlas on a frozen layer redraw.
 edit('if(h<0)return;let _=r.lampSlot.value[h]',

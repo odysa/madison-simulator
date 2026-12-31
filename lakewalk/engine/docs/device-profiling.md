@@ -15,7 +15,7 @@ accounts on a shared device. For a local Android phone a loopback test
 server can be made accessible via `adb -s SERIAL reverse tcp:5173 tcp:5173`.
 
 - WebGPU path `/?ride=alumni&capture=1&quality=high&scale=1&rt=off&renderer=webgpu&stats=1`
-- WebGL path `/?ride=alumni&capture=1&quality=high&scale=1&rt=off&renderer=webgl&stats=1`
+- WebGL path `/?ride=alumni&capture=1&quality=high&scale=1&rt=off&renderer=webgl2&stats=1`
 
 Tap Play once. Do not interact until the summary appears. Captures use a
 sunny 09:00 ride with the same camera rail. Three seconds of warm-up precede

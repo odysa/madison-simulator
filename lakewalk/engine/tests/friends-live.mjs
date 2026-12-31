@@ -39,6 +39,7 @@ async function enter(link,phone){
   });
   await page.routeWebSocket(u=>u.protocol==='ws:'&&u.hostname==='127.0.0.1',()=>{});
   const url=new URL(link);
+  url.searchParams.set('renderer','webgl2');
   url.searchParams.set('quality','performance');url.searchParams.set('rt','off');
   if(indoors){
     url.searchParams.set('mode','walk');

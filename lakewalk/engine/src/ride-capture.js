@@ -13,7 +13,7 @@ export function summarize(frames){
 
 export function beginRideProfile(game,build,requested,start){
   const {native,canvas}=game;
-  const backend=native?'webgpu':'webgl';
+  const backend=native?'webgpu':'webgl2';
   const issues=new Set(),frames=[],queries=[];
   const driver=native?.adapter;
   const adapter=[driver?.vendor,driver?.architecture,driver?.description].filter(Boolean).join(' ');

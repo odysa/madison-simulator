@@ -14,7 +14,10 @@ export async function launch(width=1280,height=760,mobile=false){
     else if(!m.text().includes('blocked')&&!m.text().includes('[vite]'))console.log(m.text().slice(0,400))
   });
   page.on('response',r=>{if(!r.ok()&&r.status()>=400)console.log(r.status(),r.url().slice(0,280))});
-  await page.goto(process.env.URL||'http://127.0.0.1:5174/',{waitUntil:'load',timeout:60000});
+  // These legacy scene tests inspect WebGL resources and readPixels.
+  const url=new URL(process.env.URL||'http://127.0.0.1:5174/');
+  if(!url.searchParams.has('renderer'))url.searchParams.set('renderer','webgl2');
+  await page.goto(url.href,{waitUntil:'load',timeout:60000});
   await page.waitForSelector('#where svg');
   await page.evaluate(()=>document.fonts.ready);
   mkdirSync(base,{recursive:true});

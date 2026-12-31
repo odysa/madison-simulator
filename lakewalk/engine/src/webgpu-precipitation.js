@@ -1,7 +1,5 @@
-// The same trajectories as particles.js, expanded to four vertices per drop
-// at display resolution. Drawing after the history update avoids accumulating
-// bright streaks in temporal colour. The visible history still supplies depth.
-export const weatherShader=(native=false)=>`
+// Expand the trajectories from particles.js into four vertices per drop.
+export const precipitationWGSL=`
 struct Weather {
   camera:mat4x4f,     // column-major camera.matrixWorld
   lens:vec4f,         // projection[0,5] and display width, height
@@ -13,7 +11,7 @@ struct Weather {
 }
 @group(0) @binding(0) var<uniform> f:Weather;
 @group(0) @binding(1) var ceiling:texture_2d<f32>;
-@group(0) @binding(2) var history:${native?'texture_depth_2d':'texture_2d<f32>'};
+@group(0) @binding(2) var sceneDepth:texture_depth_2d;
 @group(0) @binding(3) var<storage,read> seeds:array<vec4f>;
 // Three stores the two vec3 attributes tightly at a 12-byte stride.
 @group(0) @binding(4) var<storage,read> positions:array<f32>;
@@ -135,7 +133,7 @@ fn packDepth(depth:f32)->f32{
 @fragment fn weatherFS(b:Billboard)->@location(0) vec4f{
   // Integrate across one quantized log-depth interval to soften intersections
   // without washing bright particles across the edge of a foreground wall.
-  let scene=${native?'packDepth(1./max(1e-6,f.point.z+textureLoad(history,vec2i(b.clip.xy),0)*f.point.w))':'textureLoad(history,vec2i(b.clip.xy),0).a'};
+  let scene=packDepth(1./max(1e-6,f.point.z+textureLoad(sceneDepth,vec2i(b.clip.xy),0)*f.point.w));
   let edge=smoothstep(-.5,.5,(scene-b.data.w)*255.);
   let q=b.q;
   var coverage=0.;
@@ -152,5 +150,3 @@ fn packDepth(depth:f32)->f32{
   return vec4f(b.tint.rgb,b.tint.a*coverage*edge);
 }
 `;
-
-export const precipitationWGSL=weatherShader();

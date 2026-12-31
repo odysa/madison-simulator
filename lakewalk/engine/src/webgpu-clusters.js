@@ -6,7 +6,7 @@
 // Each cluster has 6 x 32 bits, so dense streets need no per-cell truncation.
 const X=16,Y=12,Z=12,words=6;
 export const maxEmitters=words*32;
-export const clusterWGSL=packed=>`
+export const clusterWGSL=()=>`
 struct Frame {eye:mat4x4f, lens:vec4f, size:vec4u}
 struct Light {origin:vec4f, sash:vec4f, kind:vec4f}
 @group(0) @binding(0) var<uniform> frame:Frame;
@@ -15,9 +15,9 @@ struct Light {origin:vec4f, sash:vec4f, kind:vec4f}
 @group(0) @binding(3) var surfaces:texture_2d<f32>; // world normal, positive view depth
 @group(0) @binding(4) var reflectance:texture_2d<f32>; // diffuse albedo
 // Keep the reference path full precision for numerical comparisons.
-@group(0) @binding(5) ${packed?'var spill:texture_storage_2d<rgba16float,write>;':'var<storage,read_write> spill:array<vec4f>;'}
+@group(0) @binding(5) var<storage,read_write> spill:array<vec4f>;
 fn storeSpill(at:vec2u,value:vec4f){
-  ${packed?'textureStore(spill,at,value);':'spill[at.x+frame.size.x*at.y]=value;'}
+  spill[at.x+frame.size.x*at.y]=value;
 }
 const grid=vec2u(${X},${Y});
 const words=${words}u;
@@ -60,13 +60,7 @@ ${emitterWGSL}
 @compute @workgroup_size(8,8)
 fn shade(@builtin(global_invocation_id) id:vec3u){
   if(any(id.xy>=frame.size.xy)){return;}
-  ${packed?`
-  let raw=textureLoad(surfaces,id.xy,0);
-  let oct=raw.ba*2.-1.;
-  var normal=vec3f(oct,1.-abs(oct.x)-abs(oct.y));
-  normal=vec3f(normal.xy-sign(normal.xy)*max(-normal.z,0.),normal.z);
-  let surface=vec4f(normalize(normal),dot(raw.rg,vec2f(256.,1.))*(128./257.));`:
-    'let surface=textureLoad(surfaces,id.xy,0);'}
+  let surface=textureLoad(surfaces,id.xy,0);
   let z=surface.w;
   if(z<=0.||z>122.||frame.size.z==0u){storeSpill(id.xy,vec4f(0.));return;}
   // WebGPU framebuffer rows run down, cluster rows run up.
@@ -87,26 +81,20 @@ fn shade(@builtin(global_invocation_id) id:vec3u){
     }
   }
   if(power<=0.){storeSpill(id.xy,vec4f(0.));return;}
-  ${packed?`
-  let source=vec2u(uv*vec2f(textureDimensions(reflectance)));
-  let base=clamp(textureLoad(reflectance,source,0).rgb*4.,vec3f(.09),vec3f(.95));`:
-    'let base=textureLoad(reflectance,id.xy,0).xyz;'}
+  let base=textureLoad(reflectance,id.xy,0).xyz;
   storeSpill(id.xy,vec4f(vec3f(.85,.44,.16)*base*min(power,1.45),0.));
 }`;
 
 // Bind a set of device resources once per target allocation. Reuse across
-// frames. Packed gameplay uses a reduced RGBA16F storage texture and full
-// display colour. The reference test uses a 16-byte buffer per pixel.
-export async function createWebGPUClusters(device,packed=false){
-  const code=clusterWGSL(packed);
+// frames. The reference test uses a 16-byte buffer per pixel.
+export async function createWebGPUClusters(device){
+  const code=clusterWGSL();
   const module=device.createShaderModule({label:'Madison clustered lighting',code});
   const [classify,shade]=await Promise.all(['classify','shade'].map(entryPoint=>
     device.createComputePipelineAsync({layout:'auto',compute:{module,entryPoint}})));
   return function bind({frame,lights,surfaces,reflectance,spill}){
     const {width,height}=surfaces;
-    const invalid=packed?
-      spill.width!==width||spill.height!==height||spill.format!=='rgba16float':
-      width!==reflectance.width||height!==reflectance.height||spill.size<16*width*height;
+    const invalid=width!==reflectance.width||height!==reflectance.height||spill.size<16*width*height;
     if(invalid)throw new RangeError('Mismatched deferred lighting targets');
     const bins=device.createBuffer({label:'Cluster masks',size:X*Y*Z*words*4,
       usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC});
@@ -114,7 +102,7 @@ export async function createWebGPUClusters(device,packed=false){
     const group=(pipeline,resources)=>device.createBindGroup({layout:pipeline.getBindGroupLayout(0),
       entries:resources.map((resource,binding)=>({binding,resource}))});
     const lists=group(classify,buffers);
-    const gather=group(shade,[...buffers,surfaces.createView(),reflectance.createView(),packed?spill.createView():{buffer:spill}]);
+    const gather=group(shade,[...buffers,surfaces.createView(),reflectance.createView(),{buffer:spill}]);
     return {
       bins,
       encode(encoder){

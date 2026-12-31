@@ -136,7 +136,7 @@ def capture(arn, site, pairs, output):
         call(driver, '/timeouts', {'implicit': 45000, 'pageLoad': 60000, 'script': 90000})
         reference = None
         for index in range(pairs * 2):
-            backend = ('webgpu', 'webgl')[index % 2]
+            backend = ('webgpu', 'webgl2')[index % 2]
             data = ride(driver, site, backend)
             (folder / f'{index+1:02}-{backend}.json').write_text(json.dumps(data))
             signature = validate(data, backend)

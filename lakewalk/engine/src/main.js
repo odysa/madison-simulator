@@ -1,3 +1,4 @@
+import {startRenderer} from './renderer-start.js';
 import {beginRideProfile,showRide} from './ride-capture.js';
 import {profiles,installWeatherBar} from './climate.js';
 import {rideStart,rideFrame} from './ride-preview.js';
@@ -233,23 +234,10 @@ async function prepare(startsInside=!!initialVisit){
   if(booting)return booting;
   booting=(async()=>{
     try{
-      let native;
-      const backend=link.get('renderer');
-      if(navigator.gpu&&(backend==='native'||backend==='webgpu')){
-        try{
-          const {openNative}=await import('./native-renderer.js');
-          native=await openNative(canvas,!!backend)
-        }catch(error){console.warn('WebGPU unavailable',error)}
-      }
-      try{
-        game=await new Runtime(canvas,state,settings,audio,toast,native).prepare(startsInside)
-      }catch(error){
-        if(!native)throw error;
-        console.warn('Native initialization failed',error);
-        native.device.destroy();
-        if(native.context){native.recover(error);throw error}
-        game=await new Runtime(canvas,state,settings,audio,toast).prepare(startsInside)
-      }
+      game=await startRenderer(link.get('renderer'),async()=>{
+        const {openNative}=await import('./native-renderer.js');
+        return openNative(canvas)
+      },native=>new Runtime(canvas,state,settings,audio,toast,native).prepare(startsInside));
       installClockHUD(game,hud,persist);
       installWeatherBar(game,hud,persist);
       player=game.player;
@@ -412,7 +400,7 @@ async function travel(destination=origin,to,activity){
     if(seating&&indoors.seat)indoors.sit();
     if(ride){
       preview=false;riding=true;rideTime=0;game.time=48;
-      if(measuring)capture=beginRideProfile(game,release,link.get('renderer')==='webgl'?'webgl':'webgpu',performance.now())
+      if(measuring)capture=beginRideProfile(game,release,link.get('renderer')==='webgl2'?'webgl2':'webgpu',performance.now())
     }
     else{firstWalk();friends.welcome()}
     if(visit)toast('The room is unavailable. Try the door again.',3200,'DoorOpen');

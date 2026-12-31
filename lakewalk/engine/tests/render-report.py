@@ -9,7 +9,7 @@ from PIL import Image
 folders = [Path(p) for p in sys.argv[1:4]]
 assert len(folders) == 3, 'pass WebGL, previous native, candidate native folders'
 runs = [json.loads((p/'samples.json').read_text()) for p in folders]
-assert [r['backend'] for r in runs] == ['webgl', 'native', 'native']
+assert [r['backend'] for r in runs] == ['webgl2', 'native', 'native']
 assert not any(r.get('benchmark') for r in runs)
 assert len({r['software'] for r in runs}) == 1
 frames = [[v['id'] for v in r['results']] for r in runs]

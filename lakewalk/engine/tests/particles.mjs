@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {updateParticles,drawWithoutParticles,particleState} from '../src/particles.js';
+import {updateParticles,particleState} from '../src/particles.js';
 import {updateWind,windUniforms} from '../src/wind.js';
 
 for(const compact of [false,true]){
@@ -52,10 +52,7 @@ for(const compact of [false,true]){
   assert(rain.visible&&lightCount>0&&lightCount<drops.count);
   assert.equal(u.night,game.light.u.twilight);
   assert.equal(particleState(game).points,points);
-  assert.throws(()=>drawWithoutParticles(game,()=>{
-    assert(!rain.visible&&!points.visible);
-    throw Error('simulated draw failure')
-  }),/simulated draw failure/);
+  assert.equal(particleState(game).rain,rain);
   assert(rain.visible&&points.visible);
   assert.equal(count(),n);
   const opacity=()=>Array.from({length:n},(_,i)=>style.getZ(i)).filter(x=>x>0).length;

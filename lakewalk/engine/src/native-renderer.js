@@ -15,14 +15,15 @@ const stride=768,capacity=1024;
 const byDistance=(a,b)=>a.order-b.order||a.z-b.z;
 const backToFront=(a,b)=>a.order-b.order||b.z-a.z;
 const reset=()=>{}; // Stateless spatial AA needs no history invalidation.
-export async function openNative(canvas,allowSoftware=false){
+export async function openNative(canvas){
   if(!navigator.gpu)return null;
   const adapter=await navigator.gpu.requestAdapter({powerPreference:'high-performance'});
-  if(!adapter||!allowSoftware&&(adapter.info?.isFallbackAdapter||adapter.isFallbackAdapter))return null;
+  if(!adapter)return null;
   const stats=new URLSearchParams(location.search).get('stats')==='1';
   const requiredFeatures=stats&&adapter.features.has('timestamp-query')?['timestamp-query']:[];
   const d=await adapter.requestDevice({requiredFeatures});
-  return new NativeRenderer(canvas,d,adapter.info)
+  try{return new NativeRenderer(canvas,d,adapter.info)}
+  catch(error){d.destroy();throw error}
 }
 
 class NativeRenderer{
@@ -48,7 +49,10 @@ class NativeRenderer{
       if(this.errors.length<12){this.errors.push(e.error.message);console.error(e.error.message)}
     });
     this.gate={ready:()=>this.pending<2,submit:reset};this.pending=0;
-    d.lost.then(info=>{if(info.reason!=='destroyed')this.recover(info.message)});
+    d.lost.then(info=>{
+      this.loss=info.message||info.reason;
+      if(this.context&&!this.game?.cancelled)this.recover(this.loss)
+    });
   }
   async prepare(game){
     this.game=game;
@@ -59,6 +63,7 @@ class NativeRenderer{
       const map=game.light.u[key]?.value;
       map?.onUpdate?.(map)
     }
+    if(this.loss)throw Error(this.loss);
     this.context=this.domElement.getContext('webgpu');
     if(!this.context)throw Error('WebGPU canvas unavailable');
     this.context.configure({device:this.device,format:this.format,alphaMode:'opaque'});
@@ -70,7 +75,7 @@ class NativeRenderer{
     this.restarting=true;
     console.warn('WebGPU device unavailable',reason);
     const url=new URL(location.href);
-    url.searchParams.set('renderer','webgl');location.replace(url)
+    url.searchParams.set('renderer','webgl2');location.replace(url)
   }
   setSize(w,h){this.domElement.width=w;this.domElement.height=h}
   getRenderTarget(){return this.target}

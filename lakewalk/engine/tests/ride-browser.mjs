@@ -2,7 +2,7 @@ import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
 const b=await chromium.launch({downloadsPath:process.env.TMPDIR,executablePath:process.env.CHROME,args:['--no-sandbox','--enable-gpu','--enable-features=Vulkan,WebGPUService','--use-angle=swiftshader','--use-vulkan=swiftshader','--disable-vulkan-surface','--enable-unsafe-swiftshader','--enable-unsafe-webgpu','--disable-dev-shm-usage','--ignore-gpu-blocklist']})
 try{
-  for(const backend of ['webgpu','webgl']){
+  for(const backend of ['webgpu','webgl2']){
     const p=await b.newPage({viewport:{width:393,height:682},hasTouch:true,isMobile:true,acceptDownloads:true,deviceScaleFactor:1})
     const errors=[]
     p.setDefaultTimeout(250000)

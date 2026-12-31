@@ -62,7 +62,6 @@ export function frameStats(hud){
       rendererName=game.software?'CPU / software':driver?driver.replace(/^ANGLE \(/,'').slice(0,33):'Renderer undisclosed';
       box.title=driver||rendererName;
     }
-    const hybrid=game.native||game.optics.gpu?.presenting;
     const native=game.native;
     const additional=[];
     if(native){
@@ -84,8 +83,8 @@ export function frameStats(hud){
       'Scene '+game.optics.image?.width+'×'+game.optics.image?.height,
       '0–5s / 10–15s  '+ride.fps(0)+' / '+ride.fps(1)+' fps',
       'Peak '+ride.peak.map(x=>x.toFixed(1)).join(' / ')+' ms',
-      hybrid?'WebGPU · '+game.optics.clusters.count+' emitters':'Clusters '+game.optics.clusters.count+' lights · '+game.optics.clusters.max+' max',
-      hybrid?'Light masks 16×12×12':'Light pairs culled '+game.optics.clusters.rejected+' / '+game.optics.clusters.candidates,
+      native?'WebGPU · '+game.optics.clusters.count+' emitters':'Clusters '+game.optics.clusters.count+' lights · '+game.optics.clusters.max+' max',
+      native?'Light masks 16×12×12':'Light pairs culled '+game.optics.clusters.rejected+' / '+game.optics.clusters.candidates,
       ...additional,
       'Sun maps drawn '+game.light.shadowDraws+' / 4',
       'Over 20 ms   '+(100*times.filter(t=>t>20).length/times.length).toFixed(1)+'%',
@@ -103,7 +102,6 @@ export function frameStats(hud){
 export function fpsMeter(hud){
   const meter=document.createElement('span');
   meter.className='fps-meter';
-  const probe=['webgpu','native','hybrid','webgl'].includes(new URLSearchParams(globalThis.location?.search).get('renderer'));
   meter.textContent='— FPS';
   meter.setAttribute('aria-label','Rendered frames per second');
   hud.append(meter);
@@ -114,10 +112,8 @@ export function fpsMeter(hud){
     if(elapsed<750)return;
     const rate=1000*frames/elapsed;
     meter.textContent=(rate<1?'<1':rate.toFixed(rate<10?1:0))+' FPS';
-    if(probe||document.getElementById?.('game')?.dataset?.backend==='native'){
-      const world=document.getElementById('gpu-world');
-      meter.textContent+=document.getElementById('game')?.dataset?.backend==='native'?' · WebGPU':world&&!world.hidden?' · GPU hybrid':' · WebGL 2'
-    }
+    const backend=document.getElementById?.('game')?.dataset?.backend;
+    if(backend)meter.textContent+=backend==='native'?' · WebGPU':' · WebGL 2';
     frames=elapsed=0;
   }
 }

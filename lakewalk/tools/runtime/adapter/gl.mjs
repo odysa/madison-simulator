@@ -196,9 +196,8 @@ export function patchGL(source){
   swap('a.setRenderTarget(this.temporal.buffers?.[0]||null),a.render(this.pass,this.flat),this.temporal.buffers&&',`
     a.setRenderTarget(o.lmScreen.value?null:this.temporal.buffers?.[0]||null),
     a.render(this.pass,this.flat),!o.lmScreen.value&&this.temporal.buffers&&`);
-  swap('let u=this.gpu?.active&&i<0&&this.temporal.buffers','let u=!o.lmScreen.value&&this.gpu?.active&&i<0&&this.temporal.buffers');
-  swap('this.gpu?.hide(),this.districtView.draw(a,e,t,this.game?.stream)',`
-    this.gpu?.hide(),(()=>{
+  swap('this.districtView.draw(a,e,t,this.game?.stream)',`
+    (()=>{
       const id=o.lmScreen.value;
       const split=id===7||id===15;
       try{

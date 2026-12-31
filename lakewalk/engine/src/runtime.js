@@ -48,17 +48,6 @@ const label=gl=>{
   const debug=gl.getExtension('WEBGL_debug_renderer_info');
   return debug?gl.getParameter(debug.UNMASKED_RENDERER_WEBGL):'';
 };
-function softwareRasterizer(){
-  // A tiny context can identify a software GPU before committing the game
-  // canvas to full-screen multisampling for the entire visit.
-  const probe=document.createElement('canvas');
-  probe.width=probe.height=1;
-  const gl=probe.getContext('webgl2');
-  if(!gl)return false;
-  const soft=/swiftshader|llvmpipe|software rasterizer/i.test(label(gl));
-  gl.getExtension('WEBGL_lose_context')?.loseContext();
-  return soft
-}
 export class Runtime{
   constructor(canvas,state,settings,audio,toast,native){
     Object.assign(this,{canvas,state,settings,audio,toast});
@@ -68,18 +57,17 @@ export class Runtime{
       this.software=!!native.adapter?.isFallbackAdapter;
       this.maxWidth=this.maxHeight=native.capabilities.maxTextureSize
     }else{
-      this.software=softwareRasterizer();
-      this.gpuRequested=new URLSearchParams(location.search).get('renderer')==='hybrid'&&!!navigator.gpu;
       const ctx=canvas.getContext('webgl2',{antialias:false,powerPreference:'high-performance',
-        alpha:this.gpuRequested,premultipliedAlpha:!this.gpuRequested});
+        alpha:false});
       if(!ctx)throw new Error('This browser needs WebGL 2. Try enabling hardware acceleration or using a current version of Chrome, Firefox, Edge or Safari.');
-      this.software=this.software||/swiftshader|llvmpipe|software rasterizer/i.test(label(ctx));
+      this.software=/swiftshader|llvmpipe|software rasterizer/i.test(label(ctx));
       this.frames=this.software?new FrameGate(ctx):null;
       const viewport=ctx.getParameter(ctx.MAX_VIEWPORT_DIMS);
       const maxEdge=Math.min(ctx.getParameter(ctx.MAX_RENDERBUFFER_SIZE),ctx.getParameter(ctx.MAX_TEXTURE_SIZE));
       this.maxWidth=Math.min(maxEdge,viewport[0]);
       this.maxHeight=Math.min(maxEdge,viewport[1]);
-      this.renderer=new T.WebGLRenderer({canvas,context:ctx,premultipliedAlpha:!this.gpuRequested});
+      this.renderer=new T.WebGLRenderer({canvas,context:ctx});
+      canvas.dataset.backend='webgl2';
       this.renderer.info.autoReset=false;
     }
     this.scene=new T.Scene();this.camera=new T.PerspectiveCamera(64,innerWidth/innerHeight,.065,11200);
@@ -146,12 +134,6 @@ export class Runtime{
     if(!this.native&&this.compact&&!this.software&&!new URLSearchParams(location.search).has('scale'))
       this.mobileBudget=new MobileBudget();
     this.optics.game=this;
-    if(this.gpuRequested){
-      try{
-        const {connectGPU}=await import('./webgpu-game.js');
-        this.optics.gpu=await connectGPU(this.optics)
-      }catch(e){console.warn('Using WebGL 2',e)}
-    }
     await breathe();
     this.threaded=threaded;
     if(!inside){
@@ -340,7 +322,6 @@ export class Runtime{
       this.interior.people?.tick(this.time,dt,camera,q);
       light.u.time.value=this.time;
       if(this.friends?.room)this.friends.frame(camera,dt,this.time,q,photo);
-      this.optics.gpu?.hide();
       if(this.native){
         renderer.begin();renderer.render(this.interior.scene,camera)
       }else this.optics.renderInterior(this.interior.scene,camera,q);

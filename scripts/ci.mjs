@@ -68,20 +68,21 @@ const rules=[
   [/^src\/(gestures\.|room-(dance|pose|stride)\.|dance-view\.|drone-pilot\.)/, 'gestures rooms travel'],
   [/^src\/(room-|friend-room\.)/, 'rooms'],
   [/^(scripts\/(package|standalone)\.mjs|tests\/portable\.mjs|public\/credits\.txt)$/, 'portable'],
-  [/^index\.html$/, 'film portable '+client],
-  [/^(package(-lock)?\.json|vite\.config\.js|src\/(main|runtime|game-assets|texture-loader|[^/]+-worker)\.js|scripts\/visitor-packs\.mjs)$/, 'portable '+client],
+  [/^index\.html$/, 'film '+client],
+  [/^(package(-lock)?\.json|vite\.config\.js|scripts\/visitor-packs\.mjs)$/, 'portable '+client],
+  [/^src\/(main|runtime|game-assets|texture-loader|[^/]+-worker)\.js$/, client],
   [/^src\/(climate|live-weather|madison-time|seasons\.js)/, 'climate shaders layout'],
   [/^src\/(precipitation|night-|lamp-field)/, 'climate shaders'],
   [/^(src\/(road|street)-lamps\.js$|scripts\/street-lamps\.mjs$)/, 'climate roads campus travel'],
   [/^src\/shader-warmup\.js$/, 'shaders optics'],
-  [/^src\/activities\.js$/, 'portable entry layout flock'],
-  [/^public\/art\/activities\/fieldgoal\.webp$/, 'portable fieldgoal'],
-  [/^public\/art\/activities\/bowling\.webp$/, 'portable bowling'],
-  [/^public\/art\/activities\/bags\.webp$/, 'portable bags'],
-  [/^public\/art\/activities\/flock\.webp$/, 'portable flock'],
+  [/^src\/activities\.js$/, 'entry layout flock'],
+  [/^public\/art\/activities\/fieldgoal\.webp$/, 'fieldgoal'],
+  [/^public\/art\/activities\/bowling\.webp$/, 'bowling'],
+  [/^public\/art\/activities\/bags\.webp$/, 'bags'],
+  [/^public\/art\/activities\/flock\.webp$/, 'flock'],
   [/^src\/flamingo[.-]/, 'flock'],
-  [/^public\/(art\/characters\/|world\/visitors\.gz$)/, 'portable visitors rooms'],
-  [/^public\//, 'portable '+client],
+  [/^public\/(art\/characters\/|world\/visitors\.gz$)/, 'visitors rooms'],
+  [/^public\//, client],
   [/^src\/(geo|player|interface|stream|people|light|mesh|surface|frame-gate)\.js$/, client],
   [/^src\/(places|destinations|teaching-data|dining|indoor-sites|rathskeller-plan)\.js$/, 'film indoors travel rooms layout'],
   [/^(scripts\/(activities|menu-guide)\.mjs|tests\/(seasons|share)\.mjs)$/, 'entry travel layout'],
@@ -92,7 +93,7 @@ const rules=[
   [/^src\/(motorcycle|cockpit-gloves)/, 'travel rides visitors'],
   [/^src\/(travel-speeds|bicycle|recumbent|commuter|cockpit-|ride-icons)/, 'travel rides'],
   [/^src\/(kayak|lake\.)/, 'travel rides lake shaders'],
-  [/^src\/vehicle-radio\./, 'travel layout portable'],
+  [/^src\/vehicle-radio\./, 'travel layout'],
   [/^src\/third-person\./, 'travel'],
   [/^src\/(cars?[.-]|street-parking\.|bus-(ride|riders)\.|solid-traffic\.)/, 'travel roads rooms'],
   [/^src\/guide\./, 'travel flock'],
@@ -156,9 +157,9 @@ export function select(files){
 }
 
 // Keep short selections together. For broad plans, isolate the offline
-// walk and distribute the slow browser and simulation checks by runtime.
+// walk and distribute the slow browser checks by runtime.
 export function testJobs({node,browser,portable}){
-  const tests=words(browser),checks=words(node);
+  const tests=words(browser);
   if(!node&&!browser&&!portable)return [];
   const jobs=[];
   function lane(name,node='',browser='',portable=false){
@@ -167,14 +168,6 @@ export function testJobs({node,browser,portable}){
     return job
   }
   if(portable)lane('Offline package','','',true);
-  if(checks.length>=60){
-    const vehicles=lane('Vehicle simulations'),other=lane('Node');
-    for(const test of checks){
-      const group=/^(bus-|motorcycle|ride-traffic)/.test(test)?vehicles:other;
-      group.node+=(group.node?' ':'')+test
-    }
-    node=''
-  }
   if(tests.length<12)lane('E2E & Vehicle Tests',node,browser);
   else{
     if(node)lane('Node',node);

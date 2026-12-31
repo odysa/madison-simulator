@@ -48,7 +48,7 @@ test('shared paths select both sides; multiple inputs deduplicate work',()=>{
   includes(plan.browser,'launch-pad-dom vehicle-layout recumbent kayak chat-bubbles');
   for(const list of [plan.node,plan.browser])assert.equal(new Set(list.split(' ')).size,list.split(' ').length);
   assert.ok(!plan.film&&!plan.world&&!plan.portable);
-  for(const file of ['src/main.js','src/runtime.js','index.html','vite.config.js','package-lock.json'])
+  for(const file of ['vite.config.js','package-lock.json','scripts/visitor-packs.mjs'])
     assert.ok(select([file]).portable,file);
   for(const file of ['src/ride.js','src/streets.js','src/life.js','src/life-traffic-flow.js','scripts/road-rules.mjs','tests/riding.mjs'])
     includes(select([file]).node,'street-guard ride ride-traffic');
@@ -118,7 +118,7 @@ test('the flock, map and HUD run the relevant hunt checks',()=>{
     assert.ok(!plan.world&&!plan.film&&!plan.portable)
   }
   includes(select(['src/hud.css']).browser,'flamingo-layout');
-  assert.ok(select(['public/art/activities/flock.webp']).portable)
+  includes(select(['public/art/activities/flock.webp']).browser,'flamingo-layout')
 });
 
 test('only the map and its directory run the directory check',()=>{
@@ -194,7 +194,7 @@ test('parallel runners execute each selected check exactly once',()=>{
   const ride=name=>jobs.find(job=>job.browser.split(' ').includes(name));
   assert.notEqual(ride('kayak'),ride('recumbent'));
   assert.notEqual(ride('perf-hud'),ride('bus-card-layout'));
-  assert.equal(jobs.filter(j=>j.node).length,2);
+  assert.equal(jobs.filter(j=>j.node).length,1);
   assert.equal(testJobs(select(['tests/kayak.mjs'])).length,1);
   assert.equal(testJobs(select(['tests/portable.mjs'])).length,1)
 });
@@ -207,5 +207,12 @@ test('radio, climate and riding UI flows stay local even on full runs',()=>{
   const mixed=select(['tests/riding-ui.mjs','src/vehicle-radio.js','src/climate.js','src/ride.js']);
   includes(mixed.node,'climate ride');
   includes(mixed.browser,'vehicle-layout ray-shaders');
-  assert.ok(mixed.portable)
+  assert.ok(!mixed.portable)
+});
+
+test('ordinary client edits do not schedule a standalone release',()=>{
+  const files=['src/main.js','src/runtime.js','index.html','public/art/background.webp','src/activities.js'];
+  for(const path of files)assert.equal(select([path]).portable,false,path);
+  assert.equal(select([...files,'scripts/package.mjs']).portable,true);
+  assert.equal(testJobs(select(files)).length,4)
 });

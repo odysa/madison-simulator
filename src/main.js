@@ -1,4 +1,4 @@
-import {track,log} from './posthog.js';
+import {track} from './posthog.js';
 import './style.css';
 import './hud.css';
 import {profiling} from '../devtool/perf/enabled.js';
@@ -302,13 +302,9 @@ async function joinWorld(){
   await travel();
   // Let the first scene draw before the server starts waiting for a pose.
   await frame();
-  if(view==='game'&&!panelName){
-    track('online_world_joined');
-    log('info','online world joined');
-    friends.start(null,()=>{
-      stop();screen('title',{unavailable:true})
-    })
-  }
+  if(view==='game'&&!panelName)friends.start(null,()=>{
+    stop();screen('title',{unavailable:true})
+  })
 }
 function screen(to,{unavailable=false}={}){
   photoSession.reset();
@@ -538,7 +534,6 @@ function playLocal(id){
     delete localGames[id];
     screen('game');
     console.warn('Game unavailable',id,err);
-    log('warn','minigame failed to open',{game:id,error_name:err?.name});
     toast('This game could not open. Try again.',3000)
   }
 }
@@ -552,7 +547,6 @@ function playPool(){
     pool.close(false);
     screen('game');
     console.warn('Pool table unavailable',err);
-    log('warn','minigame failed to open',{game:'pool',error_name:err?.name});
     toast('The pool table could not open. Try again.',3000)
   }
 }

@@ -33,6 +33,8 @@ jobs:
 
       - name: Build production bundle
         env:
+          VITE_PUBLIC_POSTHOG_PROJECT_TOKEN: ${{ vars.VITE_PUBLIC_POSTHOG_PROJECT_TOKEN }}
+          VITE_PUBLIC_POSTHOG_HOST: ${{ vars.VITE_PUBLIC_POSTHOG_HOST }}
           VITE_WORLD_URL: ${{ vars.VITE_WORLD_URL }}
         run: npm run build
 

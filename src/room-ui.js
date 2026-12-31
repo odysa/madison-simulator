@@ -1,3 +1,4 @@
+import {track} from './posthog.js';
 import './room-ui.css';
 import * as T from 'three';
 import {FriendRoom,identities,roomEndpoint} from './friend-room.js';
@@ -316,6 +317,7 @@ export class Friends{
       else if(room.status==='full')this.toast(room.public?'The public campus is full':'The room is full',3200,'UsersRound');
       return
     }
+    if(room.public&&room.status==='live'&&this.lastStatus==='joining')track('online_world_joined');
     if(room.public&&room.status!==this.lastStatus&&this.view()==='game'){
       if(room.status==='live')this.toast('Joined public campus · '+room.online+' online',2800,'UsersRound');
       if(room.status==='reconnecting')this.toast('Reconnecting… You can keep exploring.',3200,'UsersRound')

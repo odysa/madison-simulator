@@ -150,6 +150,7 @@ export class FieldGoalView{
     this.original={size:r.getSize(new T.Vector2()),viewport:r.getViewport(new T.Vector4()),
       clip:r.getScissor(new T.Vector4()),scissor:r.getScissorTest(),target:r.getRenderTarget(),auto:r.autoClear};
     this.camera=new T.PerspectiveCamera(52,1,.035,230);
+    if(r.backend?.isWebGPUBackend)this.camera.coordinateSystem=T.WebGPUCoordinateSystem;
     this.scene=new T.Scene();
     this.viewport=new T.Vector4();
     this.dots=sight();this.flags=ribbons();
@@ -168,8 +169,11 @@ export class FieldGoalView{
     const old=r.getSize(new T.Vector2());
     if(old.x!==W||old.y!==H)r.setSize(W,H,false);
     this.width=Math.max(1,box.width);this.height=Math.max(1,box.height);
-    this.viewport.set(Math.round(box.left*scale),Math.round((h-box.bottom)*scale),
-      Math.max(1,Math.round(box.width*scale)),Math.max(1,Math.round(box.height*scale)));
+    // Mirror the rounded GL pixel rectangle. Rounding box.top separately
+    // can move the viewport a pixel away from its HUD at fractional scale.
+    const height=Math.max(1,Math.round(box.height*scale)),y=Math.round((h-box.bottom)*scale);
+    this.viewport.set(Math.round(box.left*scale),r.backend?.isWebGPUBackend?H-y-height:y,
+      Math.max(1,Math.round(box.width*scale)),height);
     this.camera.aspect=this.width/this.height
   }
   pose(sim,b,reduced){

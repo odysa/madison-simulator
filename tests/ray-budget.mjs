@@ -18,6 +18,15 @@ assert.equal(budget.level,0);
 assert(budget.reflection(1,false,false,false)<initial);
 move(104,.016);
 assert.equal(budget.level,2);
+// Sustained ~35 FPS (28 ms) under heavy glass reflections steps down and
+// holds off the settled 1.92x target expansion until headroom recovers.
+move(52,.028);
+assert.equal(budget.level,1);
+for(let i=0;i<12;i++)budget.update(c,0,true,true,false);
+assert(budget.cameraStill);
+assert.equal(budget.reflection(1,false,false,false),initial*.68);
+move(52,.016);
+assert.equal(budget.level,2);
 // Three frames a second is load. One long frame now and then is not.
 move(52,.3);
 assert.equal(budget.level,1);

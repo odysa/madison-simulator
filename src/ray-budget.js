@@ -27,7 +27,9 @@ export class RayBudget{
     // textures alone.
     if(dt<=.001)return;
     this.frames++;
-    this.debt+=dt>.039?1:dt<.0205?-1:0;
+    // Step down automatic ray quotas below ~43 FPS (23 ms) rather than waiting
+    // until 25 FPS (39 ms) so large glass facades stay smooth in Auto mode.
+    this.debt+=dt>.023?1:dt<.0185?-1:0;
     if(this.frames===52){
       if(this.debt>23)this.level=Math.max(0,this.level-1);
       else if(this.debt< -39)this.level=Math.min(2,this.level+1);
@@ -38,7 +40,8 @@ export class RayBudget{
     if(compact)return photo?82000:29800;
     if(photo)return software?828000:1430000;
     const quota=software?[38000,62600,146000][quality]:[54000,158000,391000][quality];
-    return quota*[.44,.72,1][this.level]*(this.cameraStill&&this.level>0?1.92:1)
+    // Only expand settled reflection targets while at full budget headroom.
+    return quota*[.40,.68,1][this.level]*(this.cameraStill&&this.level>1?1.92:1)
   }
   diffuse(quality,compact,software,photo){
     if(compact)return photo?21000:11520;

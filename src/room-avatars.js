@@ -165,7 +165,6 @@ export class Company{
     const {actor,agent,parts,mode,path,boat,stride}=r;
     const {x,z,y}=s;
     const speed=Math.hypot(s.forward,s.side),heading=(chair?.yaw??s.yaw)*Math.PI/180;
-    const dx=Math.sin(heading),dz=-Math.cos(heading);
     const step=r.hidden?0:Math.hypot(r.x-x,r.z-z);
     const delta=bearing(heading,r.heading);
     const jump=r.hidden||step>Math.max(1.3,Math.abs(dt)*Math.max(22,1.5*speed))||Math.abs(delta)>.68;
@@ -204,6 +203,11 @@ export class Company{
     const below=stride&&!s.interior&&footing(world,s,bridgeFloor(x,z,world.floor(x,z),y));
     const aloft=below?below.aloft:!!s.airborne;
     const floor=aloft||s.perched||below?.raised?{floor:()=>y}:s.interior?{floor:(u,v)=>level(this.game.interior,u,v,y)}:{floor:(X,Z)=>bridgeFloor(X,Z,world.floor(X,Z),y)};
+    stride?.advance({step:jump?0:step,forward:s.forward,side:s.side,moving:moving&&!s.fishing,aloft,climb,dt,software:this.game.software,dance:beat});
+    // Camera yaw remains the control and network frame. Use the visual
+    // heading for the model, ground contacts, attachments and shadow.
+    const facing=heading-(stride?.facing??0);
+    const dx=Math.sin(facing),dz=-Math.cos(facing);
     const grade=water||d>65?0:clamp(floor.floor(x+.5*dx,z+.5*dz)-floor.floor(x-.5*dx,z-.5*dz),-.265,.265);
     const root=actor.mesh;
     root.visible=true;root.position.set(x,y+(water?.013*Math.cos(time*1.6+z):0),z);
@@ -229,7 +233,6 @@ export class Company{
     const gripAtRest=beat?dancePose(actor,entry,floor,dance.kind,beat,this.game.settings?.reduce):.237;
     let fist=gripAtRest;
     if(stride){
-      stride.advance({step:jump?0:step,forward:s.forward,side:s.side,moving:moving&&!s.fishing,aloft,climb,dt,software:this.game.software,dance:beat});
       actor.striding=stride.active;
       if(actor.striding)fist=stride.pose(actor,entry,floor,gripAtRest)
     }

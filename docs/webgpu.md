@@ -46,7 +46,9 @@ URL=http://localhost:4173/ OUT=. node tests/webgpu-lab.mjs
 
 See [route methodology](webgpu-routes.md). A software smoke run on the full game covered five locations at 400 × 240 Auto, with only three intervals per stop. Both requests ran WebGL2. Each pair of PNGs matched byte for byte. Hardware timings, VRAM, full gameplay visual comparisons and Arc, NVIDIA, M3 and mobile testing remain open.
 
-The CPU far-forest replay at b2a4572 and on this branch sampled 278,621 tree occurrences each. Over 96 steps after warmup, new geometries went from 1,003 to 481 and cumulative new index array bytes from 266,892 to 115,548. The three P95 samples were 5.99 / 9.78 / 6.08 ms before and 4.55 / 5.19 / 10.49 ms after. This isolates allocation churn. It cannot establish lower frame times, GPU memory use or FPS changes. To repeat the baseline, copy the replay into a checkout at b2a4572 and run through the first stream.clear(), omitting the new deadline assertions.
+After syncing main at 1ac12ed, the changed LOD rings produced 276,857 sampled tree occurrences in both runs. The same replay measured 1,024 vs 506 newly allocated geometries after warmup and 279,516 vs 132,012 cumulative bytes in new index arrays. Concurrent browser work makes wall time unsuitable for comparison. Reproduce against 1ac12ed with the same replay as below.
+
+The earlier CPU far-forest replay at b2a4572 and on this branch sampled 278,621 tree occurrences each. Over 96 steps after warmup, new geometries went from 1,003 to 481 and cumulative new index array bytes from 266,892 to 115,548. The three P95 samples were 5.99 / 9.78 / 6.08 ms before and 4.55 / 5.19 / 10.49 ms after. This isolates allocation churn. It cannot establish lower frame times, GPU memory use or FPS changes. To repeat the baseline, copy the replay into a checkout at b2a4572 and run through the first stream.clear(), omitting the new deadline assertions.
 
 ## Design references
 

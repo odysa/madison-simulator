@@ -1,7 +1,7 @@
 /** Assemble the Vite production output into a single, offline file:// page. */
 import {readFileSync,readdirSync,writeFileSync,mkdirSync,renameSync,rmSync} from 'node:fs';
 import {rolldown} from 'rolldown';
-import {extname,dirname,join,posix,resolve,relative} from 'node:path';
+import {basename,extname,dirname,join,posix,resolve,relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 export const root=fileURLToPath(new URL('../',import.meta.url));
@@ -50,7 +50,28 @@ async function flatten(dist,entry,consumed){
   }finally{await build.close()}
 }
 
-export async function standalone(dist=join(root,'dist')){
+// Explicit opt-in for a private offline copy. Do not copy personal music
+// into public/, dist/ or the source archive.
+export function radioScript(radio){
+  if(!radio)return '';
+  const media={'.mp3':'mpeg','.m4a':'mp4','.ogg':'ogg','.wav':'wav','.flac':'flac'};
+  // The CLI accepts a folder. Local builds can also pass an ordered list
+  // with display titles and playback trims, without re-encoding the files.
+  const tracks=Array.isArray(radio)?radio:readdirSync(radio,{withFileTypes:true})
+    .filter(t=>t.isFile()&&!t.name.startsWith('.')&&media[extname(t.name).toLowerCase()])
+    .sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}))
+    .map(t=>({path:join(radio,t.name)}));
+  if(!tracks.length)throw Error('No radio tracks found in the selected folder.');
+  const playlist=tracks.map(({path,title=basename(path,extname(path)),trimDb=0})=>{
+    const type=media[extname(path).toLowerCase()];
+    if(!type||!Number.isFinite(trimDb)||trimDb>0)throw Error('Invalid radio track or playback trim.');
+    const src='data:audio/'+type+';base64,'+readFileSync(path).toString('base64');
+    return {title,src,gain:10**(trimDb/20)}
+  });
+  return 'globalThis.MENDOTA_RADIO='+JSON.stringify(playlist).replaceAll('<','\\u003c')+';\n'
+}
+
+export async function standalone(dist=join(root,'dist'),radio){
   const read=name=>readFileSync(join(dist,name));
   const consumed=new Set(['index.html','credits.txt']);
   const inline=name=>{
@@ -94,7 +115,7 @@ export async function standalone(dist=join(root,'dist')){
   if(/<\/script/i.test(notices))throw Error('Unsafe inline notice text');
   return html.replace('</body>',()=>`<script id="credits" type="text/plain">`+notices+`</script>
 <script>
-globalThis.MENDOTA_FILES=`+JSON.stringify(files).replaceAll('<','\\u003c')+`;
+`+radioScript(radio)+`globalThis.MENDOTA_FILES=`+JSON.stringify(files).replaceAll('<','\\u003c')+`;
 globalThis.MENDOTA_FILES["credits.txt"]="data:text/plain;charset=utf-8,"+encodeURIComponent(document.getElementById("credits").textContent);
 </script>
 <script type="module">
@@ -104,5 +125,7 @@ globalThis.MENDOTA_FILES["credits.txt"]="data:text/plain;charset=utf-8,"+encodeU
 }
 
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
-  publish(resolve(process.argv[2]||join(root,'../Madverse.html')),await standalone())
+  const radio=process.argv[3]==='--radio'?process.argv[4]:undefined;
+  if(process.argv[3]&&!radio)throw Error('Usage: node scripts/standalone.mjs output.html [--radio folder]');
+  publish(resolve(process.argv[2]||join(root,'../Madverse.html')),await standalone(undefined,radio))
 }

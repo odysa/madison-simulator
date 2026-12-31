@@ -44,6 +44,7 @@ import {isAfloat} from './sailing-rules.js';
 import {SailingPanel} from './sailing-panel.js';
 import {DronePanel} from './drone-panel.js';
 import {RidePanel} from './ride-panel.js';
+import {VehicleRadio} from './vehicle-radio.js';
 import {defaultCharacter,isCharacter} from './characters.js';
 import {markCharacter,readName} from './character-panel.js';
 import {bikeOf,isBike} from './motorcycle-garage.js';
@@ -145,6 +146,7 @@ const state={
   visited:new Set(Array.isArray(stored.visited)?stored.visited.filter(place):[])
 };
 const audio=new Outdoors(null,stored.sound!==false,settings.bgVolume);
+const radio=new VehicleRadio(hud,audio,canvas);
 // The motorcycle in the save as this tab last knew it.
 let savedBike=stored.bike;
 // Every open tab writes this save, so a tab catches up before a change or a save.
@@ -246,6 +248,7 @@ function firstWalk(){
   hintTimer=setTimeout(hintOff,7400)
 }
 function sound(){
+  radio.sync();
   const b=action('sound');b.setAttribute('aria-pressed',String(audio.enabled));
   b.title=audio.enabled?'Mute sound':'Enable sound';b.innerHTML=icon(audio.enabled?'Volume2':'VolumeX');
   panel.querySelector('[data-do="sound"]')?.setAttribute('aria-checked',String(audio.enabled));
@@ -333,6 +336,7 @@ function mode(to){
   const bell=$('#speed button'),horn=to==='car';
   bell.title=horn?'Sound the horn (R)':'Ring bell (R)';bell.setAttribute('aria-label',horn?'Sound the horn':'Ring bike bell');
   hud.classList.toggle('driving',horn);
+  radio.vehicle(view==='game'&&!flying()&&to);
   hud.classList.toggle('bike',wheeled||horn||isAfloat(to)||to==='moto');
   rides?.show(to==='moto',horn);
   hud.classList.toggle('sail',to==='sail');
@@ -342,6 +346,7 @@ function mode(to){
 }
 function unlock(){if(document.pointerLockElement)document.exitPointerLock?.()}
 function stop(){
+  radio.vehicle(false);
   friends?.chat?.close();
   friends?.gestures.reset();
   game?.snack?.quiet();
@@ -393,7 +398,7 @@ async function joinWorld(){
   })
 }
 function screen(to,{unavailable=false}={}){
-  if(to!=='game'){friends?.chat?.close();closeClimateMenu()}
+  if(to!=='game'){radio.vehicle(false);friends?.chat?.close();closeClimateMenu()}
   photoSession.reset();
   view=to;title.hidden=to!=='title';hud.hidden=to!=='game';
   $('#photo').hidden=to!=='photo';$('#tools').hidden=to==='photo';
@@ -1129,6 +1134,7 @@ function flightTelemetry(){
   pilot.update(drone);atlas.draw(at);audio.update({...at,mode:'walk'},player.sail,game?.hotdog?.sourcePosition(),false)
 }
 function telemetry(start=false){
+  radio.vehicle(!flying()&&state.mode);
   if(flying()){
     for(const {button} of invitations)button.hidden=true;
     carButton.hidden=true;
@@ -1304,7 +1310,7 @@ function popup(name,error){
   if(name==='chat'&&friends?.chat){
     if(panelName)dismiss();
     if(view==='game'){
-      unlock();
+      unlock();radio.open(false);
       friends.chat.mount()
     }
     return
@@ -1648,6 +1654,7 @@ window.addEventListener('keydown',e=>{
     if(key==='Escape'||key==='KeyM'){e.preventDefault();if(!e.repeat)atlas.close()}
     return
   }
+  if(view==='game'&&!flying()&&!friends?.chat?.open&&radio.key(e))return;
   if(e.target instanceof HTMLInputElement&&e.target!==friends?.chat?.input&&key!=='Escape'&&key!=='KeyP'&&key!=='Enter')return;
   if(key==='Slash'&&!e.shiftKey&&!e.repeat&&view==='game'&&friends?.chat){
     e.preventDefault();dispatch('chat');return
@@ -1756,7 +1763,7 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden&&view==='game'&&race?.run&&!race.run.finished)popup('pause');
   friends?.gestures.reset();
   friends?.voice?.syncAudioState();
-  audio.fade();player?.stop();lastTick=lastDraw=performance.now();
+  audio.fade();radio.sync();player?.stop();lastTick=lastDraw=performance.now();
   if(profiling)game?.perf?.resetPacing();
   photoSession.reset();
   if(!document.hidden&&active()&&!queued)queued=requestAnimationFrame(update)

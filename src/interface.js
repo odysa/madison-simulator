@@ -1,6 +1,6 @@
 import {
   createElement,Footprints,PersonRunning,Bike,ChevronDown,ArrowRight,MapPin,Gamepad2,Info,
-  Volume2,VolumeX,Maximize,Minimize,Settings,Sun,Moon,Check,ArrowUp,X,Map,Keyboard,
+  Radio,Power,SkipBack,SkipForward,Volume2,VolumeX,Maximize,Minimize,Settings,Sun,Moon,Check,ArrowUp,X,Map,Keyboard,
   Camera,BellRing,Pause,ZoomIn,Play,House,ChevronRight,ChevronLeft,Armchair,
   Landmark,Trees,Sailboat,Castle,BookOpen,FlaskConical,Bell,Telescope,Flower2,Mic,MicOff,Headphones,HeadphoneOff,
   Waves,TreePine,Coffee,Trophy,BusFront,MousePointer2,RotateCcw,Compass,Navigation,
@@ -17,7 +17,7 @@ import {climateOptions} from './climate-panel.js';
 import {bugReportPanel} from './bug-report.js';
 
 const icons={Footprints,PersonRunning,Bike,ChevronDown,ArrowRight,MapPin,Gamepad2,Info,
-  Volume2,VolumeX,Maximize,Minimize,Settings,Sun,Moon,Check,ArrowUp,X,Map,Keyboard,
+  Radio,Power,SkipBack,SkipForward,Volume2,VolumeX,Maximize,Minimize,Settings,Sun,Moon,Check,ArrowUp,X,Map,Keyboard,
   Camera,BellRing,Pause,ZoomIn,Play,House,ChevronRight,ChevronLeft,Armchair,
   Landmark,Trees,Sailboat,Castle,BookOpen,FlaskConical,Bell,Telescope,Flower2,Mic,MicOff,Headphones,HeadphoneOff,
   Waves,TreePine,Coffee,Trophy,BusFront,MousePointer2,RotateCcw,Compass,Navigation,
@@ -133,6 +133,7 @@ function controls(touch){
     ${line('See yourself from behind','Tap the standing person')}
     ${line('Drive a car','Stand by a car and tap Drive')}
     ${line('Drive at the posted limit / faster','Push the stick up / past the stick')}
+    ${line('Vehicle radio','Tap Radio, then Add music')}
     ${line('Find a landmark','Tap the minimap')}
     ${line('Games & activities','Tap the gamepad')}
     ${line('Invite friends','Tap the two people')}
@@ -167,6 +168,7 @@ function controls(touch){
     ${line('See yourself from behind',key('C'))}
     ${line('Get in or out of a car',key('Enter'))}
     ${line('Drive at the posted limit / faster',key('W')+' / '+key('W','Shift'))}
+    ${line('Vehicle radio / change song',key('8')+' / '+key('[',']'))}
     ${line('Brake / bell or horn',key('Space')+' / '+key('R'))}
     ${line('Map / photo',key('M')+' / '+key('P'))}
     ${line('Launch or land a drone',key('U'))}

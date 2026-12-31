@@ -340,6 +340,26 @@ Walk up to a parked car, or one that has stopped in traffic, and press **Enter**
 
 Which curb spaces are taken is a guess, because the map has no parking survey.
 
+### Listen while driving
+
+In a car, on a motorcycle or in the hot dog truck, tap **Radio** or press **8**.
+All three share **Lake Drive 88.7 FM**. Choose **Add music** or drop audio
+files onto the radio. The first song starts playing. More files join the queue.
+Open **Queue** to play or remove a song. Use **[** and **]** to skip backward
+or forward even with the panel closed. Power turns the radio off and back on.
+The main sound switch mutes the radio too. Getting out, opening the map or
+hiding the tab pauses playback.
+
+Only you hear the music. Files you pick stay in this tab until you clear the
+queue or reload. Madison's [student radio](https://wsum.org/the-station/training/)
+inspired the feature. The station name and frequency are fictional.
+
+For a private offline copy with music built in, put your own MP3, M4A, OGG,
+WAV or FLAC files directly in one folder outside the project. After `npm run build`, run
+`node scripts/standalone.mjs test-results/Radio.html --radio /path/to/music`.
+The HTML includes the audio files. Share it only if you have permission to
+redistribute them. Ordinary builds and the source archive omit personal music.
+
 ### Play Prop Hunt
 
 Join Public Campus on foot outdoors. Press **Start** on the Prop Hunt card or **Join** within 60 m of the host. Registration lasts 20 seconds for 2–12 players. One random seeker waits 25 seconds while everyone else hides. Press **Change prop** to switch between a Terrace chair, a lamp and a planter. Use **C** for a third-person view. The seeker has two minutes to find everyone. **Tag** checks the nearest prop within 3.5 m and has a two-second cooldown. Stay on foot inside the arena. Leaving the area or disconnecting takes you out of the game.

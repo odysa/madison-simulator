@@ -1,0 +1,90 @@
+/* The tuner uses the free Run position. Leave the horn and speed sign together. */
+#radio-button{
+  position:absolute;left:calc(var(--edge) + var(--atlas-diameter) + 14px);bottom:var(--btm);
+  border-radius:28px;gap:7px;height:48px;padding:0 14px;font-size:14px;white-space:nowrap
+}
+#radio-button kbd{font-size:11px;min-width:20px;height:21px}
+#radio-button.tuned svg{color:var(--sun)}
+#radio-button small{
+  position:absolute;bottom:calc(100% + 8px);left:0;max-width:min(280px,55vw);
+  padding:8px 13px;background:#132420ef;border:1px solid var(--line);border-radius:19px;
+  font-size:13px;overflow:hidden;text-overflow:ellipsis;pointer-events:none
+}
+#radio-button small:empty,#radio-button[aria-expanded=true] small{display:none}
+#hud #radio-button[aria-expanded=true]{color:#372613;background:var(--sun)}
+#radio-button[aria-expanded=true] svg{color:inherit}
+#hud:has(#world-chat:not([hidden])) #radio-button{display:none}
+#hud:has(#radio-button:not([hidden])) :is(#run-button,#jump-button){display:none}
+#radio-panel{
+  --signal:#94dfd1;
+  position:absolute;left:var(--edge);bottom:calc(var(--btm) + var(--atlas-diameter) + 34px);
+  width:min(318px,100% - 2*var(--edge));max-height:calc(100% - var(--top) - var(--btm) - var(--atlas-diameter) - 98px);
+  overflow:auto;overscroll-behavior:contain;z-index:6;pointer-events:auto;
+  border:1px solid #fffae443;background:#132420f5;backdrop-filter:var(--frost);
+  border-radius:20px;box-shadow:0 12px 35px #120d0740;padding:5px 15px 7px;
+  color:var(--cream);font-size:14px;scrollbar-width:thin
+}
+#radio-panel button{height:36px;min-width:36px;border-radius:18px;gap:5px}
+#radio-panel button:disabled{opacity:.35;cursor:default}
+#radio-panel button:enabled:hover{background:#ffffff1c}
+#radio-panel :focus-visible{outline-offset:0}
+.radio-header,.radio-display,.radio-transport,.radio-library{
+  display:flex;align-items:center;gap:7px
+}
+.radio-header{margin-right:-7px;color:#fff9edb8}
+.radio-header strong{flex:1;font-size:11px;font-weight:760;text-transform:uppercase;letter-spacing:.16em}
+#radio-power[aria-pressed=true]{color:var(--signal)}
+.radio-display{gap:13px;margin:6px 0 13px}
+.radio-cover{width:64px;flex:none;border-radius:10px;color:var(--signal)}
+.radio-info{min-width:0;line-height:1.35}
+#radio-name{display:block;font:560 23px/1.25 var(--serif);letter-spacing:-.025em}
+#radio-status{color:var(--signal);font-size:11px;font-weight:750;letter-spacing:.09em;text-transform:uppercase}
+#radio-title{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#fff9edcc;font-size:13px}
+#radio-tracks{
+  list-style:none;margin:0;padding:4px 0;max-height:min(150px,25vh);overflow:auto;
+  border-block:1px solid #fff9ed30;overscroll-behavior:contain;scrollbar-width:thin
+}
+#radio-tracks li{display:flex;align-items:center;counter-increment:song;gap:3px}
+#radio-tracks button{font-size:13px;font-weight:550;color:#fff9edc7}
+#radio-tracks button:first-child{flex:1;justify-content:start;padding:0 10px;gap:10px}
+#radio-tracks button:first-child::before{content:counter(song,decimal-leading-zero);font-size:11px;opacity:.75}
+#radio-tracks bdi{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#radio-tracks button[aria-current]{background:#ffffff12;color:var(--signal);font-weight:740}
+#radio-tracks .bad bdi{text-decoration:line-through}
+.radio-transport{margin:4px 0 4px -6px;gap:2px}
+.radio-transport>svg{margin:0 6px 0 13px}
+#radio-volume{
+  flex:1;min-width:0;margin:0;height:32px;cursor:pointer;appearance:none;
+  background:linear-gradient(to right,var(--signal) var(--level,50%),#ffffff40 var(--level,50%)) center/100% 4px no-repeat
+}
+#radio-volume::-webkit-slider-thumb{appearance:none;width:16px;height:16px;border-radius:50%;background:var(--signal)}
+#radio-volume::-moz-range-thumb{width:16px;height:16px;border:none;border-radius:50%;background:var(--signal)}
+.radio-library{border-top:1px solid #fff9ed2b;padding-top:4px;font-size:13px}
+#radio-add{color:var(--signal);margin-left:-6px;padding:0 6px}
+#radio-clear{padding:0 7px}
+#radio-queue{margin-left:auto;color:var(--signal);padding:0 9px}
+.radio-library small{margin-left:auto;font-size:11px;color:#fff9edb5}
+@media(max-width:1199px),(pointer:coarse){
+  #radio-button{left:var(--edge);bottom:calc(var(--btm) + var(--atlas-diameter) + 30px);height:44px}
+  #radio-panel{bottom:calc(var(--btm) + var(--atlas-diameter) + 84px);max-height:calc(100% - var(--top) - var(--btm) - var(--atlas-diameter) - 97px)}
+  #hud:has(#radio-button:not([hidden])){--run-clearance:calc(var(--atlas-diameter) + 87px)}
+}
+@media(max-width:665px),(pointer:coarse){
+  /* Follow the thumb-zone offset used by #stick on phones and tablets. */
+  #hud{--radio-lift:calc(var(--stick-y) + 133px)}
+  #radio-button{bottom:calc(var(--btm) + var(--radio-lift));padding:0 12px;font-size:13px}
+  #radio-button kbd{display:none}
+  #radio-panel{bottom:calc(var(--btm) + var(--radio-lift) + 54px);max-height:calc(100% - var(--top) - var(--btm) - var(--radio-lift) - 66px)}
+  #hud:has(#radio-button:not([hidden])){--run-clearance:calc(var(--radio-lift) + 54px)}
+  #radio-panel button{height:40px;min-width:40px}
+}
+@media(max-width:665px){
+  #hud{--radio-lift:calc(var(--stick-y) + 115px)}
+  body:has(#radio-button:not([hidden])) #toast{bottom:calc(var(--btm) + var(--stick-y) + 169px)}
+}
+@media(max-width:665px) and (min-height:770px){
+  body:has(#radio-panel:not([hidden])) #toast{top:calc(var(--top) + 204px);bottom:auto}
+}
+@media(max-height:600px){
+  #radio-panel{left:50%;bottom:50%;translate:-50% 50%;max-height:calc(100% - 20px)}
+}

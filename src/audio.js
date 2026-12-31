@@ -165,7 +165,8 @@ export class Outdoors {
     // away while the bow wave grows with speed.
     this.layer('luff',sailing?.065+.71*(1-clamp(rig?.load||0))**2:0,.91+.19*power);
     if(hotdogPos)this.hotdog.setSource(hotdogPos,inCab);
-    this.hotdog.update(s,this.indoor);
+    if(s.mode==='hotdog'&&this.radioPlaying)this.hotdog.stop();
+    else this.hotdog.update(s,this.indoor);
     if(dist(this.px,this.pz,s.x,s.z)>3){
       this.bankDist=closest(this.world.water[0][0],s.x,s.z,true).dist;
       this.px=s.x;this.pz=s.z;

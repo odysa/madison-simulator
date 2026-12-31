@@ -13,6 +13,7 @@ export function sourceManifest(){
     for(const item of readdirSync(join(root,dir),{withFileTypes:true})){
       if(/^(?:\.|__pycache__$|node_modules$|dist$|tmp[-_.])/i.test(item.name))continue;
       const path=posix.join(dir,item.name);
+      if(path==='devtool/wasm/results')continue;
       if(item.isDirectory())collect(path,allow);
       else if(item.isFile()&&allow.test(item.name))files.push(path)
     }
@@ -21,7 +22,7 @@ export function sourceManifest(){
   collect('docs',/\.(?:jpe?g|md|html|js|css|vtt|mp4)$/i);
   collect('art-source',/\.(?:png|webp|svg)$/i);
   collect('src',/\.(?:m?js|css|glsl|json)$/i);
-  collect('devtool',/\.(?:m?js|css|md)$/i);
+  collect('devtool',/\.(?:m?js|css|md|rs|html)$/i);
   collect('scripts',/\.(?:m?js|py|json)$/i);
   collect('server',/\.(?:m?js|go)$|^go\.(?:mod|sum)$|^Dockerfile$/i);
   files.push('server/go/.dockerignore');

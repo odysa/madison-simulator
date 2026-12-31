@@ -1,10 +1,10 @@
 # Madverse WebAssembly experiment
 
-This is an isolated developer tool built against Madverse main at `e7cd322394c7770408c8bf147f3ec1169202ffcb`. It keeps the original browser renderer, geometry budgets, materials and multiplayer code. There is no change to `src/`, Vite's production configuration, npm dependencies or server code.
+This is an isolated developer tool built against Madverse main at `e7cd322394c7770408c8bf147f3ec1169202ffcb`. It keeps the original browser renderer, geometry budgets, materials and multiplayer code. Production now shares the static BVH kernel and uses SIMD by default when the ray worker runs. This lab keeps an explicit JS baseline and separate selectable WASM builds.
 
 ## Try it locally
 
-Use Node 24, the repository's npm dependencies, Chromium and a recent Rust toolchain. The experiments here used Rust 1.101.0 and Node 24.22.3. Run from the root of a Madverse checkout containing this directory. The downloadable package includes prebuilt files under `devtool/wasm/dist/` for the recorded baseline. To rebuild from source, run all four commands.
+Use Node 24, the repository's npm dependencies, Chromium and a recent Rust toolchain. The experiments here used Rust 1.101.0 and Node 24.22.3. Run from the root of a Madverse checkout containing this directory. The lab requires its own builds in `devtool/wasm/dist/`. To rebuild from source, run all four commands.
 
 ```sh
 npm ci
@@ -24,7 +24,7 @@ The loopback server prints the actual port. The default port is 5189. Open these
 | `/?wasm=scalar&rt=on` | Request the scalar module explicitly |
 | `/devtool/wasm/` | Run a four-way CPU replay in the browser and download elapsed samples |
 
-Omitting the parameter or specifying `off` leaves WASM unloaded. The `auto` and `bvh` options try SIMD, then scalar, then JS if loading or compilation fails. A failed forced module reverts directly to JS. This fallback covers startup. Unexpected runtime errors during a kernel call are surfaced by the experiment. Both modules are required for the four-way benchmark. `window.wasmLab` shows the active module. In the game, check `window.tour.game.rays.stats.wasmKind` after the ray field is ready. The parameter only works on the experimental server. Standard `npm run dev` and `npm run build` keep their usual behavior.
+Omitting the parameter or specifying `off` leaves WASM unloaded. The `auto` and `bvh` options try SIMD, then scalar, then JS if loading or compilation fails. A failed forced module reverts directly to JS. This fallback covers startup. Unexpected runtime errors during a kernel call are surfaced by the experiment. Both modules are required for the four-way benchmark. `window.wasmLab` shows the active module. In the game, check `window.tour.game.rays.stats.wasmKind` after the ray field is ready. Outside the experimental server, only `?wasm=off` overrides the production worker default.
 
 ## Reproduce the comparison
 

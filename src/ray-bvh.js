@@ -247,7 +247,7 @@ function pack(out,k,set,i){
 
 // Select by projected solid angle, with no dependence on visibility in
 // the main camera. A wall behind the visitor can appear in a window.
-export function buildField(sets,eye,limit=78000,distance=53,extraRows=0){
+export function buildField(sets,eye,limit=78000,distance=53,extraRows=0,construct=hierarchy){
   const t=performance.now(),[x,y,z]=eye,max2=distance*distance;
   let size=0;
   for(const set of sets)size+=set.index.length/3;
@@ -289,6 +289,6 @@ export function buildField(sets,eye,limit=78000,distance=53,extraRows=0){
     if(chosen!==start)histogram[set.kind]=(histogram[set.kind]||0)+chosen-start
   }
   const prepared=performance.now();
-  const result=hierarchy(records,chosen,extraRows);
+  const result=construct(records,chosen,extraRows);
   return {...result,histogram,source:size,selectMs:Math.round(prepared-t),buildMs:Math.round(performance.now()-prepared)}
 }

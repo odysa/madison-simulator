@@ -16,7 +16,7 @@ for(const [kind,feature] of [['scalar','-simd128'],['simd','+simd128']]){
   console.log(kind,bytes.length,'bytes,',gzipSync(bytes,{level:9}).length,'gzip, imports',WebAssembly.Module.imports(module));
 }
 
-// Emit private, ignored copies with only two dependency-injection points.
+// Emit private, ignored copies with the walk and pooled controls.
 // Default npm builds never load, rewrite or package the experimental code.
 const {writeFileSync}=await import('node:fs');
 function fixture(name,patches){
@@ -27,10 +27,6 @@ function fixture(name,patches){
   }
   writeFileSync(cwd+'dist/'+name+'.mjs',source);
 }
-fixture('ray-bvh',[
-  ['distance=53,extraRows=0){','distance=53,extraRows=0,construct=hierarchy){'],
-  ['const result=hierarchy(records,chosen,extraRows);','const result=construct(records,chosen,extraRows);']
-]);
 fixture('walk-surface',[
   ["from './geo.js'", "from '../../../src/geo.js'"],
   ['update(w,x,z){','update(w,x,z,paint=writeWalk){'],
@@ -39,7 +35,7 @@ fixture('walk-surface',[
 
 // Control for the effect of reusing working sets in WASM. Keep the result
 // transferable. Never reuse an output buffer which could still be on the GPU.
-const control=readFileSync(cwd+'dist/ray-bvh.mjs','utf8')
+const control=readFileSync(cwd+'../../src/ray-bvh.js','utf8')
   .replace('export function hierarchy(', 'let scratch;\nexport function hierarchy(')
   .replace('const order=new Uint32Array(count);',
     'if(!scratch||scratch.order.length<count)scratch={order:new Uint32Array(count),box:new Float32Array(count*9),nodes:new Float32Array(Math.max(1,2*count)*8)};\n  const {order,box,nodes}=scratch;')

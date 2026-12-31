@@ -1,4 +1,6 @@
 import {buildField} from './ray-bvh.js';
+import {staticBuilder} from './ray-kernel.js';
+let construct;
 
 // Geometry is immutable for the lifetime of a streamed batch. The main
 // thread retains the vertex buffers it needs for drawing. Only newly
@@ -44,7 +46,8 @@ self.onmessage=({data:job})=>{
     const item=cache.get(key);
     if(item)active.push(item);
   }
-  const result=buildField(active,job.eye,job.limit,job.distance,job.extraRows);
+  construct??=staticBuilder(job.wasm!==false);
+  const result=buildField(active,job.eye,job.limit,job.distance,job.extraRows,construct);
   // Bucket texture height so repeated rebuilds reuse the existing GPU texture
   // in place instead of reallocating a multi-megabyte Float32 texture.
   const prevRows=job.prevRows||0;

@@ -62,6 +62,8 @@ try{
       if(!mobile&&q!=='0'&&id==='terrace'&&!stats.some(frame=>frame.people>0))throw Error('No skinned mesh within range');
       return {stats,images}
     },{id,q:process.env.Q||'1',frames:+process.env.FRAMES||4,mobile});
+    if(process.env.EXPECT_BVH)
+      assert.equal(await page.evaluate(()=>tour.game.rays.stats.wasmKind),process.env.EXPECT_BVH,id);
     console.log(id,JSON.stringify(stats[0]),JSON.stringify(stats.at(-1)));
     for(const [i,url] of images.entries()){
       const path=(process.env.OUT||'../scratch')+'/'+(process.env.TAG||'motion-')+id+'-'+i+'.jpg';

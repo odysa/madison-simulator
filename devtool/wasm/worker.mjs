@@ -1,6 +1,5 @@
-import {hierarchy,buildField as original} from '../../src/ray-bvh.js';
+import {hierarchy,buildField} from '../../src/ray-bvh.js';
 import {hierarchy as pooled} from './dist/pooled.mjs';
-import {buildField} from './dist/ray-bvh.mjs';
 import {rayKernel} from './bridge.mjs';
 import {sameTree,check} from './verify.mjs';
 import {loadWasm,now,ordered,summarize,mark} from './timing.mjs';
@@ -13,7 +12,7 @@ self.onmessage=async({data:{job,rounds}})=>{
     const kernels={js:hierarchy,tuned:pooled,scalar:rayKernel(modules.scalar),simd:rayKernel(modules.simd)};
     const {sets,eye,limit,distance,extraRows,id}=job;
     const args=[sets,eye,limit,distance,extraRows];
-    const ref=original(...args);
+    const ref=buildField(...args);
     check(ref.count>0 && ref.count<=limit,id+' triangle budget');
     const names=Object.keys(kernels);
     const samples=Object.fromEntries(names.map(k=>[k,[]]));

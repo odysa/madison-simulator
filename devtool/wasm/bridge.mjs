@@ -4,7 +4,7 @@ import * as T from 'three';
 import {terrainGeo} from '../../src/ground.js';
 import {terrain} from '../../src/henry.js';
 
-export {rayKernel} from './ray-bridge.mjs';
+export {rayKernel} from '../../src/ray-bridge.js';
 
 export function specialTile(w,x,z){
   // One extra altitude query on each side for exact surface normals.

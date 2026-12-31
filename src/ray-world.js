@@ -6,6 +6,7 @@ import fieldUrl from './ray-worker.js?worker&url';
 
 import {openModule} from './module-worker.js';
 
+const wasm=new URLSearchParams(globalThis.location?.search).get('wasm')!=='off';
 // Each 1024-texel row of the RGBA32F atlas occupies 16 KiB.
 const bandRows=144,cutoff2=275;
 const batches=/^([btg])-?[0-9]+_-?[0-9]+$/;
@@ -284,7 +285,7 @@ export class RayWorld{
         }
       }
       job.keepKeys=keepKeys;
-      worker.postMessage({eye:point.toArray(),distance,limit,keys,keepKeys,added,extraRows,prevRows},transfer);
+      worker.postMessage({eye:point.toArray(),distance,limit,keys,keepKeys,added,extraRows,prevRows,wasm},transfer);
       job.submitMs+=performance.now()-start;
       // Account for the RGBA size even when a bitmap handle transfers zero-copy.
       job.bytes+=bytes+bitmapBytes

@@ -38,18 +38,17 @@ export async function serve(port=0){
         return source.replaceAll('writeWalk(this.data,','(globalThis.wasmLab?.paint || writeWalk)(this.data,');
       }
       if(file===root+'src/ray-worker.js'&&!id.includes('worker&url')){
-        const withInit=insert(source,"import {buildField} from './ray-bvh.js';",`
-          import {buildField} from '/devtool/wasm/dist/ray-bvh.mjs';
-          import {rayKernel} from '/devtool/wasm/ray-bridge.mjs';
-          let native=null, kind='js';`);
-        const handler=insert(withInit,'self.onmessage=({data:job})=>{',`
-          self.onmessage=({data:job})=>{
-            if(job.wasmModule && kind!==job.wasmKind){
-              native=rayKernel(new WebAssembly.Instance(job.wasmModule).exports);
-              kind=job.wasmKind;
-            }`);
-        return insert(handler,'job.distance,job.extraRows);',
-          'job.distance,job.extraRows,job.wasmModule?native:undefined);result.wasmKind=job.wasmModule?kind:"js";');
+        // Isolate the lab's JS baseline and selectable modules from the
+        // default production worker. Reuse the instance across timed jobs.
+        const withInit=insert(source,"import {staticBuilder} from './ray-kernel.js';",
+          "import {rayKernel} from '/src/ray-bridge.js'; let kind;");
+        const selectable=insert(withInit,'construct??=staticBuilder(job.wasm!==false);',`
+          if(job.wasmModule && kind!==job.wasmKind){
+            construct=rayKernel(new WebAssembly.Instance(job.wasmModule).exports);
+            kind=job.wasmKind;
+          }`);
+        return insert(selectable,'job.extraRows,construct);',
+          'job.extraRows,job.wasmModule?construct:undefined);result.wasmKind=job.wasmModule?kind:"js";');
       }
       if(file===root+'src/ray-world.js'){
         return insert(source,'worker.postMessage({eye:point.toArray(),',

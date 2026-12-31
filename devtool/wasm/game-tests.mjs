@@ -16,7 +16,8 @@ try{
     const args=['tests/'+name+'.mjs'];
     const mode=process.env.MODE||'bvh';
     assert(['bvh','auto','simd','scalar','off'].includes(mode));
-    const env={...process.env,OUT:out,URL:url+'/?wasm='+mode+'&rt=on&quality=performance'};
+    const expected=mode==='off'?'js':mode==='scalar'?'scalar':'simd';
+    const env={...process.env,EXPECT_BVH:expected,OUT:out,URL:url+'/?wasm='+mode+'&rt=on&quality=performance'};
     const child=spawn(process.execPath,args,{cwd,env,stdio:['ignore','pipe','pipe']});
     let output='';
     for(const stream of [child.stdout,child.stderr])stream.on('data',b=>{
@@ -28,7 +29,7 @@ try{
     if(name==='ray-stream'){
       const matches=[...output.matchAll(/"wasmKind":\s*"(\w+)"/g)].map(m=>m[1]);
       assert.equal(matches.length,8);
-      assert(matches.every(kind=>kind===(mode==='off'?'js':mode==='scalar'?'scalar':'simd')));
+      assert(matches.every(kind=>kind===expected));
     }
   }
 }finally{

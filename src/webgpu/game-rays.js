@@ -206,24 +206,34 @@ export class RayField{
       this.source=null;
       this.bindings=new WeakMap()
     }
-    if(this.source!==atlas||this.generation!==atlas.userData.generation){
+    const rebuilt=this.source!==atlas||this.generation!==atlas.userData.generation||this.contents!==data;
+    if(rebuilt){
+      this.contents=data;
       device.queue.writeBuffer(this.atlas,0,data.buffer,data.byteOffset,usedBytes(data,header.x));
       this.source=atlas;
       this.generation=atlas.userData.generation
     }
-    if(moving.y>moving.x){
+    // refitPeople marks this DataTexture dirty on every pose update.
+    // A photograph, nested render or stopped simulation can render the
+    // same pose more than once before the next refit.
+    const moved=moving.x!==params[4]||moving.y!==params[5];
+    if(moving.y>moving.x&&(rebuilt||moved||atlas.version===undefined||atlas.version!==this.poseVersion)){
       const offset=moving.x*16;
       device.queue.writeBuffer(this.atlas,offset,data.buffer,data.byteOffset+offset,usedBytes(data,moving.y)-offset)
     }
+    this.poseVersion=atlas.version;
     if(!this.uniform){
       this.uniform=device.createBuffer({label:'Campus ray field',size:32,
         usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
       this.sampler=device.createSampler({addressModeU:'repeat',addressModeV:'repeat',
         magFilter:'linear',minFilter:'linear',mipmapFilter:'linear',maxAnisotropy:u.palette.value.anisotropy||1})
     }
-    header.toArray(params);
-    moving.toArray(params,4);
-    device.queue.writeBuffer(this.uniform,0,params);
+    if(rebuilt||moved||header.x!==params[0]||Math.fround(header.y)!==params[1]||
+        Math.fround(header.z)!==params[2]||Math.fround(header.w)!==params[3]){
+      header.toArray(params);
+      moving.toArray(params,4);
+      device.queue.writeBuffer(this.uniform,0,params)
+    }
     renderer.initTexture(u.palette.value);
     const palette=renderer.backend.get(u.palette.value).texture;
     if(palette!==this.palette){
@@ -249,7 +259,7 @@ export class RayField{
   dispose(){
     this.atlas?.destroy();
     this.uniform?.destroy();
-    this.atlas=this.source=this.uniform=this.palette=this.view=this.sampler=null;
+    this.atlas=this.source=this.contents=this.uniform=this.palette=this.view=this.sampler=null;
     this.bindings=new WeakMap()
   }
 }

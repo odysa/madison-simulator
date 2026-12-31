@@ -1,0 +1,6 @@
+{
+  "dependencies": {
+    "@sparticuz/chromium": "^158.0.1",
+    "webgpu": "^0.6.2"
+  }
+}

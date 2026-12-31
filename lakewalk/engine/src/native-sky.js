@@ -187,8 +187,13 @@ fn luma(c:vec3f)->f32{
 fn sampleScene(uv:vec2f)->vec3f{
   return textureSampleLevel(source,linearClamp,uv,0.).rgb;
 }
+// Reject invalid HDR components before downsampling spreads them to adjacent pixels.
+fn bloomInput(value:vec3f)->vec3f{
+  let bits=bitcast<vec3u>(value);
+  return select(vec3f(0.),value,bits<vec3u(0x7f800000u));
+}
 fn bright(uv:vec2f)->vec3f{
-  let c=sampleScene(uv);
+  let c=bloomInput(sampleScene(uv));
   let peak=max(c.r,max(c.g,c.b));
   return c*smoothstep(.62,1.5,peak)*min(1.,3.8/max(peak,.001));
 }
@@ -241,7 +246,7 @@ fn srgb(c:vec3f)->vec3f{
 @fragment fn display(@builtin(position) p:vec4f)->@location(0) vec4f{
   let uv=p.xy*config.xy;
   var color=max(resolve(uv),vec3f(0.));
-  if(config.w>0.){color+=config.w*textureSampleLevel(glow,linearClamp,uv,0.).rgb;}
+  if(config.w>0.){color+=config.w*bloomInput(textureSampleLevel(glow,linearClamp,uv,0.).rgb);}
   let y=luma(color);
   color*=1.+(config.z-1.)*(1.-.938*smoothstep(.15,.96,y));
   color*=mix(vec3f(.951,.99,1.057),vec3f(1.015,1.,.987),smoothstep(.08,.54,y));

@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#341e15">
+  <meta name="description" content="Come back to UW–Madison for a fall afternoon. Pick a chair at the Terrace, bike the lakeshore or sail Lake Mendota with friends. Play in your browser.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Madverse">
+  <meta property="og:title" content="Madverse · Welcome back to UW–Madison">
+  <meta property="og:description" content="Come back to UW–Madison for a fall afternoon. Pick a chair at the Terrace, bike the lakeshore or sail Lake Mendota with friends. Play in your browser.">
+  <meta property="og:url" content="https://odysa.github.io/madison-simulator/">
+  <meta property="og:image" content="https://odysa.github.io/madison-simulator/art/terrace-gameplay.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Autumn leaves, sunburst chairs and a bicycle on the Memorial Union Terrace in Madverse.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://odysa.github.io/madison-simulator/art/terrace-gameplay.jpg">
+  <meta name="twitter:image:alt" content="Autumn leaves, sunburst chairs and a bicycle on the Memorial Union Terrace in Madverse.">
+  <title>Madverse · Explore UW–Madison</title>
+  <script>
+    // During a rollout the page, script and stylesheet can arrive in any order.
+    // Check a fresh page and both of its files before replacing this tab once.
+    (function(){
+      if(!/^https?:$/.test(location.protocol))return;
+      const home=new URL(location.href);
+      const markers=home.searchParams.getAll('refreshCampus');
+      if(markers.length){
+        // Preserve the original spelling of deep links, including their fragment.
+        home.search=home.search.slice(1).split('&').filter(p=>!new URLSearchParams(p).has('refreshCampus')).join('&');
+        try{history.replaceState(history.state,'',home)}catch{}
+      }
+      const initial=location.href,assets=new URL('assets/',home).pathname;
+      const script='script[type=module][src]',style='link[rel=stylesheet][href]';
+      const loaded=new Set(),missing=new Set();
+      function entry(tag){
+        const js=tag?.matches?.(script);
+        if(!js&&!tag?.matches?.(style))return;
+        let file;
+        try{file=new URL(tag.getAttribute(js?'src':'href'),tag.isConnected?document.baseURI:home)}catch{return}
+        const name=js?/^index-[\w-]+\.js$/:/^style-[\w-]+\.css$/;
+        if(file.origin===home.origin&&file.pathname.startsWith(assets)&&name.test(file.pathname.slice(assets.length)))return file.href
+      }
+      function fresh(checked){
+        const url=new URL(home);
+        url.search+=(url.search?'&':'?')+'refreshCampus='+(checked?'checked-':'')+Date.now();
+        return url
+      }
+      async function available(url,signal){
+        const options={signal,mode:'same-origin',redirect:'error',cache:'reload',referrerPolicy:'no-referrer'};
+        const res=await fetch(url,options);
+        if(!res.ok||!/^text\/html\b/i.test(res.headers.get('Content-Type')))return false;
+        const page=document.createElement('template');
+        page.innerHTML=await res.text();
+        // Read names only. Never inject or execute markup from the probe.
+        if(page.content.querySelector('base[href]'))return false;
+        for(const selector of [script,style]){
+          const file=entry(page.content.querySelector(selector));
+          if(!file)return false;
+          if(loaded.has(file))continue;
+          // A successful HEAD leaves a cached 404 intact. Read each new file
+          // once with cache:reload so the browser replaces the failed response.
+          const asset=await fetch(file,options);
+          const mime=selector===script?/^(text|application)\/(java|ecma)script\b/i:/^text\/css\b/i;
+          if(asset.status!==200||!mime.test(asset.headers.get('Content-Type'))||!(await asset.blob()).size)return false;
+          loaded.add(file)
+        }
+        return true
+      }
+      function alternate(panel){
+        // These two public copies share the same room service. Only transfer
+        // recognized invite fields after a click, keeping the code in the hash.
+        const pages='https://odysa.github.io/madison-simulator/';
+        const site='https://autumn-in-madison.sapphirewombat7.chatgpt.site/';
+        const base=new URL('./',home).href;
+        if((base!==pages&&base!==site)||![base,base+'index.html'].includes(home.origin+home.pathname))return;
+        const other=new URL(base===pages?site:pages);
+        const fields={start:'terrace bascom lakeshore mendota steps redgym library science carillon observatory capitol garden boathouse picnic avenue union stadium',
+          mode:'walk bike recumbent kayak sail',light:'morning afternoon'};
+        for(const [key,values] of Object.entries(fields)){
+          const value=home.searchParams.get(key);
+          if(values.split(' ').includes(value))other.searchParams.set(key,value)
+        }
+        const rooms=new URLSearchParams(home.hash.slice(1)).getAll('room');
+        const code=rooms[0]?.toUpperCase().replace(/[\s-]/g,'');
+        if(rooms.length===1&&/^[2-9A-HJ-NP-Z]{16}$/.test(code)){
+          other.hash='room='+code;
+          const piers=home.searchParams.getAll('piers');
+          if(piers.length===1&&['summer','fall'].includes(piers[0]))other.searchParams.set('piers',piers[0])
+        }
+        const link=document.createElement('a');
+        link.href=other;link.rel='noreferrer noopener';link.referrerPolicy='no-referrer';
+        link.textContent=(other.hash?'Open invite on ':'Play on ')+(base===pages?'ChatGPT Sites':'GitHub Pages');
+        link.style.cssText='display:inline-block;margin-top:14px;color:#8a1121;font:600 14px/1.5 system-ui';
+        panel.append(document.createElement('br'),link)
+      }
+      const delays=[500,1500,3000,5000,8000,8000,8000,8000];
+      const events=new AbortController(),listen={capture:true,signal:events.signal};
+      let panel,timer,request,expires,touched=markers.some(m=>m.startsWith('checked-'));
+      function stop(){
+        events.abort();clearTimeout(timer);request?.abort();panel?.remove()
+      }
+      function active(){
+        if(!events.signal.aborted&&location.href===initial&&(!panel||panel.open)&&
+          !document.querySelector('body.playing,#loading:not([hidden]),#panel[open],#title[hidden]'))return true;
+        stop();return false
+      }
+      function schedule(){
+        if(!active())return;
+        if(touched||!delays.length||Date.now()>=expires){
+          panel.querySelector('p').textContent='Check your connection and try loading the campus again.';
+          return
+        }
+        timer=setTimeout(async()=>{
+          if(!active())return;
+          if(Date.now()>=expires)return schedule();
+          const url=fresh(true);
+          request=new AbortController();
+          const deadline=setTimeout(()=>request.abort(),12000);
+          let ready=false;
+          try{ready=await available(url,request.signal)}catch{}
+          clearTimeout(deadline);request=null;
+          if(ready&&!touched&&Date.now()<expires&&active()){stop();location.replace(url)}
+          else schedule()
+        },delays.shift())
+      }
+      function offer(){
+        if(!active())return;
+        expires=Date.now()+60000;
+        panel=document.createElement('dialog');
+        panel.id='startup-failed';panel.setAttribute('aria-labelledby','startup-heading');
+        panel.setAttribute('aria-describedby','startup-status');
+        panel.style.cssText='box-sizing:border-box;width:min(22rem,100vw - 32px);max-width:none;padding:24px;border:none;border-radius:18px;background:#fff9ed;color:#29291f;font:15px/1.5 system-ui';
+        panel.innerHTML='<style>#startup-failed::backdrop{background:#2716079e}#title .cover{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}</style>'+
+          '<h2 id="startup-heading" style="margin:0;font:600 23px/1.2 Georgia,serif">Loading interrupted</h2>'+
+          '<p id="startup-status" role="status" style="margin:10px 0 18px">A few campus files are unavailable. We’ll keep checking for a moment.</p>'+
+          '<button style="border:none;border-radius:24px;padding:12px 18px;color:white;background:#b81629;font:600 15px system-ui;cursor:pointer">Reload campus</button>';
+        panel.querySelector('button').onclick=()=>{if(active()){stop();location.replace(fresh(false))}};
+        panel.onkeydown=e=>e.stopPropagation();
+        panel.onclose=stop;
+        alternate(panel);document.body.append(panel);panel.showModal();schedule()
+      }
+      function resource(e){
+        const tag=e.target;
+        if(tag?.parentNode!==document.head)return;
+        const file=entry(tag);
+        if(!file)return;
+        // A failed stylesheet can still have a non-null sheet in Chromium.
+        if(e.type==='load'){
+          loaded.add(file);
+          if(missing.delete(tag.localName)&&!missing.size)stop();
+          return
+        }
+        if(loaded.has(file)||tag!==document.head.querySelector(tag.localName==='script'?script:style))return;
+        const first=!missing.size;
+        missing.add(tag.localName);
+        if(!first)return;
+        if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',offer,{once:true});
+        else offer()
+      }
+      function interact(e){
+        touched=true;
+        if(panel&&!e.composedPath().includes(panel))stop();
+        else if(panel){clearTimeout(timer);request?.abort();schedule()}
+      }
+      addEventListener('pointerdown',interact,listen);
+      addEventListener('keydown',interact,listen);
+      addEventListener('click',interact,listen);
+      addEventListener('pagehide',stop,listen);
+      document.addEventListener('load',resource,listen);
+      document.addEventListener('error',resource,listen);
+      addEventListener('load',()=>{if(!missing.size)stop()},{once:true})
+    })();
+  </script>
+  <link rel="icon" href="./crest.svg">
+  <link rel="preload" as="image" href="./art/terrace.webp">
+  <script type="module" crossorigin src="./assets/index-LCQEEx_V.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/style-BwhBuUzt.css">
+</head>
+<body>
+  <canvas id="game" tabindex="-1" aria-label="UW–Madison 3D campus. Move with W A S D or the arrow keys. Drag to look around. Press H for controls."></canvas>
+  <main id="title">
+    <img class="cover" src="./art/terrace.webp" alt="" fetchpriority="high">
+    <div class="title-shade"></div>
+    <header class="brand">
+      <img src="./crest.svg" width="50" height="58" alt="">
+      <div>UW–Madison<span>Independent game</span></div>
+    </header>
+    <section id="welcome">
+      <div class="homecoming">
+        <h1>Mad<em>verse</em></h1>
+        <p><span class="maple" aria-hidden="true"></span>Welcome back, Badgers.</p>
+      </div>
+      <div class="menu">
+        <button id="where" data-do="locations" title="Choose a starting point" aria-haspopup="dialog">
+          <i data-icon="MapPin"></i><span id="origin">Memorial Union Terrace</span><i data-icon="ChevronDown"></i>
+        </button>
+        <div class="modes" role="group" aria-label="Travel mode">
+          <button data-do="walk" aria-pressed="true"><i data-icon="Footprints"></i>Walk</button>
+          <button data-do="bike" aria-pressed="false"><i data-icon="Bike"></i>Bike</button>
+          <button data-do="recumbent" aria-pressed="false"><i data-icon="RecumbentIcon"></i>Recumbent</button>
+          <button data-do="kayak" aria-pressed="false"><i data-icon="Kayak"></i>Kayak</button>
+          <button data-do="sail" aria-pressed="false" title="Sail on Lake Mendota (5)"><i data-icon="Sailboat"></i>Sail</button>
+        </div>
+        <button class="primary" id="play" data-do="play">Start exploring<i data-icon="ArrowRight"></i></button>
+      </div>
+    </section>
+    <footer>
+      <div class="links">
+        <button data-do="activities" aria-haspopup="dialog"><i data-icon="Compass"></i>Activities</button>
+        <button data-do="help"><i data-icon="Gamepad2"></i>Controls</button>
+        <button data-do="about"><i data-icon="Info"></i>About</button>
+      </div>
+      <div class="weather"><i data-icon="Sun"></i>64°F<span></span>Sunny</div>
+    </footer>
+  </main>
+  <section id="hud" hidden aria-label="Game controls">
+    <div class="location"><img src="./crest.svg" alt=""><div><span>UW–Madison</span><strong id="area">Memorial Union Terrace</strong></div></div>
+    <div id="compass" aria-hidden="true"><div id="ribbon"></div></div>
+    <div id="nav" class="glass" hidden>
+      <span id="turn"><i data-icon="ArrowUp"></i></span>
+      <button data-do="map" id="nav-info"></button>
+      <button class="assist" data-do="follow" aria-pressed="false" title="Follow route automatically (G)"><i data-icon="Play"></i><span>Follow</span></button>
+      <button class="bare" data-do="clear" title="End route" aria-label="End route"><i data-icon="X"></i></button>
+    </div>
+    <button id="map-thumb" data-do="map" title="Campus map (M)" aria-label="Open campus map">
+      <span class="glass" id="visited"></span>
+    </button>
+    <div id="hint" class="glass"></div>
+    <div class="modes glass" role="group" aria-label="Travel mode">
+      <button data-do="walk" aria-pressed="true" aria-label="Walk" title="Walk (1)"><i data-icon="Footprints"></i><span>Walk</span></button>
+      <button data-do="bike" aria-pressed="false" aria-label="Bike" title="Bike (2)"><i data-icon="Bike"></i><span>Bike</span></button>
+      <button data-do="recumbent" aria-pressed="false" aria-label="Recumbent bike" title="Recumbent bike (3)"><i data-icon="RecumbentIcon"></i><span>Recumbent</span></button>
+      <button data-do="kayak" aria-pressed="false" aria-label="Kayak" title="Kayak on Lake Mendota (4)"><i data-icon="Kayak"></i><span>Kayak</span></button>
+      <button data-do="sail" aria-pressed="false" aria-label="Sail" title="Sail on Lake Mendota (5)"><i data-icon="Sailboat"></i><span>Sail</span></button>
+    </div>
+    <div id="speed" class="glass" hidden><span><b>0</b> mph</span><button data-do="bell" title="Ring bell (R)" aria-label="Ring bike bell"><i data-icon="BellRing"></i></button></div>
+    <div class="shortcuts">
+      <button class="glass" data-do="map" aria-label="Campus map" title="Open campus map (M)"><i data-icon="Map"></i><span>Map</span><kbd>M</kbd></button>
+      <button class="glass" data-do="photo" aria-label="Photo mode" title="Photo mode (P)"><i data-icon="Camera"></i><span>Photo</span><kbd>P</kbd></button>
+    </div>
+    <div id="stick" aria-hidden="true"><div></div></div>
+  </section>
+  <div id="tools">
+    <a id="contribute" class="glass" target="_blank" rel="noopener noreferrer" href="https://github.com/odysa/madison-simulator" aria-label="Contribute on GitHub (opens in a new tab)">
+      <i data-icon="GitPullRequest"></i><span><span>Contribute on </span>GitHub</span><i data-icon="ArrowUpRight"></i>
+    </a>
+    <button class="round glass" data-do="friends" aria-label="Friends" title="Friends (V)" aria-haspopup="dialog" hidden><i data-icon="UsersRound"></i><span></span></button>
+    <button class="round glass" data-do="sound" aria-pressed="true" aria-label="Sound" title="Mute sound"><i data-icon="Volume2"></i></button>
+    <button class="round glass" data-do="full" aria-label="Fullscreen" title="Fullscreen (F)"><i data-icon="Maximize"></i></button>
+    <button class="round glass" data-do="options" aria-label="Settings" title="Settings"><i data-icon="Settings"></i></button>
+    <button class="round glass" data-do="pause" aria-label="Pause" title="Pause (Esc)" hidden><i data-icon="Pause"></i></button>
+  </div>
+  <div id="photo" hidden>
+    <button class="glass round" data-do="photo" title="Close photo mode (P)" aria-label="Close photo mode"><i data-icon="X"></i></button>
+    <div class="viewfinder"></div>
+    <button class="glass" id="focus-button" data-do="focus" aria-pressed="false" aria-label="Selective focus" title="Focus on a subject (L)"><i data-icon="Aperture"></i><span>Focus</span></button>
+    <button class="glass" id="net-button" data-do="net" aria-pressed="true" title="Include your catch (N)" aria-label="Include catch" aria-keyshortcuts="N" hidden><i data-icon="Camera"></i><span>Catch</span></button>
+    <span id="focus-marker" aria-hidden="true" hidden></span>
+    <div id="camera-bar" class="glass">
+      <label><i data-icon="ZoomIn"></i><input id="zoom" aria-label="Zoom" type="range" min="1" max="8" value="1" step="0.05"><output>1.0×</output></label>
+      <button class="primary" data-do="save"><i data-icon="Camera"></i>Save photo</button>
+    </div>
+  </div>
+  <div id="toast" class="glass" role="status" aria-live="polite"></div>
+  <div id="loading" hidden>
+    <img src="./crest.svg" alt=""><span>Madverse · Arriving at</span>
+    <strong>Memorial Union Terrace</strong><div></div>
+  </div>
+  <dialog id="panel" aria-labelledby="panel-title"></dialog>
+  <noscript>Please turn on JavaScript to explore the campus.</noscript>
+</body>
+</html>

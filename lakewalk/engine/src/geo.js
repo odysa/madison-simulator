@@ -104,6 +104,11 @@ export class Campus {
     // before indexing the tree for walking, shadows and reflections.
     const pyle=this.trees.find(t=>t[0]===165&&t[1]===110&&t[2]===15.2);
     if(pyle){pyle[0]=168.8;pyle[1]=112}
+    // Keep the surveyed trees clear of the two crossing approaches before indexing.
+    for(const [x,z,height,X,Z] of [[-1223,405,11.8,-1222.1,408.8],[-1128,1009,10.2,-1128,1008]]){
+      const t=this.trees.find(t=>t[0]===x&&t[1]===z&&t[2]===height&&!t[3]);
+      if(t){t[0]=X;t[1]=Z}
+    }
     yield;
     restoreLinks(this);
     this.hillWalks=hillWalks(this.roads);

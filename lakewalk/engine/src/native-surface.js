@@ -699,7 +699,17 @@ fn surface(i:Vary,front:bool)->vec4f {
       if(mask.a<.285){discard;return vec4f(0.);}
       color*=.196+.98*mask.r;
     }
-    if(id== -50&&fwidth(uv.x)<.4&&uv.y>.055&&uv.y<.945&&abs(fract(uv.x)-.5)>.15+.26*fwidth(uv.x)){discard;return vec4f(0.);}
+    if(id== -50){
+      // Match cutPickets in landmark-pickets.js, including the shaded recess
+      // represented by the closed quad when bars are no longer resolved.
+      let footprint=fwidth(uv.x);
+      if(footprint>.4){
+        color*=.58;
+      }else{
+        if(uv.y>.055&&uv.y<.945&&abs(fract(uv.x)-.5)>.15+.26*footprint){discard;return vec4f(0.);}
+        color*=mix(1.,.8,smoothstep(.2,.4,footprint));
+      }
+    }
     if((wallId>=7&&wallId<=10&&abs(n.y)<.76)||(wallId<= -33&&wallId>= -36)||wallId== -41||wallId== -31){
       uv=wall/1.24;
       color=stoneAt(wallId,wall,color);
@@ -752,6 +762,12 @@ fn surface(i:Vary,front:bool)->vec4f {
       let proj=select(wall,point.xz,abs(n.y)>.57);
       let stone=paletteAt(37,proj/1.83).rgb;
       color*=.691+.461*stone;
+      // Cut stone only. Grain can amplify even a corrected architectural tint.
+      if(k==12&&id== -3){
+        let stonePeak=max(color.r,max(color.g,color.b));
+        let extra=max(0.,stonePeak-.98);
+        color*=1.-extra*extra/((.018+extra)*max(.001,stonePeak));
+      }
       if(id== -30&&i.tile< -30.125){
         let width=max(fwidth(i.uv.x),.0001);
         let edge=abs(fract(i.uv.x+.5)-.5);

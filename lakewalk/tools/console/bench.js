@@ -1,0 +1,190 @@
+// Runtime extensions scoped to the existing lab. No eval or arbitrary property writes.
+const skies=['sunny','clear','overcast','mist','drizzle','rain','flurries','snow'];
+const usage=['go r19c37/S  ·  turn 90  ·  here','time 18.5  ·  weather rain  ·  bloom on|off','day  ·  night  ·  rain  ·  snow  ·  reset','view 11  ·  gain 2  ·  final  ·  step','freeze  ·  resume  ·  stop  ·  channels','save A  ·  load A  ·  save B  ·  load B','stats  ·  near  ·  report  ·  help','Alt J / backquote · console    Alt F · freeze','Alt [ ] · jump    ↑ ↓ · command history'].join('\n');
+const slots=new Map(),history=[],events=[],timings=[];
+let settings={},lastFrame=0,historyPos=0,installed=false;
+const round=n=>Math.round(n*100)/100;
+function note(event){events.push({time:new Date().toISOString(),event});if(events.length>30)events.shift()}
+function writable(){if(busy)throw Error('Jump in progress');return ready()}
+function resetTiming(){timings.length=0;lastFrame=0}
+function install(g){
+ if(installed)return;
+ installed=true;
+ if(typeof g.render!=='function')return;
+ const render=g.render;
+ g.render=function(...args){
+  // Only override the settings during synchronous rendering. The shared
+  // game menu, save data and other page keep their original values.
+  const now=performance.now(),running=!lab().hold&&!document.hidden&&!root.hidden&&!busy;
+  if(running&&lastFrame&&now>lastFrame){timings.push(now-lastFrame);if(timings.length>120)timings.shift()}
+  lastFrame=running?now:0;
+  if(!Object.keys(settings).length||root.hidden)return render.apply(this,args);
+  const prev=this.settings;
+  this.settings={...prev,...settings};
+  try{return render.apply(this,args)}finally{this.settings=prev}
+ }
+}
+function sceneInfo(){
+ const [l,g]=ready(),s={...g.settings,...settings};
+ return {clock:s.clock,hour:g.light?.u?.dayHour?.value??s.hour,weather:s.weather,bloom:s.bloom,quality:s.quality,ev:g.photometry?.cameraEV??null,gain:l.gain,override:{...settings}}
+}
+function lights(patch,replace=false,repaint=true){
+ const [l,g]=writable(),next=replace?{}:{...settings};
+ for(const k of Object.keys(patch))if(!['hour','weather','bloom','clock'].includes(k))throw Error('Unsupported lighting option');
+ if('hour' in patch){next.hour=finite(patch.hour,0,23.99);next.clock='manual'}
+ if('weather' in patch){
+  if(!skies.includes(patch.weather))throw Error('Weather: '+skies.join(', '));
+  next.weather=patch.weather
+ }
+ if('bloom' in patch){
+  if(typeof patch.bloom!=='boolean')throw Error('Use bloom on or bloom off');
+  next.bloom=patch.bloom
+ }
+ settings=next;
+ g.climate=null;g.weatherTime=undefined;g.force=true;resetTiming();
+ if(repaint){l.change(l.mode);check(g)}
+ const s=sceneInfo();
+ el('#envstate').textContent=Object.keys(settings).length?('Hour '+round(settings.hour??s.hour)+' · '+s.weather+' · bloom '+(s.bloom?'on':'off')):'Game settings · no overrides';
+ if(settings.hour!==undefined)el('#hour').value=String(settings.hour);
+ if(settings.weather)el('#sky').value=settings.weather;
+ return el('#envstate').textContent
+}
+function stepFrame(){
+ const [l,g]=writable();freeze(true);
+ g.render(1/60,{force:true});check(g);
+ return 'Frozen · rendered one 1/60 s animation step · frame '+g.frame
+}
+function stats(){
+ const [l,g]=ready(),canvas=g.canvas||g.renderer.domElement;
+ const v=timings.slice().sort((a,b)=>a-b),p=q=>v.length?round(v[Math.ceil(q*v.length)-1]):null;
+ return {backend:g.native?'WebGPU':'WebGL 2',resolution:canvas?[canvas.width,canvas.height]:null,frame:g.frame,draws:g.renderer.info?.render?.calls??null,triangles:g.renderer.info?.render?.triangles??null,animation:l.hold?'frozen':'live',frameIntervals:v.length,medianMs:p(.5),p95Ms:p(.95),softwareHint:g.software??null}
+}
+function near(){
+ const [,g]=ready(),{x,z}=g.state,w=g.world;
+ const d=(u,v)=>Math.hypot(x-u,z-v);
+ let building=null,tree=null;
+ for(const b of w.buildings||[]){
+  if(Number.isFinite(b.r)&&d(b.x,b.z)>b.r+(building?.distance??Infinity))continue;
+  for(const ring of b[6]||[])for(let i=0,j=ring.length-2;i<ring.length;j=i,i+=2){
+   const a=ring[j],b0=ring[j+1],u=ring[i]-a,v=ring[i+1]-b0;
+   const t=Math.max(0,Math.min(1,((x-a)*u+(z-b0)*v)/(u*u+v*v||1)));
+   const distance=d(a+t*u,b0+t*v);
+   if(!building||distance<building.distance)building={id:b[0],name:b[1]||b[2],distance}
+  }
+ }
+ for(const t of w.trees||[]){const distance=d(t[0],t[1]);if(!tree||distance<tree.distance)tree={id:t.id,x:t[0],z:t[1],distance}}
+ for(const t of [building,tree])if(t)t.distance=round(t.distance);
+ return {ground:w.floor?round(w.floor(x,z)):null,nearestWall:building,nearestTree:tree}
+}
+function save(slot){
+ const [l]=writable();if(!['A','B'].includes(slot))throw Error('Choose A or B');
+ const n=pos();slots.set(slot,{pose:here(),view:n.view,frozen:n.frozen,gain:l.gain,fix:l.fix,overrides:{...settings}});
+ return 'Saved '+slot+' · '+here()
+}
+async function load(slot){
+ const [l]=writable(),b=slots.get(slot);if(!b)throw Error('No saved view in '+slot);
+ const previous={...settings},gain=l.gain,fix=l.fix;
+ try{
+  lights(b.overrides,true,false);l.gain=b.gain;l.fix=b.fix;
+  return await go(b.pose,{view:b.view,freeze:b.frozen})
+ }catch(e){
+  l.gain=gain;l.fix=fix;settings=previous;
+  if(!fault)lights(previous,true);
+  throw e
+ }
+}
+function report(){
+ return {build:'V22 lab',captured:new Date().toISOString(),pose:pos(),scene:sceneInfo(),frames:stats(),nearby:near(),events:events.slice()}
+}
+function exportReport(data=report()){
+ const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+ a.href=url;a.download='madison-frame-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);
+ return 'Saved a local frame report'
+}
+async function command(line){
+ const text=String(line).trim();
+ if(!text||text.length>160)throw Error('Enter a command or help');
+ const [op,...args]=text.split(/\s+/),name=op.toLowerCase(),arg=args.join(' ');
+ if(name==='help')return usage;
+ if(name==='stop'){seq++;return 'Queue stopped after current position'}
+ if(name==='go')return go(arg);
+ if(name==='load')return load(arg.toUpperCase());
+ const [l,g]=writable();
+ switch(name){
+ case 'here':return pos();
+ case 'channels':return l.available.join(' · ');
+ case 'turn':{const n=pos();return go({...n,yaw:((n.yaw+finite(arg,-360,360))%360+360)%360})}
+ case 'time':return lights({hour:arg});
+ case 'weather':return lights({weather:arg});
+ case 'bloom':if(!['on','off'].includes(arg))throw Error('Use bloom on or bloom off');return lights({bloom:arg==='on'});
+ case 'day':return lights({hour:9,weather:'sunny'});
+ case 'night':return lights({hour:22,weather:'clear'});
+ case 'rain':case 'snow':return lights({weather:name});
+ case 'reset':return lights({},true);
+ case 'view':case 'final':{const id=view(name==='final'?0:arg);check(g);return 'Channel '+id}
+ case 'gain':{const gain=finite(arg,.0625,16);if(![.0625,.25,.5,1,2,4,16].includes(gain))throw Error('Choose a listed display gain');l.gain=gain;l.change(l.mode);return 'Gain ×'+gain}
+ case 'freeze':case 'resume':return freeze(name==='freeze')?'Frozen':'Live';
+ case 'step':return stepFrame();
+ case 'save':return save(arg.toUpperCase());
+ case 'near':return near();
+ case 'stats':return stats();
+ case 'report':return exportReport();
+ default:throw Error('Unknown command. Type help.')
+ }
+}
+function showResult(value){status(typeof value==='string'?value:JSON.stringify(value,null,2))}
+function execute(line){return run(async()=>showResult(await command(line)))}
+const input=el('#command');
+el('#helptext').textContent=usage;
+for(const sky of skies)el('#sky').add(new Option(sky,sky));
+el('#command').onkeydown=e=>{
+ if(!['ArrowUp','ArrowDown'].includes(e.key))return;
+ e.preventDefault();historyPos=Math.min(history.length,Math.max(0,historyPos+(e.key==='ArrowUp'?-1:1)));input.value=history[historyPos]||''
+};
+el('#console').onsubmit=e=>{
+ e.preventDefault();const line=input.value.trim();if(!line)return;
+ history.push(line);if(history.length>40)history.shift();historyPos=history.length;input.value='';execute(line)
+};
+el('#lighting').onsubmit=e=>{e.preventDefault();run(()=>showResult(lights({hour:el('#hour').value,weather:el('#sky').value})))};
+for(const [id,line] of Object.entries({day:'day',night:'night',rain:'rain',snow:'snow',restore:'reset',turn:'turn 90',stats:'stats',probe:'near',step:'step',report:'report',saveA:'save A',saveB:'save B',loadA:'load A',loadB:'load B',stop:'stop'}))el('#'+id).onclick=()=>execute(line);
+el('#bloom').onclick=()=>run(()=>showResult(lights({bloom:!sceneInfo().bloom})));
+for(let i=0;i<3;i++)el('#tab'+i).onclick=()=>{
+ for(let j=0;j<3;j++){
+  el('#page'+j).hidden=i!==j;el('#tab'+j).setAttribute('aria-pressed',String(i===j))
+ }
+};
+
+// Keep diagnostics available even when the renderer cannot create a context.
+// This panel only observes game initialization and never opens a second device.
+function startup(){
+ const g=lab()?.game,selected=params.get('renderer');
+ return {build:'V22 test',requested:['native','webgpu','webgl','hybrid'].includes(selected)?selected:'default',active:g?.renderer?(g.native?'WebGPU':'WebGL 2'):'No active renderer',secure:globalThis.isSecureContext===true,webgpuAPI:!!globalThis.navigator?.gpu,webgl2API:typeof WebGL2RenderingContext!=='undefined',viewport:[window.innerWidth,window.innerHeight],pixelRatio:window.devicePixelRatio,invalid:!!fault,events:events.slice()}
+}
+function startupUI(){
+ const title=document.getElementById('title');if(!title)return;
+ const btn=document.createElement('button');
+ btn.type='button';btn.id='lab-startup';btn.textContent='Diagnostics';btn.title='Renderer status and launch checks';
+ btn.style.cssText='position:fixed;z-index:48;right:max(var(--edge,16px),env(safe-area-inset-right));top:calc(var(--top,20px) + 58px);color:white;border:1px solid #ffffff4a;background:#10212be8;border-radius:10px;font:600 13px system-ui;line-height:1.5;padding:9px 14px;cursor:pointer';
+ title.append(btn);
+ const mount=document.createElement('div');document.body.append(mount);
+ const panel=mount.attachShadow({mode:'open'});
+ panel.innerHTML=`<style>dialog{box-sizing:border-box;color:#edf7fa;background:#13272f;border:1px solid #52727a;border-radius:16px;width:min(390px,94vw);padding:20px;font:14px/1.5 system-ui}dialog::backdrop{background:#0310199c}h2{margin:0;font-size:19px}small{color:#a1e7d4}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 monospace}button{background:#25404b;color:white;border:1px solid #ffffff24;padding:9px 12px;border-radius:8px;cursor:pointer}button:last-child{background:#b6eeda;color:#123}</style>
+ <dialog aria-label="Startup diagnostics"><small>V22 · LIGHT LAB</small><h2>Startup diagnostics</h2><pre></pre>
+ <p>API presence does not guarantee a working graphics device. Start the game to test it. Use Alt J in the scene to open the console.</p>
+ <button id="download">Save JSON</button> <button id="dismiss">Close</button></dialog>`;
+ const dialog=panel.querySelector('dialog');
+ const refresh=()=>{
+  const r=startup();
+  panel.querySelector('pre').textContent=['Requested   '+r.requested,'Renderer    '+r.active,'WebGL 2 API '+(r.webgl2API?'present':'absent'),'WebGPU API  '+(r.webgpuAPI?'present':'absent'),'Viewport    '+r.viewport.join(' × ')+' @ '+r.pixelRatio,...r.events.slice(-6).map(e=>e.time.slice(11,19)+'  '+e.event)].join('\n')
+ };
+ btn.onclick=()=>{refresh();dialog.showModal()};
+ panel.querySelector('#dismiss').onclick=()=>dialog.close();
+ panel.querySelector('#download').onclick=()=>exportReport(startup());
+ document.getElementById('play')?.addEventListener('click',()=>note('Launch requested'),true);
+ for(const name of ['webglcontextcreationerror','webglcontextrestored'])document.addEventListener(name,()=>{note(name);refresh()},true);
+ const message=document.getElementById('panel');
+ if(message)new MutationObserver(()=>{
+  if(message.open&&/WebGL 2|graphics context|load campus/i.test(message.textContent))note(/WebGL 2/i.test(message.textContent)?'WebGL 2 unavailable':'Campus failed to load')
+ }).observe(message,{attributes:true,attributeFilter:['open']});
+}
+if(document.getElementById)startupUI();

@@ -81,7 +81,9 @@ export function doors(m,c,y,d,pairs=1,metal=0x3e3833,glass=0xf5f6ed){
     m.panel(x,y+1.23,d+.056,.782,1.914,0x1b1916);
     m.panel(x,y+1.23,d+.067,.751,1.88,glass,GLASS);
     m.panel(x,y+.13,d+.06,.886,.165,shade(nickel,.717),ENAMEL);
-    m.panel(x+f*.479,y+1.16,d+.047,.018,2.32,0x141412);
+    // One gasket per pair. Both leaves used to project overlapping strips
+    // 2 mm off the enamel. Keep the same 22 mm union, centered on the joint.
+    if(!(i%2))m.panel(x+a*.25,y+1.16,d+.053,.022,2.32,0x141412);
     m.panel(x,y+.989,d+.076,.772,.085,side,ENAMEL);
     m.panel(x,y+1.57,d+.077,.196,.085,0xdeceb0,ENAMEL);
     m.panel(x,y+1.57,d+.08,.165,.021,0x636052);

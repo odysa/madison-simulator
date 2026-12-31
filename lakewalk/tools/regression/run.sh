@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+root=$PWD
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+base=8b44083bbce98b278444c7fa1ac68bb8a7756ad1
+test "$(git rev-parse "$base:engine")" = 8d89c973ab1b07b2030ea1229a05964f8d7bb7ff
+mkdir -p "$tmp/original"
+git archive "$base:engine" src package.json | tar -xf - -C "$tmp/original"
+ln -s "$root/engine" "$tmp/candidate"
+ln -s "$root" "$tmp/stage"
+ln -s "${ENGINE_MODULES:-$root/engine/node_modules}" "$tmp/original/node_modules"
+cp tools/regression/*.mjs tools/console/active.json "$tmp/"
+cd "$tmp"
+node verify-roof.mjs
+node verify-ground.mjs
+node gasket.mjs
+if [[ ${1:-} = --shader ]]; then
+ mkdir -p baseline/game/assets baseline/lab/assets shader-check
+ cp "$root"/tools/regression/shader-check/{test.mjs,run.sh} shader-check/
+ cp "$root/dist/assets/index-20697bbab992.js" baseline/game/assets/
+ cp "$root/dist/assets/lab-a31d6c3d2af6.js" baseline/lab/assets/
+ cd shader-check
+ ln -s "${SHADER_MODULES:-$root/tools/regression/shader-check/node_modules}" node_modules
+ mkdir sw
+ node -e "process.stdout.write(require('zlib').brotliDecompressSync(require('fs').readFileSync('node_modules/@sparticuz/chromium/bin/swiftshader.tar.br')))" | tar -xf - -C sw
+ bash run.sh
+fi

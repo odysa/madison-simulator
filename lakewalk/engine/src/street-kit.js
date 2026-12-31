@@ -79,6 +79,10 @@ export function survey(b,w){
         if(road.street)street=Math.min(street,d-road.bonus)
       }
       const wall={x,z,dx,dz,nx,nz,mx,mz,len,ring,index:i/2,party,street,path,angle:Math.atan2(dz,dx)};
+      // Hawthorne Apartments. The facing walls are only 1.24–1.30 m apart.
+      // Stop the 1.32 m canopies at the north mouth. Keep the street frontage.
+      if(ring===0&&b[0]===415152479&&i===22)wall.canopyEnd=0;
+      if(ring===0&&b[0]===415152480&&i===2)wall.canopyEnd=(199.55-z)/dz;
       walls.push(wall);
       const score=Math.min(len,24)*.5-street*.7;
       if(ring===0&&party<2&&len>3&&score>best){best=score;front=wall}
@@ -338,7 +342,10 @@ function shopfront(m,wall,zone,y0,y1,level,foot,main){
   const units=zone.shops||[{}],band=zone.band??.78,post=Math.min(zone.post??.42,U*.2);
   const metal=zone.metal??0x2c2d2d;
   for(let j=0;j<n;j++){
-    const l=j*U+post/2,r=(j+1)*U-post/2,x=(l+r)/2,shop=units[(j+(zone.first||0))%units.length];
+    const l=j*U+post/2,r=(j+1)*U-post/2,x=(l+r)/2,store=units[(j+(zone.first||0))%units.length];
+    const canopyRight=Math.min(r,wall.canopyEnd??len);
+    // A sign on an omitted valance belongs on the original sign band.
+    const shop=canopyRight<r&&store.awning&&canopyRight-l<=1.4?{...store,awning:null}:store;
     const g=Math.min(1.4,level(x)),top=Math.max(g+2.35,y1-band),sill=g+(shop.sill??.46);
     const base=shop.base??shade(tint,.7);
     const wide=r-l>3.3&&shop.entry!=='none',entry=wide?1.924:0,side=j%2?1:-1;
@@ -381,7 +388,7 @@ function shopfront(m,wall,zone,y0,y1,level,foot,main){
     const name=shop.name&&main&&j<units.length?shop.name:'';
     if(name&&!shop.awning)
       lettering(m,shop.name,x,(top+y1)/2,.085,(r-l)*.84,Math.min(.46,(y1-top)*.52),shop.ink??0xf6f0e2);
-    if(shop.awning&&r-l>1.4)awning(m,l+.03,r-.03,top+.06,shop.awning,name,shop.ink)
+    if(shop.awning&&canopyRight-l>1.4)awning(m,l+.03,canopyRight-.03,top+.06,shop.awning,name,shop.ink)
   }
   for(let j=0;j<=n;j++){
     const a=j?j*U-post/2:0,b=j===n?len:j*U+post/2;
@@ -395,12 +402,12 @@ function shopfront(m,wall,zone,y0,y1,level,foot,main){
   }
 }
 /** A garage deck: long open slots between precast parapets. */
-function deck(m,wall,zone,y0,y1){
+function deck(m,wall,zone,y0,y1,footing){
   const n=zone.n||Math.max(1,Math.round((y1-y0)/3.2)),H=(y1-y0)/n,len=wall.len,near=m.buildingLod===0;
   const [tile,tint]=zone.wall,back=near?-.9:0;
   for(let k=0;k<n;k++){
     const y=y0+k*H,a=y+H*.42,b=y+H*.9;
-    face(m,0,len,y,a,tint,tile);face(m,0,len,b,y+H,tint,tile);
+    face(m,0,len,k?y:Math.min(y,footing),a,tint,tile);face(m,0,len,b,y+H,tint,tile);
     face(m,0,len,a,b,0x24221f,0,back);
     if(near){shelf(m,0,len,a,back,0,shade(tint,.7),true,tile);shelf(m,0,len,b,back,0,shade(tint,.42),false,tile)}
   }
@@ -525,7 +532,12 @@ export function streetBuilding(m,b,w,lod,spec){
       else if(len<1.35||blind>=y1||zone.type==='shop'&&!shops&&(len<4||blind>0)){
         face(m,0,len,y0,y1,tint,tile)
       }else if(shops)shopfront(m,e,zone,y,y1,level,foot,e===plan.front||!!zone.always);
-      else if(zone.type==='deck')deck(m,e,zone,Math.max(y0,y-.6),y1);
+      else if(zone.type==='deck'){
+        // Extend only the bottom panel down the bank. Keep the deck and slot elevations.
+        let footing=y0;
+        if(!i)for(let j=0;j<=Math.ceil(len);j++)footing=Math.min(footing,level(Math.min(j,len),0)-.3);
+        deck(m,e,zone,Math.max(y0,y-.6),y1,footing);
+      }
       else{
         if(i===0)face(m,0,len,foot,0,shade(zone.plinth??tint,zone.plinth?1:.82),zone.plinth?CUT_STONE:tile);
         const glass=spec.corner?.[e.index]||[0,0];

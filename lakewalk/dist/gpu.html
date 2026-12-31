@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover">
+<title>State Street · Madison GPU test</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101922;color:#fffcf4;font:15px/1.42 system-ui,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+header,footer{position:fixed;left:0;width:100%;padding:24px max(18px,env(safe-area-inset-left));pointer-events:none}
+header{top:0;padding-top:max(25px,env(safe-area-inset-top));background:linear-gradient(#08121ff7,transparent);padding-bottom:60px}
+footer{bottom:0;padding-bottom:max(22px,env(safe-area-inset-bottom));background:linear-gradient(transparent,#08121ff7);padding-top:80px}
+h1{font:600 30px Georgia,serif;margin:6px 0}b{color:#eebd7e;font-size:12px;letter-spacing:2px}output{display:block;font-variant-numeric:tabular-nums;white-space:pre-line}
+button,a{pointer-events:auto;padding:12px 16px;background:#ffefda;color:#18222c;border:0;border-radius:28px;text-decoration:none;font:600 14px system-ui}a{background:#202d3b;color:white}nav{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+small{display:block;max-width:450px;color:#d0dae7}button:disabled{opacity:.55}
+</style>
+<canvas></canvas>
+<header><b>WEBGPU  /  LIGHTING TEST</b><h1>State Street</h1>
+<output id="stats">Checking graphics support…</output></header>
+<footer><output id="status">Loading the street scene…</output>
+<small>Isolated lighting pass with simplified materials. Results measure this test only. Drag to look around.</small>
+<nav><button id="run" disabled>Run 15 s</button><button id="spill" disabled>Lights on</button><a href="./">Play game</a></nav></footer>
+<script type="module" src="./gpu.js"></script></html>

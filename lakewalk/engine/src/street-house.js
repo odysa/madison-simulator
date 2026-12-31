@@ -132,13 +132,15 @@ function porch(m,b,w,plan,two,tint,floor){
   const step=W/Math.max(2,Math.round(W/2.3)),gate=x+W/2-step;
   for(let k=0;k<levels;k++){
     const y=deck+k*H;
-    m.box(x,k?y-.1:(y+ground)/2-.2,d/2,W,k?.22:y-ground+.4,d,k?white:0xb3aea2,k?ENAMEL:CUT_STONE,3);
-    for(let u=l+.09;u<r+.01;u+=step)m.box(Math.min(u,r-.09),y+H/2,d-.1,.15,H,.15,white,ENAMEL);
+    // Seat the concealed rear face inside the facade. Keep the outer edge
+    // fixed, embed the post feet, and stop the top tread at that edge.
+    m.box(x,k?y-.1:(y+ground)/2-.2,(d-.018)/2,W,k?.22:y-ground+.4,d+.018,k?white:0xb3aea2,k?ENAMEL:CUT_STONE,3);
+    for(let u=l+.09;u<r+.01;u+=step)m.box(Math.min(u,r-.09),y+H/2-.006,d-.1,.15,H+.012,.15,white,ENAMEL);
     railing(m,l,k?r:gate,y+.02,d-.08,0,'picket',white)
   }
   if(!near)return;
   const n=Math.max(1,Math.round((deck-ground)/.18));
-  for(let i=0;i<n;i++)m.box((gate+r)/2,ground+(i+.5)*(deck-ground)/n-.05,d+.14+(n-1-i)*.27,step-.3,(deck-ground)/n+.1,.29,0xa8a397,CUT_STONE)
+  for(let i=0;i<n;i++)m.box((gate+r)/2,ground+(i+.5)*(deck-ground)/n-.05,d+.14+(n-1-i)*.27,step-.3,(deck-ground)/n+.1,i===n-1?.28:.29,0xa8a397,CUT_STONE)
 }
 
 // At a narrow return an inward mitre can turn an edge backwards or

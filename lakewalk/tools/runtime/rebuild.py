@@ -1,0 +1,58 @@
+"""Rebuild all three JS targets into a new temporary directory and check the tracked assets."""
+from pathlib import Path as P
+from hashlib import sha256
+from tempfile import TemporaryDirectory
+import json, os, subprocess
+from ground import one
+from roofs import roofs
+from bloom import bloom
+from facade import awnings,pane
+root=P(__file__).resolve().parents[2]
+assets=root/'dist/assets'
+source=root/'engine/src'
+console=root/'tools/console'
+def part(s,a,b):
+ start=s.index(a)
+ return s[start:s.index(b,start)]
+def digest(s):return sha256(s.encode()).hexdigest()
+def check(name,src,tmp):
+ assert digest(src)[:12] in name,(name,digest(src))
+ out=tmp/name
+ out.write_text(src)
+ subprocess.run(['node','--check',out],check=True)
+ assert out.read_bytes()==(assets/name).read_bytes(),name
+ print(name,digest(src))
+game,lab,worker=json.loads((console/'active.json').read_text())
+w0='district-worker-Duxa0Z-x.js'
+deck=part((source/'quay.js').read_text(),'// At the west end','\nexport function shorePaving')
+n=(source/'native-surface.js').read_text()
+crossing=part(n,'  }else if(k==19&&id== -12){','\n  }else if(k==19&&id<0){')
+bars=part(n,'    if(id== -50){','    if((wallId>=7')
+stone='      color*=.691+.461*stone;'
+extension=part(n,stone,'\n      }')+'\n      }'
+rail='    if(id== -50&&fwidth(uv.x)<.4&&uv.y>.055&&uv.y<.945&&abs(fract(uv.x)-.5)>.15+.26*fwidth(uv.x)){discard;return vec4f(0.);}'
+with TemporaryDirectory() as temp:
+ tmp=P(temp)
+ check(worker,roofs(awnings((assets/w0).read_text())),tmp)
+ for kind,prefix,name in [('release','index',game),('lab','lab',lab)]:
+  subprocess.run(['node',root/'tools/runtime/adapter/build.mjs',root/'dist',tmp,kind],check=True,env=dict(os.environ,MADISON_BRANCH_CULL='0'))
+  file,=(tmp/'assets').glob(prefix+'-*.js')
+  js=pane(awnings(file.read_text()))
+  bridge='((b,w,west,waterline,seats,stepRun,deckLevel)=>{\n'+deck+'\nwestReturn(b,w)\n})(r,t,Pr,dr,wr,Tr,Er)'
+  js=one(js,'uT(r,t,Pr.edge,dr(Pr.edge),9)',bridge)
+  key='  }else if(k==19&&id<0){'
+  js=one(js,key,crossing+'\n'+key)
+  js=one(js,rail+'\n',bars)
+  js=one(js,stone,extension)
+  js=roofs(one(js,w0,worker))
+  if kind=='release':
+   js=one(js,'uCe=`v21`','uCe=`v22 rc`')
+   hook='O(l$,AQ,i$),y(l$,AQ,i$)'
+   js=one(js,hook,'AQ.querySelectorAll(".location .build-version").forEach(el=>el.textContent=l$.native?"v22 rc · WebGPU":"v22 rc · WebGL"),'+hook)
+  else:
+   js=one(js,'uCe=`v21 lab`','uCe=`v22 rc lab`')
+   bench=(console/'lab-tools.js').read_text()
+   for marker,src in [('__MADISON_POINTS__','survey-points.json'),('__CONSOLE_UI__','console-ui.html'),('__BENCH__','bench.js')]:
+    bench=one(bench,marker,(console/src).read_text())
+   js+='\n'+bench
+  check(name,bloom(js),tmp)

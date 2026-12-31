@@ -1,0 +1,60 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Madison · Survey review</title>
+<style>
+*{box-sizing:border-box}body{max-width:1220px;padding:18px;margin:auto;background:#13191c;color:#f2f1e8;font:16px/1.5 system-ui}h1{font-size:28px;margin:2px 0}small,#stats{color:#a6bdc4}
+select,button,textarea{color:inherit;background:#293438;border:1px solid #48585d;font:inherit;padding:8px;border-radius:6px;max-width:100%}textarea{width:100%}button{cursor:pointer}button:disabled{opacity:.4}
+#frames{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:13px 0}img{display:block;width:100%;background:#20282c;aspect-ratio:16/9;object-fit:contain}
+select{appearance:none;min-width:174px;padding-right:30px;background:#222b2f url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='7'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23fff' fill='none' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}a{color:#eabc76;text-decoration:none}#flags{color:#ffc876}#pose{font-family:monospace}
+@media(max-width:620px){#frames{grid-template-columns:1fr}}
+</style>
+<small>MADISON / ART DIRECTION</small><h1>World survey</h1><div id="stats"></div>
+<nav><select aria-label="Sample position" id="points"></select><select id="layers" aria-label="View"></select><button id="prev">Previous</button><button id="next">Next view</button><button id="jump">Next point</button><button id="pending">Next pending</button></nav>
+<div id="pose"></div><small id="remaining"></small><div id="flags"></div><div id="frames"></div>
+<textarea id="notes" placeholder="Asset, issue, accepted exception, owner or retest notes"></textarea>
+<nav><select aria-label="Decision" id="decision"><option>Needs rework</option><option>Limited coverage</option><option>Approved</option></select><button id="record" disabled>Save decision</button><button id="export">Export decisions</button><label>Import decisions <input type="file" accept=".json" id="restore"></label></nav>
+<small>Samples are sorted by number of flagged pixels. A signal is a reason to inspect, never automatic rejection. Open any direction for its full PNG. Export decisions before closing.</small>
+<script>
+const data={"summary": {"validated": 32, "rawOverflowPixels": 19482, "windowOverlapPixels": 19104, "completePoints": 1, "expected": 32, "missing": 0, "pngBytes": 1311734, "flagCount": 12}, "digest": "df7cea3109f708407f86f168b6b879b42f4b51386e1233a10ea4272cfe4f70bf", "views": {"0": "Final image", "11": "Albedo", "26": "RGB overflow", "28": "Fog strength", "53": "Shadow cascades", "62": "Window mask", "24": "Albedo range", "18": "Glass"}, "points": [{"id": "r0c0", "center": [41, 31], "x": 41, "z": 31, "mode": "walk", "ground": 3.552, "captured": 32, "score": 2109, "warnings": [["N", 24, "Bright pigment", 24], ["N", 24, "Dark pigment", 426], ["N", 26, "RGB overflow", 23], ["E", 24, "Bright pigment", 139], ["E", 24, "Dark pigment", 9], ["E", 26, "Window overlap (inspect 18 and 62)", 3159], ["E", 26, "RGB overflow", 38], ["S", 24, "Bright pigment", 869], ["S", 24, "Dark pigment", 5], ["S", 26, "Window overlap (inspect 18 and 62)", 13827], ["S", 26, "RGB overflow", 298], ["W", 24, "Bright pigment", 111], ["W", 24, "Dark pigment", 148], ["W", 26, "Window overlap (inspect 18 and 62)", 2118], ["W", 26, "RGB overflow", 19]], "observed": {"N": [41, 5.2620000000000005, 31], "E": [41, 5.2620000000000005, 31], "S": [41, 5.2620000000000005, 31], "W": [41, 5.2620000000000005, 31]}, "unavailable": []}]},$=id=>document.getElementById(id);
+const points=data.points.filter(p=>p.captured).sort((a,b)=>b.score-a.score);
+let decisions={},key;
+const t=data.summary;
+$('stats').textContent=[(t.validated||0)+' of '+t.expected+' verified files',t.missing+' missing',(t.unresolvedCells||0)+' unresolved cells',t.flagCount+' screening flags'].join(' · ');
+if(t.windowOverlapPixels)$('stats').textContent+=' · '+t.windowOverlapPixels+' of '+t.rawOverflowPixels+' RGB flags overlap full windows';
+for(const p of points)$('points').add(new Option(p.id+' · '+p.mode+' · '+p.score+' flagged px',p.id));
+for(const [id,label] of Object.entries(data.views))$('layers').add(new Option(label,id));
+function render(){
+ const p=points[$('points').selectedIndex];if(!p)return;
+ $('remaining').textContent=Object.keys(decisions).length+' decisions · '+points.length*$('layers').length+' groups with at least one captured frame at the point';
+ const view=+$('layers').value;key=p.id+'-'+view;
+ $('pose').textContent='X '+p.x.toFixed(2)+' · Z '+p.z.toFixed(2)+' m · '+p.captured+' files · '+(decisions[key]?.status||'pending review');
+ $('flags').textContent=p.warnings.filter(w=>w[1]===view).map(w=>w[0]+' · '+w[2]+' '+w[3]).join(' / ');
+ $('decision').value=decisions[key]?.status||'Needs rework';
+ $('notes').value=decisions[key]?.note||'';$('frames').replaceChildren();$('record').disabled=true;
+ for(const side of 'NESW'){
+   const a=document.createElement('a'),im=new Image(),name=side+'-'+String(view).padStart(2,'0')+'.png';
+   if(p.unavailable.includes(name.slice(0,-4))){a.textContent=side+' · Missing or invalid';$('frames').append(a);continue}
+   a.href=p.id+'/'+name;a.target='_blank';a.rel='noopener';im.alt=side+' missing';
+   im.onload=()=>{$('record').disabled=document.images.length!==4||![...document.images].every(x=>x.complete&&x.naturalWidth>0)};
+   a.append(side+' · '+(p.observed[side]||[]).map(x=>x.toFixed(2)).join(', '),im);$('frames').append(a);im.src=a.href;
+ }
+}
+function move(field,n){const s=$(field);if(s.length)s.selectedIndex=(s.selectedIndex+n+s.length)%s.length;render()}
+$('points').onchange=$('layers').onchange=render;
+$('prev').onclick=()=>move('layers',-1);$('next').onclick=()=>move('layers',1);$('jump').onclick=()=>move('points',1);
+$('pending').onclick=()=>{
+ const width=$('layers').length,total=width*points.length;
+ const current=$('points').selectedIndex*width+$('layers').selectedIndex;
+ for(let step=1;step<=total;step++){
+   const index=(current+step)%total,i=Math.floor(index/width),j=index%width;
+   const v=$('layers').options[j].value;
+   if(decisions[points[i].id+'-'+v]||points[i].unavailable.some(stem=>+stem.slice(2)===+v))continue;
+   $('points').selectedIndex=i;$('layers').selectedIndex=j;render();return;
+ }
+ $('remaining').textContent='No pending complete groups. Check missing or unresolved views separately.';
+};
+$('record').onclick=()=>{if(key)decisions[key]={status:$('decision').value,note:$('notes').value,time:new Date().toISOString()};render()};
+$('export').onclick=()=>{const a=document.createElement('a');a.download='decisions.json';a.href=URL.createObjectURL(new Blob([JSON.stringify({digest:data.digest,decisions},null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
+$('restore').onchange=async e=>{let d=JSON.parse(await e.target.files[0].text());if(d.digest!==data.digest||!d.decisions)return alert('Different build or survey');decisions={...decisions,...d.decisions};render()};
+render()
+</script></html>

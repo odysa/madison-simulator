@@ -5,9 +5,18 @@ root=$PWD
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 base=8b44083bbce98b278444c7fa1ac68bb8a7756ad1
-test "$(git rev-parse "$base:engine")" = 8d89c973ab1b07b2030ea1229a05964f8d7bb7ff
+expected=8d89c973ab1b07b2030ea1229a05964f8d7bb7ff
+prefix=$(git rev-parse --show-prefix)
+if ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+  base=417fd7e5d2f383629e492c4c1bffd7daf573b51e
+fi
+if [[ "$(git rev-parse "$base:${prefix}engine" 2>/dev/null || true)" != "$expected" ]]; then
+  echo "Missing engine baseline. Fetch the full candong/dev history." >&2
+  exit 1
+fi
+node tools/regression/verify-gpu-fixture.mjs
 mkdir -p "$tmp/original"
-git archive "$base:engine" src package.json | tar -xf - -C "$tmp/original"
+git -C "$(git rev-parse --show-toplevel)" archive "$expected" src package.json | tar -xf - -C "$tmp/original"
 ln -s "$root/engine" "$tmp/candidate"
 ln -s "$root" "$tmp/stage"
 ln -s "${ENGINE_MODULES:-$root/engine/node_modules}" "$tmp/original/node_modules"

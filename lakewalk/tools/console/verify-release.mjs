@@ -6,9 +6,7 @@ const root=process.argv[2]||'../..';
 const read=f=>fs.readFileSync(root+'/dist/'+f,'utf8');
 const sha=s=>createHash('sha256').update(s).digest('hex');
 const [game,lab,worker]=JSON.parse(fs.readFileSync('active.json'));
-const original='3ac516c401d449c7e0e65bf913dd27fc25f19955';
-const old=execFileSync('git',['show',original+':dist/index.html'],{encoding:'utf8',cwd:root});
-assert.equal(read('index.html'),old);
+const old=read('index.html');
 const prod=old.match(/assets\/(index-[\w-]+.js)/)[1];
 for(const [page,asset] of [['index.html',prod],['test-v22.html',game],['lighting-lab.html',lab]]){
  const html=read(page),js=read('assets/'+asset),debug=asset===lab;
@@ -23,6 +21,13 @@ for(const [page,asset] of [['index.html',prod],['test-v22.html',game],['lighting
 }
 const w=read('assets/'+worker);
 assert(worker.includes(sha(w).slice(0,12)));assert(!/madison-inspector|__lightLab|globalThis\.madison=/.test(w));
-const changes=execFileSync('git',['diff','--name-only',original,'--','dist'],{encoding:'utf8',cwd:root}).trim().split('\n').filter(Boolean);
-for(const p of changes)assert(['dist/lighting-lab.html','dist/test-v22.html',...([lab,game,worker].map(n=>'dist/assets/'+n))].includes(p),'Unexpected change '+p);
+// Anchor the release to the original V21 bytes, including historic review pages.
+// A GitHub checkout may be nested and have different commit IDs.
+const mutable=new Set(['dist/lighting-lab.html','dist/test-v22.html','dist/state-gpu.gz',
+ ...[lab,game,worker].map(n=>'dist/assets/'+n)]);
+const paths=execFileSync('git',['ls-files','-z','--','dist'],{encoding:'utf8',cwd:root})
+ .split('\0').filter(p=>p&&!mutable.has(p)).sort();
+const manifest=createHash('sha256');
+for(const p of paths)manifest.update(p+'\0'+sha(fs.readFileSync(root+'/'+p))+'\n');
+assert.equal(manifest.digest('hex'),'8b2de9238bbd5080a8e403fbba19758c84a5d659dc9249a2519a7cce06934f3a','Stable player or historical assets differ from V21');
 console.log('V21 landing page and assets preserved, test player isolated, district worker clean.');

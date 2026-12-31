@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Madison · Material review 20</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#121719;color:#f0f1ea;font:16px/1.55 system-ui,sans-serif}
+main,header{width:min(1080px,93%);margin:auto}header,nav,.tools,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.row{justify-content:space-between}header{padding:20px 0;border-bottom:1px solid #334045}
+header b{font:600 13px monospace;letter-spacing:.12em;color:#f3c477}a{color:#a0e6d1;text-underline-offset:4px}
+h1,h2{font-weight:540;letter-spacing:-.038em;line-height:1.08;margin:28px 0 12px}h1{font-size:clamp(30px,5vw,54px)}h2{font-size:28px}
+p{color:#b8c2c5;max-width:770px}button,select{background:#222b2f;color:inherit;border:1px solid #364449;padding:10px 14px;border-radius:9px;font:inherit;cursor:pointer}
+button[aria-pressed=true]{background:#f4c374;border-color:#f4c374;color:#191810}
+select{appearance:none;min-width:174px;padding-right:30px;background:#222b2f url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='7'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23fff' fill='none' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center}
+nav{margin:24px 0 12px}.row{margin-bottom:13px}small{font:12px/1.45 monospace;color:#aac2c3}
+#compare{position:relative;max-width:832px;aspect-ratio:416/360;overflow:hidden;margin:0 auto;background:#252c2d;border-radius:10px;--split:50%}
+#compare img{position:absolute;width:100%;height:100%;inset:0}#old{clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+#compare span{position:absolute;top:10px;padding:6px 11px;border-radius:7px;background:#0f1619db;color:#fff;font-size:13px}
+#handle{position:absolute;left:var(--split);height:100%;border-right:2px solid #fff;filter:drop-shadow(0 1px 4px #0008)}
+#handle:after{content:'Ⅱ';display:grid;place-items:center;position:absolute;top:50%;left:0;transform:translate(-50%,-50%);width:31px;height:44px;border-radius:18px;background:white;color:#223331;font-weight:900}
+input{width:100%;height:100%;position:absolute;inset:0;opacity:0;margin:0;cursor:ew-resize;touch-action:pan-y}#compare:focus-within{outline:2px solid #ffc767}
+#caption{margin:12px auto;max-width:832px}article{margin:20px 0 36px}.links{display:flex;gap:18px}
+section{border-top:1px solid #354044;margin:26px 0;padding:8px 0}#grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px 11px}#grid a{color:#edf0ed;text-decoration:none}#grid img{display:block;width:100%;border-radius:6px;margin-bottom:5px;aspect-ratio:416/360}
+@media(max-width:690px){#grid{grid-template-columns:1fr 1fr}button,select{font-size:14px;padding:8px 10px}nav{gap:5px}header b{font-size:12px}.links{gap:12px;font-size:14px}select{padding-right:28px}}
+</style>
+<header><b>MADISON &nbsp; / &nbsp; FIELD NOTES 20</b><div class="links"><a href="../lighting-lab.html?renderer=webgpu">WebGPU lab</a><a href="../lighting-lab.html?renderer=webgl">WebGL lab</a></div></header>
+<main><h1>Light and material study</h1>
+<p>Drag across a frame to switch between builds at the same camera pose. Select a surface or lighting layer to see what changed before the image reached the screen.</p>
+<article>
+<nav aria-label="Scene" id="places"></nav>
+<div class="row"><div class="tools"><select id="layer" aria-label="Comparison layer"></select><small id="pose"></small></div>
+<div class="links"><a id="beforeLink">Open before</a><a id="afterLink">Open after</a></div></div>
+<div id="compare"><img id="latest" alt="V20"><img id="old" alt="V19"><span style="left:10px">V19 · Before</span><span style="right:10px">V20 · After</span><i id="handle"></i><input type="range" aria-label="Before image width" min="0" max="100" value="50"></div>
+<p id="caption"></p></article>
+<section><h2>Inside the frame</h2><p>Lakefront at 09:00 · WebGPU. The fog amount is a raw mask. Fog color and its contribution are displayed in sRGB. Dark regions can indicate zero light, a disabled effect or a material that does not supply this diagnostic.</p><div id="grid"></div></section>
+<section><h2>Survey pilot</h2><p>One Terrace location, four directions, eight layers per direction. <a href="./survey/index.html">Inspect the 32 frames</a></p></section>
+<section><h2>Capture notes</h2><p>Chromium with SwiftShader, High, render scale 1. WebGPU final views use 832 × 720 pixels. Diagnostic layers and WebGL 2 comparisons use 416 × 360. Exposure, simulation time, pose and lens were matched for every pair. These stills measure image changes only.</p><p>V20 uses two prefiltered daytime views of the Terrace for painted furniture. Their low-frequency reflections cannot track moving people. The glazing and street masonry still vary between renderers.</p></section>
+</main>
+<script>
+const pairs={"menu":[{"a":"before20-menu-0.png","b":"after20-menu-0.png","label":"Final image","backend":"WebGPU","eye":[51,4.662,26.4],"hour":14,"fov":23.531795019906934,"ev":14.377625937698863}],"chair":[{"a":"before20-chair-0.png","b":"after20-chair-0.png","label":"Final image","backend":"WebGPU","eye":[51,4.662,26.4],"hour":14,"fov":38.28885230705428,"ev":14.377625937698863},{"a":"gpuend19-chair-9.png","b":"gpucheck20-chair-9.png","label":"Environment specular","backend":"WebGPU","eye":[51,4.662,26.4],"hour":14,"fov":38.28885230705428,"ev":14.377625937698863},{"a":"gpuend19-chair-11.png","b":"gpucheck20-chair-11.png","label":"Albedo","backend":"WebGPU","eye":[51,4.662,26.4],"hour":14,"fov":38.28885230705428,"ev":14.377625937698863},{"a":"gpuend19-chair-12.png","b":"gpucheck20-chair-12.png","label":"World normal","backend":"WebGPU","eye":[51,4.662,26.4],"hour":14,"fov":38.28885230705428,"ev":14.377625937698863},{"a":"gpuend19-chair-13.png","b":"gpucheck20-chair-13.png","label":"Roughness","backend":"WebGPU","eye":[51,4.662,26.4],"hour":14,"fov":38.28885230705428,"ev":14.377625937698863},{"a":"pbrgpu19-chair-24.png","b":"gpucheck20-chair-24.png","label":"Albedo range","backend":"WebGPU","eye":[51,4.662,26.4],"hour":14,"fov":38.28885230705428,"ev":14.377625937698863},{"a":"glnew19-chair-0.png","b":"glcheck20-chair-0.png","label":"Final image","backend":"WebGL 2","eye":[51,4.662,26.4],"hour":14,"fov":38.28885230705428,"ev":14.377625937698863},{"a":"glnew19-chair-9.png","b":"glb20-chair-9.png","label":"Environment specular","backend":"WebGL 2","eye":[51,4.662,26.4],"hour":14,"fov":38.28885230705428,"ev":14.377625937698863},{"a":"glnew19-chair-13.png","b":"glcheck20-chair-13.png","label":"Roughness","backend":"WebGL 2","eye":[51,4.662,26.4],"hour":14,"fov":38.28885230705428,"ev":14.377625937698863}],"day":[{"a":"before20-day-0.png","b":"after20-day-0.png","label":"Final image","backend":"WebGPU","eye":[41.15,5.2620000000000005,30.75],"hour":9,"fov":64,"ev":14.185886370156858},{"a":"gpuend19-day-9.png","b":"gpucheck20-day-9.png","label":"Environment specular","backend":"WebGPU","eye":[41.15,5.2620000000000005,30.75],"hour":9,"fov":64,"ev":14.185886370156858},{"a":"gpuend19-day-11.png","b":"gpucheck20-day-11.png","label":"Albedo","backend":"WebGPU","eye":[41.15,5.2620000000000005,30.75],"hour":9,"fov":64,"ev":14.185886370156858},{"a":"gpuend19-day-12.png","b":"gpucheck20-day-12.png","label":"World normal","backend":"WebGPU","eye":[41.15,5.2620000000000005,30.75],"hour":9,"fov":64,"ev":14.185886370156858},{"a":"gpuend19-day-13.png","b":"gpucheck20-day-13.png","label":"Roughness","backend":"WebGPU","eye":[41.15,5.2620000000000005,30.75],"hour":9,"fov":64,"ev":14.185886370156858},{"a":"pbrgpu19-day-24.png","b":"gpucheck20-day-24.png","label":"Albedo range","backend":"WebGPU","eye":[41.15,5.2620000000000005,30.75],"hour":9,"fov":64,"ev":14.185886370156858},{"a":"rangegpu19-day-26.png","b":"gpucheck20-day-26.png","label":"RGB overflow","backend":"WebGPU","eye":[41.15,5.2620000000000005,30.75],"hour":9,"fov":64,"ev":14.185886370156858}],"night":[{"a":"before20-night-0.png","b":"after20-night-0.png","label":"Final image","backend":"WebGPU","eye":[354,5.96,237],"hour":20.5,"fov":64,"ev":2.1555284427543895},{"a":"gpuend19-night-11.png","b":"gpu20-night-11.png","label":"Albedo","backend":"WebGPU","eye":[354,5.96,237],"hour":20.5,"fov":64,"ev":2.1555284427543895},{"a":"gpuend19-night-12.png","b":"gpu20-night-12.png","label":"World normal","backend":"WebGPU","eye":[354,5.96,237],"hour":20.5,"fov":64,"ev":2.1555284427543895},{"a":"gpuend19-night-13.png","b":"gpu20-night-13.png","label":"Roughness","backend":"WebGPU","eye":[354,5.96,237],"hour":20.5,"fov":64,"ev":2.1555284427543895},{"a":"gpuend19-night-18.png","b":"gpu20-night-18.png","label":"Glass & interior","backend":"WebGPU","eye":[354,5.96,237],"hour":20.5,"fov":64,"ev":2.1555284427543895},{"a":"glnew19-night-0.png","b":"glb20-night-0.png","label":"Final image","backend":"WebGL 2","eye":[354,5.96,237],"hour":20.5,"fov":64,"ev":2.1555284427543895},{"a":"glnew19-night-11.png","b":"glb20-night-11.png","label":"Albedo","backend":"WebGL 2","eye":[354,5.96,237],"hour":20.5,"fov":64,"ev":2.1555284427543895},{"a":"glnew19-night-12.png","b":"glb20-night-12.png","label":"World normal","backend":"WebGL 2","eye":[354,5.96,237],"hour":20.5,"fov":64,"ev":2.1555284427543895},{"a":"glnew19-night-13.png","b":"glb20-night-13.png","label":"Roughness","backend":"WebGL 2","eye":[354,5.96,237],"hour":20.5,"fov":64,"ev":2.1555284427543895},{"a":"glnew19-night-18.png","b":"glb20-night-18.png","label":"Glass & interior","backend":"WebGL 2","eye":[354,5.96,237],"hour":20.5,"fov":64,"ev":2.1555284427543895}]},layers=[["Fog color","gpucheck20-day-27.png"],["Fog amount","gpucheck20-day-28.png"],["Fog contribution","gpucheck20-day-29.png"],["Sky","gpucheck20-day-49.png"],["Atmosphere","gpucheck20-day-50.png"],["High clouds","gpucheck20-day-51.png"],["Low clouds","gpucheck20-day-52.png"],["Shadow cascades","gpucheck20-day-53.png"],["Water reflection","gpucheck20-day-56.png"],["Reflection weight","gpucheck20-day-58.png"],["Normal detail","gpucheck20-day-60.png"]];
+const locations20={menu:['BBQ stand','Three missing menu panels now use the canvas artwork. Look for the signs beneath the tree shadow.'],chair:['Terrace chairs','Check the blue cast on the yellow tabletop. The enamel now picks up nearby trees and architecture while preserving the paint color.'],day:['Lakefront','Check the white sails and the upper-left leaves. In RGB overflow, a bright channel marks a linear base color above one.'],night:['Storefront','Compare the window transmission and the brick to the left of the shop. Select the WebGL 2 normal and roughness layers to isolate the masonry change.']};
+const el=id=>document.getElementById(id);let scene;
+function show(){
+ const frame=pairs[scene][+el('layer').value];
+ el('old').src=el('beforeLink').href=frame.a;el('latest').src=el('afterLink').href=frame.b;
+ const minutes=Math.round(frame.hour*60);
+ el('pose').textContent=String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0')+' · '+frame.fov.toFixed(1)+'° · EV '+frame.ev.toFixed(2);
+ el('caption').textContent=locations20[scene][1];
+}
+function selectScene(key){
+ scene=key;
+ for(const button of el('places').children)button.setAttribute('aria-pressed',button.dataset.scene===key);
+ el('layer').replaceChildren(...pairs[key].map((p,i)=>new Option(p.backend+' · '+p.label,i)));
+ show();
+}
+for(const [key,[name]] of Object.entries(locations20)){
+ const b=document.createElement('button');b.textContent=name;b.dataset.scene=key;b.onclick=()=>selectScene(key);el('places').append(b)
+}
+el('compare').querySelector('input').oninput=e=>el('compare').style.setProperty('--split',e.target.value+'%');
+el('layer').onchange=show;selectScene('menu');
+for(const [label,file] of layers){
+ const link=document.createElement('a'),img=new Image();img.src=file;img.alt=label;img.loading='lazy';link.href=file;link.append(img,label);el('grid').append(link)
+}
+</script></html>

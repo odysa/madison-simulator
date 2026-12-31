@@ -1,0 +1,44 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>湖边的第一眼 · Madison V17</title>
+<style>
+*{box-sizing:border-box}body{background:#141916;color:#f5f2e9;font:16px/1.72 system-ui,sans-serif;margin:0}main{max-width:950px;margin:auto;padding:26px 5vw 70px}header{display:flex;justify-content:space-between;align-items:center;font-size:12px;letter-spacing:.1em;border-bottom:1px solid #47544e;padding-bottom:12px}a{color:#c4e4ca;text-underline-offset:4px}p{color:#c4cdc5;margin:.5em 0 1.4em}h1{font-size:clamp(28px,5vw,52px);letter-spacing:-.03em;line-height:1.18;margin:1em 0 .5em}h2{font-size:22px;line-height:1.4;margin:2em 0 .65em}small{font-size:13px;color:#acbcae}button{border:1px solid #5c6c61;color:#e1eae1;border-radius:24px;padding:9px 14px;background:none;font:inherit;font-size:14px;cursor:pointer}button.active{background:#eee5d2;color:#191d18;border-color:#eee5d2}nav{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:14px}.photo{position:relative;margin:auto;max-width:100%;isolation:isolate;overflow:hidden;border-radius:9px;--at:50%;background:#26302b;touch-action:pan-y}.photo img{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.photo img:nth-child(2){clip-path:inset(0 calc(100% - var(--at)) 0 0)}.photo span{position:absolute;top:12px;left:12px;background:#101513cb;font-size:13px;padding:3px 10px;border-radius:4px}.photo span+span{left:auto;right:12px}.photo i{position:absolute;top:0;bottom:0;left:var(--at);width:2px;background:#fcffe4;box-shadow:0 0 3px #0006}.photo i:after{content:'Ⅱ';position:absolute;top:50%;transform:translate(-50%,-50%);background:#fcffe4;color:#18251c;padding:6px 13px;border-radius:50%;font:700 19px/25px system-ui}.photo input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:ew-resize;margin:0}.photo:focus-within{outline:2px solid #8dd296}figure{margin:0}figcaption{padding:12px 0}strong{color:#fff1ce}article{border-top:1px solid #4a554e;margin:24px 0}article p{margin-bottom:12px}article h2{margin-top:1.2em}.notes{font-size:14px;color:#a6b1a9}.links{display:flex;gap:12px;flex-wrap:wrap;font-size:14px}.numbers{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0}.numbers div{padding:15px 0;border-top:1px solid #56645a}.numbers b{display:block;color:#ffdb94;font-size:clamp(22px,4vw,32px)}
+</style>
+<main><header>MADISON &nbsp; / &nbsp; V17 <a href="../">进入校园</a></header>
+<h1>从露台望向门多塔湖</h1>
+<p>先看游戏实际的入场构图。再看树影、街灯和树池，分辨哪些细节来自光照，哪些要靠模型与摆放来补。</p>
+<nav id="tabs"></nav>
+<figure><div class="photo" id="view"><img id="right" alt=""><img id="left" alt=""><span id="before"></span><span id="after"></span><i></i><input type="range" min="0" max="100" value="50" aria-label="拖动比较两张实拍"></div>
+<figcaption><small>左右拖动比较 · </small><small id="mode"></small><p id="caption"></p><div class="links"><a id="lfile">左图原件</a><a id="rfile">右图原件</a></div></figcaption></figure>
+<article><h2>树影在动吗？</h2><p>固定太阳和相机，让风场时间从 12.04 秒走到 13.18 秒。在相同的人行道区域内，逐像素统计至少一个 RGB 通道变化超过 6 级的点。</p>
+<div class="numbers"><div><small>V16 · WebGPU</small><b>6</b></div><div><small>V17 · WebGPU</small><b>29,205</b></div><div><small>取样像素</small><b>120,000</b></div></div>
+<p>关闭动态效果后重复采样，WebGPU 的变化像素为 0。WebGL 2 还有 1,200 个变化像素，静止时的时间滤波和残余噪声仍需复测。这里只量了屏幕输出，无法据此推断手机帧率。</p></article>
+<article><h2>光照的加法</h2><p>材质的颜色先解码到线性 RGB。太阳直射乘自己的可见度，路灯有自己的遮挡和衰减。地面烘焙 AO 进入间接光，发光部分独立相加。用同一块灰色样片分别开关日光、环境遮蔽和路灯，验证了两套主材质在 8 种组合下的增量。</p>
+<p>系数采用相对光强。白色漫反射板正对光源时的输出是参照值。场景还没有用现场测光标定，不能把数值读作勒克斯。屏幕空间补光也只能估算当前像素中环境光的占比。</p></article>
+<article><h2>为什么还像游戏？</h2>
+<p><strong>近景缺少使用痕迹。</strong> 落叶之间的空隙过于均匀，常走的路面、椅脚和墙根差别小。花池压顶有细颗粒，却少了能改变轮廓的缺口、边缘磨圆和接缝积灰。</p>
+<p><strong>中景缺少相互影响。</strong> 桌椅的细杆在小屏上很容易断成亮点，帆船与水面的接触也偏弱。应把几何厚度、底部遮蔽、倒影和尾流放在同一个镜头里看。</p>
+<p><strong>远景缺少尺度。</strong> 远岸接近一条直线，天空很亮，水岸、树带和码头容易融成同一层。要保留当地低平的地形，利用可辨认的轮廓、雾和波纹随视距的变化区分前后。</p>
+<p class="notes">照片和游戏画面只用于构图、明度与细节分布对照。以下链接均指向原始页面。</p><div class="links"><a href="https://www.nvidia.com/en-us/geforce/comparisons/black-myth-wukong-full-ray-tracing-dlss-3-comparison-001/" rel="noreferrer">黑神话：悟空</a><a href="https://www.nvidia.com/en-us/geforce/news/dlss-4-5-dynamic-multi-frame-gen-6x-2nd-gen-transformer-super-res/phantom-blade-zero-geforce-rtx-pc-comparison-screenshot-001/" rel="noreferrer">影之刃零</a><a href="https://www.rockstargames.com/VI/media/screenshots" rel="noreferrer">GTA VI</a><a href="https://www.playstation.com/en-us/games/the-last-of-us-part-i/" rel="noreferrer">最后生还者 Part I</a><a href="https://union.wisc.edu/visit/terrace-at-the-memorial-union/" rel="noreferrer">威斯康星大学</a></div></article>
+<small>Chromium · SwiftShader · High<br>首屏为新玩家实际启动，自动时间有微小差异。固定机位用手动时钟，场景内部与输出同为 624 × 540。未使用 AI 重绘或后期调色。</small>
+</main>
+<script>
+const scenes=[["开场", "entry16-clear.png", "entry17c-clear.png", "V16", "V17", "WebGL 2 · 手机竖屏", "新存档步行入场，镜头朝北。隐藏界面后，留意左侧白帆、远岸和花坛边的阴影。输出 786 × 1460，内部 629 × 1168。", true], ["日光", "matched16-union-entry.png", "release17-union-entry.png", "V16", "V17", "WebGPU · 09:00", "同位置、同时间、同视角。地面阴影保留了环境光，建筑和椅脚不会随着日光一起变黑。", false], ["露台", "glmatched16-union-entry.png", "panes17-union-entry.png", "V16", "V17", "WebGL 2 · 09:00", "固定时钟下的相同构图。观察水面亮度和椅脚接触，远岸层次依然偏弱。", false], ["树池", "matched16-lake.png", "release17-lake.png", "V16", "V17", "WebGPU · 11:21", "画面左侧椅脚下的亮绿色来自树池材质读取错误。修正后能看到铸铁、泥土和放射状格栅。", false], ["橱窗", "glmatched16-dusk.png", "panes17-dusk.png", "V16", "V17", "WebGL 2 · 20:30", "店面发光保留了室内透射的原始颜色。观察左橱窗中的盆栽和货架。", false], ["静止相机", "release17-shadowwalk-still.png", "release17-shadowwalk-gust.png", "12.04 秒", "13.18 秒", "WebGPU · V17", "只推进风场和场景时间，太阳固定在 09:00。观察树冠缝隙在人行道上投下的光斑。", false], ["阴天", "wind16-shadowwalk-overcast.png", "release17-shadowwalk-overcast.png", "V16", "V17", "WebGPU · 09:00", "云层遮住太阳后，树影对比度下降。柱脚仍保留接触处的明暗。", false], ["大雨", "wind16-shadowwalk-rain.png", "release17-shadowwalk-rain.png", "V16", "V17", "WebGPU · 09:00", "云层遮住太阳后，树影对比度下降。柱脚仍保留接触处的明暗。", false], ["阴天 GL", "glwind16-shadowwalk-overcast.png", "glrelease17-shadowwalk-overcast.png", "V16", "V17", "WebGL 2 · 09:00", "云层遮住太阳后，树影对比度下降。柱脚仍保留接触处的明暗。", false], ["跨后端", "glrelease17-shadowwalk-rain.png", "release17-shadowwalk-rain.png", "WebGL 2", "WebGPU", "V17 · 大雨", "这处差异仍然存在。左图雨滴圆环偏抢眼，右图积水涟漪过弱。", false]];
+const get=id=>document.getElementById(id);
+const control=document.querySelector('input');
+control.oninput=()=>get('view').style.setProperty('--at',control.value+'%');
+function show(n){
+ const [title,l,r,a,b,backend,text,portrait]=scenes[n];
+ const panel=get('view');
+ panel.style.aspectRatio=portrait?'393/730':'624/540';
+ panel.style.width=portrait?'min(100%, 41vh)':'min(100%, 720px)';
+ for (const [key,url,label,link] of [['left',l,a,'lfile'],['right',r,b,'rfile']]){
+  get(key).src=url; get(key).alt=title+' '+label;get(link).href=url;
+ }
+ get('before').textContent=a;get('after').textContent=b;
+ get('caption').textContent=text;get('mode').textContent=backend;
+ control.value=50;control.oninput();
+ [...get('tabs').children].forEach((el,i)=>{el.classList.toggle('active',i===n);el.setAttribute('aria-pressed',i===n)});
+}
+scenes.forEach(([title],i)=>{const el=document.createElement('button');el.onclick=()=>show(i);el.textContent=title;get('tabs').append(el)});
+show(0);
+</script></html>

@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Madison · Terrace inspection 21</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:1140px;color:#f5f5ef;background:#14191b;padding:0 4vw 3em;font:16px/1.5 system-ui}
+a{color:#abe1d4;text-underline-offset:.23em}header,nav,.row,.swatches{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{padding:18px 0;justify-content:space-between;border-bottom:1px solid #394345}header b{color:#f0c88b;font:600 14px monospace;letter-spacing:.08em}
+h1,h2{margin:28px 0 10px;line-height:1.12;font-weight:560;letter-spacing:-.03em}h1{font-size:clamp(32px,5.2vw,54px)}
+h2{font-size:27px}p{color:#c1cbce;max-width:760px;margin:12px 0 18px}button,select{color:#eff4f2;background:#232d31;cursor:pointer;border:1px solid #445357;border-radius:9px;font:inherit;padding:9px 13px}
+button[aria-pressed=true]{background:#f3c377;color:#191712;border-color:#f3c377}
+select{appearance:none;padding-right:30px;background:#232d31 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='7'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23fff' fill='none' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center}
+nav,.row{margin:14px 0}.row{justify-content:space-between}small{font:13px/1.6 monospace;color:#bed0d4}
+#frame{position:relative;aspect-ratio:16/9;overflow:hidden;background:black;--split:50%;border-radius:8px}
+#frame img{display:block;width:100%;height:100%;position:absolute;inset:0}#a{clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+#frame input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize;touch-action:pan-y}
+#frame strong{position:absolute;font-size:14px;top:10px;left:10px;border-radius:6px;padding:4px 10px;background:#101819cc}
+#frame strong+strong{left:auto;right:10px}#bar{position:absolute;left:var(--split);border-left:2px solid white;height:100%}
+#bar:after{content:'Ⅱ';position:absolute;top:50%;transform:translate(-50%,-50%);font:bold 16px/40px system-ui;text-align:center;background:white;width:30px;border-radius:20px;color:#233}
+#frame:focus-within{outline:2px solid #ffcb80}.group{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+.group img{display:block;width:100%;border-radius:6px;margin-bottom:6px}section{margin-top:28px;border-top:1px solid #394345}
+.swatches{font-size:14px;gap:16px}.swatches span:before{content:'';display:inline-block;vertical-align:-1px;width:13px;height:13px;background:var(--ink);margin-right:6px;border-radius:50%;outline:1px solid #ffffff33}
+@media(max-width:600px){button,select{font-size:14px;padding:8px 9px}select{padding-right:30px}nav{gap:6px}.group{grid-template-columns:1fr}.swatches{gap:8px}header nav{margin:0}}
+</style>
+<header><b>MADISON / FIELD NOTES 21</b><nav><a href="../lighting-lab.html?renderer=webgpu">WebGPU lab</a><a href="../lighting-lab.html?renderer=webgl">WebGL lab</a></nav></header>
+<main>
+<h1>Terrace material inspection</h1>
+<p>Four directions from one spot at Memorial Union. Drag the divider to compare the same pixels. Start with the red patches near the top of the south view. The white windows have zero opaque contribution and stay visible in the raw test.</p>
+<nav id="dirs" aria-label="Direction"></nav>
+<div class="row"><select id="mode" aria-label="Comparison view"></select><small id="counts"></small></div>
+<div id="frame"><img id="b" alt="V21"><img id="a" alt="V20"><strong>V20</strong><strong>V21</strong><i id="bar"></i><input aria-label="Before image width" type="range" min="0" max="100" value="50"></div>
+<div class="row"><a id="before">Open V20</a><small>09:00 · 64° · 352 × 198</small><a id="after">Open V21</a></div>
+<p id="where"></p>
+<p><a href="./survey/index.html">Inspect all four directions and record decisions</a></p>
+<section><h2>Texture density</h2>
+<p>The reference surface is the Terrace pavement. Its base color has finer sampling than its normal and roughness maps. The added grain comes from the height channel, so the density of the original packed normal and roughness maps stays unchanged.</p>
+<div class="swatches"><span style="--ink:#1a5cfc">Low</span><span style="--ink:#24d654">In range</span><span style="--ink:#ff2e1a">High</span><span style="--ink:#404040">No measured map</span></div>
+<nav id="scenes" aria-label="Density location"></nav><div class="group" id="density"></div>
+<p>Colors compare source texels per metre with a distance-dependent target. At close range the stone target is 384–512 texels/m. Black or gray can mean the shader has no measurement. Open any image to inspect the full frame.</p></section>
+<section><h2>Surface grain</h2><p>Compare world normals and roughness on the pavement before and after the height adjustment. These two steps share the corrected paint. Look at the foreground below the lamp.</p>
+<nav id="surface" aria-label="Surface channel"></nav><div id="stages" class="group" style="grid-template-columns:1fr 1fr"></div></section>
+<section><h2>East promenade</h2>
+<p>The first campus survey found a diagonal sliver of water between the paving and the planted bank. Check the lower right. The water mask shows exactly which pixels belonged to the lake. Look to the lower left in the west view. The open water should stay intact.</p>
+<nav id="side" aria-label="Quay direction"></nav>
+<nav id="coast" aria-label="Quay inspection"></nav><div id="quay" class="group" style="grid-template-columns:1fr 1fr"></div>
+<p><a href="./first/index.html">Explore all 56 WebGPU views at this survey point</a></p></section>
+<section><h2>Roof tiles · west</h2>
+<p>Look just above the horizon near the middle of the image (x 133, y 56). Three red pixels on the distant roof came from a missing WebGPU tile finish. Albedo shows the tint change. The window mask helps separate these samples from the glazing that covers other flags. The rest of this frame also includes the promenade repair.</p>
+<nav id="roof" aria-label="Roof finish"></nav><div id="tiles" class="group" style="grid-template-columns:1fr 1fr"></div></section>
+<section><h2>Scope of this check</h2><p>Chromium, SwiftShader, High. One WebGPU four-way retest and separate material close-ups. The full campus survey runs in batches and has independent coverage records. These frames contain no phone timing measurements.</p><a href="../review-v20/index.html">Previous comparisons</a></section>
+</main>
+<script>
+const data={
+ "N": {
+  "before": 23,
+  "after": 0,
+  "covered": 0,
+  "eye": [
+   41,
+   5.2620000000000005,
+   31
+  ],
+  "hour": 9,
+  "ev": 14.005152539277725,
+  "fov": 64
+ },
+ "E": {
+  "before": 38,
+  "after": 0,
+  "covered": 3159,
+  "eye": [
+   41,
+   5.2620000000000005,
+   31
+  ],
+  "hour": 9,
+  "ev": 14.005152539277725,
+  "fov": 64
+ },
+ "S": {
+  "before": 298,
+  "after": 0,
+  "covered": 13827,
+  "eye": [
+   41,
+   5.2620000000000005,
+   31
+  ],
+  "hour": 9,
+  "ev": 14.005152539277725,
+  "fov": 64
+ },
+ "W": {
+  "before": 19,
+  "after": 0,
+  "covered": 2118,
+  "eye": [
+   41,
+   5.2620000000000005,
+   31
+  ],
+  "hour": 9,
+  "ev": 14.005152539277725,
+  "fov": 64
+ }
+},$=id=>document.getElementById(id);
+let side='S';
+function group(id,options,callback){
+ const nav=$(id);
+ for(const [key,title] of Object.entries(options)){
+   const b=document.createElement('button');b.textContent=title;b.onclick=()=>{for(const el of nav.children)el.setAttribute('aria-pressed',el===b?'true':'false');callback(key)};nav.append(b)
+ }
+ nav.firstChild.click()
+}
+function image(id,file,title){
+ const a=document.createElement('a'),img=new Image();a.href=img.src=file;img.alt=title;a.append(img,title);$(id).append(a)
+}
+function view(){
+ const f=side+'-'+$('mode').value.padStart(2,'0')+'.png';
+ $('before').href=$('a').src='baseline/'+f;$('after').href=$('b').src='survey/r0c0/'+f;
+ const c=data[side];$('counts').textContent='Visible RGB flags · '+c.before+' before / '+c.after+' after';
+ $('where').textContent={N:'Stage roof and supports on the left.',E:'Waterfront details beyond the seating.',S:'Warm architectural trim behind the upper railing and branches.',W:'Waterfront details and the far edge of the stage roof.'}[side]+' Raw flags overlapping fully covered glazing: '+c.covered.toLocaleString('en-US')+'.'
+}
+for(const [id,name] of [[26,'RGB overflow'],[11,'Albedo'],[0,'Final image'],[24,'Albedo range'],[62,'Window mask'],[18,'Glass'],[28,'Fog strength'],[53,'Shadow cascades']])$('mode').add(new Option(name,id));
+$('mode').onchange=view;group('dirs',{S:'South',N:'North',E:'East',W:'West'},s=>{side=s;view()});
+$('frame').querySelector('input').oninput=e=>$('frame').style.setProperty('--split',e.target.value+'%');
+group('scenes',{'gpu-day':'Terrace','gpu-chair':'Chairs','gpu-night':'Storefront','gl-day':'Terrace · GL'},s=>{
+ $('density').replaceChildren();['Albedo','Normal','Roughness'].forEach((title,i)=>image('density',s+'-'+(64+i)+'.png',title));
+});
+group('surface',{n:'World normal',r:'Roughness',f:'Final image'},k=>{
+ $('stages').replaceChildren();const id={n:12,r:13,f:0}[k];image('stages','old-day-'+id+'.png','Before grain');image('stages','gpu-day-'+id+'.png','After grain')
+});
+let shore='E',mask='w';
+function coast(){
+ const k=mask;
+ $('quay').replaceChildren();const id={w:58,f:0,p:23}[k];image('quay','first/r17c35/'+shore+'-'+String(id).padStart(2,'0')+'.png','Survey baseline');image('quay',(shore==='E'?'quay-':'quayWest-')+id+'.png','Repaired seam')
+}
+group('side',{E:'East · 54 pixels',W:'West · 29 pixels'},s=>{shore=s;coast()});
+group('coast',{w:'Water mask',f:'Final image',p:'Coverage'},k=>{mask=k;coast()});
+group('roof',{11:'Albedo',13:'Roughness',26:'RGB flags',62:'Window mask',0:'Final image'},id=>{
+ $('tiles').replaceChildren();
+ image('tiles','first/r17c35/W-'+id.padStart(2,'0')+'.png','Survey baseline');
+ image('tiles','tile-'+id+'.png','Restored roof finish')
+});
+</script></html>

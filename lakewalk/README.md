@@ -1,6 +1,6 @@
 # Madverse · Madison Simulator
 
-This repository contains the deployed static site and the development sources on candong/dev. Keep main as the deployable static snapshot. Do not publish the development tree as a directory. The hosting manifest serves only dist.
+On GitHub the development copy lives under `lakewalk/` on `candong/dev`. Enter that directory before running any commands below. The files outside it belong to the upstream game. The original hosting repository keeps this project at its root. Only serve `dist/` and keep the upstream deployment separate.
 
 | Entry | Purpose |
 | --- | --- |
@@ -12,7 +12,7 @@ Run `python3 -m http.server 4173 --bind 127.0.0.1 --directory dist` and open the
 
 ## Restoring or testing a checkout
 
-Restore the full candong/dev history, including its merge parents. No credentials or working-session records are included. Static recovery and console checks need only Node 24, Git and Python 3.11+. Run from the repository root.
+Restore the full candong/dev history, including its merge parents. No credentials or working-session records are included. Static recovery and console checks need only Node 24, Git and Python 3.11+. Run from the directory containing this README.
 
 ```sh
 git fsck --full --no-dangling
@@ -22,7 +22,7 @@ python3 -B tools/runtime/rebuild.py
 
 The runtime rebuild starts from the retained V18 script in dist, uses the lighting and rendering adapters in tools/runtime, checks the V22 engine insertions and builds the development and player assets independently. It compares all three resulting JavaScript files with the tracked bytes and leaves the working tree unchanged. After changing console sources, run `cd tools/console && node build.mjs` to emit the hashed lab asset and update its pointer. Review changed assets before retiring any prior deployed files.
 
-The engine directory is the recovered graphics-000002 tree plus the V22 engine changes. Commit 8b44083 contains the exact original 1,151-file tree under engine, Git tree 8d89c973ab1b07b2030ea1229a05964f8d7bb7ff. The original historical commit graph of the upstream game was unavailable. The independent runtime adapter is needed to reproduce the hosted scripts. Building engine alone produces the engine project, not the full hosted version. The patch tools/v22-engine.patch has already been applied.
+The engine directory is the recovered graphics-000002 tree plus the V22 engine changes. The original hosting commit 8b44083 and GitHub commit 417fd7e each contain the exact original 1,151-file tree under engine, Git tree 8d89c973ab1b07b2030ea1229a05964f8d7bb7ff. The original historical commit graph of the upstream game was unavailable. The independent runtime adapter is needed to reproduce the hosted scripts. Building engine alone produces the engine project, not the full hosted version. The patch tools/v22-engine.patch has already been applied.
 
 ```sh
 (cd engine && npm ci --ignore-scripts && npm run build && node tests/district-geometry.mjs)
@@ -32,7 +32,11 @@ bash tools/regression/run.sh
 bash tools/regression/run.sh --shader
 ```
 
-Software rendering does not establish mobile or hardware acceptance. The test pages are candidates. The preceding production snapshot is 3ac516c401d449c7e0e65bf913dd27fc25f19955. Keep its root page intact until approval. Historical review pages and credits are under dist.
+Software rendering does not establish mobile or hardware acceptance. The test pages are candidates. In the hosting repository the preceding production snapshot is 3ac516c401d449c7e0e65bf913dd27fc25f19955. Keep its root page intact until approval. Historical review pages and credits are under dist.
+
+## State Street GPU test
+
+The isolated GPU page uses a small street model. To rebuild it, run `(cd engine && node scripts/gpu/build.mjs)` after the engine build, then `node tools/regression/verify-gpu-fixture.mjs engine/dist/state-gpu.gz`. Compare that file with `dist/state-gpu.gz`. The test covers finite vertex positions, light data, indices and lamp geometry. The full game streams its own world.
 
 ## Development console
 

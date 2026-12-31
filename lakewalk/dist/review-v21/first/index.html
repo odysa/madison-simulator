@@ -1,0 +1,66 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Madison · Survey review</title>
+<style>
+*{box-sizing:border-box}body{max-width:1220px;padding:18px;margin:auto;background:#13191c;color:#f2f1e8;font:16px/1.5 system-ui}h1{font-size:28px;margin:2px 0}small,#stats{color:#a6bdc4}
+select,button,textarea{color:inherit;background:#293438;border:1px solid #48585d;font:inherit;padding:8px;border-radius:6px;max-width:100%}textarea{width:100%}button{cursor:pointer}button:disabled{opacity:.4}
+#frames{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:13px 0}img{display:block;width:100%;background:#20282c;aspect-ratio:16/9;object-fit:contain}
+select{appearance:none;min-width:174px;padding-right:30px;background:#222b2f url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='7'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23fff' fill='none' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}a{color:#eabc76;text-decoration:none}#flags{color:#ffc876}#pose{font-family:monospace}
+@media(max-width:620px){#frames{grid-template-columns:1fr}}
+</style>
+<small>MADISON / ART DIRECTION</small><h1>World survey</h1><div id="stats"></div>
+<nav><select aria-label="Sample position" id="points"></select><select id="layers" aria-label="View"></select><button id="prev">Previous</button><button id="next">Next view</button><button id="jump">Next point</button><button id="pending">Next pending</button></nav>
+<div id="densityGuide" hidden>Blue · Low &nbsp; Green · In range &nbsp; Red · High &nbsp; Gray or black · Unmeasured</div><div id="pose"></div><small id="remaining"></small><div id="flags"></div><div id="frames"></div>
+<textarea id="notes" placeholder="Asset, issue, accepted exception, owner or retest notes"></textarea>
+<nav><select aria-label="Decision" id="decision"><option>Needs rework</option><option>Limited coverage</option><option>Approved</option></select><button id="record" disabled>Save decision</button><button id="export">Export decisions</button><label>Import decisions <input type="file" accept=".json" id="restore"></label></nav>
+<small>Samples are sorted by number of flagged pixels. A signal is a reason to inspect, never automatic rejection. Open any direction for its full PNG. Export decisions before closing.</small>
+<script>
+const data={"summary": {"validated": 224, "rawOverflowPixels": 1014, "windowOverlapPixels": 1011, "completePoints": 1, "expected": 224, "missing": 0, "pngBytes": 3872404, "flagCount": 5}, "digest": "836897c5c4573eef8cc33fdff41b465736fa43bb4d54638fa598c3a508bb014c", "views": {"0": "Final image", "15": "Lighting sum", "22": "After fog", "16": "Sun color", "1": "Sun incident", "2": "Sun shadow", "53": "Shadow cascades", "3": "Sun diffuse", "8": "Sun specular", "4": "Sky incident", "14": "Light probes", "6": "Sky diffuse", "9": "Sky specular", "7": "Local lights", "10": "Emission", "18": "Glass", "21": "Leaf transmission", "61": "Cluster load", "62": "Window mask", "27": "Fog color", "28": "Fog strength", "29": "Fog contribution", "49": "Sky color", "50": "Sky scattering", "51": "High clouds", "52": "Low clouds", "54": "Wetness", "55": "Snow cover", "56": "Reflected light", "57": "Water body", "58": "Reflectivity", "59": "Wave crests", "63": "Planar mask", "11": "Albedo", "64": "Albedo density", "65": "Normal density", "66": "Roughness density", "24": "Albedo range", "26": "RGB overflow", "25": "Linear luma", "5": "Material AO", "12": "World normal", "60": "Normal detail", "13": "Roughness", "20": "Metallic", "30": "Before post", "31": "After spatial AA", "34": "After bloom", "35": "After exposure", "36": "Color grade", "37": "Tone map", "38": "Contrast", "32": "Bright pass", "33": "Bloom buffer", "23": "Coverage", "19": "Sum error"}, "points": [{"id": "r17c35", "center": [76, 8], "x": 76, "z": 8, "mode": "walk", "ground": 0.912, "captured": 224, "score": 93, "warnings": [["N", 24, "Dark pigment", 15], ["E", 24, "Bright pigment", 1], ["E", 24, "Dark pigment", 10], ["S", 26, "Window overlap (inspect 18 and 62)", 802], ["W", 24, "Dark pigment", 64], ["W", 26, "Window overlap (inspect 18 and 62)", 209], ["W", 26, "RGB overflow", 3]], "observed": {"N": [76, 2.622, 8], "E": [76, 2.622, 8], "S": [76, 2.622, 8], "W": [76, 2.622, 8]}, "unavailable": [], "density": {"E-66": [13664, 554, 3531, 19115], "E-65": [13614, 567, 3544, 19139], "N-65": [11726, 0, 0, 25138], "N-66": [11726, 0, 0, 25138], "W-66": [11195, 367, 2722, 22580], "W-65": [11178, 375, 2691, 22620], "S-66": [5907, 762, 8330, 21865], "S-65": [5898, 771, 8176, 22019], "N-64": [802, 0, 11069, 24993], "E-64": [975, 1685, 19362, 14842], "S-64": [5155, 3487, 12468, 15754], "W-64": [1263, 3771, 14717, 17113]}}]},$=id=>document.getElementById(id);
+const points=data.points.filter(p=>p.captured).sort((a,b)=>b.score-a.score);
+let decisions={},key;
+const t=data.summary;
+$('stats').textContent=[(t.validated||0)+' of '+t.expected+' verified files',t.missing+' missing',(t.unresolvedCells||0)+' unresolved cells',t.flagCount+' screening flags'].join(' · ');
+if(t.windowOverlapPixels)$('stats').textContent+=' · '+t.windowOverlapPixels+' of '+t.rawOverflowPixels+' RGB flags overlap full windows';
+for(const p of points)$('points').add(new Option(p.id+' · '+p.mode+' · '+p.score+' flagged px',p.id));
+for(const [id,label] of Object.entries(data.views))$('layers').add(new Option(label,id));
+function render(){
+ const p=points[$('points').selectedIndex];if(!p)return;
+ $('remaining').textContent=Object.keys(decisions).length+' decisions · '+points.length*$('layers').length+' groups with at least one captured frame at the point';
+ const view=+$('layers').value;$('densityGuide').hidden=![64,65,66].includes(view);key=p.id+'-'+view;
+ $('pose').textContent='X '+p.x.toFixed(2)+' · Z '+p.z.toFixed(2)+' m · '+p.captured+' files · '+(decisions[key]?.status||'pending review');
+ $('flags').textContent=p.warnings.filter(w=>w[1]===view).map(w=>w[0]+' · '+w[2]+' '+w[3]).join(' / ');
+ $('decision').value=decisions[key]?.status||'Needs rework';
+ $('notes').value=decisions[key]?.note||'';$('frames').replaceChildren();$('record').disabled=true;
+ for(const side of 'NESW'){
+   const a=document.createElement('a'),im=new Image(),name=side+'-'+String(view).padStart(2,'0')+'.png';
+   if(p.unavailable.includes(name.slice(0,-4))){a.textContent=side+' · Missing or invalid';$('frames').append(a);continue}
+   a.href=p.id+'/'+name;a.target='_blank';a.rel='noopener';im.alt=side+' missing';
+   im.onload=()=>{$('record').disabled=document.images.length!==4||![...document.images].every(x=>x.complete&&x.naturalWidth>0)};
+   const counts=p.density?.[side+'-'+view];
+   a.append(side+' · '+(p.observed[side]||[]).map(x=>x.toFixed(2)).join(', '),im);
+   if(counts){
+      const el=document.createElement('small');
+      el.textContent=counts.map((x,j)=>['Low','In range','High','Excluded'][j]+' '+x.toLocaleString('en-US')).join(' · ');
+      a.append(el)
+   }$('frames').append(a);im.src=a.href;
+ }
+}
+function move(field,n){const s=$(field);if(s.length)s.selectedIndex=(s.selectedIndex+n+s.length)%s.length;render()}
+$('points').onchange=$('layers').onchange=render;
+$('prev').onclick=()=>move('layers',-1);$('next').onclick=()=>move('layers',1);$('jump').onclick=()=>move('points',1);
+$('pending').onclick=()=>{
+ const width=$('layers').length,total=width*points.length;
+ const current=$('points').selectedIndex*width+$('layers').selectedIndex;
+ for(let step=1;step<=total;step++){
+   const index=(current+step)%total,i=Math.floor(index/width),j=index%width;
+   const v=$('layers').options[j].value;
+   if(decisions[points[i].id+'-'+v]||points[i].unavailable.some(stem=>+stem.slice(2)===+v))continue;
+   $('points').selectedIndex=i;$('layers').selectedIndex=j;render();return;
+ }
+ $('remaining').textContent='No pending complete groups. Check missing or unresolved views separately.';
+};
+$('record').onclick=()=>{if(key)decisions[key]={status:$('decision').value,note:$('notes').value,time:new Date().toISOString()};render()};
+$('export').onclick=()=>{const a=document.createElement('a');a.download='decisions.json';a.href=URL.createObjectURL(new Blob([JSON.stringify({digest:data.digest,decisions},null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
+$('restore').onchange=async e=>{let d=JSON.parse(await e.target.files[0].text());if(d.digest!==data.digest||!d.decisions)return alert('Different build or survey');decisions={...decisions,...d.decisions};render()};
+render()
+</script></html>

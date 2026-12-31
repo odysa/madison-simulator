@@ -30,7 +30,9 @@ const pt=(x,z)=>[x,world.floor(x,z),z];
 for(let i=76;i<280;i+=2)for(let j=128;j<334;j+=2)
   m.quad(pt(i,j),pt(i,j+2),pt(i+2,j+2),pt(i+2,j),0x898787);
 for(const s of local){
-  m.cyl(s.x,(s.y+world.floor(s.x,s.z))*.5,s.z,.065,s.y-world.floor(s.x,s.z),0x393431,0,6);
+  const ground=world.floor(s.x,s.z),start=m.idx.length;
+  m.cyl(s.x,(s.y+ground)*.5,s.z,.065,s.y-ground,0x393431,6);
+  if(m.idx.length===start)throw Error('Missing GPU test lamp pole at '+s.x+', '+s.z);
   m.box(s.x,s.y,s.z,.35,.27,.35,0xffeed8,900)
 }
 const vertex=new ArrayBuffer(m.tile.length*20);
@@ -38,7 +40,9 @@ const view=new DataView(vertex);
 for(let i=0;i<m.tile.length;i++){
   const base=i*20;
   for(let j=0;j<3;j++){
-    view.setFloat32(base+4*j,m.pos[3*i+j],true);
+    const v=Math.fround(m.pos[3*i+j]);
+    if(!Number.isFinite(v))throw Error('Invalid GPU test position at vertex '+i);
+    view.setFloat32(base+4*j,v,true);
     view.setInt8(base+12+j,Math.round(127*m.ns[3*i+j]));
     view.setUint8(base+16+j,Math.min(255,Math.round(255*m.col[i*3+j])))
   }

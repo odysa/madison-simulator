@@ -13,7 +13,7 @@ try{
   page.on('console',m=>{console.error(m.text().slice(0,900))});
   await page.route('http://localhost/**',r=>{
     const path=new URL(r.request().url()).pathname;
-    if(path==='/src/webgpu/game-lake.js'||/^\/node_modules\/three\/build\/three\.(webgpu|tsl|nodes|core)\.js$/.test(path))
+    if(path==='/src/webgpu/game-lake.js'||path==='/src/webgpu/campus-daylight.js'||/^\/node_modules\/three\/build\/three\.(webgpu|tsl|nodes|core)\.js$/.test(path))
       return r.fulfill({path:'.'+path,contentType:'text/javascript'});
     return r.fulfill({body:`<script type="importmap">{"imports":{"three/webgpu":"/node_modules/three/build/three.webgpu.js","three/tsl":"/node_modules/three/build/three.tsl.js"}}</script>`,
       contentType:'text/html'})
@@ -22,7 +22,7 @@ try{
   const values=await page.evaluate(async()=>{
     const T=await import('/node_modules/three/build/three.webgpu.js');
     const {positionWorld}=await import('three/tsl');
-    const {sky,water}=await import('/src/webgpu/game-lake.js');
+    const {sky,water,horizon}=await import('/src/webgpu/game-lake.js');
     const adapter=await navigator.gpu.requestAdapter();
     const device=await adapter.requestDevice();
     device.pushErrorScope('validation');
@@ -78,13 +78,83 @@ try{
     const dark=await pixel();
     u.lampMap.value=tex(0,255,0);
     const lit=await pixel();
+    inputs.climate.y=0;
+    // Occlude the sample from the sun without blocking the overhead camera.
+    const sun=new T.DirectionalLight();
+    sun.position.set(3,3,0);sun.castShadow=true;
+    sun.shadow.mapSize.set(128,128);
+    renderer.shadowMap.enabled=true;
+    renderer.shadowMap.type=T.PCFShadowMap;
+    mesh.receiveShadow=true;
+    scene.add(sun,sun.target);
+    inputs.sun.copy(sun.position).normalize();
+    const openWater=await pixel();
+    const blocker=new T.Mesh(new T.BoxGeometry(.7,.7,.7),new T.MeshBasicNodeMaterial());
+    blocker.position.set(.8,.8,0);blocker.castShadow=true;
+    scene.add(blocker);
+    const shadedWater=await pixel();
+    // Force the near cascade out of range and use a real comparison
+    // texture for the distant map. Swapping maps must work without
+    // translating the water material again.
+    scene.remove(blocker);
+    sun.shadow.camera.left=3;sun.shadow.camera.right=4;
+    sun.shadow.camera.updateProjectionMatrix();
+    function depthTarget(size){
+      const depthTexture=new T.DepthTexture(size,size,T.UnsignedIntType);
+      depthTexture.magFilter=depthTexture.minFilter=T.LinearFilter;
+      depthTexture.compareFunction=T.LessEqualCompare;
+      return new T.RenderTarget(size,size,{depthTexture})
+    }
+    const far=depthTarget(128),farHigh=depthTarget(256);
+    const farScene=new T.Scene();
+    const view=new T.OrthographicCamera(-1,1,1,-1,.1,10);
+    view.position.copy(sun.position);view.lookAt(0,0,0);
+    const vp=new T.Matrix4();
+    function renderFar(rt){
+      renderer.setRenderTarget(rt);
+      renderer.render(farScene,view);
+      vp.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse);
+      renderer.setRenderTarget(target)
+    }
+    renderFar(far);
+    Object.assign(u,{outsideMap:{value:far.depthTexture},outsideVP:{value:vp},highQuality:{value:0},farPixel:{value:1/128}});
+    mesh.material=new T.MeshBasicNodeMaterial();
+    mesh.material.colorNode=water(u,mesh.material);
+    const distantClear=await pixel();
+    farScene.add(blocker);
+    renderFar(far);
+    const distantShadow=await pixel();
+    u.highQuality.value=1;u.farPixel.value=1/256;u.outsideMap.value=farHigh.depthTexture;
+    renderFar(farHigh);
+    const highShadow=await pixel();
+    farScene.remove(blocker);
+    renderFar(farHigh);
+    const highClear=await pixel();
+    far.dispose();farHigh.dispose();
+    scene.remove(sun,sun.target);
+    const palette=new T.DataArrayTexture(new Uint8Array(38*4).fill(255),1,1,38);
+    palette.minFilter=palette.magFilter=T.LinearFilter;
+    palette.needsUpdate=true;
+    Object.assign(u,{palette:{value:palette},woods:{value:tex(255,255,255)},
+      bounds:{value:new T.Vector4(32,32,48,48)},highQuality:{value:0},foliageYear:{value:new T.Vector4()}});
+    for(const name of ['tint','blockN','tile']){
+      const count=name==='tile'?1:3;
+      mesh.geometry.setAttribute(name,new T.Float32BufferAttribute(new Float32Array(4*count).fill(count===1?1:.5),count))
+    }
+    mesh.material=horizon(u,{side:T.DoubleSide});
+    mesh.position.y=.4;
+    const shore=await pixel();
     const error=(await device.popErrorScope())?.message;
     target.dispose();
     renderer.dispose();
-    return {error,day,night,clear,mirror,kayak,sail,dark,lit}
+    return {error,day,night,clear,mirror,kayak,sail,dark,lit,shore,openWater,shadedWater,distantClear,distantShadow,highShadow,highClear}
   });
   console.log(values);
   assert.equal(values.error,undefined);
+  assert.ok(values.openWater[1]>values.shadedWater[1]);
+  assert.ok(values.distantClear[1]>values.distantShadow[1]);
+  assert.ok(values.highClear[1]>values.highShadow[1]);
+  assert.ok(values.shore[1]>0);
   assert.notDeepEqual(values.day,values.night);
   assert.ok(values.mirror[0]>values.clear[0]);
   assert.notDeepEqual(values.clear,values.kayak);

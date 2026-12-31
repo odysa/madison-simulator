@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu';
+import {BasicShadowFilter,Fn,If,PCFShadowFilter,float,uniform} from 'three/tsl';
 import {RayBudget} from '../ray-budget.js';
 import {AmbientOcclusion} from './ao.js';
 import {TemporalUpscaler} from './temporal.js';
@@ -22,7 +23,20 @@ export class Optics{
     this.sun.shadow.autoUpdate=false;
     this.sun.shadow.camera.layers.set(1);
     renderer.shadowMap.type=T.PCFShadowMap;
-    this.sun.shadow.normalBias=.046;
+    // light.js uses one bilinear comparison at tier zero. Keep PCF's
+    // linear sampler and switch kernels via a draw-uniform branch so
+    // a quality change needs neither a new shadow map type nor a rebuild.
+    const quality=uniform(0).onRenderUpdate(()=>light.u.highQuality.value);
+    this.sun.shadow.filterNode=Fn(inputs=>{
+      const visibility=float(1).toVar();
+      If(quality.lessThan(.5),()=>{
+        visibility.assign(BasicShadowFilter(inputs))
+      }).Else(()=>{
+        visibility.assign(PCFShadowFilter(inputs))
+      });
+      return visibility
+    });
+    this.sun.shadow.normalBias=.023;
     this.sun.shadow.bias=-.00015;
     this.fill=new T.HemisphereLight(0xeaf4ff,0xe5c292,1.2);
     this.previous=new T.Matrix4();this.inv=new T.Matrix4();this.vp=new T.Matrix4();this.motion=new T.Matrix4();
@@ -41,6 +55,19 @@ export class Optics{
       Object.assign(sun.shadow.camera,{left:-span,right:span,bottom:-span,top:span,near:1,far:270});
       sun.shadow.camera.updateProjectionMatrix();
       dirty=true
+    }
+    // Reuse main's surveyed roof extrusions, tree masks and 40 m cache.
+    // Its VP must be calculated after choosing WebGPU's [0,1] depth range.
+    const far=light.distant;
+    if(far.camera.coordinateSystem!==T.WebGPUCoordinateSystem){
+      far.camera.coordinateSystem=T.WebGPUCoordinateSystem;
+      far.camera.updateProjectionMatrix()
+    }
+    const previous=this.renderer.getRenderTarget();
+    try{
+      far.update(this.renderer,pos,light.sun,light.plants?.uniforms.trees.value)
+    }finally{
+      if(previous!==this.renderer.getRenderTarget())this.renderer.setRenderTarget(previous)
     }
     const p=sun.target.position;
     if(!dirty&&x===p.x&&y===p.y&&z===p.z&&this.direction?.distanceToSquared(light.sun)<.00001)return;

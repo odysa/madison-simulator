@@ -1,4 +1,6 @@
-import {sky,water} from './game-lake.js';
+import {granite,treeWell,planter} from './game-quay.js';
+import {daylight} from './campus-daylight.js';
+import {sky,water,horizon} from './game-lake.js';
 import {lawnProfile,leafSurface} from './campus-vegetation.js';
 import {architecture,sash} from './game-facades.js';
 // Adapt the runtime's shared light uniforms and surveyed geometry directly.
@@ -81,7 +83,8 @@ function terrain(m,u,defines){
   const scale=trail.select(hard.select(float(1.8),drive.select(float(1.75),float(2.489))),
     drive.select(float(3.62),hard.select(float(1.94),float(2.863))));
   relief(m,u,id,p.div(scale),trail.select(float(.773),hard.select(float(.814),drive.select(float(1.22),float(1.23)))));
-  m.aoNode=m.aoNode?m.aoNode.mul(mask.a):mask.a;
+  const gloss=trail.select(float(.32),drive.select(float(.8),hard.select(float(.52),float(.087))));
+  daylight(m,u,gloss,mask);
   if(defines?.GROUND_CLIP!==undefined){
     const end=p.x.greaterThan(64).select(float(10.22),float(40));
     const cut=p.x.greaterThanEqual(-24).and(p.x.lessThanEqual(144))
@@ -168,7 +171,16 @@ function turf(m,u){
   const fiber=mix(vec3(.366,.468,.193),sample.rgb.div(sample.a.max(.1)),sample.a.smoothstep(.288,.741));
   const tip=uv().y.smoothstep(.139,.888);
   const bright=mix(float(1.184),tip.mul(.114).add(1.02).mul(1.105),varying(life));
-  return attribute('tint','vec3').mul(strip.select(fiber,vec3(1))).mul(bright)
+  const n=normalWorldGeometry.xz.mul(varying(life).mul(.57));
+  m.normalNode=vec3(n.x,1,n.y).normalize().transformDirection(cameraViewMatrix);
+  daylight(m,u,float(0));
+  let color=attribute('tint','vec3').mul(strip.select(fiber,vec3(1)));
+  if(u.foliageYear){
+    const year=live(u.foliageYear),value=color.dot(vec3(.33,.56,.11));
+    const lush=mix(vec3(.62,1.12,.36),vec3(.7,1.19,.37),year.z).mul(value);
+    color=mix(mix(color,lush,year.y.mul(.62)),vec3(1.12,1,.7).mul(value),year.x.mul(.85))
+  }
+  return mix(color,vec3(.86,.89,.93),live(u.climate).z.smoothstep(.35,.85)).mul(bright)
 }
 
 function surface(mesh,src,m){
@@ -225,7 +237,7 @@ function surface(mesh,src,m){
     m.maskNode=positionWorld.y.greaterThan(0);
     return snow.select(vec3(.8,.82,.85),vec3(.66,.71,.76))
   }
-  if(u.trees&&u.palette?.value&&attrs.tile&&attrs.uv)return leafSurface(m,u,base);
+  if(u.trees&&u.palette?.value&&attrs.tile&&attrs.uv)return leafSurface(m,u,base,!!attrs.hinge);
   if(attrs.leafOrigin)return litter(m,u,!!src.defines?.LEAF_CONTACT);
   if(u.tufts?.value)return turf(m,u);
   if(attrs.blockN){
@@ -260,6 +272,7 @@ function surface(mesh,src,m){
       return base.mul(decal.rgb)
     }
   }
+  if(mesh.name==='Terrace tree wells and cast iron grates'&&u.palette?.value?.isDataArrayTexture)return treeWell(m,u,base,relief);
   if(!attrs.tile||!attrs.uv||!u.palette?.value?.isDataArrayTexture)return base;
   const tile=attribute('tile','float'),id=tile.round();
   const sample=texture(u.palette.value,uv()).depth(id.clamp(0,75).toInt());
@@ -270,17 +283,12 @@ function surface(mesh,src,m){
     m.alphaTest=.42;m.opacityNode=leaf.select(sample.a,float(1));
     const dust=texture(u.palette.value,world.mul(3.56).add(positionWorld.y.mul(vec2(.357,2.88)))).depth(37).r;
     m.roughnessNode=leaf.select(float(.73),dust.mul(.146).add(.367));
+    m.aoNode=leaf.select(float(.962),float(.965));
+    daylight(m,u,leaf.select(float(.344),float(.743)));
     return base.mul(leaf.select(sample.rgb,vec3(1)))
   }
-  if(mesh.name==='Granite seating steps and level promenades'){
-    const grid=world.mul(.99982).add(world.yx.mul(vec2(.018,-.018))).div(1.817);
-    const cast=world.div(1.469),d=grid.add(.5).fract().sub(.5).abs();
-    const joint=d.x.min(d.y).smoothstep(.002,.008).mul(.37).add(.63);
-    const sand=texture(u.palette.value,grid).depth(37).rgb;
-    const grain=u.closeTex?.value?.isDataArrayTexture?texture(u.closeTex.value,cast).depth(5).rgb:sand;
-    relief(m,u,float(21),cast,float(.86));
-    return base.mul(mix(sand,grain,.483)).mul(id.equal(3).select(joint,float(1)))
-  }
+  if(mesh.name==='Limestone coping and mulched beds')return planter(m,u,id,base,relief,sky);
+  if(mesh.name==='Granite seating steps and level promenades')return granite(m,u,id,base,relief);
   const use=id.greaterThan(0).and(id.lessThan(76));
   const alpha=use.select(sample.a,float(1));
   const color=id.greaterThanEqual(48).select(sample.rgb.div(alpha.max(.104)),sample.rgb);
@@ -315,6 +323,7 @@ function surface(mesh,src,m){
     const win=texture(u.palette.value,uv()).depth(id.sub(100).mod(4).add(16).toInt());
     const strength=facade.select(win.a.oneMinus(),id.greaterThan(0).and(id.lessThan(16)).select(float(1),float(0)));
     relief(m,u,layer,facade.select(st,uv()),strength.mul(.864));
+    daylight(m,u,float(.216));
     return facade.select(mix(masonry.mul(base),src.vertexShader.includes("vOpening")?sash(win,n):win.rgb,win.a),tinted)
   }
   return tinted
@@ -324,6 +333,7 @@ function translate(mesh,src){
   const room=minigameMaterial(mesh,src)??indoorMaterial(mesh,src);
   if(room)return room;
   const u=src.uniforms,skyOnly=src.vertexShader.includes('p.xyww')&&u.skyDome?.value;
+  if(u.woods&&mesh.geometry.attributes.blockN)return horizon(u,src);
   const basic=skyOnly||u.slopes?.value||u.crowns?.value||!mesh.geometry.attributes.normal;
   const m=basic?new T.MeshBasicNodeMaterial():new T.MeshStandardNodeMaterial({roughness:.82});
   for(const key of ['name','transparent','opacity','side','depthTest','depthWrite','colorWrite',
@@ -365,13 +375,13 @@ export function gameMaterials(){
     }
     const u=src.uniforms;
     const sky=u.skyDome?.value,palette=u.palette?.value,crown=u.crowns?.value,detail=u.reliefMap?.value;
-    const plants=u.trees?.value,shoots=u.shoots?.value;
+    const walls=u.wallGrid?.value,trees=u.treeGrid?.value,close=u.closeTex?.value,field=u.skyField?.value,plants=u.trees?.value,shoots=u.shoots?.value;
     const last=signatures.get(mesh);
-    if(last&&last.plants===plants&&last.shoots===shoots&&last.src===src&&last.g===g&&last.sky===sky&&last.palette===palette&&last.crown===crown&&last.detail===detail)return last.material;
-    const key=[Object.keys(g.attributes).join(','),mesh.name==='Granite seating steps and level promenades',sky?.id,palette?.id,crown?.id,detail?.id,plants?.id,shoots?.id].join('|');
+    if(last&&last.walls===walls&&last.trees===trees&&last.close===close&&last.field===field&&last.plants===plants&&last.shoots===shoots&&last.src===src&&last.g===g&&last.sky===sky&&last.palette===palette&&last.crown===crown&&last.detail===detail)return last.material;
+    const key=[Object.keys(g.attributes).join(','),mesh.name==='Granite seating steps and level promenades',mesh.name==='Terrace tree wells and cast iron grates',walls?.id,trees?.id,close?.id,sky?.id,palette?.id,crown?.id,detail?.id,plants?.id,shoots?.id,field?.id].join('|');
     if(!entries.has(key))entries.set(key,translate(mesh,src));
     const material=entries.get(key);
-    signatures.set(mesh,{src,g,plants,shoots,sky,palette,crown,detail,material});
+    signatures.set(mesh,{src,g,walls,trees,close,field,plants,shoots,sky,palette,crown,detail,material});
     return material
   }
 }

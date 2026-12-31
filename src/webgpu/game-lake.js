@@ -1,6 +1,8 @@
+import {campusShadow} from './campus-daylight.js';
 // Keep the surveyed texture fields from Weather. The game uses display-space
 // lighting, so only convert at the boundary of the linear HDR render target.
-import {cameraPosition,modelWorldMatrix,positionGeometry,positionWorld,sampler,texture,uniform,varying,vec3,vec4,wgslFn} from 'three/tsl';
+import {DataTexture,LightingModel,LinearFilter,MeshBasicNodeMaterial} from 'three/webgpu';
+import {attribute,uv,cameraPosition,cameraViewMatrix,float,modelWorldMatrix,positionGeometry,positionWorld,sampler,texture,uniform,varying,vec3,vec4,wgslFn} from 'three/tsl';
 
 const live=w=>uniform(w.value).onRenderUpdate(()=>w.value);
 function pair(w){
@@ -225,7 +227,7 @@ fn sailingSurface(p:vec2f,v:vec2f,f:vec2f,s:vec2f,chop:vec2f,t:f32,boatState:vec
 }
 `);
 const surface=wgslFn(`
-fn mendota(p:vec3f,eye:vec3f,swell:vec2f,sun:vec3f,turn:vec2f,t:f32,weather:vec4f,key:vec4f,dusk:vec4f,
+fn mendota(visibility:f32,p:vec3f,eye:vec3f,swell:vec2f,sun:vec3f,turn:vec2f,t:f32,weather:vec4f,key:vec4f,dusk:vec4f,
   skyTex:texture_2d<f32>,skySampler:sampler,
   shore:texture_2d<f32>,ss:sampler,shoreUV:vec4f,seating:texture_2d<f32>,seats:sampler,
   depthTex:texture_2d<f32>,ds:sampler,depthUV:vec4f,
@@ -241,10 +243,18 @@ fn mendota(p:vec3f,eye:vec3f,swell:vec2f,sun:vec3f,turn:vec2f,t:f32,weather:vec4
   let edge=min(st,vec2f(1.)-st)/shoreUV.xy;
   let survey=textureSampleLevel(shore,ss,st,0.).r*42.5-1.;
   let measured=mix(41.5,survey,smoothstep(-12.,22.,min(edge.x,edge.y)));
-  let along=((q.x-55.7)*(255./88.3)+.5)/256.;
-  let line=select(textureSampleLevel(seating,seats,vec2f(along,.5),0.).r*8.-2.,3.2+(q.x-55.7)*.19687875,q.x<=55.7);
-  let edgeWeight=smoothstep(-20.,-14.,q.y)*smoothstep(-24.,-21.,q.x)*(1.-smoothstep(142.,144.,q.x))*(1.-step(6.,q.y));
-  let bank=max(0.,mix(measured,(line-q.y)*.98117,edgeWeight));
+  var bank=measured;
+  // Only the modeled seating needs a second survey sample.
+  if(q.x>=-24. && q.x<=144. && q.y>=-20. && q.y<6.){
+    var line=3.2+(q.x-55.7)*.19687875;
+    if(q.x>55.7){
+      let along=((q.x-55.7)*(255./88.3)+.5)/256.;
+      line=textureSampleLevel(seating,seats,vec2f(along,.5),0.).r*8.-2.;
+    }
+    let weight=smoothstep(-20.,-14.,q.y)*smoothstep(-24.,-21.,q.x)*(1.-smoothstep(142.,144.,q.x));
+    bank=mix(measured,(line-q.y)*.98117,weight);
+  }
+  bank=max(0.,bank);
   let rot=mat2x2f(.743,.669,-.669,.743);
   let wind=textureSample(slopes,waves,q*.0116+vec2f(-.006,.003)*t).rg-vec2f(.5);
   let wave=textureSample(slopes,waves,q*.047-vec2f(.013,.016)*t+wind*.014).rg-vec2f(.5);
@@ -263,14 +273,18 @@ fn mendota(p:vec3f,eye:vec3f,swell:vec2f,sun:vec3f,turn:vec2f,t:f32,weather:vec4
   let flatRay=vec3f(-view.x,view.y,-view.z);
   let skyColor=lakeSky(normalize(mix(ray,flatRay,.29*rough)),sun,turn,t,weather,key,dusk,skyTex,skySampler);
   var env=skyColor;
-  let base=mirrorVP*vec4f(q.x,0.,q.y,1.);
-  if(hasMirror>.01 && d<165. && base.w>.01){
-    let point=base+(mirrorVP*vec4f(ray,0.))*min(8.,.236*base.w);
-    let uv=point.xy/point.w*vec2f(.5,-.5)+vec2f(.5);
-    let border=min(uv,vec2f(1.)-uv);
-    let usable=smoothstep(.006,.075,min(border.x,border.y))*(1.-smoothstep(72.,165.,d));
-    let reflected=textureSampleLevel(mirror,ms,uv,0.).rgb;
-    env=mix(env,pow(max(reflected,vec3f(0.)),vec3f(1./2.2)),usable*hasMirror);
+  if(hasMirror>.01 && d<165.){
+    let base=mirrorVP*vec4f(q.x,0.,q.y,1.);
+    if(base.w>.01){
+      let point=base+(mirrorVP*vec4f(ray,0.))*min(8.,.236*base.w);
+      let uv=point.xy/point.w*vec2f(.5,-.5)+vec2f(.5);
+      let border=min(uv,vec2f(1.)-uv);
+      let usable=smoothstep(.006,.075,min(border.x,border.y))*(1.-smoothstep(72.,165.,d));
+      if(usable>0.){
+        let reflected=textureSampleLevel(mirror,ms,uv,0.).rgb;
+        env=mix(env,pow(max(reflected,vec3f(0.)),vec3f(1./2.2)),usable*hasMirror);
+      }
+    }
   }
   let incidence=saturate(dot(n,view));
   let grazing=pow(1.-mix(incidence,saturate(view.y),.245*rough),4.57);
@@ -286,7 +300,8 @@ fn mendota(p:vec3f,eye:vec3f,swell:vec2f,sun:vec3f,turn:vec2f,t:f32,weather:vec4
   let path=depth/(.29+.71*max(0.,view.y));
   var basin=mix(vec3f(.083,.267,.247),vec3f(.022,.197,.274),1.-exp(-path*.51));
   basin+=down*vec3f(.024,.006,-.019);
-  let wet=1.-key.x;
+  let power=1.-key.x;
+  let wet=visibility*power;
   if(bank<14.){
     var bed=vec3f(.401,.382,.288);
     let detail=(1.-smoothstep(8.,18.,d))*(1.-smoothstep(5.,12.,bank));
@@ -319,10 +334,11 @@ fn mendota(p:vec3f,eye:vec3f,swell:vec2f,sun:vec3f,turn:vec2f,t:f32,weather:vec4
   basin*=mix(vec3f(1.),mix(vec3f(.71,.743,.828),vec3f(.962,.845,.749),wet),late);
   if(weather.y>.004){
     let field=textureSampleLevel(lamps,ls,(q-lampRect.xy)*lampRect.zw,0.);
-    let power=field.g*field.g*1.6*(1.-smoothstep(4.5,10.5,p.y-field.a*63.75));
-    basin+=basin*power*.8*vec3f(1.,.79,.55)*weather.y;
+    let lampPower=field.g*field.g*1.6*(1.-smoothstep(4.5,10.5,p.y-field.a*63.75));
+    basin+=basin*lampPower*.8*vec3f(1.,.79,.55)*weather.y;
   }
   var color=mix(basin,env,fres);
+  color*=mix(1.,.74+.26*wet/max(.02,power),smoothstep(.02,.3,power));
   let resolved=1./(1.+late*min(6.,87.*dot(span,span)));
   let core=pow(sunlight,mix(453.,1240.,late)*resolved)*resolved;
   let veil=pow(sunlight,mix(24.,49.,late));
@@ -339,6 +355,25 @@ fn mendota(p:vec3f,eye:vec3f,swell:vec2f,sun:vec3f,turn:vec2f,t:f32,weather:vec4
   return mix(color,lakeAir(distanceTint,-view,weather,dusk),haze);
 }`,[dome,wakes]);
 
+// Use the same directional shadow map as the campus. The shader applies
+// visibility separately to the lake bed, crests and glints. Multiplying the
+// final color would incorrectly dim the sky reflected in the water.
+class LakeLighting extends LightingModel{
+  constructor(shade,u){
+    super();
+    this.shade=shade;this.u=u;
+    this.visibility=float(1)
+  }
+  direct({lightNode}){
+    if(lightNode.light.isDirectionalLight&&lightNode.shadowNode){
+      this.visibility=campusShadow(lightNode,this.u,vec3(0,1,0))
+    }
+  }
+  indirect(builder){
+    builder.context.reflectedLight.directDiffuse.assign(this.shade(this.visibility))
+  }
+}
+
 export function water(u,m){
   const p=modelWorldMatrix.mul(vec4(positionGeometry,1));
   const swell=motion(p.xz,positionGeometry.xz.length(),live(u.time));
@@ -348,9 +383,153 @@ export function water(u,m){
   const lamps=texture(u.lampMap.value??u.lakeBed.value).onRenderUpdate(()=>u.lampMap.value??u.lakeBed.value);
   lamps.mergeable=false;
   const marks=u.bladeWaves.value.map((v,i)=>uniform(v).onRenderUpdate(()=>u.bladeWaves.value[i]));
-  return surface(positionWorld,cameraPosition,varying(swell.xy),...environment(u),
+  const inputs=[positionWorld,cameraPosition,varying(swell.xy),...environment(u),
     ...pair(u.shore),live(u.shoreUV),...pair(u.seating),...pair(u.soundings),live(u.soundingsUV),
     ...pair(u.slopes),...pair(u.reflection),live(u.mirrorVP),live(u.hasMirror),
     ...pair(u.focusField),...pair(u.lakeBed),live(u.boatPose),live(u.boatState),live(u.sailShadeU),
-    live(u.sailShadeV),...marks,lamps,sampler(lamps),live(u.lampRect)).max(0).pow(2.2)
+    live(u.sailShadeV),...marks,lamps,sampler(lamps),live(u.lampRect)];
+  const shade=visibility=>surface(visibility,...inputs).max(0).pow(2.2);
+  // Weather's ring mesh has no normal attribute. The GLSL visibility()
+  // lookup uses world up for the normal bias even on steep wave facets.
+  m.setupNormal=()=>vec3(0,1,0).transformDirection(cameraViewMatrix);
+  m.setupLightingModel=()=>new LakeLighting(shade,u);
+  m.setupOutgoingLight=()=>shade(float(1));
+  return vec3(1)
+}
+
+// horizon.js stores atlas quadrants, tree widths and coarse tile bounds in
+// the normal stream. Preserve their unnormalized values when moving the
+// backdrop below streamed terrain and facing each tree toward the viewer.
+const shoreVertex=wgslFn(`
+fn farPosition(pos:vec3f,n:vec3f,id:f32,st:vec2f,eye:vec3f,quality:f32,bounds:vec4f)->vec3f{
+  let dir=eye.xz-pos.xz;
+  var dist=length(dir);
+  let outside=max(bounds.xy-pos.xz,pos.xz-bounds.zw);
+  var farSide=1.-smoothstep(-32.,.1,max(outside.x,outside.y));
+  if(pos.x>=768. && pos.x<1024. && pos.z>0. && pos.z<512.){farSide=1.;}
+  var sunk=-3.;
+  var xz=pos.xz;
+  var limits=vec3f(446.,704.,940.);
+  if(id<.5 && n.x>0.){farSide=1.;sunk=n.x;}
+  if(id>1.5 && id<2.5){
+    limits=vec3f(393.,658.,892.);
+    xz+=vec2f(dir.y,-dir.x)/max(.01,dist)*(st.x-.5)*n.x*2.;
+  }
+  if(id>2.5){
+    limits=vec3f(580.,875.,1190.);
+    dist=distance(eye.xz,clamp(eye.xz,n.xz,n.xz+vec2f(128.)))+22.;
+    farSide=1.;
+  }
+  let limit=limits[u32(clamp(quality,0.,2.))];
+  let reveal=1.-farSide*(1.-smoothstep(limit-107.,limit,dist));
+  return vec3f(xz.x,mix(sunk,pos.y,reveal),xz.y);
+}`);
+const distant=wgslFn(`
+fn farShore(pos:vec3f,eye:vec3f,n:vec3f,blockN:vec3f,id:f32,uv:vec2f,tint:vec3f,
+   sun:vec3f,quality:f32,weather:vec4f,key:vec4f,dusk:vec4f,season:vec4f,
+   palette:texture_2d_array<f32>,ps:sampler,woods:texture_2d<f32>,ws:sampler,
+   lamps:texture_2d<f32>,ls:sampler,lampRect:vec4f)->vec3f{
+  let coord=vec2f(pos.x*.57+pos.z*.82,pos.z*.57-pos.x*.82);
+  let gradX=dpdx(coord);
+  let gradY=dpdy(coord);
+  let dx=dpdx(uv);
+  let dy=dpdy(uv);
+  let grove=coord*.0179+vec2f(pos.y*.025);
+  let gx=dpdx(grove);
+  let gy=dpdy(grove);
+  if(pos.y<0.){discard;}
+  let ray=pos-eye;
+  let d=length(ray);
+  let dir=ray/max(1.,d);
+  let power=1.-key.x;
+  let late=(1.-smoothstep(.275637,.601815,sun.y))*(1.-key.z);
+  let glare=pow(max(0.,dot(dir,sun)),4.)*power;
+  var base=tint;
+  var glow=vec3f(0.);
+  if(id<2.5){
+    if(id<1.5){
+      let growth=textureSampleGrad(palette,ps,coord*.00279,31,gradX*.00279,gradY*.00279).r;
+      let trees=textureSampleGrad(palette,ps,grove,37,gx,gy).g;
+      base*=.55+.43*growth+.32*trees;
+      if(id>.5){base*=.68+.32*uv.y;}
+    }else{
+      let st=(vec2f(n.y%2.,1.-floor(n.y*.5))+uv)*.5;
+      let leaf=textureSampleGrad(woods,ws,st,dx*.5,dy*.5);
+      var gaps=0.;
+      if(season.x>.01){gaps=season.x*.5*smoothstep(.35,.6,lakeNoise(st*vec2f(170.,120.)));}
+      if(leaf.a<.34+gaps){discard;}
+      base*=mix(leaf.rgb,leaf.rgb*vec3f(.81,.98,1.05),.58);
+      base*=.92+smoothstep(.04,.74,fract(st.y*2.))*.25;
+    }
+    let y=dot(base,vec3f(.38,.52,.1));
+    base=mix(base,mix(vec3f(.52,.86,.27),vec3f(.78,1.08,.34),season.z)*y,season.y);
+    base=mix(base,vec3f(.46,.41,.37)*(.45+.75*dot(base,vec3f(.33,.55,.12))),season.x);
+    if(id<1.5){base=mix(base,vec3f(.79,.82,.86),.52*weather.z);}
+    base*=mix(vec3f(1.),vec3f(.966,.841,.739)*(.99-.379*glare),late);
+  }else{
+    let ambient=mix(vec3f(.695),vec3f(.563,.589,.649),late);
+    let direct=mix(vec3f(.46),vec3f(.554,.382,.224),late);
+    base*=ambient+direct*max(0.,dot(blockN,sun))*power;
+    let fw=abs(dx)+abs(dy);
+    var seed=lakeHash(floor(uv));
+    var amount=0.;
+    if(id<3.5){
+      let pane=step(.38,fract(uv.y))*step(.15,fract(uv.x));
+      let coverage=1.-smoothstep(.4,1.2,fw.y);
+      base*=mix(.935,1.-pane*.169,coverage);
+      seed=lakeHash(floor(uv)+vec2f(n.y));
+      amount=mix(.22,pane,coverage);
+    }else if(id<4.5 || id>5.5){
+      let edge=abs(fract(uv)-vec2f(.5));
+      let w=clamp(fw,vec2f(.001),vec2f(.99));
+      let size=select(select(select(vec2f(.354,.46),vec2f(.475,.367),id<7.5),vec2f(.31,.352),id<6.5),vec2f(.348,.392),id<4.5);
+      let glass=mix(vec2f(1.)-smoothstep(size-w*.47,size+w*.47,edge),size*2.,smoothstep(vec2f(.37),vec2f(.87),w));
+      let pane=mix(vec3f(.094,.137,.179),vec3f(.343,.423,.46),seed*seed);
+      if(id>6.5 && id<7.5){base*=1.32;}
+      else if(id<4.5 && fract(floor(uv.x)*.25)<.125){base*=.63;}
+      amount=glass.x*glass.y;
+      base=mix(base,pane,amount);
+    }
+    if(pos.y<n.y){base=mix(base,vec3f(.218,.222,.163),.85);amount=0.;}
+    if(weather.y>.004){
+      glow=amount*step(.34,fract(seed*7.31))*mix(vec3f(.98,.67,.34),vec3f(.87,.84,.71),fract(seed*23.7))*(.62+.5*fract(seed*3.17));
+    }
+  }
+  let tone=mix(vec3f(1.),vec3f(1.21,1.23,1.25),weather.x)*mix(vec3f(1.),mix(vec3f(.5,.515,.585),vec3f(.565,.52,.485),weather.x),weather.y);
+  var lit=base*tone;
+  if(weather.y>.004){
+    let field=textureSampleLevel(lamps,ls,(pos.xz-lampRect.xy)*lampRect.zw,0.);
+    let strength=field.g*field.g*1.6*(1.-smoothstep(4.5,10.5,pos.y-field.a*63.75));
+    lit+=weather.y*(glow+base*strength*.8*vec3f(1.,.79,.55));
+  }
+  let airColor=mix(vec3f(.717,.808,.907),vec3f(.984,.918,.804),glare*.74);
+  let sky=mix(airColor,mix(vec3f(.637,.713,.799),vec3f(.991,.762,.506),glare),late);
+  let path=max(d-30.,0.);
+  let lowHaze=min(.29,path*select(.00036,.00052,quality<.5))*(1.-smoothstep(870.,3420.,d));
+  let haze=1.-exp(-.000143*path-lowHaze-key.w*path);
+  return mix(lit,lakeAir(sky,dir,weather,dusk),haze);
+}`,[noise,air]);
+
+// The plant atlas can arrive after the first outdoor draw. Bind a fully
+// transparent texel until then to avoid drawing opaque billboard rectangles.
+let emptyAtlas;
+function delayed(wrapper){
+  if(!wrapper.value&&!emptyAtlas){
+    emptyAtlas=new DataTexture(new Uint8Array(4),1,1);
+    emptyAtlas.minFilter=emptyAtlas.magFilter=LinearFilter;
+    emptyAtlas.needsUpdate=true
+  }
+  const map=texture(wrapper.value??emptyAtlas).onRenderUpdate(()=>wrapper.value??emptyAtlas);
+  map.mergeable=false;
+  return [map,sampler(map)]
+}
+
+export function horizon(u,src){
+  const m=new MeshBasicNodeMaterial({side:src.side,fog:false});
+  const normal=attribute('normal','vec3'),id=attribute('tile','float'),quality=live(u.highQuality);
+  m.positionNode=shoreVertex(positionGeometry,normal,id,uv(),cameraPosition,quality,live(u.bounds));
+  m.colorNode=distant(positionWorld,cameraPosition,normal,attribute('blockN','vec3'),id,uv(),attribute('tint','vec3'),
+    live(u.sun),quality,live(u.climate),live(u.keyLight),live(u.dusk),live(u.foliageYear),
+    ...pair(u.palette),...delayed(u.woods),...delayed(u.lampMap),live(u.lampRect)).max(0).pow(2.2);
+  return m
 }

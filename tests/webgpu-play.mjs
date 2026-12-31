@@ -125,7 +125,10 @@ async function hunt(a,b){
   const pages=[a,b];
   const button='#prop-hunt button:first-of-type';
   await Promise.all(pages.map(p=>wait(p,()=>tour.friends.room.hunt?.phase==='idle')));
-  await Promise.all(pages.map(p=>trigger(p,button)));
+  await trigger(a,'#games-button');
+  await trigger(a,'[data-do=start-prop-hunt]');
+  await wait(b,q=>document.querySelector(q)?.textContent==='Join',button);
+  await trigger(b,button);
   const stage=phase=>Promise.all(pages.map(p=>p.waitForFunction(phase=>tour.friends.room.hunt?.phase===phase,phase,{timeout:45000,polling:150})));
   await stage('hide');
   console.log('Prop Hunt assigned roles');

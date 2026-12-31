@@ -50,16 +50,21 @@ fn main(@builtin(global_invocation_id) id:vec3u){
   var dir=vec2f(cos(phase),sin(phase));
   var sum=0.;
   let rings=vec3f(.105,.33,.76);
+  let radius2=radius*radius;
   for(var ring=0;ring<3;ring++){
     let stride=max(1.,rings[ring]*pixels);
+    // Round once per ring. A quarter turn only swaps and negates
+    // components, which commutes with round-to-nearest-even.
+    var offset=vec2i(round(dir*stride));
     for(var i=0;i<4;i++){
-      let q=p+vec2i(round(dir*stride));
-      dir=vec2f(-dir.y,dir.x);
+      let q=p+offset;
+      offset=vec2i(-offset.y,offset.x);
       if(any(q<vec2i(0))||any(q>end)){continue;}
       let delta=metric(q)-pos;
       let d2=dot(delta,delta);
+      let falloff=max(0.,1.-d2/radius2);
+      if(falloff==0.){continue;}
       let horizon=max(0.,dot(n,delta)*inverseSqrt(max(1e-7,d2))-.075);
-      let falloff=max(0.,1.-d2/(radius*radius));
       sum+=horizon*falloff*falloff;
     }
     dir=vec2f(dir.x-dir.y,dir.x+dir.y)*.70710678;

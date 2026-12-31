@@ -2,7 +2,7 @@
 // matched tree profiles and eight baked directions as treeline.js.
 import * as T from 'three/webgpu';
 import {attribute,atan,cameraPosition,mix,positionGeometry,texture,uv,varying,vec2,vec3} from 'three/tsl';
-import {getImage} from '../light.js';
+import {imageFromBlob} from '../game-assets.js';
 import {identity,stand} from '../foliage.js';
 import {distantStand} from '../treeline.js';
 
@@ -33,9 +33,15 @@ function crowns(atlas){
   return material
 }
 
+export async function loadAtlas(){
+  const response=await fetch(new URL('./treeline.webp',import.meta.url));
+  if(!response.ok)throw Error('Cannot load WebGPU tree atlas');
+  return imageFromBlob(await response.blob())
+}
+
 export async function forest(w,image,nearby=[]){
   const trees=w.trees.filter(t=>(t[0]-41)**2+(t[1]-30)**2<=500**2&&!nearby.includes(t));
-  const atlas=new T.Texture(image??await getImage('treeline'));
+  const atlas=new T.Texture(image??await loadAtlas());
   atlas.premultiplyAlpha=true;
   atlas.needsUpdate=true;
   const group=distantStand(trees,w,{crowns:crowns(atlas)},identity);

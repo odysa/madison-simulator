@@ -1,9 +1,8 @@
-import {gardenSurface} from './pbr.js';
 import {AmbientOcclusion} from './ao.js';
 import {loadPalette} from '../light.js';
 import {districtBatch} from './district.js';
 import {groundBatches} from './ground-batches.js';
-import {forest,grove,prepareForest,forestCuller} from './forest.js';
+import {loadAtlas,forest,grove,prepareForest,forestCuller} from './forest.js';
 import * as T from 'three/webgpu';
 import {readCampus} from '../geo.js';
 import {Lake} from '../lake.js';
@@ -38,8 +37,10 @@ export async function start({state,adapter,status,fallback}){
   if(!renderer.backend.isWebGPUBackend)throw Error('WebGPU backend unavailable');
   device.addEventListener('uncapturederror',e=>fallback(e.error.message));
   status.textContent="Reading campus and materials";
-  const [w,map,present,palette]=await Promise.all([readCampus(),paving(renderer,features.pbr),presenter(device,features.grade),
-    loadPalette(false,false,null,true)]);
+  // Fetch independent resources concurrently. Do not block on creating
+  // the entire Terrace and marina before requesting the canopy assets.
+  const [w,map,present,palette,atlas,ez]=await Promise.all([readCampus(),paving(renderer,features.pbr),presenter(device,features.grade),
+    loadPalette(false,false,null,true),loadAtlas(),features.ez?import('./ez-grove.js'):null]);
   w.setPiers(true);w.texturedShore=true;
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(64,1,.065,11200);
   camera.coordinateSystem=T.WebGPUCoordinateSystem;
@@ -58,7 +59,8 @@ export async function start({state,adapter,status,fallback}){
   reset();player.camera(camera,true);lake.update(12,camera);
   const sky=palette.userData.skies;
   const shaders=materials(map,sky,palette,features.pbr),opaque=[];
-  let garden;
+  const matrix=options.has('capture')&&options.has('matrix')&&Object.values(features).every(Boolean);
+  const plain=matrix?materials(map,sky,palette,false):null,swaps=[];
   scene.traverse(o=>{
     if(!o.isMesh)return;
     if(!o.geometry.attributes.tint||/contacts|shadows/i.test(o.name)){
@@ -74,20 +76,23 @@ export async function start({state,adapter,status,fallback}){
       o.geometry.setAttribute('tile',new T.BufferAttribute(values,1))
     }
     const florets=o.material.uniforms?.florets?.value;
-    if(features.pbr&&florets&&!garden)garden=gardenSurface(
-      new T.MeshStandardNodeMaterial({side:T.DoubleSide,roughness:.78}),palette,florets);
-    o.material=features.pbr&&florets?garden:o.material===light.plants?shaders.leaves:o.material===terrace.paint?shaders.paint:
-      o.name==='Granite seating steps and level promenades'?shaders.stone:shaders.solid;
+    const base=matrix?(o.material===light.plants?plain.leaves:o.material===terrace.paint?plain.paint:
+      o.name==='Granite seating steps and level promenades'?plain.stone:plain.solid):null;
+    o.material=features.pbr&&florets?shaders.gardenFor(o.geometry,florets):
+      o.material===light.plants?shaders.leaves:
+      o.material===terrace.paint?shaders.paintFor(o.geometry):
+      o.name==='Granite seating steps and level promenades'?shaders.stone:shaders.solidFor(o.geometry);
+    if(matrix)swaps.push([o,base,o.material]);
     o.onBeforeRender=o.onAfterRender=()=>{};
     o.castShadow=o.receiveShadow=true;
     if(o.visible)opaque.push(o)
   });
   site(scene,w,shaders);
   const nearby=w.trees.filter(([x,z])=>(x-41)**2+(z-30)**2<42**2);
-  const localTrees=features.ez?await (await import('./ez-grove.js')).ezGrove(w,nearby,shaders):grove(w,nearby,shaders);
+  const localTrees=features.ez?await ez.ezGrove(w,nearby,shaders):grove(w,nearby,shaders);
   scene.add(localTrees);
   state.ezTrees=localTrees.userData.ezTrees??0;
-  const trees=await forest(w,null,nearby);
+  const trees=await forest(w,atlas,nearby);
   prepareForest(trees);scene.add(trees);
   state.grove=nearby.length;state.treeCount=trees.userData.treeCount+nearby.length;
   state.compressed=!!map.isCompressedTexture;
@@ -150,13 +155,14 @@ export async function start({state,adapter,status,fallback}){
   let canopy,last,raf,readback,row;
 
   state.frames=0;
-  function draw(t){
+  let off='',ungraded;
+  function draw(t,phase=state.frames,history=temporal){
     if(state.fallingBack)return;
     if(last!==undefined&&last!==t)player.tick(Math.min(.1,(t-last)/1000));
     last=t;player.camera(camera,true);
     dome.position.copy(camera.position);
     if(!capture)shaders.clock.value=t*.001;
-    const jitter=[[0,0],[.125,-.375],[-.125,.375],[.375,.125],[-.375,-.125]][state.frames%5];
+    const jitter=[[0,0],[.125,-.375],[-.125,.375],[.375,.125],[-.375,-.125]][phase%5];
     camera.projectionMatrix.elements[8]+=2*jitter[0]/rt.width;
     camera.projectionMatrix.elements[9]+=2*jitter[1]/rt.height;
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
@@ -174,10 +180,10 @@ export async function start({state,adapter,status,fallback}){
     vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     inv.copy(vp).invert();reproject.multiplyMatrices(previous,inv);previous.copy(vp);
     const reflections=tracer.encode(encoder,{depth,inverseViewProjection:inv,cameraPosition:camera.position,waterHeight:0});
-    const shaded=ao?ao.encode(encoder,view):color;
-    const frame=temporal.encode(encoder,{color:shaded,depth,width,height,reprojection:reproject.elements,reset:cut,reflections});
+    const shaded=ao&&off!=='ao'?ao.encode(encoder,view):color;
+    const frame=history.encode(encoder,{color:shaded,depth,width,height,reprojection:reproject.elements,reset:cut,reflections});
     const output=context.getCurrentTexture();
-    present(encoder,output,frame);
+    (off==='grade'?ungraded:present)(encoder,output,frame);
     if(capture&&state.frames===1){
       row=Math.ceil(width/64)*256;
       readback=device.createBuffer({size:row*height,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST});
@@ -241,7 +247,31 @@ export async function start({state,adapter,status,fallback}){
     state.capture=snapshot.toDataURL();
     // Capture remains at the original pose. Replay a fixed 24-degree pan
     // after two unmeasured settling frames, waiting for each submission.
-    for(let i=-2;samples&&i<samples;i++){
+    if(matrix){
+      const {measureMatrix}=await import('./matrix.js');
+      // Hold cached shadows fixed. Time the steady-state shading change only.
+      const ordinary=grove(w,nearby,shaders);
+      scene.add(ordinary);
+      ungraded=await presenter(device,false);
+      const histories=new Map(),prior=new T.Matrix4();
+      let pose;
+      state.matrix=await measureMatrix(samples,async(i,mode)=>{
+        if(i!==pose){pose=i;prior.copy(previous)}
+        previous.copy(prior);
+        if(!histories.has(mode))histories.set(mode,new TemporalUpscaler(device));
+        cut=i===-2;
+        off=mode;
+        localTrees.visible=off!=='ez';ordinary.visible=!localTrees.visible;
+        for(const [mesh,base,full] of swaps)mesh.material=off==='pbr'?base:full;
+        s.yaw=341+24*Math.max(0,i)/Math.max(1,samples-1);
+        const start=performance.now();
+        draw(last,i+2,histories.get(mode));
+        const submission=performance.now()-start;
+        await device.queue.onSubmittedWorkDone();
+        return {submission,latency:performance.now()-start}
+      });
+      for(const history of histories.values())history.dispose()
+    }else for(let i=-2;samples&&i<samples;i++){
       s.yaw=341+24*Math.max(0,i)/Math.max(1,samples-1);
       const start=performance.now();
       draw(last);

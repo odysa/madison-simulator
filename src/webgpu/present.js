@@ -11,7 +11,13 @@ export async function presenter(device,grade=false){
       let uv=vec2i(p.xy);
       let ray=textureLoad(reflection,uv,0);
       let base=textureLoad(image,uv,0).rgb;
-      let col=max(mix(base,pow(ray.rgb,vec3f(2.2)),.38*ray.a),vec3f(0.));
+      // Most pixels are dry land or sky. Misses have no reflection
+      // contribution, so skip decoding all three channels there.
+      var blended=base;
+      if(ray.a!=0.){
+        blended=mix(base,pow(ray.rgb,vec3f(2.2)),.38*ray.a);
+      }
+      let col=max(blended,vec3f(0.));
       ${grade?`
       // Compress chroma in display space so saturated painted steel
       // retains a visible penumbra. Cool skylight, warm direct light.

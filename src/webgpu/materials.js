@@ -2,7 +2,7 @@ import * as T from 'three/webgpu';
 import {slopes} from '../ripples.js';
 import {attribute,atan,float,mix,positionLocal,uniform,uv,positionGeometry,vec4,positionWorld,texture,vec2,vec3,cameraPosition} from 'three/tsl';
 import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js';
-import {terraceSurfaces} from './pbr.js';
+import {terraceSurfaces,gardenSurface} from './pbr.js';
 import detailURL from './pbr-concrete.ktx2?url';
 import tileURL from './paving.ktx2?url';
 
@@ -86,9 +86,56 @@ export function materials(map,sky,palette,enhanced=false){
   terrain.opacityNode=cut.or(positionWorld.y.lessThan(.001)).select(float(0),float(1));
   terrain.alphaTest=.5;
   const stoneMaterial=surface(stone,.77),paint=surface(pigment,.35,.22),solid=surface(pigment,.76);
-  if(enhanced)terraceSurfaces({stone:stoneMaterial,paint,solid,map,detail:map.userData.relief,palette,grid,pigment});
+  const variants=enhanced?specialize(surface,pigment,palette,stoneMaterial,paint,solid,map,grid):{
+    solidFor:()=>solid,paintFor:()=>paint
+  };
   return {
-    stone:stoneMaterial,paint,solid,
+    stone:stoneMaterial,paint,solid,...variants,
     dome,lake,clock,terrain,waves,leaves,textured
+  }
+}
+
+// Classify each immutable batch once on installation. Do not split draws:
+// assemblies mixing cedar, painted steel or petals retain the full shader.
+// Tile IDs are constant per triangle in the lab's generated meshes.
+function specialize(surface,pigment,palette,stone,paint,plain,map,grid){
+  const marine=surface(pigment,.76);
+  const nodes=terraceSurfaces({stone,paint,solid:marine,map,detail:map.userData.relief,palette,grid,pigment});
+  const metal=surface(pigment,.76);
+  metal.metalnessNode=nodes.metalness;
+  metal.roughnessNode=nodes.metalRoughness;
+  const enamel=surface(nodes.coat,.35);
+  enamel.roughnessNode=nodes.roughness;
+  const gardens=new WeakMap();
+  return {
+    solidFor(geometry){
+      const tags=geometry.attributes.tile?.array;
+      if(!tags)return plain;
+      let steel=false;
+      for(let i=0;i<tags.length;i++){
+        const tag=tags[i];
+        if(tag===-9)return marine;
+        if(tag===-5||tag===-11)steel=true
+      }
+      return steel?metal:plain
+    },
+    paintFor(geometry){
+      const tags=geometry.attributes.tile.array;
+      for(let i=0;i<tags.length;i++)if(tags[i]>=47.5)return paint;
+      return enamel
+    },
+    gardenFor(geometry,florets){
+      const tags=geometry.attributes.tile.array;
+      let mask=0;
+      for(let i=0;i<tags.length&&mask!==3;i++){
+        const tag=Math.round(tags[i]);
+        if(tag===72||tag===73)mask|=1;
+        else if(tag>=40)mask|=2
+      }
+      if(!gardens.has(florets))gardens.set(florets,[]);
+      const cache=gardens.get(florets);
+      return cache[mask]??=gardenSurface(surface(pigment,.78),palette,florets,
+        {flowers:!!(mask&1),leaves:!!(mask&2)})
+    }
   }
 }

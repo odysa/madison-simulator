@@ -18,7 +18,7 @@ The experimental build emits two independent entries. It selects a module before
 
 ## Pipeline and limits
 
-- Three WebGPURenderer compiles a TSL scene into a half-float color and float depth target. The sky, stone, wind ripples and foliage port selected calculations from the existing GLSL. Appearance, lighting, antialiasing and material coverage still differ. Sun shadows are cached for the static Three geometry. Indirect district draws do not yet contribute to that map. The autumn look adds chair shadow proxies. The WebGL change skips invalidations for painted roadside decals. It does not implement tiled shadow redraw.
+- Three WebGPURenderer compiles a TSL scene into a half-float color and float depth target. The sky, stone, wind ripples and foliage port selected calculations from the existing GLSL. Appearance, lighting, antialiasing and material coverage still differ. Sun shadows are cached for the static Three geometry. Indirect district draws do not yet contribute to that map. The autumn look adds chair shadow proxies. The WebGL game follows main unchanged.
 - A fixed Terrace neighborhood streams building and roadside packets into a 4 MiB arena. Compute tests bounds and sets indexed indirect counts. The soft time budget is checked between packets. A single large mesh can exceed it. LOD for buildings is chosen at construction.
 - The far forest uses frustum-tested compacted quad indices in Three storage buffers. Chairs, grass and litter share a conservative maximum-depth pyramid built after the district draw. Compute selects detail, compacts IDs and emits indirect counts. Grass and litter still need full material and silhouette matching. The static footprint does not follow long-distance travel.
 - The compute reflection pass uses the game's threaded triangle BVH with opaque local meshes. It traces water hits and filters reflection history alongside jittered color, with motion from camera reprojection, per-tap depth rejection and neighborhood clipping. Moving object vectors have an input slot only. The tracer still needs animated geometry, foliage transparency and district integration. This is a reconstruction experiment, not AMD FSR 2.
@@ -46,9 +46,7 @@ URL=http://localhost:4173/ OUT=. node tests/webgpu-lab.mjs
 
 See [route methodology](webgpu-routes.md). A software smoke run on the full game covered five locations at 400 × 240 Auto, with only three intervals per stop. Both requests ran WebGL2. Each pair of PNGs matched byte for byte. Hardware timings, VRAM, full gameplay visual comparisons and Arc, NVIDIA, M3 and mobile testing remain open.
 
-After syncing main at 1ac12ed, the changed LOD rings produced 276,857 sampled tree occurrences in both runs. The same replay measured 1,024 vs 506 newly allocated geometries after warmup and 279,516 vs 132,012 cumulative bytes in new index arrays. Concurrent browser work makes wall time unsuitable for comparison. Reproduce against 1ac12ed with the same replay as below.
-
-The earlier CPU far-forest replay at b2a4572 and on this branch sampled 278,621 tree occurrences each. Over 96 steps after warmup, new geometries went from 1,003 to 481 and cumulative new index array bytes from 266,892 to 115,548. The three P95 samples were 5.99 / 9.78 / 6.08 ms before and 4.55 / 5.19 / 10.49 ms after. This isolates allocation churn. It cannot establish lower frame times, GPU memory use or FPS changes. To repeat the baseline, copy the replay into a checkout at b2a4572 and run through the first stream.clear(), omitting the new deadline assertions.
+The default build matches main at 11196e2. Of 143 output files, 141 matched byte for byte. The game bundle differed only by the injected Git revision, and index.html referenced its corresponding content hash. The experimental canopy replay remains a correctness check. The earlier WebGL allocation and voice experiments are no longer applied. The lab carries its own crown atlas and metadata.
 
 ## Design references
 

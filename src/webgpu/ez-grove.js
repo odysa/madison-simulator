@@ -20,6 +20,47 @@ function unpack(bytes){
   return models
 }
 
+// Keep both material batches and their original index order. With 13 trees
+// there are just 91 contiguous runs (1,820 bytes of indexed draw commands).
+// Select immutable ranges per camera, without re-uploading the index buffer.
+function trimGrove(mesh,boxes,starts){
+  const g=mesh.geometry,n=boxes.length;
+  const args=new Uint32Array(n*(n+1)/2*5),rows=[];
+  let k=0;
+  for(let i=0;i<n;i++){
+    rows.push(k);
+    for(let end=i+1;end<=n;end++){
+      args[k]=starts[end]-starts[i];
+      args[k+1]=1;
+      args[k+2]=starts[i];
+      k+=5
+    }
+  }
+  const full=(n-1)*20;
+  g.setIndirect(new T.IndirectStorageBufferAttribute(args,1),full);
+  const matrix=new T.Matrix4(),frustum=new T.Frustum(),visible=[],stack=[];
+  mesh.onBeforeRender=function(renderer,scene,camera){
+    // A shadow render may be nested inside the main render. Keep every
+    // caster in that pass including trees behind the walking camera.
+    stack.push(g.indirectOffset);
+    if(!camera.isPerspectiveCamera||camera.isArrayCamera||scene.overrideMaterial){
+      g.indirectOffset=full;
+      return
+    }
+    matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(this.matrixWorld);
+    frustum.setFromProjectionMatrix(matrix,camera.coordinateSystem,camera.reversedDepth);
+    visible.length=0;
+    let start=0;
+    for(let i=0;i<=n;i++){
+      if(i<n&&frustum.intersectsBox(boxes[i]))continue;
+      if(start<i)visible.push((rows[start]+5*(i-start-1))*4);
+      start=i+1
+    }
+    g.indirectOffset=visible
+  };
+  mesh.onAfterRender=()=>{g.indirectOffset=stack.pop()}
+}
+
 // Batch all four variants by material, retaining world-space branch and
 // leaf positions for the same wind and sun shadow passes as regular foliage.
 function batch(placements,layer,material){
@@ -28,6 +69,7 @@ function batch(placements,layer,material){
   const position=new Float32Array(count*3),normal=new Float32Array(count*3);
   const uv=new Float32Array(count*2),tint=new Float32Array(count*3),tile=new Float32Array(count);
   const ids=count>=65536?new Uint32Array(elements):new Uint16Array(elements);
+  const boxes=[],starts=[0];
   let base=0,out=0;
   for(const {tree,model,wide,s,species,ground} of placements){
     const {data,vertices,indices,at,index}=model[layer];
@@ -69,6 +111,10 @@ function batch(placements,layer,material){
       }
     }
     for(let j=0;j<indices;j++)ids[out++]=base+data.getUint16(index+j*2,true);
+    // Compute actual bounds after baking lean and root flare. Leaf sway
+    // in materials.js travels at most 0.069 m on any axis.
+    boxes.push(new T.Box3().setFromArray(position.subarray(3*base,3*(base+vertices))).expandByScalar(.1));
+    starts.push(out);
     base+=vertices
   }
   const g=new T.BufferGeometry();
@@ -79,6 +125,10 @@ function batch(placements,layer,material){
   const m=new T.Mesh(g,material);
   m.name=layer?'EZ-Tree autumn shoots':'EZ-Tree branches';
   m.castShadow=m.receiveShadow=true;
+  if(placements.length>1){
+    g.computeBoundingSphere();g.boundingSphere.radius+=.1;
+    trimGrove(m,boxes,starts)
+  }
   return m
 }
 

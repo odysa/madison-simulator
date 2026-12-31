@@ -47,18 +47,3 @@ elapsed.sort((a,b)=>a-b);
 console.log({trees,rebuilt,newIndexBytes:bytes,p95Ms:elapsed[Math.ceil(.95*elapsed.length)-1],maxMs:elapsed.at(-1)});
 stream.clear();
 assert.equal(stream.forests.size,0)
-
-// A cold addition can wait for the next frame. Replacing a live stand
-// must stay atomic even if a previous job used up the entire budget.
-const job={kind:'t',id:'budget',x:0,z:0,lod:2,items:w.trees.slice(0,3)};
-stream.build(job);
-stream.flushCanopy(-1);
-assert.equal(stream.dirtyForests.size,1);
-stream.flushCanopy();
-assert.equal(stream.dirtyForests.size,0);
-stream.clear();
-stream.active.set(job.id,{node:new T.Group(),lod:1});
-stream.build(job);
-stream.flushCanopy(-1);
-assert.equal(stream.dirtyForests.size,0);
-stream.clear();

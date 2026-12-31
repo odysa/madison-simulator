@@ -67,6 +67,8 @@
   border-bottom:1px solid var(--edge-line);font-weight:620;font-size:15px
 }
 .volume-row span{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.volume-row small{font-size:13px;font-weight:450;line-height:1.35;color:#5f5345}
+.volume-row #voice-volume{accent-color:#3565a3}
 .volume-row output{font-size:13px;font-weight:640;font-variant-numeric:tabular-nums;color:#5f5345}
 .volume-row input[type=range]{width:100%;margin:0;accent-color:#39694e;cursor:pointer}
 #panel[data-name=pause]{width:min(380px,calc(100% - 32px))}

@@ -90,7 +90,7 @@ body:has(dialog[open],#photo:not([hidden])) #voice-hud{display:none}
 .voice-mix label{
   display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:640;color:#46392a
 }
-.voice-mix label span{display:flex;align-items:center;justify-content:space-between;gap:4px}
+.voice-mix label span{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px}
 .voice-mix output{font-variant-numeric:tabular-nums;color:#625647}
 .voice-mix input[type=range]{width:100%;margin:0;accent-color:#1c7d45;cursor:pointer}
 
@@ -124,3 +124,6 @@ body:has(dialog[open],#photo:not([hidden])) #voice-hud{display:none}
   #voice-hud .voice-label{display:none}
   #voice-hud .voice-pill{width:36px;height:36px;padding:0}
 }
+
+.voice-mix input[data-voice-volume]{accent-color:#3565a3}
+.voice-mix input[data-bg-volume]{accent-color:#39694e}

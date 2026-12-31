@@ -88,7 +88,7 @@ function shape(frames,rise,out={}){
 /** Motion of one visitor on foot. `advance` follows where they go, and
  * `pose` lays the result over the standing pose of the same frame. */
 export class Stride{
-  phase=0;speed=0;weight=0;run=0;yaw=0;push=0;
+  phase=0;speed=0;weight=0;run=0;yaw=0;push=0;facing=0;
   x=0;z=0;
   air=0;rise=0;leap=0;lead=0;launch=1;aloft=false;
   dip=0;landed=Infinity;impact=0;
@@ -107,7 +107,12 @@ export class Stride{
     if(moving&&total>.05){
       // The rig's +X is the visitor's left.
       const heading=Math.atan2(-side,forward),back=Math.abs(heading)>BACKWARD;
-      const way=back?wrap(heading+PI):heading;
+      // Rotate the whole visitor toward travel, leaving only the unfinished
+      // part of the turn for the feet. Keep a backward gait when backing up.
+      const target=back?wrap(heading+PI):heading;
+      const limit=10*dt;
+      this.facing+=clamp(approach(this.facing,target,15,dt)-this.facing,-limit,limit);
+      const way=target-this.facing;
       // Turning through zero shortens the steps instead of crossing the legs.
       this.x=approach(this.x,Math.sin(way),11,dt);this.z=approach(this.z,Math.cos(way),11,dt);
       this.yaw=approach(this.yaw,clamp(way,-HIP_TURN,HIP_TURN),10,dt);
@@ -115,7 +120,10 @@ export class Stride{
         const next=this.phase+(back?-1:1)*step/strideLength(this.speed,this.run);
         this.phase=next-Math.floor(next)
       }
-    }else this.yaw=approach(this.yaw,0,9,dt);
+    }else{
+      this.facing=approach(this.facing,0,7,dt);
+      this.yaw=approach(this.yaw,0,9,dt)
+    }
     // A dance fades in over its first beat and owns the pose from there.
     if(dance)this.weight=Math.min(this.weight,1-ease(dance));
     this.jump(aloft,climb,dt);

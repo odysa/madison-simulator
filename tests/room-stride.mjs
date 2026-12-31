@@ -88,6 +88,20 @@ for(const {id} of CHARACTERS)for(const [name,forward,side] of [['walk',WALK,0],[
 assert(stats.handSpeed<9,'arms snap '+stats.handSpeed);
 
 peer.character=CHARACTERS[0].id;
+// A fixed camera can look along +Z while the body faces the walk or run.
+for(const [forward,side] of [[0,WALK],[0,-WALK],[RUN,RUN],[WALK,-WALK],[-WALK,0]]){
+  place();draw();
+  let previous=0;
+  const actor=go(.7,forward,side,actor=>{
+    const yaw=actor.mesh.rotation.y;
+    assert(Math.abs(yaw-previous)<=10*FRAME+.0001,'body snaps during turn');
+    previous=yaw
+  });
+  const expected=side?Math.atan2(-side,forward):0;
+  assert(Math.abs(actor.mesh.rotation.y-expected)<.002,'body faces travel or backs up');
+  assert(Math.abs(company.records.get(peer.id).stride.yaw)<.01,'legs align with torso');
+  assert(Math.abs(go(1,0,0).mesh.rotation.y)<.002,'idle faces camera heading')
+}
 // Arms oppose the legs. A run bends the elbows and folds the back leg.
 const measure=speed=>{
   place();go(1,speed,0);

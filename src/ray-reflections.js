@@ -117,6 +117,28 @@ void main(){
   gl_FragColor=surfaceFrom(eye,eye+turn(vP),normalize(turn(vN)),.027,23.);
 }`;
 
+// The reflection shader only accepts water within 19 m in 3D. If every
+// shore texel in the enclosing XZ square (including bilinear neighbors)
+// is zero, shoal() returns zero there regardless of waves, wakes or boats.
+function dryShore({shore,shoreUV}={},p){
+  const map=shore?.value?.image,uv=shoreUV?.value;
+  if(!map?.data||!uv)return false;
+  // Retain the analytic seating edge and the blend outside the map.
+  if(p.x>=-44&&p.x<=164&&p.z>=-40&&p.z<=26)return false;
+  const {width,height,data}=map;
+  if(data.length!==width*height||Math.abs(uv.x*width-.5)>.000001||
+     Math.abs(uv.y*height-.5)>.000001)return false;
+  const i=Math.floor((p.x*uv.x+uv.z)*width),j=Math.floor((p.z*uv.y+uv.w)*height);
+  // At 2 m per texel, allow 11 cells for 19 m plus filtering, and
+  // another 11 cells of inset for the 22 m map-edge blend.
+  if(i<22||j<22||i>=width-22||j>=height-22)return false;
+  for(let row=j-11;row<=j+11;row++){
+    const mid=row*width+i;
+    for(let k=mid-11;k<=mid+11;k++)if(data[k])return false;
+  }
+  return true
+}
+
 const water=header+shoreLookup+`
 void main(){
   if(distance(p,cameraPosition)>19.)discard;
@@ -156,18 +178,19 @@ export class RayReflections{
     }
     return this.materials.get(base)
   }
+  release(){
+    this.target?.dispose();
+    this.target=this.source=null;
+    this.u.rayReflection.value=null
+  }
   render(world,cam,quality,still){
-    const {renderer,software,compact,image}=this.optics,u=this.u;
+    const {renderer,software,compact,image,rayBudget}=this.optics,u=this.u;
     u.rayViewport.value.x=0;
+    this.scene.clear();
     if(!u.rayHeader.value.x){
-      this.scene.clear();
-      if(this.target){
-        this.target.dispose();this.target=null;
-        u.rayReflection.value=null
-      }
+      this.release();
       return
     }
-    this.scene.clear();
     world.traverseVisible(mesh=>{
       const base=Array.isArray(mesh.material)?mesh.material[0]:mesh.material;
       const kind=base?.userData?.raySurface;
@@ -185,20 +208,34 @@ export class RayReflections{
         proxy.matrixAutoUpdate=false;
         this.proxies.set(mesh,proxy)
       }
+      // Still clear and publish the reflection target if this is the
+      // only proxy. Other materials depend on the active ray viewport.
+      if(kind==='water')proxy.visible=!dryShore(base.uniforms,cam.position);
       mesh.updateWorldMatrix(true,false);
       proxy.matrix.copy(mesh.matrixWorld);
       proxy.matrixWorldNeedsUpdate=true;
       this.scene.add(proxy)
     });
-    if(!this.scene.children.length&&!this.boat?.afloat)return;
+    // Keep a settled target while moving. Optics replaces the primary
+    // image on resolution or quality changes. Never retain a photo buffer.
     const photo=still>=0||this.optics.capturing;
-    const quota=this.optics.rayBudget.reflection(quality,compact,software,photo);
+    const reuse=!photo&&this.source===image&&this.level===rayBudget.level;
+    if(!this.scene.children.length&&!this.boat?.afloat){
+      if(!reuse)this.release();
+      return
+    }
+    const quota=rayBudget.reflection(quality,compact,software,photo);
     const k=Math.min(1,Math.sqrt(quota/(image.width*image.height)));
     const w=Math.max(1,Math.round(image.width*k)),h=Math.max(1,Math.round(image.height*k));
     if(!this.target)this.target=new T.WebGLRenderTarget(w,h,{
       minFilter:T.NearestFilter,magFilter:T.NearestFilter
     });
-    else this.target.setSize(w,h);
+    else if(!reuse||w>this.target.width||h>this.target.height)this.target.setSize(w,h);
+    this.source=photo?null:image;
+    this.level=rayBudget.level;
+    this.target.viewport.set(0,0,w,h);
+    this.target.scissor.copy(this.target.viewport);
+    this.target.scissorTest=w<this.target.width||h<this.target.height;
     const alpha=renderer.getClearAlpha();
     renderer.setClearAlpha(0);
     try{
@@ -214,7 +251,7 @@ export class RayReflections{
           renderer.render(boat.scene,boat.cam)
         }finally{renderer.autoClear=clear;boat.scene.overrideMaterial=override}
       }
-      u.rayViewport.value.set(w/image.width,h/image.height,1/w,1/h);
+      u.rayViewport.value.set(w/image.width,h/image.height,w,h);
       u.rayReflection.value=this.target.texture;
       this.frame++
     }finally{renderer.setClearAlpha(alpha)}

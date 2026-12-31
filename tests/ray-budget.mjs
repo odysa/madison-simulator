@@ -1,5 +1,6 @@
 import {strict as assert} from 'node:assert';
-import {PerspectiveCamera} from 'three';
+import {Mesh,PerspectiveCamera,ShaderMaterial,Vector4} from 'three';
+import {Optics} from '../src/optics.js';
 import {RayBudget} from '../src/ray-budget.js';
 import {RayLight} from '../src/ray-light.js';
 
@@ -57,4 +58,49 @@ for(const k of ['reflection','diffuse'])for(const compact of [true,false])for(co
     assert(hi>budget[k](q,compact,sw,false)&&hi<=1430000)
   }
 }
+// Moving again should change the draw rectangle, not recreate color and
+// depth storage on every stop. Check the same target that Optics binds.
+const reflector=new Mesh(undefined,new ShaderMaterial());
+reflector.material.userData.raySurface='enamel';
+const uniforms={rayHeader:{value:new Vector4(1)},rayViewport:{value:new Vector4()},rayReflection:{value:null}};
+const renderer={getClearAlpha(){return 1},setClearAlpha(){},setRenderTarget(){},render(){}};
+const optics=new Optics(renderer,null,false,false,{u:uniforms});
+const {reflections,rayBudget}=optics;
+function draw(moving,still=-1){
+  if(moving)c.position.x+=.12;
+  rayBudget.update(c,.016,true,false,false);
+  reflections.render(reflector,c,optics.q,still);
+  const t=reflections.target,{width,height}=optics.image;
+  const k=Math.min(1,Math.sqrt(rayBudget.reflection(optics.q,false,false,still>=0)/(width*height)));
+  const w=Math.round(width*k),h=Math.round(height*k);
+  assert.deepEqual(t.viewport.toArray(),[0,0,w,h]);
+  assert.deepEqual(t.scissor,t.viewport);
+  assert.equal(t.scissorTest,w<t.width||h<t.height);
+  assert.deepEqual(uniforms.rayViewport.value.toArray(),[w/width,h/height,w,h]);
+  assert.equal(uniforms.rayReflection.value,t.texture);
+  return t
+}
+optics.targets(1708,960,2);
+const target=draw(true);
+let released=0;
+target.addEventListener('dispose',()=>released++);
+for(let i=0;i<4;i++){
+  for(let j=0;j<11;j++)assert.equal(draw(false),target);
+  assert(!target.scissorTest);
+  assert.equal(draw(true),target);
+  assert(target.scissorTest);
+}
+assert.equal(released,1); // First expansion only.
+for(let i=0;i<4;i++)assert(!draw(false,i).scissorTest);
+assert(!draw(true).scissorTest); // Drop the capture allocation.
+assert.equal(released,3);
+for(let j=0;j<11;j++)draw(false);
+optics.targets(800,600,1);
+assert(!draw(true).scissorTest);
+uniforms.rayHeader.value.x=0;
+reflections.render(reflector,c,1,-1);
+assert.equal(reflections.target,null);
+assert.equal(uniforms.rayReflection.value,null);
+assert.equal(uniforms.rayViewport.value.x,0);
+
 console.log('Automatic ray budget, very slow frames, settling, recovery, manual and photo modes pass.');

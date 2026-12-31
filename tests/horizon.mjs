@@ -8,6 +8,8 @@ import {Campus} from '../src/geo.js';
 import {waterline} from '../src/waterfront.js';
 import {shoreField,buildHorizon} from '../src/horizon.js';
 import {Weather} from '../src/weather.js';
+import {RayReflections} from '../src/ray-reflections.js';
+import {RayBudget} from '../src/ray-budget.js';
 
 const load=name=>gunzipSync(readFileSync(new URL('../public/world/'+name+'.gz',import.meta.url)));
 const height=load('height'),data=load('backdrop');
@@ -182,6 +184,21 @@ const renderer={
 };
 renderer.target=renderer.prior;
 const cam=new T.PerspectiveCamera(64,1.7,.065,11200);
+
+// The Terrace spawn sees the lake, but the local ray pass reaches only
+// 19 m. Even with no other reflective mesh, keep its clear and uniforms.
+const rays={rayHeader:{value:new T.Vector4(1)},rayViewport:{value:new T.Vector4()},rayReflection:{value:null}};
+const reflections=new RayReflections({light:{u:rays},rayBudget:new RayBudget(),image:{width:900,height:500},
+  renderer:{setRenderTarget(){},render(){},getClearAlpha(){return 1},setClearAlpha(){}}});
+for(const [x,z,active] of [[41.15,30.75,false],[45.2,2.49,true],[147.8,-36.8,true],
+  [-697,-100.7,true],[41.15,30.75,false],[-1242,-1420,true],[world.bounds[0]-1,0,true]]){
+  cam.position.set(x,5,z);
+  reflections.render(water,cam,2,-1);
+  assert.equal(reflections.scene.children[0].visible,active);
+  assert(rays.rayViewport.value.x>0);
+  assert.equal(rays.rayReflection.value,reflections.target.texture)
+}
+reflections.release();
 for(const [x,z,y,aspect] of [[45.2,2.49,2.16,1.7],[-1242,-1420,5.05,.55],[147.8,-36.8,2.57,2.15]])
 for(const roll of [-.15,0,.11])for(const yaw of [-1.5,-.6,.21,2.2]){
   cam.aspect=aspect;cam.updateProjectionMatrix();

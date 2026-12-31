@@ -147,13 +147,17 @@ vec3 traceReflection(vec3 fallback,vec3 p,vec3 n,vec3 ray,float amount,float bot
   if(amount<.009||dot(ray,n)<.001)return fallback;
   vec2 grid=gl_FragCoord.xy*rayViewport.xy-.5;
   vec2 fraction=fract(grid);
+  // Keep nearest taps inside the active viewport on a larger target.
+  // The sampler clamps the lower edge at zero as before.
+  vec2 scale=1./vec2(textureSize(rayReflection,0));
+  vec2 last=rayViewport.zw-.5;
   float z=log2(1.+distance(p,cameraPosition))*.166666667+.042;
   vec3 result=vec3(0.);
   float coverage=0.;
   for(int i=0;i<4;i++){
     vec2 cell=vec2(i&1,i>>1);
     vec2 w=1.-abs(fraction-cell);
-    vec4 s=texture2D(rayReflection,(floor(grid)+cell+.5)*rayViewport.zw);
+    vec4 s=texture2D(rayReflection,min(floor(grid)+cell+.5,last)*scale);
     float confidence=1.-smoothstep(.007,.037,abs(z-s.a));
     float weight=w.x*w.y*confidence;
     result+=s.rgb*weight;

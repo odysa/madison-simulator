@@ -142,11 +142,11 @@ test('unknown choices fall back, defaults stay clean and controls keep auto firs
   assert.deepEqual(sceneryLink({season:'winter',weather:'snow',time:'night'}),{light:'night',season:'winter',weather:'snow'});
   assert.deepEqual(sceneryLink({season:'fall',weather:'rain',time:'sunset'}),{light:'sunset',weather:'rain'});
   const optionsHtml=climateOptions(DEFAULT_CLIMATE);
-  for(const id of ['season','weather','sunlight'])
-    assert.match(optionsHtml,new RegExp(`id="${id}"><option value="auto"`),id+' keeps Auto first');
+  assert.doesNotMatch(optionsHtml,/id="(season|weather)"/);
+  assert.match(optionsHtml,/id="sunlight"><option value="auto"/);
   const popHtml=climatePopover(DEFAULT_CLIMATE);
-  for(const [field,val] of [['time','morning'],['weather','clear'],['season','fall']])
-    assert.match(popHtml,new RegExp(`data-climate-field="${field}" data-climate-value="${val}" aria-pressed="true"`));
+  assert.doesNotMatch(popHtml,/data-climate-field="(season|weather)"/);
+  assert.match(popHtml,/data-climate-field="time" data-climate-value="morning" aria-pressed="true"/);
   for(const time of ['sunrise','morning','noon','afternoon','sunset'])
     assert.equal(clockIcon({settings:{...usual,time}}),'sun',time+' shows sun');
   assert.equal(clockIcon({settings:{...usual,time:'night'}}),'moon','night shows moon');

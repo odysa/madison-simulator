@@ -36,7 +36,7 @@ import {Pocket} from './pocket.js';
 import {Runtime} from './runtime.js';
 import {ClimateSession} from './climate-session.js';
 import {climateNote,climatePopover,clockIcon,clockLabel,sceneryLink} from './climate-panel.js';
-import {DEFAULT_CLIMATE,TIMES,WEATHERS,choice} from './climate.js';
+import {ENABLE_SEASON_WEATHER,DEFAULT_CLIMATE,TIMES,WEATHERS,choice} from './climate.js';
 import {SEASONS} from './seasons.js';
 import {Outdoors} from './audio.js';
 import {travelSpeed} from './travel-speeds.js';
@@ -78,7 +78,8 @@ const rayChoice=s=>['on','off','auto'].includes(s)?s:null;
 let savedRays=rayChoice(stored.rays)||'auto';
 // Joining a room can set the scene for this visit. Keep the guest's
 // own defaults on autosaves until they make a choice for that field.
-const guestDefaults={};
+// Keep past choices in storage while the controls are paused.
+const guestDefaults=ENABLE_SEASON_WEATHER?{}:{season:savedSeason,weather:savedWeather};
 const usualPiers=stored.summerPiers!==false;
 const invited=!!invitation(location.hash);
 if(invited){
@@ -93,8 +94,8 @@ if(invited){
 const requestQuality=new Map([['auto','auto'],['performance','0'],['balanced','1'],['high','2']]);
 const settings={
   time:choice(TIMES,link.get('light'),savedTime),
-  season:choice(SEASONS,link.get('season'),savedSeason),
-  weather:choice(WEATHERS,link.get('weather'),savedWeather),
+  season:ENABLE_SEASON_WEATHER?choice(SEASONS,link.get('season'),savedSeason):DEFAULT_CLIMATE.season,
+  weather:ENABLE_SEASON_WEATHER?choice(WEATHERS,link.get('weather'),savedWeather):DEFAULT_CLIMATE.weather,
   summerPiers:invitedPiers(location)??usualPiers,
   reduce:stored.reduce??matchMedia('(prefers-reduced-motion:reduce)').matches,
   rays:rayChoice(link.get('rt'))??savedRays,
@@ -576,7 +577,7 @@ function noteScenery(scene){
   state.scenery=sceneryLink(settings)
 }
 async function setClimate(field,value){
-  if(!field||settings[field]===value)return;
+  if(!field||(!ENABLE_SEASON_WEATHER&&field!=='time')||settings[field]===value)return;
   const change=++lightChange,prior=settings[field];
   const select=panel.querySelector('#'+CLIMATE_SELECT[field]);
   const setStatus=text=>{

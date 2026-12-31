@@ -528,7 +528,7 @@ npm run test:portable
 
 The first check validates building geometry at all three detail levels. The portable check opens the packaged game with network access disabled, verifies the bundled assets, starts a session and exercises the controls. Use `npm run test:portable -- ../release` for a custom output folder. Set `CHROME` to a local Chromium executable if needed. The remaining tests in `tests/` include development and screenshot tools. Some use a Vite server on port 5174 and the developer-only `survey.html` page.
 
-`tests/street-guard.mjs` rides at random and fails if a wheel ever leaves the street. Use `node tests/street-guard.mjs 2000` for a longer run. With the dev server on port 5174, `node tests/riding-ui.mjs` checks getting on and off the motorcycle and choosing one. The motorcycle tests run over all of them, or over one with `BIKE=sport`.
+`tests/street-guard.mjs` rides at random and fails if a wheel ever leaves the street. Use `node tests/street-guard.mjs 2000` for a longer run. The motorcycle tests run over all of them, or over one with `BIKE=sport`.
 
 Use `node tests/directory.mjs --all` to check search, labels and land routes to the academic stops. With the dev server on port 5174, `node tests/directory-ui.mjs` exercises the map controls on desktop and touch screens.
 

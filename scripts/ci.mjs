@@ -45,8 +45,6 @@ const full='world film portable directory perf '+client;
 // First matching rule per path. Unclassified files (including new CI or
 // configuration) run everything. A mixed PR gets the union, never just one.
 const rules=[
-  // Local browser exercises. Editing just these scripts needs no CI suite.
-  [/^tests\/(vehicle-radio|climate-ui|riding-ui)\.mjs$/, ''],
   [/^devtool\/perf\/.*\.md$/, ''],
   [/^devtool\/perf\//, 'perf'],
   [/^(docs\/(watch\/|reels\.md$)|tests\/(watch|reel)[.-])/, 'film'],

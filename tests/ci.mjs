@@ -199,12 +199,8 @@ test('parallel runners execute each selected check exactly once',()=>{
   assert.equal(testJobs(select(['tests/portable.mjs'])).length,1)
 });
 
-test('radio, climate and riding UI flows stay local even on full runs',()=>{
-  for(const name of ['vehicle-radio','climate-ui','riding-ui']){
-    assert.deepEqual(select(['tests/'+name+'.mjs']),none);
-    assert.ok(!full.browser.split(' ').includes(name))
-  }
-  const mixed=select(['tests/riding-ui.mjs','src/vehicle-radio.js','src/climate.js','src/ride.js']);
+test('vehicle and climate changes retain simulation and layout coverage',()=>{
+  const mixed=select(['src/vehicle-radio.js','src/climate.js','src/ride.js']);
   includes(mixed.node,'climate ride');
   includes(mixed.browser,'vehicle-layout ray-shaders');
   assert.ok(!mixed.portable)

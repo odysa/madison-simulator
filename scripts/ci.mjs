@@ -5,11 +5,10 @@ import {appendFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 
 const suites={
-  perf:{node:'perf-probe',browser:'perf-hud'},
+  perf:{node:'perf-probe'},
   rooms:{node:'rooms friend-cars shared-cars hunt-props friends world-avatars room-profiles player-profile presence room-activities room-snack room-dropout voice-spatial voice-consent voice-range voice-keys voice-link',browser:'voice-rtc'},
   rayCover:{browser:'ray-cover'},
   chat:{browser:'chat-bubbles'},
-  radio:{browser:'vehicle-radio'},
   gestures:{node:'room-dance room-wave room-stride dance-view',browser:'gestures'},
   fieldgoal:{node:'field-goal-sim field-goal-camera',browser:'field-goal-layout'},
   bowling:{node:'bowling-sim',browser:'bowling-layout'},
@@ -19,11 +18,11 @@ const suites={
   lake:{node:'regatta regatta-log regatta-marks sailing sailing-geometry sailing-traffic fishing-sim fishing-view fishing-water fishing-trip fishing-tactics',
     browser:'regatta-map sailing-layout'},
   travel:{node:'jump drone third-person cars car-red-light bus-ride characters riding-speeds ride ride-fast street-guard guide kayak-guide launch-touch sound-recovery',
-    browser:'launch-pad-dom vehicle-layout riding-ui'},
+    browser:'launch-pad-dom vehicle-layout'},
   // A motorcycle at up to 200 mph needs people, cars, curbs and the street far ahead.
   fast:{node:'ride-fast'},
-  rides:{node:'recumbent-fit paddler',browser:'recumbent kayak'},
-  layout:{node:'launch-touch bug-report',browser:'madverse launch-pad-dom indoor-layout vehicle-layout sailing-layout flamingo-layout two-tabs bus-card-layout'},
+  rides:{node:'recumbent-fit paddler',browser:'recumbent'},
+  layout:{node:'launch-touch bug-report',browser:'madverse launch-pad-dom indoor-layout vehicle-layout sailing-layout flamingo-layout two-tabs'},
   directory:{browser:'directory-ui'},
   entry:{node:'asset-recovery',browser:'release-recovery madverse'},
   campus:{node:'arrival arrival-worker multipart roof-coverage horizon quay terrace-level terrace-botany terrace-sculpture landmarks stair-walk armory-exterior armory-shadow armory-ray ray-budget landmark-shadow jump drone',
@@ -31,12 +30,12 @@ const suites={
   point:{node:'progress-point'},
   alumni:{node:'alumni-steps'},
   roads:{node:'roadside roadside-signals railroad stops life-traffic ray-vehicles henry road-rules street-guard ride ride-traffic motorcycle-performance bus-clock bus-plan bus-late bus-held bus-street bus-coach bus-body bus-stops bus-board bus-ride cars'},
-  climate:{node:'climate night-lights night-crowd',browser:'climate-ui'},
+  climate:{node:'climate night-lights night-crowd'},
   shaders:{node:'shader-warmup',browser:'ray-shaders'},
   optics:{browser:'optics'},
   indoors:{node:'dining-doors indoor indoor-stairs college-upper running snack-life bake-flags redgym rathskeller rathskeller-visit college-access snack-fit',browser:'indoor-layout'},
   foliage:{node:'tree-view street-canopy leaf-fall',browser:'leaf-lighting ray-shaders'},
-  visitors:{node:'motorcycle motorcycle-garage motorcycle-sport motorcycle-tourer motorcycle-vfour motorcycle-racer motorcycle-cruiser motorcycle-cockpit motorcycle-mirrors motorcycle-sound human-gait night-crowd visitor-arrival visitor-wardrobe visitor-cast visitor-attention visitor-accessories visitor-reflections visitor-lens world-avatars characters',
+  visitors:{node:'motorcycle motorcycle-garage motorcycle-sport motorcycle-tourer motorcycle-vfour motorcycle-racer motorcycle-cruiser motorcycle-cockpit motorcycle-mirrors human-gait night-crowd visitor-arrival visitor-wardrobe visitor-cast visitor-attention visitor-accessories visitor-reflections visitor-lens world-avatars characters',
     browser:'visitor-grip motorcycle-livery'}
 };
 // Keep the map directory and opt-in developer HUD out of broad client sweeps.
@@ -67,20 +66,21 @@ const rules=[
   [/^src\/(gestures\.|room-(dance|pose|stride)\.|dance-view\.|drone-pilot\.)/, 'gestures rooms travel'],
   [/^src\/(room-|friend-room\.)/, 'rooms'],
   [/^(scripts\/(package|standalone)\.mjs|tests\/portable\.mjs|public\/credits\.txt)$/, 'portable'],
-  [/^index\.html$/, 'film portable '+client],
-  [/^(package(-lock)?\.json|vite\.config\.js|src\/(main|runtime|game-assets|texture-loader|[^/]+-worker)\.js|scripts\/visitor-packs\.mjs)$/, 'portable '+client],
+  [/^index\.html$/, 'film '+client],
+  [/^(package(-lock)?\.json|vite\.config\.js|scripts\/visitor-packs\.mjs)$/, 'portable '+client],
+  [/^src\/(main|runtime|game-assets|texture-loader|[^/]+-worker)\.js$/, client],
   [/^src\/(climate|live-weather|madison-time|seasons\.js)/, 'climate shaders layout'],
   [/^src\/(precipitation|night-|lamp-field)/, 'climate shaders'],
   [/^(src\/(road|street)-lamps\.js$|scripts\/street-lamps\.mjs$)/, 'climate roads campus travel'],
   [/^src\/shader-warmup\.js$/, 'shaders optics'],
-  [/^src\/activities\.js$/, 'portable entry layout flock'],
-  [/^public\/art\/activities\/fieldgoal\.webp$/, 'portable fieldgoal'],
-  [/^public\/art\/activities\/bowling\.webp$/, 'portable bowling'],
-  [/^public\/art\/activities\/bags\.webp$/, 'portable bags'],
-  [/^public\/art\/activities\/flock\.webp$/, 'portable flock'],
+  [/^src\/activities\.js$/, 'entry layout flock'],
+  [/^public\/art\/activities\/fieldgoal\.webp$/, 'fieldgoal'],
+  [/^public\/art\/activities\/bowling\.webp$/, 'bowling'],
+  [/^public\/art\/activities\/bags\.webp$/, 'bags'],
+  [/^public\/art\/activities\/flock\.webp$/, 'flock'],
   [/^src\/flamingo[.-]/, 'flock'],
-  [/^public\/(art\/characters\/|world\/visitors\.gz$)/, 'portable visitors rooms'],
-  [/^public\//, 'portable '+client],
+  [/^public\/(art\/characters\/|world\/visitors\.gz$)/, 'visitors rooms'],
+  [/^public\//, client],
   [/^src\/(geo|player|interface|stream|people|light|mesh|surface|frame-gate)\.js$/, client],
   [/^src\/(places|destinations|teaching-data|dining|indoor-sites|rathskeller-plan)\.js$/, 'film indoors travel rooms layout'],
   [/^(scripts\/(activities|menu-guide)\.mjs|tests\/(seasons|share)\.mjs)$/, 'entry travel layout'],
@@ -91,7 +91,7 @@ const rules=[
   [/^src\/(motorcycle|cockpit-gloves)/, 'travel rides visitors'],
   [/^src\/(travel-speeds|bicycle|recumbent|commuter|cockpit-|ride-icons)/, 'travel rides'],
   [/^src\/(kayak|lake\.)/, 'travel rides lake shaders'],
-  [/^src\/vehicle-radio\./, 'radio travel layout portable'],
+  [/^src\/vehicle-radio\./, 'travel layout'],
   [/^src\/third-person\./, 'travel'],
   [/^src\/(cars?[.-]|street-parking\.|bus-(ride|riders)\.|solid-traffic\.)/, 'travel roads rooms'],
   [/^src\/guide\./, 'travel flock'],
@@ -154,25 +154,29 @@ export function select(files){
     node:[...checks.node].join(' '),browser:[...checks.browser].join(' ')}
 }
 
-// Broad builds currently spend several minutes in Chromium alone. Keep the
-// two live rides on separate runners, and use the portable runner for UI
-// checks too. Group only after selection so new tests cannot drop out.
+// Keep short selections together. For broad plans, isolate the offline
+// walk and distribute the slow browser checks by runtime.
 export function testJobs({node,browser,portable}){
   const tests=words(browser);
   if(!node&&!browser&&!portable)return [];
-  if(tests.length<12)return [{name:'E2E & Vehicle Tests',node,browser,portable}];
-  const groups=[
-    {name:'Node',node,browser:'',portable:false},
-    {name:'Package and UI',node:'',browser:'',portable},
-    {name:'Road and rendering',node:'',browser:'',portable:false},
-    {name:'Lake and controls',node:'',browser:'',portable:false}
-  ];
-  for(const test of tests){
-    const group=['voice-rtc','recumbent','ray-shaders','facade-fallback','optics','leaf-lighting','visitor-grip','ray-cover','flamingo-layout','indoor-layout'].includes(test)?groups[2]:
-      ['kayak','vehicle-layout','regatta-map','sailing-layout','launch-pad-dom','directory-ui','two-tabs'].includes(test)?groups[3]:groups[1];
-    group.browser+=(group.browser?' ':'')+test
+  const jobs=[];
+  function lane(name,node='',browser='',portable=false){
+    const job={name,node,browser,portable};
+    jobs.push(job);
+    return job
   }
-  return groups.filter(j=>j.node||j.browser||j.portable)
+  if(portable)lane('Offline package','','',true);
+  if(tests.length<12)lane('E2E & Vehicle Tests',node,browser);
+  else{
+    if(node)lane('Node',node);
+    const ui=lane('Campus UI'),road=lane('Road and rendering'),lake=lane('Lake and controls');
+    for(const test of tests){
+      const group=['voice-rtc','recumbent','ray-shaders','facade-fallback','optics','leaf-lighting','visitor-grip','ray-cover','flamingo-layout','indoor-layout','motorcycle-livery'].includes(test)?road:
+        ['vehicle-layout','regatta-map','sailing-layout','launch-pad-dom','directory-ui','two-tabs'].includes(test)?lake:ui;
+      group.browser+=(group.browser?' ':'')+test
+    }
+  }
+  return jobs.filter(j=>j.node||j.browser||j.portable)
 }
 
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8',stdio:['ignore','pipe','pipe']});

@@ -63,4 +63,4 @@ Use `snapshot()` for recent statistics, `inspectView(8)` for a one-time geometry
 
 ## Verify the profiler
 
-Run `node tests/perf-probe.mjs` for deterministic checks. With the dev server running, use `URL=http://localhost:5173/ node tests/perf-hud.mjs` for the browser check.
+Run `node tests/perf-probe.mjs` for deterministic checks.

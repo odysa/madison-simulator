@@ -91,6 +91,7 @@ export class Cars{
       }
       if(b.age<ASK+ANSWER)return;
       const {unit}=b,car=b.car=fresh(unit,unit);
+      if(this.shared.claim?.found.item===unit)this.shared.claim.car=car;
       this.flow.release(unit);unit.held=false;
       if(unit.mesh)unit.mesh.visible=false;
       car.distance=unit.distance;car.braking=1;
@@ -240,6 +241,8 @@ export class Cars{
   /** Back to the start of a visit. */
   reset(){
     this.callOff();this.near=null;this.thanks=0;
-    this.shared.release();this.drivers.clear()
+    // mode() first detaches the driver, then releases their reservation.
+    if(!this.current)this.shared.release();
+    this.drivers.clear()
   }
 }

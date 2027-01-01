@@ -82,7 +82,18 @@ function caps(m,p,y,village,eagle){
     };
     if(wing){
       const south=t>4,sign=south?1:-1;
-      hipRoof(m,(l+r)/2,0,sign*-3.415,r-l-.364,7.824,height,tint,13,.894);
+      // The local Z axis always points out of the reference wall. The wing
+      // sign selects the gables, not the direction of the main ridge.
+      const mid=(l+r)/2;
+      let depth=0;
+      for(let j=0,k=X.length-1;j<X.length;k=j++){
+        if((X[j]<mid)!==(X[k]<mid)){
+          const at=Z[j]+(mid-X[j])*(Z[k]-Z[j])/(X[k]-X[j]);
+          depth=Math.max(depth,-at);
+        }
+      }
+      if(south||depth<6||depth>11)hipRoof(m,mid,0,-3.415,r-l-.364,7.824,height,tint,13,.894);
+      else hipRoof(m,mid,0,-depth/2,r-l-.364,depth+.76,height,tint,13,.894);
       for(const u of [l+4.227,r-4.227])gable(u,south?t+.119:b-.119,8.456,10.694,height*.889,sign)
     }else{
       const depth=Math.min(-b,7.827);

@@ -1,56 +1,58 @@
 import {PI,TAU} from './geo.js';
+import {hagenah} from './hagenah-site.js';
 import {libraryWest} from './landmark-library-west.js';
 import {librarySouth} from './landmark-library.js';
-import {IRON_SASH,ENAMEL} from './landmark-surfaces.js';
+import {IRON_SASH,ENAMEL,GRANITE,PATINA,BRONZE} from './landmark-surfaces.js';
 import {upperVolumes} from './library-roof.js';
 import {CIVIC_STONE} from './building-masonry.js';
 
-const travertine=0xe2d0b3,granite=0x938f85;
+const travertine=0xe2d0b3;
 
 export {historicalSociety} from './landmark-history.js';
 
-function fountain(m,lod){
-  if(lod===2)return;
-  const X=81.55,Z=178.69,Y=4.677,n=lod===0?40:24;
-  m.at(X,Y,Z);
-  const p=(i,y,r)=>[Math.sin(TAU*i/n)*r,y,Math.cos(TAU*i/n)*r];
-  m.cyl(0,-.682,0,4.827,1.381,0xa39986,n,4.832,0,false);
-  m.cyl(0,-.159,0,4.938,.199,0xc6b9a3,n,4.938,0,false);
-  // Keep just the exposed waterline. The underside is below ground.
-  for(let i=0;i<n;i++)m.tri([0,.026,0],p(i,.026,4.413),p(i+1,.026,4.413),0x6098a4);
+export function fountain(m,lod){
+  const {x,y,z,radius,water}=hagenah;
+  m.at(x,y,z);
+  if(lod===2){
+    // A single, bevel-free silhouette at skyline scale.
+    m.cyl(0,.18,0,radius,.5,0x874e48,13,4.65,GRANITE);
+    m.at();return
+  }
+  const n=lod?32:64;
+  const point=(i,r,h)=>[Math.sin(TAU*i/n)*r,h,Math.cos(TAU*i/n)*r];
+  // Turn the stepped profile with a bevel and dark mortar joints.
+  const rim=lod===0?[[radius,-.16],[radius,.085],[4.859,.107],[4.649,.111],
+    [4.649,.399],[4.612,.43],[4.285,.43],[4.285,.15]]:
+    [[radius,-.16],[radius,.106],[4.649,.11],[4.649,.43],[4.285,.43],[4.285,.15]];
   for(let i=0;i<n;i++){
-    const j=i+.997;
-    const co=i%2?0xd7cbb9:0xe3d8c2;
-    m.quad(p(i,-.074,4.997),p(j,-.074,4.997),p(j,.132,4.997),p(i,.132,4.997),co);
-    m.quad(p(i,.132,4.997),p(j,.132,4.997),p(j,.132,4.212),p(i,.132,4.212),co);
-    m.quad(p(i,.132,4.212),p(j,.132,4.212),p(j,-.232,4.212),p(i,-.232,4.212),0xbeb6a2);
-    m.quad(p(i,-.075,4.999),p(j,-.075,4.999),p(j,-.062,4.799),p(i,-.062,4.799),granite)
+    const block=Math.floor(i*16/n),color=[0x884f49,0x824b45,0x90534c,0x804643][block%4];
+    // Continuous block coordinates let the shader integrate the thin
+    // joints over a pixel instead of drawing subpixel sliver triangles.
+    const strip=(u,v,c)=>m.quad(point(i,...u),point(i+1,...u),point(i+1,...v),
+      point(i,...v),c,GRANITE-.25,16/n,1,i*16/n);
+    for(let k=1;k<rim.length;k++)strip(rim[k-1],rim[k],color);
+    // Exposed inner edge of the water is hidden in the granite profile.
+    m.tri([0,water,0],point(i,4.29,water),point(i+1,4.29,water),0x798379,hagenah.tile);
+    strip([hagenah.apron,.024],[4.85,.028],block%2?0xada299:0xb4a89e);
+    strip([hagenah.apron,-.12],[hagenah.apron,.024],0x9c9180);
   }
-  m.cyl(0,.237,0,.982,.504,0x737b70,16,.781);
-  m.cyl(0,.521,0,.891,.136,0x988c76,16);
-  const jets=lod===0?16:8;
-  // Static parabolic jets, each broken into a catchlight and a shaded edge.
-  for(let j=0;j<jets;j++){
-    m.at(X,Y,Z,TAU*j/jets);
-    const hi=j%2===0,end=hi?2.742:3.584;
-    const v=t=>[0,.606*(1-t)+(hi?1.828:1.114)*4*t*(1-t),.618+(end-.618)*t];
-    // A pair of narrow crossed ribbons keeps the parabolic glint and
-    // its cool underside legible at subpixel width without little cylinders.
-    const count=lod===0?9:6;
-    for(let i=0;i<count;i++){
-      const [,a,b]=v(i/count),[,c,d]=v((i+1)/count);
-      const r=i>count*.62?.029:.021;
-      m.quad([-r,a,b],[r,a,b],[r,c,d],[-r,c,d],hi?0xd0eff3:0xadd5dc);
-      m.quad([0,a-r,b],[0,a+r,b],[0,c+r,d],[0,c-r,d],0xbad5df)
-    }
-    if(lod===0){
-      const point=i=>[.185*Math.sin(i*TAU/7),.032,end+.264*Math.cos(i*TAU/7)];
-      for(let i=0;i<7;i++)m.tri([0,.061,end],point(i),point(i+1),0xd2efed);
-      m.cyl(0,.635,.605,.073,.189,0x827562,5,.073,ENAMEL,false)
+  const seg=lod?10:12,cast=0x4c4738;
+  const profile=[[.232,.21],[.232,.33],[.109,.52],[.32,.576],
+    [.349,.614],[.341,.651],[.213,.71],[.078,.732],[.064,.865],[.072,hagenah.nozzle]];
+  for(let i=1;i<profile.length;i++){
+    const [a,h]=profile[i-1],[b,t]=profile[i];
+    m.cyl(0,(h+t)*.5,0,a,t-h,cast,seg,b,i>6?BRONZE:PATINA,false)
+  }
+  if(!lod)for(let j=0;j<16;j++){
+    m.at(x,y,z,TAU*j/16);
+    const root=[0,.727,.102],tip=[0,.659,.361],rib=[0,.733,.248];
+    for(const side of [-1,1]){
+      const edge=[side*.046,.687,.256];
+      m.tri(root,edge,rib,0x635840,PATINA);
+      m.tri(rib,edge,tip,0x60543d,PATINA)
     }
   }
-  m.at(X,Y,Z);
-  m.cyl(0,1.613,0,.11,2.252,0xc7e4e8,7,.032)
+  m.at()
 }
 
 export function library(m,b,w,lod){

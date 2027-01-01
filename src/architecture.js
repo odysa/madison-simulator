@@ -1,3 +1,4 @@
+import {flattenToWall} from './building-morph.js';
 import {ecbId,skywalkId} from './ecb-site.js';
 import {engineeringCenters,engineeringBridge} from './ecb-building.js';
 import {highlandLink} from './highland-link.js';
@@ -70,11 +71,13 @@ import {witte} from './landmark-witte.js';
 import {universitySquare} from './landmark-university-square.js';
 
 import {streetBuilding as dressed} from './street-kit.js';
+import {slopeSurvey,slopeWindowBand} from './slope-windows.js';
 import {streetSpec} from './street-specs.js';
 import {libraryId} from './library-site.js';
 import {ovation} from './landmark-ovation.js';
 import {overture} from './landmark-overture.js';
 import {markWindows} from './shop-windows.js';
+import {dressWindows} from './window-programs.js';
 import {frances,gritty} from './frances.js';
 import {globe} from './landmark-globe.js';
 import {luther} from './landmark-luther.js';
@@ -206,6 +209,14 @@ function useCustomFace(id,x,z){
 }
 
 export function building(m,b,w,lod){
+  const start=m.tile.length;
+  const result=buildFacade(m,b,w,lod);
+  // Custom buildings return early. Encode the surveyed room program on
+  // their finished panes too, keeping the tenant's fractional tile tag.
+  if(lod<2)dressWindows(m,b[0],start,b[3]);
+  return result
+}
+function buildFacade(m,b,w,lod){
   const [id,name,kind,y,defaultH,defaultN,rings,,roof]=b;
   m.at();
   m.warmMasonry=redBrick.has(id);
@@ -270,6 +281,7 @@ export function building(m,b,w,lod){
   const [h,n,offset,unit]=profile[id]||[rise?.[0]??defaultH,rise?.[1]??defaultN,.28,style.unit];
   const top=y+h,base=y+offset,simple=lod===2,near=lod===0;
   const modern=window===2,decorated=historic||hasLandmark(id);
+  const graded=slopeSurvey(id);
   const baseTint=tile===7?0xd7bc9c:0xcac1b1;
   const roofColor=home?0x9a9289:0xc6bdb3;
   if(id===37965574)pyleRoof(m,b);
@@ -304,22 +316,29 @@ export function building(m,b,w,lod){
       if(id===37965212&&p===rings[0]&&i===14){slichter(m,b,w,lod);continue}
       if(id===173709889&&p===rings[0]&&dejopeFront(m,b,i/2,lod))continue;
       if(langdon&&p===rings[0]&&langdon(m,b,w,i/2))continue;
+      let trimStart=m.pos.length;
       let floor=Math.min(w.altitude(x,z),w.altitude(X,Z),w.altitude(midX,midZ),base)-.91;
       const wall=(lo,hi,co,mt,rep=3,out=0)=>{
         let u=x+nx*out,v=z+nz*out,U=X+nx*out,V=Z+nz*out;
         m.quad([u,lo,v],[U,lo,V],[U,hi,V],[u,hi,v],co,mt,a/rep,(hi-lo)/rep)
       };
-      if(small||a<2.22||(id===37751417&&midZ>98.9)){
+      if(small||a<2.22||simple&&graded&&p.length>96&&a<4.62||(id===37751417&&midZ>98.9)){
         wall(floor,top,tint,tile,tile===7?2.22:3.4);
       }else{
         const count=Math.max(1,Math.round(a/unit)),A=[x,z],B=[X,Z];
         const material=100+tile*4+window;
-        if(simple&&!decorated){
+        if(graded&&simple&&p.length>96&&base-floor<=4.1){
+          slopeWindowBand(m,w,A,B,base,top,tint,material,count,n,0,null,null,floor);
+          continue;
+        }
+        if(!graded&&simple&&!decorated){
           windowBand(m,A,B,floor,top,tint,material,count,n);
           continue;
         }
         if(base-floor>4.1&&a>5.31){
-          windowBand(m,A,B,floor,base,shade(tint,.76),100+tile*4,count,Math.max(1,Math.round((base-floor)/3.89)));
+          const lower=Math.max(1,Math.round((base-floor)/3.89));
+          if(graded)slopeWindowBand(m,w,A,B,floor,base,shade(tint,.76),100+tile*4,count,lower);
+          else windowBand(m,A,B,floor,base,shade(tint,.76),100+tile*4,count,lower);
         }else wall(floor,base,baseTint,9,3.15);
         const entry=p===rings[0]&&frontage?.entry===i;
         const cut=entry&&entryCut;
@@ -330,12 +349,15 @@ export function building(m,b,w,lod){
         if(inset||cut){
           const clear=cut?Math.ceil((cut.y+3.48)*n/(top-base)):0;
           const rows=Math.min(n,Math.max(clear,academic&&(byStreet||entry||a>17)?2:1));
-          streetWindows(m,x,z,Math.atan2(dz,dx),a,base,top,tint,tile,window===3?0:window,count,n,rows,cut||entry)
-        }else if(redBrick.has(id)&&n>1&&window===3){
+          if(graded)slopeWindowBand(m,w,A,B,base,top,tint,material,count,n,rows,cut||entry,streetWindows);
+          else streetWindows(m,x,z,Math.atan2(dz,dx),a,base,top,tint,tile,window===3?0:window,count,n,rows,cut||entry)
+        }else if(graded)slopeWindowBand(m,w,A,B,base,top,tint,material,count,n);
+        else if(redBrick.has(id)&&n>1&&window===3){
           const div=top-(top-base)/n;
           windowBand(m,A,B,base,div,tint,128,count,n-1);
           windowBand(m,A,B,div,top,tint,131,count,1)
         }else windowBand(m,A,B,base,top,tint,material,count,n);
+        trimStart=m.pos.length;
         if(near&&!cut&&a>3.88&&historic&&n>0){
           // Extruded jambs and projecting sills on the historic low floors.
           const rows=Math.min(n,3),H=(top-base)/n;
@@ -359,6 +381,8 @@ export function building(m,b,w,lod){
           }
         }
       }
+      if(near)flattenToWall(m,trimStart,x,z,nx,nz);
+      trimStart=m.pos.length;
       if(a>1.1&&(near||decorated&&!simple)){
         wall(top-.46,top-.28,0x84776b,0,1,.048);
         wall(top-.28,top+.12,tile===7?0xb4866f:0xe4d9c7,0,1,.107);
@@ -367,6 +391,7 @@ export function building(m,b,w,lod){
           wall(base-.08,base+.14,0xb8aa99,0,1,.066);
           if(historic&&n>1)wall(base+(top-base)/n-.11,base+(top-base)/n+.114,0xdbc6a9,0,1,.072);
         }
+        if(!decorated||lod===1)flattenToWall(m,trimStart,x,z,nx,nz,top);
       }
     }
   }

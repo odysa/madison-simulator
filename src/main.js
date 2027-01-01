@@ -68,7 +68,10 @@ const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
 let seen,stored={};
 try{stored=JSON.parse(seen=localStorage.getItem(prefs))||{}}catch{}
 const link=new URLSearchParams(location.search);
-let pendingPerf=profiling&&link.get('perf')==='1';
+const linkOtel=link.get('otel');
+const linkOtelEndpoint=linkOtel&&/^https?:\/\//i.test(linkOtel)?linkOtel:'';
+let pendingPerf=profiling&&(link.get('perf')==='1'||stored.perfHud===true);
+let perfLoading=null;
 // Saves from before the time of day had more than two choices.
 const savedTime=choice(TIMES,stored.time??(stored.afternoon===true?'afternoon':undefined),DEFAULT_CLIMATE.time);
 const savedSeason=choice(SEASONS,stored.season,DEFAULT_CLIMATE.season),savedWeather=choice(WEATHERS,stored.weather,DEFAULT_CLIMATE.weather);
@@ -107,7 +110,10 @@ const settings={
   driverView:stored.driverView===true,
   bike:bikeOf(isBike(link.get('bike'))?link.get('bike'):stored.bike).id,
   bgVolume:Number.isFinite(stored.bgVolume)?clamp(stored.bgVolume,0,1):1,
-  voiceVolume:Number.isFinite(stored.voiceVolume)?clamp(stored.voiceVolume,0,2):1
+  voiceVolume:Number.isFinite(stored.voiceVolume)?clamp(stored.voiceVolume,0,2):1,
+  perfHud:link.get('perf')==='1'||stored.perfHud===true,
+  otelEnabled:!!linkOtel||stored.otelEnabled===true,
+  otelEndpoint:linkOtelEndpoint||(typeof stored.otelEndpoint==='string'?stored.otelEndpoint:'')
 };
 const climate=new ClimateSession(settings,()=>updateScenery());
 // Which of the two baked lights suits the sun. Invitations and older saves use it.
@@ -427,6 +433,33 @@ function screen(to,{unavailable=false}={}){
   if(to==='game'){if(!flying())race?.resume();flock?.refresh();telemetry(true)}
   if(!queued)queued=requestAnimationFrame(update)
 }
+async function ensurePerf(){
+  if(!profiling||!game?.renderer)return null;
+  if(game.perf)return game.perf;
+  if(perfLoading)return perfLoading;
+  perfLoading=(async()=>{
+    const {attach}=await import('../devtool/perf/index.js');
+    const probe=attach(game,atlas,{
+      otelEnabled:settings.otelEnabled,
+      otelEndpoint:settings.otelEndpoint,
+    });
+    const prevOnHud=probe.onHudVisibility;
+    probe.onHudVisibility=visible=>{
+      prevOnHud?.(visible);
+      if(settings.perfHud!==visible){
+        settings.perfHud=visible;
+        panel.querySelector('[data-do="perf"]')?.setAttribute('aria-checked',String(visible));
+        persist();
+      }
+    };
+    if(pendingPerf||settings.perfHud){
+      pendingPerf=false;
+      probe.setMode('full');
+    }
+    return probe;
+  })().finally(()=>{perfLoading=null});
+  return perfLoading;
+}
 async function prepare(startsInside=!!initialVisit){
   if(booting)return booting;
   booting=(async()=>{
@@ -442,12 +475,8 @@ async function prepare(startsInside=!!initialVisit){
         onTarget:p=>target(p),
         onPeer:peer=>{atlas.close();popup('friends');friends.meet(peer.id).catch(()=>friends.note('Could not reach this spot.'))}
       });
-      // Keep the dynamic import behind a build-time condition. Otherwise Vite
-      // can extract the profiler stylesheet into the public game's CSS.
-      if((import.meta.env.DEV||import.meta.env.MODE==='perf')&&game.renderer?.getContext){
-        const {attach}=await import('../devtool/perf/index.js');
-        attach(game,atlas);
-        if(pendingPerf){pendingPerf=false;game.perf.setMode('full')}
+      if(profiling&&(pendingPerf||settings.perfHud||settings.otelEnabled)){
+        await ensurePerf();
       }
       friends=game.friends=new Friends({
         game,atlas,saveName,activity,ready:leaveVehicle,voiceVolume:settings.voiceVolume,
@@ -504,6 +533,10 @@ async function prepare(startsInside=!!initialVisit){
       });
       enablePad($('#stick'),player,activity);
       rayOptions();
+      if(import.meta.env.MODE==='lab')globalThis.__lightLab.attach(game,{
+        state,player,settings,friends,mode,view:()=>view,
+        refresh:()=>{telemetry();atlas.projectLabels(game.camera,state,!game.interior)}
+      });
       if(import.meta.env.DEV)window.tour={game,state,player,atlas,guide,race,flock,friends,counters,indoors,enter,travel,settings,audio,view:()=>view};
     }catch(err){problem=err;console.error(err)}
   })();
@@ -762,7 +795,7 @@ function playLocal(id){
 function playPool(){
   if(view!=='game'||!indoors.nearTable())return;
   stop();view='pool';
-  pool??=new PoolSession({audio,mute:()=>dispatch('sound'),reduce:()=>settings.reduce,leave:()=>screen('game')});
+  pool??=new PoolSession({game,audio,mute:()=>dispatch('sound'),reduce:()=>settings.reduce,leave:()=>screen('game')});
   if(import.meta.env.DEV)game.pool=pool;
   try{pool.open();track('minigame_opened',{game:'pool'})}
   catch(err){
@@ -1246,14 +1279,21 @@ function physics(now){
 function update(){
   queued=0;
   if(!active()||document.hidden)return;
+  if(import.meta.env.MODE==='lab'&&globalThis.__lightLab?.hold&&view==='game'){
+    lastDraw=lastTick=performance.now();
+    queued=requestAnimationFrame(update);
+    return
+  }
   const now=performance.now(),ms=now-lastDraw;
   const perf=profiling&&game?.perf?.active?game.perf:null;
   perf?.noteRaf(now);
   const simT0=perf?performance.now():0;
+  const tickInterval=lastTick>0?now-lastTick:16.67;
   physics(now);
   if(!active())return;
   friends.gestures.tick();
   const simMs=perf?performance.now()-simT0:0;
+  perf?.noteTick(simMs,tickInterval);
   let uiMs=0;
   if(now-lastInfo>65){
     const uiT0=perf?performance.now():0;
@@ -1391,7 +1431,7 @@ async function save(){
   if(view!=='photo'||save.busy)return;
   save.busy=true;
   try{
-    if(game.rays.enabled)await game.rays.ready();
+    if(game.rays.enabled)await Promise.all([game.rays.ready(),game.native?.optics.rays.prepare()]);
     if(view!=='photo')return;
     const line=game.fishing.line;
     const subject=game.fishing.photoCatch&&line.phase==='landed'?
@@ -1521,6 +1561,32 @@ function dispatch(what){
       const reduce=!settings.reduce;
       catchUp();settings.reduce=reduce;motion();persist();break
     }
+    case 'perf':{
+      settings.perfHud=!settings.perfHud;
+      panel.querySelector('[data-do="perf"]')?.setAttribute('aria-checked',String(settings.perfHud));
+      persist();
+      if(settings.perfHud){
+        pendingPerf=true;
+        if(game)ensurePerf().then(p=>p?.setMode('full'));
+      }else{
+        pendingPerf=false;
+        game?.perf?.setMode('off');
+      }
+      break
+    }
+    case 'otel':{
+      settings.otelEnabled=!settings.otelEnabled;
+      panel.querySelector('[data-do="otel"]')?.setAttribute('aria-checked',String(settings.otelEnabled));
+      const otelRow=panel.querySelector('.otel-row');
+      if(otelRow)otelRow.hidden=!settings.otelEnabled;
+      persist();
+      if(settings.otelEnabled){
+        if(game)ensurePerf().then(p=>p?.setOtel(true,settings.otelEndpoint));
+      }else{
+        game?.perf?.setOtel(false,settings.otelEndpoint);
+      }
+      break
+    }
     case 'dismiss':case 'resume':dismiss();break;
     case 'close':if(panelName!=='character'||saveName())dismiss(false,true);break;
     case 'sound':audio.toggle();sound();persist();break;
@@ -1608,6 +1674,17 @@ panel.addEventListener('change',e=>{
   if(e.target.id==='quality'){
     settings.quality=savedQuality=e.target.value;persist();game?.apply();rayOptions()
   }
+  if(e.target.id==='otel-endpoint'){
+    settings.otelEndpoint=e.target.value.trim();
+    if(settings.otelEndpoint&&!settings.otelEnabled){
+      settings.otelEnabled=true;
+      panel.querySelector('[data-do="otel"]')?.setAttribute('aria-checked','true');
+    }
+    persist();
+    if(game&&(settings.otelEnabled||game.perf)){
+      ensurePerf().then(p=>p?.setOtel(settings.otelEnabled,settings.otelEndpoint));
+    }
+  }
 });
 $('#zoom').addEventListener('input',e=>setZoom(e.target.value));
 canvas.addEventListener('wheel',e=>{
@@ -1622,8 +1699,14 @@ window.addEventListener('keydown',e=>{
     if(e.repeat||e.isComposing||e.target instanceof HTMLInputElement||
       e.target instanceof HTMLTextAreaElement||e.target.isContentEditable)return;
     e.preventDefault();
-    if(game?.perf)game.perf.cycle();
-    else pendingPerf=!pendingPerf;
+    if(game?.perf){
+      game.perf.cycle();
+    }else if(game){
+      settings.perfHud=true;pendingPerf=true;persist();
+      ensurePerf().then(p=>p?.setMode('full'));
+    }else{
+      pendingPerf=!pendingPerf;settings.perfHud=pendingPerf;persist();
+    }
     return
   }
   if(e.ctrlKey||e.metaKey||e.altKey||view==='loading'||view==='pool'||gameIds.includes(view)||e.defaultPrevented)return;

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Madverse · Campus route · 4K</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111816;color:#f4f3e6;font:15px system-ui}
+header,footer{display:flex;gap:1rem;align-items:center;padding:.7rem 2vw;flex-wrap:wrap}
+h1{font-size:1.1rem;margin:0 auto 0 0}button,a{font:inherit;border:0;border-radius:6px;background:#28433b;color:inherit;text-decoration:none;padding:.45em .9em;cursor:pointer}button{background:#eacf89;color:#222}button:disabled{opacity:.65}
+#stage{width:100%;height:65vh;position:relative;overflow:hidden;background:#050707}
+iframe{position:absolute;top:50%;left:50%;border:0;transform-origin:center}
+pre{margin:0 2vw;font:13px/1.55 monospace;white-space:pre-wrap}
+output{color:#f6d981}small{color:#b7c4c2}
+pre{overflow-wrap:anywhere}
+</style>
+<header><h1>Madverse · Campus route · 4K</h1><a href="?renderer=webgl2">WebGL 2</a><a href="?renderer=webgpu">WebGPU</a><button id="run">Run five views</button></header>
+<div id="stage"><iframe title="Lighting Lab"></iframe></div>
+<footer><output id="note">Start exploring, then run the sweep.</output><small>Uncapped · High · 1× · RT off · Sunny · 09:00 · 2 s warm-up · 6 s per view · Keep this tab visible.</small></footer>
+<pre id="results"></pre>
+<script type="module">
+const $=id=>document.getElementById(id);
+const f=document.querySelector('iframe'),stage=$('stage'),run=$('run'),note=$('note'),out=$('results');
+const opts=new URLSearchParams(location.search),gpu=opts.get('renderer')!=='webgl2';
+const size=[3840,2160];
+const scenes={
+  Terrace:'41.15,30.75,359,-6,walk',
+  Lakeshore:'-697,-100.7,289,-2,walk',
+  Bascom:'-226,198,278,5,walk',
+  State:'572,240,270,-5,walk',
+  Mendota:'45.2,2.49,265,-10,walk'
+};
+let visible=true;
+function fit(){
+  const w=size[0]/devicePixelRatio,h=size[1]/devicePixelRatio;
+  f.style.width=w+'px';f.style.height=h+'px';
+  f.style.transform='translate(-50%, -50%) scale('+Math.min(stage.clientWidth/w,stage.clientHeight/h)+')';
+}
+fit();addEventListener('resize',fit);
+f.src='./lighting-lab.html?uncapped=1&resolution=4k&renderer='+(gpu?'webgpu':'webgl2')+'&quality=high&rt=off';
+document.addEventListener('visibilitychange',()=>{if(document.hidden)visible=false});
+const tick=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve(performance.now())));
+const rnd=x=>Math.round(x*100)/100;
+run.onclick=async()=>{
+  run.disabled=true;out.textContent='';visible=!document.hidden;
+  const win=f.contentWindow,api=win.madison,g=win.__lightLab?.game;
+  try{
+    if(!api||!g)throw Error('Start exploring first.');
+    if(!!g.native!==gpu||g.software||g.q!==2)throw Error('Unexpected backend, quality or scale.');
+    await api.lights({hour:9,weather:'sunny',bloom:true});
+    fit();await tick();await tick();
+    for(const [scene,where] of Object.entries(scenes)){
+      note.textContent=size.join(' × ')+' · '+scene+' · warming up';
+      await api.go(where,{view:0,freeze:false});
+      const warm=performance.now();while(await tick()-warm<2000){}
+      const check=()=>{
+        const image=g.optics.image,st=api.stats();
+        if(!visible||!st.uncapped||g.settings.rays!=='off'||st.animation!=='live'||st.softwareHint||g.q!==2||
+           !image||image.width!==size[0]||image.height!==size[1]||
+           st.resolution.join()!==size.join()||
+           !!g.native!==gpu||g.native?.errors?.length||f.contentWindow.__lightLab?.game!==g)
+           throw Error('Invalid sample. Check foreground, target and device. '+JSON.stringify(st));
+      };
+      check();note.textContent=size.join(' × ')+' · '+scene+' · measuring';
+      const start=await tick(),first=g.frame,firstSubmit=g.native?.frames,ts=[];
+      let calls=0,triangles=0;
+      let last=first,prior=start,now=start,callbacks=0;
+      while(now-start<6000){
+        now=await tick();callbacks++;
+        if(g.frame!==last){
+          ts.push(now-prior);prior=now;last=g.frame;
+          calls+=g.renderer.info.render.calls;
+          triangles+=g.renderer.info.render.triangles;
+        }
+      }
+      check();
+      if(last-first<5||last-first!==ts.length||!calls||!triangles||(gpu&&g.native.frames-firstSubmit!==ts.length))throw Error('Frame counter drift');
+      ts.sort((a,b)=>a-b);
+      const pct=p=>rnd(ts[Math.ceil(p*ts.length)-1]);
+      out.textContent+=JSON.stringify({backend:api.stats().backend,scene,target:[g.optics.image.width,g.optics.image.height],
+        q:g.q,scale:1,rt:g.settings.rays,bloom:true,samples:g.optics.samples,
+        frames:last-first,ms:rnd(now-start),fps:rnd(1000*(last-first)/(now-start)),raf:rnd(1000*callbacks/(now-start)),
+        p50:pct(.5),p95:pct(.95),over25:ts.filter(x=>x>25).length,over50:ts.filter(x=>x>50).length,
+        calls:rnd(calls/ts.length),triangles:Math.round(triangles/ts.length)})+'\n';
+    }
+    note.textContent='Complete · frames counted over wall time';
+  }catch(e){note.textContent=e.message}
+  finally{try{api?.freeze(true)}catch{}run.disabled=false}
+};
+</script>
+</html>

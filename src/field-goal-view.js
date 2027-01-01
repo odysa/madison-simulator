@@ -1,3 +1,5 @@
+import {ActivitySurface} from './native-activity.js';
+import {bindFieldGoal} from './native-field-goal.js';
 import * as T from 'three';
 import {materials} from './field-goal-materials.js';
 import {stadium} from './field-goal-stadium.js';
@@ -146,16 +148,18 @@ function circle(view,sim,b,reduced){
 export class FieldGoalView{
   constructor(game){
     this.game=game;
-    const r=this.renderer=game.renderer;
-    this.original={size:r.getSize(new T.Vector2()),viewport:r.getViewport(new T.Vector4()),
+    const r=this.renderer=game.native?new ActivitySurface(game.native):game.renderer;
+    this.original=game.native?null:{size:r.getSize(new T.Vector2()),viewport:r.getViewport(new T.Vector4()),
       clip:r.getScissor(new T.Vector4()),scissor:r.getScissorTest(),target:r.getRenderTarget(),auto:r.autoClear};
     this.camera=new T.PerspectiveCamera(52,1,.035,230);
     this.scene=new T.Scene();
     this.viewport=new T.Vector4();
     this.dots=sight();this.flags=ribbons();
-    this.scene.add(sky(game),this.dots,this.flags);
+    const dome=sky(game);
+    this.scene.add(dome,this.dots,this.flags);
     this.paint=materials(game);
     this.meshes=stadium(this.scene,this.paint);
+    if(game.native)bindFieldGoal(this,dome);
     this.width=this.height=1
   }
   resize(field){
@@ -235,6 +239,7 @@ export class FieldGoalView{
     this.origin=position(this.camera,b.x,b.y,b.z);
     this.reticle=position(this.camera,target(sim.round,sim.shot.aim),6.425,0);
     this.base=position(this.camera,0,BAR,0);
+    if(this.game.native)return r.render(this.scene,this.camera,this.viewport);
     r.info.reset();
     try{
       r.autoClear=true;r.setRenderTarget(null);r.setScissorTest(false);
@@ -252,9 +257,12 @@ export class FieldGoalView{
     });
     for(const g of geometry)g.dispose();
     this.paint.dispose();
-    r.setSize(old.size.x,old.size.y,false);
-    r.setViewport(old.viewport);r.setScissor(old.clip);r.setScissorTest(old.scissor);
-    r.setRenderTarget(old.target);
+    if(this.game.native)r.dispose();
+    else{
+      r.setSize(old.size.x,old.size.y,false);
+      r.setViewport(old.viewport);r.setScissor(old.clip);r.setScissorTest(old.scissor);
+      r.setRenderTarget(old.target);
+    }
     this.game.optics?.temporal?.reset();this.game.optics?.rays?.reset();
     this.game.force=true
   }

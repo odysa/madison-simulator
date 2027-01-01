@@ -1,4 +1,5 @@
 import {execFileSync} from 'node:child_process';
+import {lightingLab} from './devtool/lab/vite-plugin.mjs';
 import {defineConfig} from 'vite';
 import {visitorAssets} from './scripts/visitor-packs.mjs';
 import {perfDevtoolPlugin} from './devtool/perf/vite-plugin.mjs';
@@ -14,11 +15,12 @@ function buildMeta(){
   }
 }
 
-export default defineConfig({
+export default defineConfig(({mode})=>({
   base:'./',
   define:buildMeta(),
-  plugins:[visitorAssets(),perfDevtoolPlugin()],
+  plugins:[visitorAssets(),perfDevtoolPlugin(),mode==='lab'&&lightingLab()],
   build:{
+    outDir:mode==='lab'?'dist-lab':'dist',
     // A player can cross the lake while a new release removes old chunk
     // URLs. Keep room and serving code with the running client. Their
     // textures, lighting and generated geometry are still on demand.
@@ -29,4 +31,4 @@ export default defineConfig({
     chunkSizeWarningLimit:1150,
     target:'es2022',
   }
-});
+}));

@@ -85,7 +85,8 @@ test('shared paths select both sides; multiple inputs deduplicate work',()=>{
   for(const name of ['rathskeller-bake','redgym-bake','redgym-rays','college-bake','college-upper-bake','college-sight'])
     includes(select(['tests/'+name+'.mjs']).node,'bake-flags');
   const trees=select(['src/foliage.js']);
-  includes(trees.browser,'leaf-lighting ray-shaders');
+  includes(trees.browser,'leaf-lighting lod-fade ray-shaders');
+  includes(trees.node,'tree-swap');
   assert.ok(!trees.portable&&!trees.world&&!trees.film);
   // One file draws the shadows under people and under street furniture.
   includes(select(['src/life-shadows.js']).node,'roadside visitor-cast');
@@ -129,10 +130,10 @@ test('only the map and its directory run the directory check',()=>{
 });
 
 test('profile instrumentation has focused checks',()=>{
-  assert.deepEqual(select(['devtool/perf/probe.js']),{...none,node:'perf-probe'});
+  assert.deepEqual(select(['devtool/perf/probe.js']),{...none,node:'perf-probe perf-otel'});
   assert.deepEqual(select(['devtool/perf/README.md']),none);
   assert(!select(['src/stream.js']).node.split(' ').includes('perf-probe'));
-  includes(full.node,'perf-probe')
+  includes(full.node,'perf-probe perf-otel')
 });
 
 test('every file behind the shared save runs the two-tab checks',()=>{
@@ -209,4 +210,20 @@ test('ordinary client edits do not schedule a standalone release',()=>{
   for(const path of files)assert.equal(select([path]).portable,false,path);
   assert.equal(select([...files,'scripts/package.mjs']).portable,true);
   assert.equal(testJobs(select(files)).length,4)
+});
+
+test('new regression checks follow the relevant changed paths and run once',()=>{
+  for(const path of ['src/geo.js','src/street-house.js','src/street-kit.js'])
+    includes(select([path]).node,'house-entries street-finishes');
+  for(const path of ['src/geo.js','src/roadside.js','src/ground.js'])
+    includes(select([path]).node,'babcock-turning roadside');
+  for(const path of ['src/geo.js','src/lawn-ground.js','src/ground.js','src/roadside.js'])
+    includes(select([path]).browser,'crossing-mask');
+  for(const [kind,list] of Object.entries({node:['house-entries','street-finishes','babcock-turning','stadium','slope-windows','west-shore','quay-west'],browser:['crossing-mask']})){
+    for(const name of list){
+      assert.deepEqual(select(['tests/'+name+'.mjs']),{...none,[kind]:name});
+      const count=testJobs(full).flatMap(j=>j[kind].split(' ')).filter(t=>t===name).length;
+      assert.equal(count,1)
+    }
+  }
 });

@@ -55,6 +55,7 @@ function marineFinish(light){
     float sunlit=visibility(vP,n);
     float shoreLate=lowSun();
     float clear=.0,spec=.0,rough=32.;
+    if(base.r>1.&&base.g>.98&&base.b>.93)base*=.832;
     vec2 uv=vUv;
     vec2 local=vec2(vP.x+vP.z*.733,vP.y+vP.z*.827);
     if(id>0.){
@@ -192,7 +193,11 @@ function marineFinish(light){
       // the woven cloth or erasing seams and competition markings.
       vec3 sailLight=mix(vec3(.743+.367*diffuse*sunlit),
         vec3(.584,.596,.637)+vec3(.478,.352,.187)*diffuse*(.22+.78*sunlit),shoreLate);
-      color=base*sailLight*(.931+.128*cloth-.173*seam);
+      vec3 fabric=base*(.931+.128*cloth-.173*seam);
+      float fabricPeak=max(fabric.r,max(fabric.g,fabric.b));
+      float excess=max(0.,fabricPeak-.89);
+      fabric*=1.-excess*excess/((.066+excess)*max(.001,fabricPeak));
+      color=fabric*sailLight;
       color+=vec3(.088,.067,.049)*rim*sunlit;
     }
     vec3 r=reflect(-v,n);

@@ -13,19 +13,22 @@ const warm=new V(-.461,.838,.334).normalize(),day=new V(.654,.602,.458).normaliz
 // silhouettes. The large campus cascades supply tree and building shade.
 // No cubemap, world pass, screen readback or additional color copy.
 class TableShadow{
-  constructor(side){
-    const depth=new T.DepthTexture(side,side,T.UnsignedShortType);
-    depth.minFilter=depth.magFilter=T.LinearFilter;
-    depth.compareFunction=T.LessEqualCompare;
-    this.map=new T.WebGLRenderTarget(side,side,{
-      magFilter:T.NearestFilter,minFilter:T.NearestFilter,
-      depthTexture:depth,format:T.RedFormat
-    });
+  constructor(side,renderer){
+    this.map=renderer.isNativeGPU?renderer.createSnackShadow(side):this.glMap(side);
     this.camera=new T.OrthographicCamera(-1,1,1,-1,.054,1.484);
     this.center=new V();this.light=new V();
     this.poses=Array.from({length:4},()=>new T.Matrix4());
     this.slope=new T.Vector2();
     this.size=side
+  }
+  glMap(side){
+    const depth=new T.DepthTexture(side,side,T.UnsignedShortType);
+    depth.minFilter=depth.magFilter=T.LinearFilter;
+    depth.compareFunction=T.LessEqualCompare;
+    return new T.WebGLRenderTarget(side,side,{
+      magFilter:T.NearestFilter,minFilter:T.NearestFilter,
+      depthTexture:depth,format:T.RedFormat
+    })
   }
   update(renderer,rig,u,caster){
     if(this.mesh===caster&&this.amount===rig.level&&this.count===rig.portions&&this.loaded===rig.loaded&&
@@ -39,16 +42,21 @@ class TableShadow{
     camera.position.copy(center).addScaledVector(this.light,.773);
     camera.lookAt(center);camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
     u.snackVP.value.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
-    const previous=renderer.getRenderTarget();
-    const face=renderer.getActiveCubeFace(),lod=renderer.getActiveMipmapLevel();
-    try{
-      renderer.setRenderTarget(this.map);
-      renderer.clearDepth();
-      renderer.render(caster,camera)
-    }finally{
-      renderer.setRenderTarget(previous,face,lod)
+    if(renderer.isNativeGPU){
+      if(!this.map.render(caster)){u.shadeStep.value=0;return}
+      u.snackMap.value=this.map
+    }else{
+      const previous=renderer.getRenderTarget();
+      const face=renderer.getActiveCubeFace(),lod=renderer.getActiveMipmapLevel();
+      try{
+        renderer.setRenderTarget(this.map);
+        renderer.clearDepth();
+        renderer.render(caster,camera)
+      }finally{
+        renderer.setRenderTarget(previous,face,lod)
+      }
+      u.snackMap.value=this.map.depthTexture
     }
-    u.snackMap.value=this.map.depthTexture;
     u.shadeStep.value=1/this.size;
     u.shadePitch.value=2/(this.size*camera.zoom);
     this.mesh=caster;this.amount=rig.level;this.count=rig.portions;this.loaded=rig.loaded;
@@ -159,10 +167,11 @@ export class SnackPaint{
     pointOnHand(u.holdPoints.value[1],rig,2,spec.side)
   }
   project(renderer,rig,caster){
-    if(!renderer.isWebGLRenderer)return;
-    this.shadow??=new TableShadow(this.size);
+    if(!renderer.isWebGLRenderer&&!renderer.isNativeGPU)return;
+    this.shadow??=new TableShadow(this.size,renderer);
     const {u,cascades}=this;
     this.shadow.update(renderer,rig,u,caster);
+    if(renderer.isNativeGPU)return;
     // A direct interior start has never allocated the outdoor framebuffers.
     // WebGL validates all active comparison samplers even when their branch
     // is skipped. Bind the valid local depth texture for those unused slots.

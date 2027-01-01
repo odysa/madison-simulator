@@ -25,14 +25,31 @@ void main(){
   float strip=step(.5,tile);
   float reach=6.27+highQuality*1.54+strip*1.17;
   float d=distance(center,cameraPosition);
-  life=1.-smoothstep(reach*.393,reach,d);
-  if(life<.063){gl_Position=vec4(0.,0.,2.,1.);return;}
+  bool extended=tile<-.5;
+  life=extended?1.-smoothstep(50.,59.,d):1.-smoothstep(reach*.393,reach,d);
+  if(life<(extended?.001:.063)){gl_Position=vec4(0.,0.,2.,1.);return;}
   vec3 p=(instanceMatrix*vec4(position,1.)).xyz;
   shape=tile;
   blade.xy=vec2(uv.x,(.054+.887*uv.y+4.-tile)*.25);
   float foot=mix(-.012,-.026,strip);
   float phase=1.78*time+p.x*1.62+p.z*2.28;
   float air=sin(phase)+.36*sin(phase*2.613);
+  if(extended){
+    // Long-range roots are already fitted to the ground triangle. The
+    // short turf's height atlas covers only the immediate neighbourhood.
+    p=mix(center,p,life);
+    if(tile> -1.5)p.y=mix(p.y,center.y,.58*climate.z);
+    tip=clamp(position.y,0.,1.);
+    p.xz+=vec2(.014,.008)*air*tip*tip*life*instanceMatrix[1].y;
+    vN=normalize(mat3(instanceMatrix)*normal+vec3(0.,.27,0.));
+    if(tile> -1.5){
+      vec3 up=normalize(cross(instanceMatrix[2].xyz,instanceMatrix[0].xyz));
+      vN=normalize(mix(vN,up,.54+.39*smoothstep(3.,14.,d)));
+    }
+    vColor=tint*instanceColor;blade.z=0.;vP=p;
+    gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+    return;
+  }
   // Deep snow buries the shoots.
   float growth=life*instanceMatrix[1].y*(1.-.93*smoothstep(.25,.8,climate.z));
   p.xz+=vec2(.009,.004)*air*uv.y*uv.y*growth;

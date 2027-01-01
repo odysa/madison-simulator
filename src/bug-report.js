@@ -129,7 +129,7 @@ export function formatBugReport(info,{description='',screenshotReady=true,mac=fa
     `- **Scene:** season=\`${seasonText}\`, weather=\`${weatherText}\`, time=\`${timeText}\`, summerPiers=\`${cfg.summerPiers===false?'off':'on'}\``,
     `- **Graphics:** quality=\`${cfg.qualityLabel||qualityLabel(cfg.quality)}\`, rays=\`${raysText}\`, reduceMotion=\`${cfg.reduce?'on':'off'}\``,
     `- **Device:** ${dev.viewport||'unknown'} · ${dev.input||'unknown'}`,
-    `- **WebGL:** ${dev.renderer||'Unavailable'}`,
+    `- **${dev.backend||'WebGL'}:** ${dev.renderer||'Unavailable'}`,
     ...(dev.userAgent?[`- **User agent:** \`${dev.userAgent}\``]:[])
   ];
   return lines.join('\n')
@@ -203,7 +203,7 @@ export function diagnosticsPreviewLines(info){
     ['Scene',`${cfg.season||'auto'} · ${cfg.weather||'auto'} · ${cfg.time||'auto'} · piers ${cfg.summerPiers===false?'off':'on'}`],
     ['Graphics',`${cfg.qualityLabel||qualityLabel(cfg.quality)} · rays ${cfg.rays||'auto'}${cfg.raysStatus&&cfg.raysStatus!==cfg.rays?` (${cfg.raysStatus})`:''}${cfg.reduce?' · reduce motion':''}`],
     ['Device',`${dev.viewport||'unknown'} · ${dev.input||'unknown'}`],
-    ['WebGL',dev.renderer||'Unavailable']
+    [dev.backend||'WebGL',dev.renderer||'Unavailable']
   ];
   if(loc.reproduceUrl)rows.push(['Reproduce',loc.reproduceUrl]);
   return rows
@@ -279,7 +279,8 @@ export function collectDiagnostics({
     device:{
       viewport:width&&height?`${width}×${height} @ ${dpr}x`:'unknown',
       input:coarse?'Touch (coarse pointer)':'Mouse / keyboard',
-      renderer:readWebGLRenderer(game),
+      backend:game?.native?'WebGPU':'WebGL 2',
+      renderer:game?.native?(game.native.adapter?.description||game.native.adapter?.vendor||'WebGPU'):readWebGLRenderer(game),
       userAgent:String(nav?.userAgent||'').slice(0,260)
     }
   };

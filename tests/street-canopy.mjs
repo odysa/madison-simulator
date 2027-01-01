@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import * as T from 'three';
-import {Campus} from '../src/geo.js';
+import {Campus,inPolygon,closest} from '../src/geo.js';
 import {identity,stand} from '../src/foliage.js';
 import {updateCanopy} from '../src/near-canopy.js';
 import {trunkFrame} from '../src/twig-habit.js';
@@ -158,3 +158,40 @@ leaves.computeBoundingBox();
 assert(leaves.boundingBox.max.x>wall+4,'West wall adjustment escaped its site');
 release(free);
 console.log('Verified sidewalk headroom at',poses.length,'street trees and the Middleton west wall');
+
+// The conifer at the southwest corner of the VA ramp used to project
+// through the concrete. Include the wind allowance and the far billboard.
+{
+  const ramp=world.buildings.find(b=>b[0]===1229166571)[6];
+  const tree=world.trees.find(([x,z])=>x===-2707&&z===330);
+  assert(tree&&tree[2]===14.7&&tree[3]===1);
+  const [x,z]=tree;
+  assert(world.treesGrid.get(x,z).includes(tree));
+  for(const [u,v] of [[1,0],[-1,0],[0,1],[0,-1]])assert(world.onLawn(x+u,z+v));
+  assert.equal(world.collide(x,z),'tree');
+  assert.equal(world.collide(x,326),null);
+  let minimum=Infinity,vertices=0;
+  for(const lod of [0,1]){
+    const job={kind:'t',items:[tree],quality:1,lod},transfer=[];
+    const packet=districtPacket(structuredClone(job),world,transfer);
+    const group=drawDistrict(job,structuredClone(packet,{transfer}),world,light);
+    group.traverse(o=>{
+      if(!o.isMesh)return;
+      const p=o.geometry.attributes.position;
+      for(let i=0;i<p.count;i++){
+        const X=p.getX(i),Z=p.getZ(i);
+        assert(!inPolygon(ramp,X,Z));
+        minimum=Math.min(minimum,closest(ramp[0],X,Z,true).dist);
+        vertices++
+      }
+    });
+    release(group)
+  }
+  const far=stand([tree],world,light,2),{position,normal,tile}=far.children[0].geometry.attributes;
+  // Include both the projected crown offset and the maximum sway in treeline.
+  const radius=normal.getX(0)+Math.hypot(normal.getZ(0),tile.getX(0))+Math.hypot(.029,.017);
+  const margin=closest(ramp[0],position.getX(0),position.getZ(0),true).dist-radius;
+  release(far);
+  console.log({vertices,minimum,margin});
+  assert(vertices>1000&&minimum>.7&&margin>.2)
+}

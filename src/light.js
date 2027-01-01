@@ -1,3 +1,4 @@
+import {treeMaterial} from './tree-fade.js';
 import * as T from 'three';
 import {followSun} from './light-grid.js';
 import {writeBlocker,readBlocker} from './penumbra.js';
@@ -354,7 +355,7 @@ export class Light {
     this.aim(BAKED_SUN[this.afternoon?'afternoon':'morning']);
     this.distantSun=this.sun.clone();
     this.distant=new DistantShadow(world,this.u);
-    this.solid=material(this.u,objVert,objFrag);
+    this.solid=treeMaterial(material(this.u,objVert,objFrag));
     this.depth=material({},`
       void main(){
         vec4 p=vec4(position,1.);
@@ -466,11 +467,15 @@ export class Light {
     const touched=[];
     scene.traverseVisible(o=>{
       if(!o.isMesh||!cam.layers.test(o.layers))return;
-      touched.push([o,o.material]);o.material=o.userData.depth||this.depth;
+      const g=o.geometry;
+      touched.push([o,o.material,g.drawRange.count]);o.material=o.userData.depth||this.depth;
+      if(g.userData.casterCount!=null)g.drawRange.count=g.userData.casterCount;
     });
-    this.renderer.render(scene,cam);
-    for(const [o,m] of touched)o.material=m;
-    this.renderer.setRenderTarget(null)
+    try{this.renderer.render(scene,cam)}
+    finally{
+      for(const [o,m,count] of touched){o.material=m;o.geometry.drawRange.count=count}
+      this.renderer.setRenderTarget(null)
+    }
   }
 }
 

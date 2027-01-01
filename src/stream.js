@@ -13,8 +13,12 @@ import {bindArmoryDepth} from './armory-shadow.js';
 import {updateCanopy} from './near-canopy.js';
 import {stand} from './foliage.js';
 import {refreshForest} from './forest-kernel.js';
+import {LevelFades} from './lod-fade.js';
+import {buildingBand} from './building-morph.js';
+import {bindShadowProxies} from './shadow-proxy.js';
+import {TreeFades} from './tree-fade.js';
 import {subdivide} from './partitions.js';
-import {drawDistrict,standGroups,groupStands} from './district-packets.js';
+import {compactBlock,drawDistrict,standGroups,groupStands} from './district-packets.js';
 
 // The software renderer's distance switch runs after Three has selected
 // the material for this draw. Seed the first draw from the new eye, even
@@ -34,9 +38,12 @@ export class WorldStream{
   constructor(scene,w,light,q=1,queue=null){
     this.queue=queue;
     this.scene=scene;this.w=w;this.light=light;this.quality=q;
+    this.apertures=new Map();
     this.active=new Map();this.jobs=[];this.reach=1;
     this.walk=new WalkField();
     this.paintWalk=pavement();
+    this.fades=new TreeFades();
+    this.levels=new LevelFades();
     this.forests=new Map();this.dirtyForests=new Set();
     const {blocks,permanent}=blocksFor(w);
     this.blocks=blocks;this.stands=new Grid(48);
@@ -150,11 +157,14 @@ export class WorldStream{
   // remain the unit of streaming so walking between the two levels of
   // detail replaces exactly the same trees in a single frame.
   drop(id,entry){
+    this.levels.finish(id);
+    this.fades.finish(id,false);
     if(entry.node)release(entry.node);
     if(entry.forest){
       entry.forest.tiles.delete(id);
       this.dirtyForests.add(entry.forest)
     }
+    this.apertures.delete(id);
     this.active.delete(id)
   }
   queueCanopy(x,z,id,items){
@@ -188,35 +198,69 @@ export class WorldStream{
     }
     this.dirtyForests.clear()
   }
-  build(job){
+  build(job,blend=false){
     const {kind,id,x,z,lod,items}=job;
-    const prev=this.active.get(id);
-    if(prev)this.drop(id,prev);
-    if(kind==='t'&&lod===2)return this.queueCanopy(x,z,id,items);
     const w=this.w,l=this.light;
+    const prev=this.active.get(id);
+    let outgoing;
+    if(prev){
+      // Bound extra draws on fast rides and zooms. Only split the 48 m
+      // tile that's changing, never the entire 144 m forest.
+      this.fades.finish(id,false);
+      this.levels.finish(id);
+      if(blend&&kind==='t'&&prev.lod!==lod&&this.fades.pending.size<6){
+        if(prev.forest){
+          outgoing=stand(items,w,l,2);
+          this.scene.add(outgoing)
+        }else outgoing=prev.node
+      }
+      // Keep the tree budget independent. At most one extra near
+      // district and two terrain cells share the transition window.
+      if(blend&&kind!=='t'&&prev.lod!==lod&&prev.node&&this.levels.canStart(kind))outgoing=prev.node;
+      if(!outgoing||prev.forest)this.drop(id,prev)
+    }
+    if(kind==='t'&&lod===2&&!outgoing)return this.queueCanopy(x,z,id,items);
     let node;
     if(kind==='g')node=buildGround(w,l,x,z,lod,this.walk,job.terrain);
+    else if(kind==='t'&&lod===2)node=stand(items,w,l,2);
     else if('packet' in job)node=drawDistrict(job,job.packet,w,l);
     else if(kind==='b'){
       const block=cityBlock(items,w,l,lod,nativeKernels('panels'));
-      node=lod===0?subdivide(block,26):block
+      node=lod===0?subdivide(block,26,nativeKernels()):block;
+      compactBlock(node)
     }else{
       const chunks=standGroups(items,lod);
       node=chunks?groupStands(Array.from(chunks,list=>stand(list,w,l,lod))):
         stand(items,w,l,lod,null,lod===1?nativeKernels('sprays'):null)
     }
+    if(outgoing&&kind==='b')this.apertures.delete(id);
     if(kind==='b'&&lod===0&&node){
+      // Subdivisions share the original vertex buffers and light list.
+      const panes=(node.isMesh?node:node.children[0])?.userData.apertures;
+      if(panes?.length)this.apertures.set(id,panes);
       bindArmoryDepth(node,items,l);
+      bindShadowProxies(node);
       if(l.software&&this.eye)placeFacades(node,this.eye)
     }
     if(node){node.name=id;this.scene.add(node)}
     this.active.set(id,{node,lod});
+    if(outgoing&&!node)release(outgoing);
+    else if(outgoing&&kind!=='t'){
+      const band=kind==='b'?buildingBand(job,prev.lod,this.blocks.step):null;
+      this.levels.start(id,outgoing,node,band)
+    }else if(outgoing){
+      this.fades.start(id,outgoing,node,lod===2?()=>{
+        release(node);
+        this.queueCanopy(x,z,id,items)
+      }:null)
+    }
   }
   // Before handing control back, have a building mesh on every bearing.
   // Large footprints can span several blocks. View tests on the block
   // centre leave holes in the skyline after a quick turn. A district with
   // an existing mesh can still change detail in the background.
   async prime(x,z,cam,progress){
+    this.fades.clear();this.levels.clear();
     this.eye=cam?.position;
     this.schedule(x,z,cam,true);
     const view=new T.Frustum().setFromProjectionMatrix(
@@ -258,7 +302,10 @@ export class WorldStream{
     this.cx=Infinity;this.queued=false;
     progress?.(1)
   }
-  step(x,z,sync=false,cam=null){
+  step(x,z,sync=false,cam=null,dt=0){
+    const blend=!sync&&this.quality===2&&dt>0;
+    if(sync){this.fades.clear();this.levels.clear()}
+    else if(blend){this.fades.update(dt);this.levels.update(dt,x,z)}
     this.eye=cam?.position;
     this.schedule(x,z,cam);
     if(this.queue&&(!this.queued||sync)){
@@ -271,7 +318,7 @@ export class WorldStream{
       const job=this.queue&&!sync?this.queue.take(this.jobs):this.jobs.shift();
       if(!job)break;
       if(job.kind!=='g'&&job.d<99)near=true;
-      this.build(job);
+      this.build(job,blend);
       if(profiling)this.lastBuilt?.push(`${job.id} L${job.lod}`)
     }
     this.flushCanopy();
@@ -297,10 +344,11 @@ export class WorldStream{
     this.quality=q
   }
   clear(){
+    this.fades.clear(false);this.levels.clear();
     for(const {node} of this.active.values())if(node)release(node);
     for(const {node} of this.forests.values())if(node)release(node);
     this.forests.clear();this.dirtyForests.clear();
-    this.active.clear();this.jobs=[];this.lastX=Infinity;
+    this.apertures.clear();this.active.clear();this.jobs=[];this.lastX=Infinity;
     this.queue?.plan([],this.quality);this.queued=false
   }
 }

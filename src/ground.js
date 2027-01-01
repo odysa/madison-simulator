@@ -1,6 +1,8 @@
 import {nativeKernels} from './walk-bridge.js';
+import {enableFade} from './lod-fade.js';
+import {terrainGeometry,scales,steps,stitchTerrain} from './terrain-geometry.js';
+import {terrainMorph} from './terrain-lod.js';
 import * as T from 'three';
-import {terrainGeometry,scales,steps} from './terrain-geometry.js';
 import {recTile} from './rec-courts.js';
 import {recPaint} from './rec-paint.js';
 import {fieldTile} from './lakeshore-fields.js';
@@ -19,13 +21,20 @@ import {oneWay} from './oneway.js';
 import {fitLandings} from './quay-grade.js';
 
 const vert=`
+attribute float heightDelta;
+uniform float levelCoverage;
+uniform float morphDirection;
 varying vec3 vP,vN;
 varying vec2 vUv;
 varying float groundLens;
 void main(){
   vP=position;vN=normal;vUv=uv;
+  if(levelCoverage!=0.&&morphDirection!=0.){
+    float t=clamp(abs(levelCoverage)-1.,0.,1.);
+    vP.y+=heightDelta*(morphDirection>0.?1.-t:t);
+  }
   groundLens=clamp(projectionMatrix[1][1]*.625,1.,8.);
-  gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
+  gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);
 }`;
 const frag='#define HEADLIGHTS_FIRST\n'+common+relief+physicallyBased+closeSurface+`
 uniform sampler2D groundMap;
@@ -153,9 +162,11 @@ void main(){
   vec3 gravel=needGravel?gtex(5.,p/2.489,dpx/2.489,dpy/2.489).rgb:vec3(0.);
   vec3 blocks=needBlocks?gtex(4.,uv/1.8,duvx/1.8,duvy/1.8).rgb:vec3(0.);
   vec3 forest=needForest?gtex(38.,p/1.75+detail.yx*.127,dpx/1.75,dpy/1.75).rgb*vec3(.87,.899,.864):vec3(0.);
+  float concretePores=0.;
   if(nearby>0.&&detailId>1.){
     float depth=detailId==2.?.011:detailId==4.?.012:detailId==3.?.0048:detailId==6.?.0082:.0025;
     vec4 hit=closeSample(detailId,closeUV,vP,normalize(vN),depth);
+    if(detailId==5.)concretePores=(hit.a-.612)*(1.-smoothstep(3.5,11.,d));
     vec3 rolled=hit.rgb*(.897+.168*hit.a);
     if(detailId==2.){
       ${grassNear}
@@ -271,7 +282,7 @@ void main(){
   float h=scalar-(hard&&!drive&&!dirt?joint*.99:0.);
   vec3 normal=surfaceNormal(vP,bumped,h,amplitude*amount);
   float shine=dirt?.32:drive?.8:hard?.52:.087;
-  float rough=detailId==2.?max(micro.b,.653):micro.b;
+  float rough=detailId==2.?max(micro.b,.653):clamp(micro.b-.189*concretePores,0.,1.);
   // The aggregate and compact wheel wear pick up broad soft reflections.
   rough=drive?mix(rough*.827+.09*detail.r,.759,castStone)-.109*wheelGloss:rough;
   float occ=mix(.509+micro.a*.491,1.,.74*(1.-amount));
@@ -301,6 +312,49 @@ const path=(ctx,pts,s=0)=>{
   if(pts.length<2)return;
   ctx.moveTo(pts[0],pts[1]);for(let i=2;i<pts.length;i+=2)ctx.lineTo(pts[i],pts[i+1]);
 };
+// Only the vehicle surface takes paint. The rest of each crossing is
+// a paved approach. Build the union once per marked tile, with the same
+// winding for round joints and rectangles, including reversed streets.
+export function crossingPaint(ctx,roads,stroke,white,style=()=>null){
+  if(!roads.some(([k])=>k===5))return;
+  ctx.save();
+  ctx.beginPath();
+  for(const [kind,width,material,,p] of roads){
+    if(kind<1||kind>3||material===4||width<=0||width>24)continue;
+    const r=width*.5;
+    for(let i=0;i<p.length;i+=2){
+      const x=p[i],z=p[i+1];
+      ctx.moveTo(x+r,z);ctx.arc(x,z,r,0,Math.PI*2);
+      if(!i)continue;
+      const a=p[i-2],b=p[i-1],u=x-a,v=z-b,d=Math.hypot(u,v);
+      if(d<.001)continue;
+      const h=-v*r/d,j=u*r/d;
+      ctx.moveTo(a-h,b-j);ctx.lineTo(x-h,z-j);
+      ctx.lineTo(x+h,z+j);ctx.lineTo(a+h,b+j);ctx.closePath()
+    }
+  }
+  ctx.clip();
+  for(const [k,w,,,p] of roads){
+    if(k===5&&p.length>2&&style(p)!=='state-lines'&&Math.hypot(p[0]-p.at(-2),p[1]-p.at(-1))>3.55)
+      stroke(p,w,white,'butt',[.46,.54])
+  }
+  ctx.restore()
+}
+// Do not bake a pale border under the removed interior curb. The
+// ordinary asphalt, pedestrian connections and lane paint are unchanged.
+export function clipCourtLip(ctx,areas,x,z){
+  if(x> -896||x+128< -1056||z>0||z+128< -128)return false;
+  for(const [kind,rings] of areas){
+    const p=rings[0];
+    if(kind!==2||p.length!==46||p[0]!==-1039.6||p[1]!==-98.9)continue;
+    ctx.save();ctx.beginPath();ctx.rect(x-16,z-16,160,160);
+    ctx.moveTo(p[0],p[1]);
+    for(let i=2;i<p.length;i+=2)ctx.lineTo(p[i],p[i+1]);
+    ctx.closePath();ctx.clip('evenodd');
+    return true
+  }
+  return false
+}
 function splat(world,x,z,scale){
   // Cartographic polygons and road centerlines are antialiased directly
   // into a local material mask, keeping crosswalks and markings crisp.
@@ -330,12 +384,15 @@ function splat(world,x,z,scale){
   if(x===0&&(z===512||z===640)&&world.selleryCourts)
     selleryPaint(ctx,world.selleryCourts,scale,terrainColors[2],white);
   mallBase(ctx,x,z);
-  for(const list of [[7],[3],[0,4,6,8],[1,2]]){
+  for(const list of [[5],[7],[3],[0,4,6,8],[1,2]]){
+    const clipped=list[0]===1&&clipCourtLip(ctx,areas,x,z);
     for(const [k,w,m,,p] of roads)if(list.includes(k)&&m!==4){
       if(k===1||k===2)stroke(p,w+.55,'#eb1500')
     }
+    if(clipped)ctx.restore();
     for(const [k,w,m,name,p] of roads)if(list.includes(k)){
       if(m===4&&name==='Howard Temin Lakeshore Path'&&x< -128&&z<128)continue;
+      if(k===5){if(stateCrossing(p)==='state-lines')continue;stroke(p,w,terrainColors[1],'butt');continue}
       stroke(p,w,name==='Howard Temin Lakeshore Path'&&x>=-128&&z<128?terrainColors[1]:terrainColors[m]);
       if(k===6&&scale>=2&&!(world.southCourt&&p[0]===-662.5&&p[1]===605.8))stroke(p,w,'#812402','butt',[.05,.33]);
     }
@@ -348,10 +405,9 @@ function splat(world,x,z,scale){
       else{stroke(p,.23,yellow,'butt');stroke(p,.07,'#00ff00','butt')}
     }else if(k===4&&m===2&&w>2.7&&name!=='Howard Temin Lakeshore Path'){
       stroke(p,.092,yellow,'butt',[2,3])
-    }else if(k===5&&p.length>2&&stateCrossing(p)!=='state-lines'&&dist(p[0],p[1],p.at(-2),p.at(-1))>3.55){
-      stroke(p,w,white,'butt',[.46,.54])
     }
   }
+  if(scale>=1)crossingPaint(ctx,roads,stroke,white,stateCrossing);
   if(x===-768&&z===512&&world.southCourt)shape(terrainColors[4],[world.southCourt]);
   treeWells(ctx,world,x,z);
   // Baked soft contact shadows beneath footprints and the measured canopy.
@@ -386,39 +442,13 @@ function splat(world,x,z,scale){
 }
 
 export function terrainGeo(w,x,z,step,scale){
-  const n=128/step,m=n+1;
-  const positions=[],normals=[],uv=[],indices=[];
-  const dto=scale*128+4;
-  const vertex=(i,j,skirt=false)=>{
-    const X=x+i*step,Z=z+j*step;
-    const raw=w.altitude(X,Z);
-    const drop=Math.min(7,step*.65);
-    const y=skirt?(raw>.002?Math.max(.002,raw-drop):raw-drop):raw;
-    positions.push(X,y,Z);
-    const nx=w.altitude(X-1.5,Z)-w.altitude(X+1.5,Z),
-      nz=w.altitude(X,Z-1.5)-w.altitude(X,Z+1.5);
-    const d=Math.hypot(nx,3,nz);
-    normals.push(nx/d,3/d,nz/d);uv.push((i*step*scale+2)/dto,(j*step*scale+2)/dto);
-  };
-  let above=false;
-  for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){
-    vertex(i,j);
-    if(positions[positions.length-2]>0)above=true;
-    if(i&&j){
-      let k=j*m+i;
-      if(Math.max(positions[3*(k-m-1)+1],positions[3*(k-m)+1],positions[3*(k-1)+1],positions[3*k+1])>0)indices.push(k-m-1,k-1,k-m,k-1,k,k-m)
-    }
-  }
-  if(!above)return;
-  for(let edge=0;edge<4;edge++){
-    let prev;
-    for(let t=0;t<=n;t++){
-      let i=edge===0||edge===2?t:edge===1?n:0,j=edge===1||edge===3?t:edge===2?n:0;
-      const a=j*m+i,b=positions.length/3;vertex(i,j,true);
-      if(t)indices.push(prev,b-1,a,a,b-1,b);
-      prev=a;
-    }
-  }
+  // An 8 m grid is the coarsest one with a column at the west stair
+  // joint (x=-24). Keep it on these two tiles so the 2 m boundary fans
+  // do not fold back when fitting the landing.
+  if(x===-128&&(z===-128||z===0))step=Math.min(step,8);
+  const tile=stitchTerrain(w,x,z,step,scale);
+  if(!tile)return;
+  const {position:positions,normal:normals,uv,index:indices}=tile;
   fitLandings(w,x,z,step,positions,normals,uv,indices,scale);
   let minY=Infinity;
   for(let i=1;i<positions.length;i+=3)minY=Math.min(minY,positions[i]);
@@ -428,6 +458,7 @@ export function terrainGeo(w,x,z,step,scale){
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(indices);
   // Only tiles touching lake level or the Terrace cutout need fragment discard;
   // omitting discard on inland tiles keeps hardware early-Z / HSR active.
+  g.userData.step=step;
   g.userData.needsClip=minY<=.0015||(x+128>=-24&&x<=144&&z+128>=-20&&z<=40);
   return g;
 }
@@ -449,7 +480,19 @@ export function buildGround(w,light,x,z,lod,walk,packet){
   extra.grassMap={value:grassField()};
   if(!lod&&walk){defines.WALK_FIELD=1;Object.assign(extra,walk.u)}
   const shader=material({...light.u,...extra,groundMap:{value:t}},vert,frag,{defines});
+  enableFade(shader);
+  shader.defaultAttributeValues={...shader.defaultAttributeValues,heightDelta:[0]};
+  shader.uniforms.morphDirection={value:0};
   const m=new T.Mesh(g,shader);m.userData.dispose=()=>{t.dispose();bank?.dispose();shader.dispose()};
+  m.userData.morphFrom=old=>{
+    if(g.userData.step===old.geometry.userData.step){
+      old.material.uniforms.morphDirection.value=0;return
+    }
+    const entering=g.userData.step<old.geometry.userData.step;
+    const [fine,coarse]=entering?[m,old]:[old,m];
+    coarse.material.uniforms.morphDirection.value=0;
+    fine.material.uniforms.morphDirection.value=terrainMorph(fine.geometry,coarse.geometry,entering)
+  };
   return m
 }
 

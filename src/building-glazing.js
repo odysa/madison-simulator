@@ -1,20 +1,37 @@
 import {BufferAttribute} from 'three';
+import {roomStride} from './window-programs.js';
+import {campusRooms} from './campus-rooms.js';
 
 // The sash grid counts individual lights. Also pass the full opening to
 // the shaders, so an office shade has one height all the way across the
 // window. Inferring these values from fragment derivatives instead would
 // make shades flicker on grazing views and at the telephoto zoom limit.
-export function registerGlazing(mesh){
+// A single opening may be shared by several windows in the same shop.
+// Keep its seeded lighting in sync with the native glass and cluster pass.
+function aperture(lights,p,a,h,seed,blinds,store){
+  if(h<.62||h>5.5||(!store&&(seed*7.31)%1<.34))return;
+  const dx=p[a+3]-p[a],dz=p[a+5]-p[a+2],width=Math.hypot(dx,dz);
+  if(width<.45||width>8)return;
+  const drop=blinds&&seed>=.433?.124+.789*((seed*9.173)%1)**2:0;
+  lights.push({x:p[a]+dx*.5,y:p[a+1]+h*(1-drop),z:p[a+2]+dz*.5,
+    nx:-dz/width,nz:dx/width,width,h:h*(1-drop),top:p[a+1]+h+.2,seed,store})
+}
+export function registerGlazing(mesh,collect=false){
   const geo=mesh.geometry;
   if(geo.userData.preparedGlazing)return mesh;
   const {position,uv,tile}=geo.attributes;
   const p=position.array,st=uv.array,t=tile.array;
+  const lights=collect?[]:null;
   let data;
   for(let i=0;i<=t.length-4;i++){
     const id=Math.round(t[i]);
-    if(id!==-1&&id!==-13&&id!==-14&&id!==-26)continue;
-    if(t[i+3]!==t[i]||st[2*i]!==0||st[2*i+1]!==0||
-      st[2*i+3]!==0||st[2*i+6]!==0||st[2*i+7]===0)continue;
+    // streetWindows also cuts individual panes into the lower masonry.
+    // Its .25 tag separates these quads from an entire upper-floor grid.
+    const recessed=id>=100&&t[i]-id===.25;
+    if(!recessed&&id!==-1&&id!==-13&&id!==-14&&id!==-26)continue;
+    if(t[i+3]!==t[i])continue;
+    if(!recessed&&id===t[i]&&(st[2*i]>0||st[2*i]%roomStride!==0||st[2*i+1]!==0||
+      st[2*i+3]!==0||st[2*i+6]!==st[2*i]||st[2*i+7]===0))continue;
     const a=3*i,h=p[a+10]-p[a+1];
     if(h<=.061||Math.abs(p[a+4]-p[a+1])>.001||Math.abs(p[a+7]-p[a+10])>.001)continue;
     if(!data)data=new Uint8Array(t.length*4);
@@ -25,11 +42,17 @@ export function registerGlazing(mesh){
       Math.imul(Math.round((p[a+1]+p[a+10])*1.5),1050139);
     key=Math.imul(key^(key>>>13),0x45d9f3b);
     const seed=(key^(key>>>16))&255,height=Math.min(255,Math.round(32*h));
+    if(lights){
+      const style=-st[2*i]/roomStride;
+      const store=!recessed&&(style===1||style>=11||id!==t[i]);
+      aperture(lights,p,a,h,seed/255,recessed||id===-13,store)
+    }
     const offset=i*4;
     for(let j=offset;j<offset+16;j+=4){data[j+2]=seed;data[j+3]=height}
     data[offset+4]=data[offset+8]=data[offset+9]=data[offset+13]=255;
     i+=3;
   }
+  if(lights)mesh.userData.apertures=lights;
   if(data)geo.setAttribute('opening',new BufferAttribute(data,4,true));
   return mesh
 }
@@ -181,7 +204,7 @@ bool paneOpening(float id,vec3 n,vec3 V,out vec2 shape,out float height,out floa
       return true;
     }
     #ifndef RAY_DEPTH
-      seed=openingSeed(floor(vUv),n,vP);
+      seed=vOpening.w>.001?vOpening.z:openingSeed(floor(vUv),n,vP);
       blind=style>2.5?0.:1.;
     #endif
   }else{
@@ -194,7 +217,10 @@ bool paneOpening(float id,vec3 n,vec3 V,out vec2 shape,out float height,out floa
 }
 `;
 
-export const glazingShader=paneField+`
+export const glazingShader=paneField+campusRooms+`
+vec3 paneBlend(vec3 a,vec3 b,float coverage){
+  return sqrt(max(vec3(0.),mix(a*a,b*b,coverage)));
+}
 vec3 glassColor(vec3 n,vec3 V,vec2 uv,float seed,float detail,float height,float blinds){
   vec2 pane,axis=vec2(n.z,-n.x);
   vec2 p=vec2(dot(vP.xz,axis),vP.y);
@@ -219,15 +245,20 @@ vec3 glassColor(vec3 n,vec3 V,vec2 uv,float seed,float detail,float height,float
   vec2 slope=vec2(dot(V.xz,axis),V.y)/max(.122,facing);
   vec3 room=mix(vec3(.077,.088,.088),vec3(.155,.138,.111),seed);
   room*=.834+.185*smoothstep(.012,.31,pane.y);
+  float style=vTile<0.?max(0.,-floor((vUv.x+.01)/${roomStride}.)):0.;
+  float id=floor(vTile+.5),shop=16.*(vTile-id);
   if(detail>.147&&abs(n.y)<.267){
     vec3 inside=behindGlass(n,V,room,seed,pane,height);
+    if(style>0.&&registerPane>.5){
+      inside=campusRoom(style,p,slope,height,pane,seed,distance(cameraPosition,vP));
+      if(style!=8.)blinds=0.;
+    }
     // A perspective-interpolated tile number can be one ulp off even
     // across a constant quad. Decode the material before testing it.
-    float id=floor(vTile+.5),shop=16.*(vTile-id);
     if(shop>.5&&id<0.)inside=serviceBay(inside,n,V,shop);
     else if(shop< -.5&&(id==-14.||id==-1.))inside=displayWindow(inside,n,V,shop);
     else if(id==-1.)inside=vestibuleGlass(inside,n,V);
-    room=mix(room,inside,.887*smoothstep(.147,.654,detail));
+    room=paneBlend(room,inside,.887*smoothstep(.147,.654,detail));
   }
   // A roller shade hangs inside the sash, not on the reflected sky.
   // Its hem, ladder tapes and individual slats are all attached to
@@ -244,9 +275,13 @@ vec3 glassColor(vec3 n,vec3 V,vec2 uv,float seed,float detail,float height,float
     float strings=1.-smoothstep(.001,.004+span*.37,abs(abs(behind.x-.5)-.298));
     vec3 cloth=shadeCloth(seed)*(.91+.081*smudge.b+.084*pane.y);
     cloth*=1.+resolved*lip-.156*hem-.156*strings*resolved;
-    room=mix(room,cloth,blind*.96);
+    room=paneBlend(room,cloth,blind*.96);
   }
-  nightGlow=litRoom(seed)*(.32+1.7*dot(room,vec3(.4,.5,.1)))*(1.-.35*blind);
+  bool retail=style==1.||style>=11.||((id==-14.||id==-1.)&&abs(shop)>.5);
+  // Tenant plates already carry the lights and their colour. Preserve the
+  // shelves and dark frames instead of adding another white lamp over them.
+  vec3 lamp=retail?room*vec3(.56,.495,.39):litRoom(seed)*(.32+1.7*dot(room,vec3(.4,.5,.1)));
+  nightGlow=lamp*(1.-.35*blind);
   // Two panes of glass over a dark room. Work in approximate linear light
   // here because adding sky and room in display space washes out both.
   float grazing=pow(1.-facing,4.);
@@ -275,7 +310,7 @@ bool windowSurface(float id,vec3 n,vec3 V,float detail,out vec3 color){
   vec3 field=vec3(.0);
   if(id!=-15.)field=glassColor(n,V,shape,seed,detail,height,blind);
   if(id>=0.){
-    color=mix(field*shade,paint.rgb,paint.a);
+    color=paneBlend(field*shade,paint.rgb,paint.a);
   }else if(id==-1.)color=field*vColor;
   else if(id==-56.)color=field;
   else{
@@ -305,7 +340,8 @@ bool windowSurface(float id,vec3 n,vec3 V,float detail,out vec3 color){
     float highlight=smoothstep(.0,width,min(dEdge.x,dEdge.y));
     frame*=.949+.117*highlight;
     field*=1.-.194*lip;
-    color=mix(field,litAt(frame,n,frameExposure(vP,n,bar,.88),vP),bar*.973);
+    nightGlow*=1.-bar;
+    color=paneBlend(field,litAt(frame,n,frameExposure(vP,n,bar,.88),vP),bar*.973);
   }
   return true;
 }

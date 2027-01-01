@@ -132,7 +132,9 @@ vec3 leafLight(vec3 pigment,vec3 n,vec3 p,vec3 eye,float sh,
   color*=vec3(1.+season*.042,.988-season*(.115-.037*green),1.-season*.061);
   color+=vec3(.008,.012,.019);
   // Preserve texture in bright yellow regions under full sunshine.
-  color/=vec3(1.)+.54*max(vec3(0.),color-.868);
+  float leafPeak=max(color.r,max(color.g,color.b));
+  float excess=max(0.,leafPeak-.818);
+  color*=1.-(excess*excess)/((.148+excess)*max(.001,leafPeak));
   vec3 albedo=color*color;
 
   // A leaf above another leaf reduces its sky aperture, including in

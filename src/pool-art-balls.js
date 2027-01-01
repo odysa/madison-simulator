@@ -252,7 +252,7 @@ export function makeBalls(scene) {
     return moving
   }
   return {
-    update,
+    balls,shadows,update,
     dispose() {
       digits.dispose()
       for(const layer of [balls,shadows]) {

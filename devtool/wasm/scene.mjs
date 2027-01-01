@@ -23,7 +23,7 @@ try{
     return route.abort();
   });
   const quality=process.env.QUALITY||'performance';
-  await page.goto(url+'/?start=terrace&quality='+quality+'&rt=on&wasm=off',{waitUntil:'load',timeout:180000});
+  await page.goto(url+'/?renderer=webgl2&start=terrace&quality='+quality+'&rt=on&wasm=off',{waitUntil:'load',timeout:180000});
   await page.waitForFunction(()=>!!window.tour,null,{timeout:240000});
   const report={quality,chromium:browser.version(),cases:[]};
   for(const id of (process.env.PLACES||'terrace,bascom,lakeshore').split(',')){

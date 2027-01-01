@@ -64,7 +64,8 @@ const rules=`
   <p><b>Keyboard.</b> ← → aim, Shift for fine adjustments, ↑ ↓ power, Space to shoot. Press M to move the cue ball, arrows to position it, Enter to place. Esc goes back.</p>`;
 
 export class PoolSession{
-  constructor({audio,leave,mute,reduce=()=>false}){
+  constructor({game,audio,leave,mute,reduce=()=>false}){
+    this.game=game;
     this.audio=new PoolAudio(audio);
     this.mute=mute;
     this.leave=leave;this.reduce=reduce;
@@ -139,10 +140,10 @@ export class PoolSession{
     this.canvas.onpointerup=e=>this.up(e);
     this.canvas.onlostpointercapture=e=>{if(this.drag?.id===e.pointerId)this.drag=null};
     this.canvas.oncontextmenu=e=>e.preventDefault();
-    this.canvas.addEventListener('webglcontextlost',()=>{if(this.root===dialog)this.close()});
+    if(!this.game?.native)this.canvas.addEventListener('webglcontextlost',()=>{if(this.root===dialog)this.close()});
     document.body.append(dialog);
     dialog.showModal();
-    this.view=new PoolView(this.canvas);
+    this.view=new PoolView(this.canvas,this.game?.native);
     this.events=new AbortController();
     const signal=this.events.signal;
     document.addEventListener('visibilitychange',()=>{
@@ -162,7 +163,7 @@ export class PoolSession{
     this.events?.abort();this.observer?.disconnect();
     cancelAnimationFrame(this.frame);this.frame=0;
     this.view?.dispose();
-    this.view?.renderer.forceContextLoss();
+    this.view?.renderer.forceContextLoss?.();
     this.view=null;
     root.close();root.remove();
     this.btn=this.canvas=this.input=this.output=this.shade=this.feedback=this.tip=this.stats=null;

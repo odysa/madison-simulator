@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Madverse · Local ray tracing</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111816;color:#f4f3e6;font:15px system-ui}
+header,footer{display:flex;gap:1rem;align-items:center;padding:.7rem 2vw;flex-wrap:wrap}
+h1{font-size:1.1rem;margin:0 auto 0 0}button,select{font:inherit;border:0;border-radius:6px;background:#28433b;color:inherit;padding:.45em .9em;cursor:pointer}
+button{background:#eacf89;color:#222}button:disabled{opacity:.65}
+#stage{width:100%;height:60vh;position:relative;overflow:hidden;background:#050707}
+iframe{position:absolute;top:50%;left:50%;border:0;transform-origin:center;pointer-events:none}
+pre{margin:0 2vw;font:12px/1.55 monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+output{color:#f6d981}small{color:#b7c4c2}
+</style>
+<header><h1>Madverse · Local ray tracing</h1>
+<select id="renderer" aria-label="Renderer"><option value="both">Both builds</option><option value="webgl2">main · WebGL 2</option><option value="webgpu">staging · WebGPU</option></select>
+<select id="rt" aria-label="Ray tracing"><option value="both">RT on and off</option><option value="on">RT on</option><option value="off">RT off</option></select>
+<label><input type="checkbox" id="timing"> GPU timestamps</label>
+<button id="run">Start</button></header>
+<div id="stage"></div>
+<footer><output id="note">Ready</output><small id="hint"></small></footer>
+<pre id="results"></pre>
+<div id="gallery"></div>
+<script type="module">
+const $=id=>document.getElementById(id),opts=new URLSearchParams(location.search);
+const stage=$('stage'),run=$('run'),note=$('note'),out=$('results');
+const gallery=$('gallery'),capture=opts.get('capture')==='1';
+const smoke=opts.get('smoke')==='1',size=smoke?[320,180]:capture||opts.has('hd')?[1920,1080]:[3840,2160];
+const route=[
+  {"scene":"01-terrace","pose":[41.15,30.75,359,-6],"eye":[41.15,5.26,30.75],"time":"morning","weather":"clear","season":"fall"},
+  {"scene":"02-lakeshore","pose":[-697,-100.7,289,-2],"eye":[-697,4.13,-100.7],"time":"morning","weather":"clear","season":"fall"},
+  {"scene":"03-bascom","pose":[-226,198,278,5],"eye":[-226,26.19,198],"time":"morning","weather":"clear","season":"fall"},
+  {"scene":"04-state","pose":[572,240,270,-5],"eye":[572,8.9,240],"time":"morning","weather":"clear","season":"fall"},
+  {"scene":"05-mendota","pose":[45.2,2.49,265,-10],"eye":[45.2,2.16,2.49],"time":"morning","weather":"clear","season":"fall"},
+  {"scene":"06-night","pose":[572,240,270,-5],"eye":[572,8.9,240],"time":"night","weather":"clear","season":"fall"},
+  {"scene":"07-windows","pose":[577.9,235.6,12,2],"eye":[577.9,9.13,235.6],"time":"afternoon","weather":"clear","season":"fall"},
+  {"scene":"08-rain","pose":[41.15,30.75,358,-13],"eye":[41.15,5.26,30.75],"time":"morning","weather":"rain","season":"fall"},
+  {"scene":"09-snow","pose":[102,144,25,8],"eye":[102,4.39,144],"time":"afternoon","weather":"snow","season":"winter"},
+  {"scene":"10-pond","pose":[-1100.48,29.47,270,-19],"eye":[-1100.48,8.2,29.47],"time":"morning","weather":"clear","season":"fall"}
+];
+const poses={"night":[572,240,270,-5,"night","clear","fall"],"pond":[-1100.48,29.47,270,-19,"morning","clear","fall"],"windows":[577.9,235.6,12,2,"afternoon","clear","fall"],"snow":[102,144,25,8,"afternoon","snow","winter"],"sunset":[45.2,2.49,283,4,"sunset","clear","fall"],"rain":[41.15,30.75,358,-13,"morning","rain","fall"],"redgym":[102,144,25,13,"morning","clear","fall"],"parallax":[566.6,234.1,15,1,"night","clear","fall"],"lakeshore":[-697,-100.7,289,-2,"morning","clear","fall"],"bascom":[-226,198,278,5,"morning","clear","fall"],"garden":[-1091,23,32,2,"morning","clear","fall"],"hagenah":[81.55,190.5,0,0,"morning","clear","fall"],"carillon":[-385,111,297,17,"morning","clear","fall"]};
+const review=Object.entries(poses).map(([scene,[x,z,yaw,pitch,time,weather,season]])=>
+  ({scene,pose:[x,z,yaw,pitch],time,weather,season}));
+const all=capture?review:route;
+const ids=opts.get('views')?.split(',').map(Number)??(smoke?[1]:all.map((_,i)=>i+1));
+const scenes=ids.map(i=>all[i-1]);
+for(const id of ['renderer','rt'])if(opts.has(id))$(id).value=opts.get(id);
+$('hint').textContent=(smoke?'320 × 180 · software smoke test only · 3 frames':size.join(' × ')+' · High · TAA + 4× MSAA · HDR · '+(capture?'1 s warm-up · 2 s sample':'2 s warm-up · 5 s sample'))+' · '+scenes.length+' views · Keep this tab visible.';
+let f,visible,profile=false;
+const timing=$('timing');
+timing.checked=opts.get('profile')==='1';
+document.addEventListener('visibilitychange',()=>{if(document.hidden)visible=false});
+function fit(){
+  if(!f)return;
+  const w=size[0]/devicePixelRatio,h=size[1]/devicePixelRatio;
+  f.style.width=w+'px';f.style.height=h+'px';
+  f.style.transform='translate(-50%, -50%) scale('+Math.min(stage.clientWidth/w,stage.clientHeight/h)+')';
+}
+addEventListener('resize',fit);
+const tick=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve(performance.now())));
+const rnd=x=>Math.round(x*100)/100;
+async function wait(fn,phase){
+  const start=performance.now();
+  while(!fn()){
+    if(!visible||document.hidden)throw Error('Tab lost visibility during '+phase);
+    if(await tick()-start>(smoke?150000:60000))throw Error('Timed out · '+phase);
+  }
+}
+function check(v,why){if(!v)throw Error(why)}
+async function load(gpu,rt){
+  f=document.createElement('iframe');f.title='Campus';stage.replaceChildren(f);fit();
+  f.src='./qa-'+(gpu?'next':'main')+'.html?start=terrace&mode=walk&quality=high&rt='+rt+'&light=morning&season=fall&weather=clear&renderer='+(gpu?'webgpu':'webgl2')+(profile||opts.has('diagnose')?'&stats=1':'');
+  await wait(()=>f.contentDocument?.getElementById('play')&&f.contentDocument.readyState==='complete','loading game');
+  const win=f.contentWindow;
+  win.routeSize=size;
+  // Use a common half-float target and sample count on desktop, including
+  // above the normal WebGL 2 HDR memory budget. Never override device support.
+  win.routeMatch=!smoke;
+  win.document.getElementById('play').click();
+  await wait(()=>win.routeGame?.frame>0&&!win.document.getElementById('hud')?.hidden,'first frame');
+  const g=win.routeGame;
+  check(!!g.native===gpu&&g.q===2,'Renderer or quality mismatch');
+  check(smoke||(!g.software&&!g.compact),'Desktop hardware and full textures required');
+  check(g.settings.rays===rt,'Launch RT mismatch');
+  win.routeHold=true;
+  return {g,win}
+}
+async function sample({g,win},gpu,rt,where,tag){
+  const {scene,pose,eye,time,weather,season}=where;
+  const [x,z,yaw,pitch]=pose,on=rt==='on';
+  const backend=gpu?'WebGPU':'WebGL 2';
+  const status=msg=>{note.textContent=tag+' · '+backend+' · RT '+rt+' · '+scene+' · '+msg};
+  status('priming');win.routeHold=true;
+  if(g.settings.rays!==rt){g.settings.rays=rt;g.apply()}
+  if(win.previousPreset!==[time,weather,season].join()){
+    await win.routeSetup(time,weather,season);
+    win.previousPreset=[time,weather,season].join();
+  }
+  g.state.mode='walk';await g.arrive({x,z,yaw,pitch,mode:'walk'},()=>{});
+  win.routeHold=false;
+  const field=g.rays,pass=g.optics.rays;
+  const rays=()=>pass.frames??0;
+  const traces=()=>field.active&&field.stats?.count>0&&rays()>0&&(!gpu||pass.active);
+  const startWait=performance.now();
+  status('waiting for '+(on?'local rays':'raster frame'));
+  await wait(()=>{
+    check(!field.failed||!on,'Ray worker unavailable');
+    check(!g.native?.errors?.length,'Device errors '+g.native?.errors?.join());
+    return on?traces():!field.active&&!field.worker&&g.frame>=1
+  },'RT '+rt+' · '+scene);
+  const setupMs=rnd(performance.now()-startWait);
+  status('warming');
+  const warm=performance.now(),atWarm=g.frame;
+  await wait(()=>smoke?g.frame>atWarm:performance.now()-warm>=(capture?1000:2000)&&g.optics.samples===4&&g.optics.u.historyMix.value>.8,'warm-up');
+  const checkState=()=>{
+    const image=g.optics.image;
+    check(g.outlook?.season===season&&g.outlook?.weather===weather&&g.settings.time===time,'Scene preset changed');
+    const c=win.routeContexts;
+    check(c&&!c.violations.length&&c[gpu?'webgpu':'webgl2']&&!c[gpu?'webgl2':'webgpu'],'API isolation failed');
+    if(!gpu){const gl=g.renderer.getContext();check(!gl.isContextLost()&&!gl.getError(),'WebGL error')}
+    check(visible&&!document.hidden&&!win.routeHold&&win.routeGame===g&&!!g.native===gpu&&!g.native?.errors?.length,'Lost foreground, renderer or game');
+    check(g.settings.rays===rt&&g.q===2&&g.settings.bloom!==false,'Quality changed');
+    check(smoke||g.optics.samples===4&&g.optics.history&&g.optics.u.historyMix.value>.8,'AA mismatch');
+    check(smoke||(gpu?image.format==='rgba16float':g.optics.wide),'HDR mismatch');
+    check(image?.width===size[0]&&image.height===size[1]&&g.canvas.width===size[0]&&g.canvas.height===size[1],'Invalid target '+image?.width+' x '+image?.height);
+    check(!eye||g.camera.position.toArray().every((n,i)=>Math.abs(n-eye[i])<.04),'Eye drift '+g.camera.position.toArray());
+    check(Math.abs(g.state.yaw-yaw)<.02&&Math.abs(g.state.pitch-pitch)<.02,'Pose drift '+[g.state.yaw,g.state.pitch]);
+    check(on?traces():!field.active&&!field.worker&&(!gpu||!pass.active),'RT state drift');
+  };
+  checkState();status('measuring');
+  const start=await tick(),first=g.frame,firstSubmit=g.native?.frames,ts=[];
+  const rayStart=rays(),generation=field.generation;
+  const timings=[];
+  const timer=profile?g.native?.timer:null;
+  if(profile)check(timer,'GPU timestamp queries unavailable');
+  let previous=timer?.latest;
+  let calls=0,triangles=0,last=first,prior=start,now=start,callbacks=0,traceFrames=0;
+  while(smoke?ts.length<3:now-start<(capture?2000:5000)){
+    now=await tick();callbacks++;
+    if(now-start>120000)throw Error('Frame timeout');
+    if(g.frame!==last){
+      ts.push(now-prior);prior=now;last=g.frame;
+      calls+=g.renderer.info.render.calls;
+      triangles+=g.renderer.info.render.triangles;
+      if(traces())traceFrames++;
+      if(timer?.latest&&timer.latest!==previous){
+        previous=timer.latest;
+        const {receivers,rayReflection,rayLight,rayFilter,rayComposite}=previous.passes;
+        const costs=[receivers,rayReflection,rayLight,rayFilter,rayComposite];
+        if(costs.every(n=>Number.isFinite(n)&&n>=0))timings.push(costs)
+      }
+    }
+  }
+  checkState();win.routeHold=true;
+  check(last-first>=(smoke?3:5)&&last-first===ts.length&&calls&&triangles&&(!gpu||g.native.frames-firstSubmit===ts.length),'Frame counter drift');
+  check(on?traceFrames===ts.length&&rays()>rayStart:traceFrames===0&&rays()===rayStart,'RT pass count drift '+[traceFrames,ts.length,rayStart,rays()]);
+  check(field.generation===generation,'BVH changed during sample');
+  if(gpu&&on)check(rays()-rayStart===ts.length,'WebGPU skipped ray work');
+  const dimensions=t=>t?[t.width,t.height]:null;
+  const spec=gpu?pass.reflection:g.optics.reflections.target?.viewport;
+  const diffuse=on?dimensions(gpu?pass.diffuse:pass.targets?.[0]):null;
+  const reflection=on?(gpu?dimensions(spec):spec?[spec.z,spec.w]:null):null;
+  ts.sort((a,b)=>a-b);
+  const pct=p=>rnd(ts[Math.ceil(p*ts.length)-1]);
+  const data={contexts:win.routeContexts,backend,scene,eye:g.camera.position.toArray().map(rnd),pose,time,season,weather,target:size,
+    q:g.q,scale:1,rt,bloom:g.settings.bloom!==false,samples:g.optics.samples,
+    taa:g.optics.history,mix:g.optics.u.historyMix.value,hdr:gpu?g.native.color.format==='rgba16float':g.optics.wide,
+    frames:last-first,ms:rnd(now-start),fps:rnd(1000*(last-first)/(now-start)),raf:rnd(1000*callbacks/(now-start)),
+    p50:pct(.5),p95:pct(.95),over25:ts.filter(x=>x>25).length,over50:ts.filter(x=>x>50).length,
+    calls:rnd(calls/ts.length),triangles:Math.round(triangles/ts.length),smoke,software:g.software,compact:g.compact,
+    diffuse,reflection,active:field.active,rayStart,rayEnd:rays(),traceFrames,setupMs,generation,count:on?field.stats.count:0,
+    bufferBytes:on?field.stats.textureBytes:0,movingFaces:on?field.people.stats?.faces||0:0};
+  if(profile){
+    check(timings.length>=3,'Not enough GPU timestamps');
+    data.timings=timings
+  }
+  if(capture){
+    // Read the real-time frame immediately after presentation. A photo would
+    // change the temporal sequence, depth of field and ray budget.
+    g.render(0,{force:true});
+    const img=document.createElement('img');
+    img.alt=backend+' · '+scene+' · RT '+rt;
+    img.src=g.canvas.toDataURL('image/webp',.93);
+    img.width=320;
+    gallery.append(img);
+  }
+  out.textContent+=JSON.stringify(data)+'\n';
+}
+// Isolate rendering costs on the desktop without modifying shipped passes.
+async function inspect({g,win},where){
+  const r=g.native,p=r.p,[x,z,yaw,pitch]=where.pose;
+  win.routeHold=true;
+  await win.routeSetup(where.time,where.weather,where.season);
+  await g.arrive({x,z,yaw,pitch,mode:'walk'},()=>{});
+  await r.p.prepareHigh();
+  const {draw,begin}=r,contact=p.contact.render,lake=p.lake.draw,update=p.lake.update;
+  let cut;
+  const skip=({m,g,o})=>{
+    const u=m.uniforms||{},a=g.attributes;
+    switch(cut){
+      case 'empty':return true;
+      case 'opaque':return !m.transparent;
+      case 'alpha':return m.transparent;
+      case 'enamel':return !!(m.userData?.terraceEnamel||m.userData?.raySurface==='enamel');
+      case 'people':return !!(u.bodies||u.wardrobe||a.jointIds);
+      case 'bodies':return !!u.bodies;
+      case 'waterfront':return !!(a.motion||a.flow||a.trail||u.sailPrint);
+      case 'trees':return !!(u.nature||u.florets||u.trees||u.crowns||u.woods||u.tufts);
+      case 'street':return !!(u.ride||u.moves||u.signs||u.plates||u.rider);
+      case 'ground':return !!u.groundMap;
+    }
+    return false
+  };
+  r.begin=function(){begin.call(r);if(cut==='msaa')r.multisample=null};
+  r.draw=function(pass,items,...args){return draw.call(r,pass,items.filter(o=>!skip(o)),...args)};
+  p.contact.render=(...a)=>{if(cut!=='near')return contact(...a)};
+  p.lake.draw=(...a)=>{if(cut!=='lake')return lake(...a)};
+  if(update)p.lake.update=(...a)=>{if(cut!=='mirror')return update(...a)};
+  for(cut of ['full','near','msaa','lake','mirror','empty','opaque','alpha','enamel','people','bodies','waterfront','trees','street','ground','full']){
+    note.textContent='Profiling '+where.scene+' / '+cut;
+    const times=[];
+    for(let i=0;i<5;i++){
+      const then=performance.now();
+      g.render(.016);
+      await r.device.queue.onSubmittedWorkDone();
+      if(i>0)times.push(rnd(performance.now()-then));
+      await tick();
+    }
+    check(!r.errors.length,r.errors.join());
+    out.textContent+=JSON.stringify({scene:where.scene,cut,times,passes:r.timer?.latest?.passes})+'\n'
+  }
+  Object.assign(r,{draw,begin});p.lake.draw=lake;p.contact.render=contact;if(update)p.lake.update=update;
+}
+
+run.onclick=async()=>{
+  visible=!document.hidden;profile=timing.checked;timing.disabled=run.disabled=$('renderer').disabled=$('rt').disabled=true;
+  gallery.replaceChildren();out.textContent='';note.dataset.state='running';
+  const render=$('renderer').value,rt=$('rt').value;
+  try{
+    if(profile)check(render==='webgpu'&&rt==='on','Choose staging WebGPU and RT on for GPU timestamps');
+    check(render&&rt&&scenes.every(Boolean),'Invalid renderer, RT or view list');
+    const modes=rt==='both'?['on','off']:[rt],builds=render==='both'?['webgl2','webgpu']:[render];
+    const total=modes.length*builds.length*scenes.length;
+    let n=0;
+    for(const backend of builds){
+      note.textContent='Loading '+backend;
+      const gpu=backend==='webgpu',order=gpu&&builds.length>1?[...modes].reverse():modes;
+      const game=await load(gpu,order[0]);
+      if(opts.has('diagnose')){
+        check(gpu&&rt==='off','Choose WebGPU with RT off to isolate raster costs');
+        for(const scene of scenes){await inspect(game,scene);n++}
+        note.textContent='Profiling complete';return
+      }
+      for(const mode of order)for(const scene of scenes)await sample(game,gpu,mode,scene,++n+'/'+total);
+    }
+    note.textContent='Complete · '+n+' valid samples';note.dataset.state='done';
+  }catch(e){note.textContent='Failed · '+e.message;note.dataset.state='failed';console.error(e)}
+  finally{try{f.contentWindow.routeHold=true}catch{}timing.disabled=run.disabled=$('renderer').disabled=$('rt').disabled=false}
+};
+</script>
+</html>

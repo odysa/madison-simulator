@@ -80,6 +80,7 @@ function boundary(m,w,o,lod,wire){
 // The unlit mesh needs no image, sampler, animation or solid shadow.
 export function fieldWire(batch){
   return batch.mesh(new ShaderMaterial({
+    userData:{fieldWire:true},
     side:DoubleSide,transparent:true,depthWrite:false,forceSinglePass:true,
     vertexShader:`
       attribute float tile;

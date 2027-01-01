@@ -2,7 +2,7 @@
 // shaders. A WebGL 2 implementation may expose only 16 fragment samplers.
 import {launch} from './screen.mjs';
 import assert from 'node:assert/strict';
-const {browser,page,errors}=await launch(384,216,!!process.env.MOBILE);
+const {browser,page,errors}=await launch(384,216,!!process.env.MOBILE,'webgl2');
 try{
   await page.waitForFunction(()=>window.tour,null,{timeout:90000});
   const programs=await page.evaluate(async()=>{

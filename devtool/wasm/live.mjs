@@ -73,7 +73,7 @@ export async function serve(port=0){
 if(process.argv[1]===fileURLToPath(import.meta.url)){
   const {url}=await serve(Number(process.env.PORT||5189));
   console.log('Unmodified calculations',url+'/?wasm=off');
-  console.log('Rust ray worker only',url+'/?wasm=bvh&rt=on');
+  console.log('Rust ray worker only',url+'/?renderer=webgl2&wasm=bvh&rt=on');
   console.log('Rust calculations',url+'/?wasm=auto');
   console.log('CPU benchmark',url+'/devtool/wasm/');
 }

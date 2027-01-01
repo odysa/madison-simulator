@@ -389,7 +389,8 @@ export class Optics{
     this.reflections.render(scene,cam,q,still);
     perf?.endPass('reflect');
     perf?.beginPass('main');
-    r.setRenderTarget(this.image);r.render(scene,cam);
+    r.setRenderTarget(this.image);
+    r.render(scene,cam);
     perf?.endPass('main');
     perf?.beginPass('raylight');
     this.rays.render(cam,q,still);

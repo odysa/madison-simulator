@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {launch} from './screen.mjs';
 import {writeFileSync} from 'node:fs';
-const {page,browser,errors}=await launch(724,420);
+const {page,browser,errors}=await launch(724,420,false,'webgl2');
 try{
   const source=await (await page.request.get(new URL('/src/landmark-surfaces.js',page.url()).href)).text();
   const near="result.name='Stone, joinery and reflected trees';";

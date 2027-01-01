@@ -45,6 +45,14 @@ body:has(dialog[open],#photo:not([hidden]),.clock-menu.open) #bus-card{display:n
   #hud:has(#chat-preview:not([hidden])) #bus-card li:nth-child(n+3),
   #hud:has(#chat-preview:not([hidden])):has(#nav:not([hidden])) #bus-card{display:none}
 }
+/* Keep all three departures above Run on short desktop windows. */
+@media(pointer:fine) and (min-width:666px) and (max-width:1149px) and (min-height:541px) and (max-height:680px){
+  #bus-card{padding-block:8px 6px}
+  #bus-card ul{gap:5px}
+}
+@media(pointer:fine) and (min-width:666px) and (max-width:990px) and (min-height:541px) and (max-height:600px){
+  #hud:has(#prop-hunt:not([hidden])) #bus-card{left:calc(var(--edge) + var(--atlas-diameter) + 14px)}
+}
 /* Below the minimap. */
 @media(max-width:665px){
   #bus-card,#hud:has(#nav:not([hidden])) #bus-card{

@@ -5,7 +5,14 @@ const bin=process.env.CHROME||'/usr/bin/chromium';
 // A check must not depend on the network or on the sky over Madison today.
 const FAIR={weather_code:0,cloud_cover:0,temperature_2m:50,snow_depth:0,visibility:24000};
 export const fairWeather=page=>page.route('https://api.open-meteo.com/**',route=>route.fulfill({json:{current:FAIR}}));
-export async function launch(width=1280,height=760,mobile=false){
+// Renderer-specific probes retain the start point, worker flags and any
+// benchmark options passed through URL. Other checks use normal selection.
+export function testURL(renderer){
+  const url=new URL(process.env.URL||'http://127.0.0.1:5174/');
+  if(renderer)url.searchParams.set('renderer',renderer);
+  return url.href
+}
+export async function launch(width=1280,height=760,mobile=false,renderer){
   const browser=await chromium.launch({executablePath:bin,args:['--no-sandbox','--enable-unsafe-swiftshader','--disable-dev-shm-usage','--ignore-gpu-blocklist']});
   const page=await browser.newPage({viewport:{width,height},hasTouch:mobile,isMobile:mobile,deviceScaleFactor:1});
   // Keep screenshots stable if the Vite source files change mid-test.
@@ -18,7 +25,7 @@ export async function launch(width=1280,height=760,mobile=false){
     else if(!m.text().includes('blocked')&&!m.text().includes('[vite]'))console.log(m.text().slice(0,400))
   });
   page.on('response',r=>{if(!r.ok()&&r.status()>=400)console.log(r.status(),r.url().slice(0,280))});
-  await page.goto(process.env.URL||'http://127.0.0.1:5174/',{waitUntil:'load',timeout:60000});
+  await page.goto(testURL(renderer),{waitUntil:'load',timeout:60000});
   await page.waitForSelector('#where svg');
   await page.evaluate(()=>document.fonts.ready);
   mkdirSync(base,{recursive:true});

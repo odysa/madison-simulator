@@ -13,7 +13,7 @@ vec2 wallPlane(vec3 p,vec3 n){
   return vec2(dot(p.xz,normalize(vec2(n.z,-n.x))),p.y);
 }
 bool isMasonry(float id,vec3 n){
-  return (id>=7.&&id<=10.||id==-31.)&&abs(n.y)<.76||id==-9.&&abs(n.y)<.051||
+  return id==-54.||(id>=7.&&id<=10.||id==-31.)&&abs(n.y)<.76||id==-9.&&abs(n.y)<.051||
     id<=-33.&&id>=-36.||id==-40.||id==-41.;
 }
 bool isRoof(float id,vec3 n){
@@ -28,7 +28,7 @@ vec2 slopePlane(vec3 p,vec3 n){
 }
 vec3 dryWall(float id,vec2 p,out vec3 weather){
   bool armory=id==-33.||id==-34.||id==-41.;
-  vec3 base=id==-9.?vec3(.927):id==-40.||id==-31.?vec3(.974):armory?vec3(.704,.430,.333):id==7.?vec3(.651,.395,.319):
+  vec3 base=id==-9.?vec3(.927):id==-40.||id==-31.||id==-54.?vec3(.974):armory?vec3(.704,.430,.333):id==7.?vec3(.651,.395,.319):
     id==-35.?vec3(.786,.739,.668):id==-36.?vec3(.844,.812,.769):
     id==8.?vec3(.763,.667,.532):id==9.?vec3(.832,.784,.692):vec3(.733,.717,.691);
   vec3 body=tex(31.,p*vec2(.051,.061)).rgb-.5;
@@ -36,7 +36,7 @@ vec3 dryWall(float id,vec2 p,out vec3 weather){
   weather=vec3(body.r,body.g,streak);
   // Intermittent streaking from water collecting on parapets and lintels.
   float wash=.204*body.g+.089*streak-.157*max(0.,-streak-.073);
-  if(armory||id==7.||id==-31.){
+  if(armory||id==7.||id==-31.||id==-54.){
     // Shift the broader fired variation as individual mortar joints
     // shrink below a pixel. This also keeps a fine course visible beyond
     // the near-material cutover on the long face of the drill hall.
@@ -91,7 +91,13 @@ vec3 masonryLight(float id,vec2 p,vec3 n,vec3 tint){
   vec3 albedo=dryWall(id,p,weather);
   bool radial=id==-41.;
   bool armory=id==-33.||id==-34.||radial;
-  bool brick=armory||id==7.||id==-31.;
+  bool streetBrick=id==-54.;
+  bool brick=armory||id==7.||id==-31.||streetBrick;
+  // Apply the wall tint to the fired clay, leaving joints neutral.
+  if(streetBrick){
+    albedo*=tint;
+    tint=vec3(1.);
+  }
   bool concrete=id==10.;
   bool plain=concrete||id==-40.||id==-36.&&vP.y<8.61;
   bool historic=id==-35.||id==-36.;
@@ -105,6 +111,7 @@ vec3 masonryLight(float id,vec2 p,vec3 n,vec3 tint){
   float pixel=max(d.x,d.y);
   float h=id==-9.?.423:id==-40.?.691:armory?.0687:brick?.0758:concrete?1.21:id==-35.?.386:id==-36.?.431:id==8.?.361:.512;
   float width=id==-9.?.916:id==-40.?1.27:brick?.211:concrete?2.43:id==-35.?.773:id==-36.?.933:id==8.?.884:1.134;
+  if(streetBrick){h=.0677;width=.2032;}
   if(rubble){h=.203;width=.463;}
   // McArdle's broad grey fields span a third of a window bay.
   // Small dark flecks sit in aligned courses on the white panels.
@@ -182,7 +189,7 @@ vec3 masonryLight(float id,vec2 p,vec3 n,vec3 tint){
     float mortar=max(bed,head);
     float rim=max(jointLine(gap.x,seam+edge,d.x)*count,jointLine(gap.y,seam+edge,d.y));
     float face=1.-rim;
-    vec3 cement=id==-31.?vec3(.876):armory?albedo*vec3(.811,.831,.886):
+    vec3 cement=streetBrick?vec3(.651,.552,.474):id==-31.?vec3(.876):armory?albedo*vec3(.811,.831,.886):
       brick?vec3(.705,.602,.501):rubble?vec3(.932,.919,.891):id==-35.?vec3(.871,.848,.79):
       albedo*(plain?.546:historic?.767:.72);
     fired*=1.-(rim-mortar)*(brick?.116:plain?.161:.103);
@@ -217,7 +224,8 @@ vec3 masonryLight(float id,vec2 p,vec3 n,vec3 tint){
     albedo*=.897+.103*smoothstep(.05,.434,under+weather.z*.146);
   }
   vec3 relief=surfaceNormal(vP,n,height,detail*(radial?.587:1.));
-  relief=normalize(n+clamp(relief-n,vec3(-.327),vec3(.327)));
+  relief=normalize(n+clamp((relief-n)*(streetBrick?2.28:1.),vec3(-.327),vec3(.327)));
+  if(streetBrick)roughness=mix(.824,roughness,.245);
   return daylight(albedo*tint,relief,vP,visibility(vP,n),roughness,cavity,.256);
 }
 vec3 roofLight(float id,vec3 n,vec3 tint){

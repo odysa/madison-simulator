@@ -16,7 +16,7 @@ import {visitorPack} from '../scripts/visitor-packs.mjs';
 const out=resolve(process.argv[2]||join(root,'..'));
 const path=join(out,title+'.html');
 const html=readFileSync(path,'utf8');
-assert.doesNotMatch(html,/__madversePerf|perf-hud|__madverse_perf/,'Devtool in the offline release');
+assert.doesNotMatch(html,/__madverse_perf|__lightLab|console-ui\.html/,'Devtool in the offline release');
 for(const compact of [true,false])
   assert(html.includes(visitorPack(compact).toString('base64')),'Missing or stale textures for visitors');
 const archive=readFileSync(join(out,title+'-source.zip'));
@@ -45,7 +45,8 @@ for(let i=0;i<archive.readUInt16LE(end+10);i++){
   cursor+=46+n+archive.readUInt16LE(cursor+30)+archive.readUInt16LE(cursor+32)
 }
 assert.equal(cursor,end,'Corrupt ZIP index');
-for(const file of ['public/world/campus.gz','public/world/height.gz','public/world/backdrop.gz','public/world/light.gz','public/world/groves.gz','public/world/henry.gz','public/world/afternoon.gz','public/art/afternoon.webp','public/art/treeline-late.webp',
+for(const file of ['devtool/lab/console-ui.html','devtool/lab/survey-points.json','devtool/lab/vite-plugin.mjs',
+  'public/world/campus.gz','public/world/height.gz','public/world/backdrop.gz','public/world/light.gz','public/world/groves.gz','public/world/henry.gz','public/world/afternoon.gz','public/art/afternoon.webp','public/art/treeline-late.webp',
   'public/art/treeline.webp','public/art/perennials.webp','public/art/close.webp','public/art/close-maps.webp',
   'public/credits.txt','public/art/activities/pool.webp','public/art/terrace.webp','public/art/relief.webp','public/art/woodland.gz','public/art/woodland.webp',
   'docs/watch/index.html','docs/watch/watch.js','docs/watch/watch.css','docs/watch/terrace.jpg','docs/watch/madverse.mp4','docs/watch/sounds.vtt',

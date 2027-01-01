@@ -155,7 +155,8 @@ export class MotorcycleMirrors{
   // A real picture is worth it only where the game itself runs well.
   wanted(renderer){
     const {game}=this;
-    if(!game||this.failed||game.software||!(game.q>0)||renderer.getContext().isContextLost())return false;
+    if(!game||this.failed||game.software||!(game.q>0))return false;
+    if(!renderer.drawRear&&(!renderer.getContext||renderer.getContext().isContextLost()))return false;
     const pace=game.settings.quality==='auto'?game.average:0;
     this.slow=pace>1/(this.slow?42:30);
     return !this.slow
@@ -228,7 +229,7 @@ export class MotorcycleMirrors{
     return eye
   }
   take(shot,seat,renderer,cam,{x,z,yaw,foot}){
-    const {game}=this,{world,light:{u},weather}=game,undo=[],before=renderer.getRenderTarget();
+    const {game}=this,{world,light:{u},weather}=game,undo=[],before=renderer.getRenderTarget?.();
     // Nothing else may notice that a second picture is taken.
     const lend=(o,k,v)=>{const old=o[k];undo.push(()=>{o[k]=old});o[k]=v};
     shot.age=++this.clock;
@@ -237,30 +238,41 @@ export class MotorcycleMirrors{
       this.lift=Math.abs(rise)<1.6?Math.atan(rise/8):0;
       // The same kind of picture as the main one. So the graphics card already
       // knows how to draw everything into it and never has to stop and prepare.
-      const eye=this.frame(seat,cam,shot.side),{samples,texture:{type}}=game.optics.image;
-      if(this.targets&&(this.targets[0].samples!==samples||this.targets[0].texture.type!==type))this.rest();
+      const eye=this.frame(seat,cam,shot.side);
+      const native=!!renderer.drawRear;
+      const {samples,texture:{type}={}}=game.optics.image;
+      if(!native&&this.targets&&(this.targets[0].samples!==samples||this.targets[0].texture.type!==type))this.rest();
       if(!this.targets){
-        this.targets=this.shots.map(()=>new T.WebGLRenderTarget(width,height,{samples,type}));
+        this.targets=this.shots.map(()=>native?renderer.rearTarget(width,height):new T.WebGLRenderTarget(width,height,{samples,type}));
         this.stage=new T.Scene();this.stage.matrixWorldAutoUpdate=false;
-        this.sent=new WeakSet();this.met=new WeakSet();this.asked=new Set();this.pictures=new Set();
-        this.canvas=renderer.domElement;this.canvas?.addEventListener('webglcontextlost',this.forget)
+        this.sent=new WeakSet();
+        if(!native){
+          this.met=new WeakSet();this.asked=new Set();this.pictures=new Set();
+          this.canvas=renderer.domElement;this.canvas?.addEventListener('webglcontextlost',this.forget)
+        }
       }
       const target=this.targets[shot.i];
-      // No reflections, and the softer of the plain shadows.
-      lend(u.highQuality,'value',1);lend(u.rayHeader.value,'x',0);
-      // Far walls that the sun only grazes carry fine stripes of their own
-      // shadow. In a small picture those turn into waves.
-      lend(u.outsideVP,'value',this.sunward.makeTranslation(0,0,-deeper).multiply(u.outsideVP.value));
-      if(weather?.waterUniforms)lend(weather.waterUniforms.hasMirror,'value',0);
       this.cars(lend);this.people(lend);
-      renderer.setRenderTarget(target);
-      const ready=this.gather(renderer,eye);
-      // Sending a photograph takes long. The main view does it when it needs one.
-      for(const u of this.pictures){
-        const {value:t}=u,{image}=t??{};
-        if(image&&!image.data&&!image.getContext&&renderer.properties.get(t).__version!==t.version)lend(u,'value',blank)
+      let ready;
+      if(native){
+        ready=this.gather(renderer,eye);
+        renderer.drawRear(this.stage,eye,target)
+      }else{
+        // No reflections, and the softer of the plain shadows.
+        lend(u.highQuality,'value',1);lend(u.rayHeader.value,'x',0);
+        // Far walls that the sun only grazes carry fine stripes of their own
+        // shadow. In a small picture those turn into waves.
+        lend(u.outsideVP,'value',this.sunward.makeTranslation(0,0,-deeper).multiply(u.outsideVP.value));
+        if(weather?.waterUniforms)lend(weather.waterUniforms.hasMirror,'value',0);
+        renderer.setRenderTarget(target);
+        ready=this.gather(renderer,eye);
+        // Sending a photograph takes long. The main view does it when it needs one.
+        for(const u of this.pictures){
+          const {value:t}=u,{image}=t??{};
+          if(image&&!image.data&&!image.getContext&&renderer.properties.get(t).__version!==t.version)lend(u,'value',blank)
+        }
+        renderer.render(this.stage,eye)
       }
-      renderer.render(this.stage,eye);
       // The first one has to be complete. Later a new piece may be a moment late.
       shot.done||=ready;shot.at.copy(cam.position);
       shot.view.copy(eye.projectionMatrix).multiply(spin.copy(eye.matrixWorldInverse).setPosition(0,0,0));
@@ -270,19 +282,31 @@ export class MotorcycleMirrors{
     }finally{
       if(this.stage)this.stage.children=[];
       for(const back of undo.reverse())back();
-      renderer.setRenderTarget(before)
+      renderer.setRenderTarget?.(before)
     }
   }
   // Whatever stands behind the rider. Meshes that were never in view arrive a
   // few at a time, once their shaders are ready, so that no frame gets long.
   gather(renderer,eye){
     const {game,stage,sent}=this,list=stage.children=[],{properties}=renderer;
+    const native=!!renderer.drawRear;
     let bytes=0,ready=true,fresh=0;
     const add=o=>{
       if(!o.visible)return;
       if(!o.isMesh){for(const child of o.children)add(child);return}
       if(o.frustumCulled&&!frustum.intersectsObject(o))return;
-      if(!sent.has(o)){
+      if(native){
+        if(!eye.layers.test(o.layers)||o===game.weather.sky||o===game.weather.water||o===game.weather.horizon)return;
+        const g=o.geometry,a=g.attributes;
+        if(!a.position?.count||a.leafOrigin||a.emitter||a.rainSeed||a.flow||a.trail)return;
+        // Both eyes use the city's cache. Charge only a genuinely new
+        // vertex stream, once, even when the same model appears many times.
+        if(!sent.has(g)&&!renderer.resident(g)){
+          const size=weigh(g);
+          if(bytes&&bytes+size>load){ready=false;return}
+          bytes+=size;sent.add(g)
+        }
+      }else if(!sent.has(o)){
         const materials=[].concat(o.material),programs=()=>materials.map(m=>properties.get(m).currentProgram);
         if(!programs().every(p=>this.met.has(p))){
           ready=false;

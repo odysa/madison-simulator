@@ -60,9 +60,36 @@ function project(t,x,z,extra=0){
   const a=x-t.a,b=z-t.b,s=clamp(a*t.u+b*t.v,-extra,t.length+extra);
   return Math.sqrt((a-t.u*s)**2+(b-t.v*s)**2)-t.r;
 }
-function trace(roads,x,z){
+// The end of Babcock Drive is mapped as a convex asphalt polygon.
+// Include the same outline in the curb field, including its shared
+// samples on either side of every 32 m tile boundary.
+function babcockCourt(world,x,z){
+  if(x< -1056||x> -1024||z< -128||z> -96)return;
+  for(const [kind,rings] of world.areasGrid.get(-1024,-90)){
+    const p=rings[0];
+    if(kind===2&&p.length===46&&p[0]===-1039.6&&p[1]===-98.9)return p
+  }
+}
+function courtField(p,field,X,Z,step,stride){
+  const edges=[];
+  for(let j=p.length-2,i=0;i<p.length;j=i,i+=2){
+    const a=p[j],b=p[j+1],u=p[i]-a,v=p[i+1]-b,d=Math.hypot(u,v);
+    if(d>0)edges.push([a,b,v/d,-u/d])
+  }
+  for(let j=0;j<stride;j++)for(let i=0;i<stride;i++){
+    const x=X+i*step,z=Z+j*step,index=j*stride+i;
+    let dist=-Infinity;
+    for(const edge of edges){
+      dist=Math.max(dist,(x-edge[0])*edge[2]+(z-edge[1])*edge[3]);
+      if(dist>=field[index])break
+    }
+    if(dist<field[index])field[index]=dist
+  }
+}
+function trace(roads,x,z,court){
   const X=x-pad*step,Z=z-pad*step;
   field.fill(5);
+  if(court)courtField(court,field,X,Z,step,stride);
   for(const t of roads){
     const r=t.r+2.15;
     const left=Math.max(0,Math.floor((Math.min(t.a,t.c)-r-X)/step));
@@ -881,8 +908,9 @@ function stairWall(m,w,p){
 
 function build(w,light,x,z,fine,bars,street){
   const {roads,access}=lines(w,x,z);
-  if(!roads.length)return null;
-  const chains=trace(roads,x,z);
+  const court=babcockCourt(w,x,z);
+  if(!roads.length&&!court)return null;
+  const chains=trace(roads,x,z,court);
   const cross=access.filter(t=>t.k===5&&dist(t.p[0],t.p[1],t.p.at(-2),t.p.at(-1))>3.55);
   const m=new Batch(),placed=[];
   m.shadow=[];m.ink=true;

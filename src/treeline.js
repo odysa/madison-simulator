@@ -1,3 +1,4 @@
+import {treeMaterial} from './tree-fade.js';
 import * as T from 'three';
 import {common,cutoutMaterial} from './light.js';
 import {radiance} from './irradiance.js';
@@ -422,6 +423,6 @@ export function loadCrowns(light,img){
     centers.set([b.x*k,b.z*k,b.u*k,b.v*k],4*i);
     axes.set([b.a,b.b],2*i)
   }
-  return cutoutMaterial({...light.u,crowns:{value:t},modelInfo:{value:data},
-    modelCenter:{value:centers},modelAxes:{value:axes}},vert,frag)
+  return treeMaterial(cutoutMaterial({...light.u,crowns:{value:t},modelInfo:{value:data},
+    modelCenter:{value:centers},modelAxes:{value:axes}},vert,frag))
 }

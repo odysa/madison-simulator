@@ -1,0 +1,48 @@
+<style>
+:host{all:initial;position:fixed;left:max(14px,env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom));z-index:80;color:#f4f7f8;font:13px/1.4 system-ui,sans-serif;color-scheme:dark}
+:host([hidden]),[hidden]{display:none!important}*{box-sizing:border-box}
+section,#toggle{background:#112027f7;border:1px solid #ffffff35;box-shadow:0 8px 30px #05131c52}
+section{width:min(364px,calc(100vw - 28px));max-height:calc(100dvh - 36px);border-radius:16px;padding:14px;overflow:auto;overscroll-behavior:contain}
+button,input,select{font:inherit;color:inherit;background:#253741;border-radius:8px;border:1px solid #ffffff1f;padding:8px 9px;min-width:0}
+button{cursor:pointer;font-weight:550}button:hover{background:#38525f}button:disabled{opacity:.55;cursor:wait}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #98ecd2;outline-offset:1px}
+.row,header,.tabbar{display:flex;gap:6px;align-items:center}header{justify-content:space-between;margin-bottom:12px}
+strong{font-size:17px;letter-spacing:-.3px}#toggle{padding:9px 12px;border-radius:10px}#toggle span,.accent{color:#a0ebcf}
+kbd{font:11px monospace;padding:1px 4px;color:#becdd3;border-radius:4px;border:1px solid #becdd352}
+.row{margin:8px 0}.row>*{flex:1}.row input,.row select{flex:4}
+input{font:13px ui-monospace,monospace;background:#09171e}#go,#send{background:#9ce5cc;color:#102b27}
+.tabbar{margin-bottom:13px;gap:0;border-bottom:1px solid #ffffff24}.tabbar button{border:none;border-bottom:2px solid transparent;background:none;flex:1;color:#bdcdd1;border-radius:0}.tabbar button[aria-pressed=true]{border-color:#9ce5cc;color:#a6f0d7}
+small,output,summary{display:block;color:#b8cbd1;font-size:12px}output{font:12px/1.5 ui-monospace,monospace;max-height:128px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:#ade7d9}output[data-error=true]{color:#ffb599}
+#statusbar{background:#0a181f;padding:10px;border-radius:8px;margin-top:10px}
+#readout{font-size:11px;color:#9ce5cc}#console{margin-top:12px}#close{font-size:19px;line-height:1}
+details{margin-top:9px}summary{cursor:pointer}label{color:#d3e3e6}#helptext{white-space:pre-line;line-height:1.6}
+@media(max-width:540px){#toggle kbd{display:none}#toggle{padding:8px}section{padding:12px}}
+</style>
+<button id="toggle" title="Developer console" aria-expanded="false"><span>›_</span> Console　<kbd>Alt J</kbd></button>
+<section hidden aria-label="Development console">
+<header><div><strong>Field console</strong>　<span id="readout">V22 · LAB</span></div><button id="close" aria-label="Close console">×</button></header>
+<nav class="tabbar"><button id="tab0" aria-pressed="true">Camera</button><button id="tab1" aria-pressed="false">Lighting</button><button id="tab2" aria-pressed="false">Inspect</button></nav>
+<div id="page0">
+<label for="pick">Review locations</label>
+<div class="row"><button id="prev" aria-label="Previous location">‹</button><select id="pick" aria-label="Review locations"></select><button id="next" aria-label="Next location">›</button></div>
+<small>Survey ID or X, Z, yaw, pitch, mode</small>
+<form class="row"><input id="dest" autocomplete="off" aria-label="Destination" value="r10c2/N" maxlength="90" spellcheck="false"><button id="go">Jump</button></form>
+<div class="row"><button id="here">Here</button><button id="copy">Copy link</button><button id="turn">Turn 90°</button></div>
+</div>
+<div id="page1" hidden>
+<label for="hour">Hour and weather</label>
+<form id="lighting" class="row"><input id="hour" type="number" min="0" max="23.99" step="0.01" aria-label="Hour" value="9" required><select id="sky" aria-label="Weather"></select><button>Set</button></form>
+<div class="row"><button id="day">Day</button><button id="night">Night</button><button id="rain">Rain</button><button id="snow">Snow</button></div>
+<div class="row"><button id="bloom">Bloom</button><button id="restore">Clear overrides</button></div>
+<small id="envstate">Game settings · no overrides</small>
+</div>
+<div id="page2" hidden>
+<div class="row"><button id="stats">Frame stats</button><button id="probe">Nearby</button><button id="report">Save JSON</button></div>
+<div class="row"><button id="saveA">Save A</button><button id="loadA">Recall A</button><button id="saveB">Save B</button><button id="loadB">Recall B</button></div>
+<small>A/B restores pose, channel, gain, freeze and light overrides for this session.</small>
+</div>
+<div class="row"><button id="hold">Freeze</button><button id="step">+1 frame</button><button id="final">Final</button><button id="stop">Stop</button></div>
+<form id="console" class="row"><input type="text" id="command" aria-label="Console command" placeholder="help  ·  time 18  ·  view 11" spellcheck="false" autocomplete="off" maxlength="4096"><button id="send">Run</button></form>
+<div id="statusbar"><output aria-live="polite">Ready</output></div>
+<details><summary>Commands &amp; keys</summary><small id="helptext"></small></details>
+</section>

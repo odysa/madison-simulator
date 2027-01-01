@@ -6,6 +6,7 @@
 import {streetWindow} from './street-displays.js';
 import {frontageGrade} from './henry.js';
 import {bbox,inPolygon,closest,random} from './geo.js';
+import {buriedSill} from './slope-windows.js';
 import {shade} from './mesh.js';
 import {capitals,ENAMEL,CUT_STONE,PAINTED_SASH,IRON_SASH,DENTIL,PICKETS,PANELS,STREET_BRICK,FAR_BRICK,FAR_WALL,FAR_STRIP} from './landmark-surfaces.js';
 import {face,shelf,doors} from './landmark-corridor-kit.js';
@@ -81,6 +82,10 @@ export function survey(b,w){
         if(road.street)street=Math.min(street,d-road.bonus)
       }
       const wall={x,z,dx,dz,nx,nz,mx,mz,len,ring,index:i/2,party,street,path,angle:Math.atan2(dz,dx)};
+      // Hawthorne Apartments. The facing walls are only 1.24–1.30 m apart.
+      // Stop the 1.32 m canopies at the north mouth. Keep the street frontage.
+      if(ring===0&&b[0]===415152479&&i===22)wall.canopyEnd=0;
+      if(ring===0&&b[0]===415152480&&i===2)wall.canopyEnd=(199.55-z)/dz;
       walls.push(wall);
       const score=Math.min(len,24)*.5-street*.7;
       if(ring===0&&party<2&&len>3&&score>best){best=score;front=wall}
@@ -135,7 +140,7 @@ function block(m,x,y,z,w,h,d,tint,tile=ENAMEL,ends=true){
   m.quad([l,b,n],[l,b,f],[l,t,f],[l,t,n],tint,tile,d/3,h/3);
   m.quad([r,b,f],[r,b,n],[r,t,n],[r,t,f],tint,tile,d/3,h/3)
 }
-export function railing(m,l,r,y,d,back,style,tint){
+export function railing(m,l,r,y,d,back,style,tint,right=r){
   const h=1.07,tile=style==='picket'?PICKETS:style==='glass'?IRON_SASH:PANELS;
   const co=style==='glass'?0xb9cdd2:tint;
   const run=(a,b,len)=>{
@@ -144,7 +149,7 @@ export function railing(m,l,r,y,d,back,style,tint){
   };
   run([l,d],[r,d],r-l);
   if(m.buildingLod===2)return;
-  if(d-back>.3){run([l,back],[l,d],d-back);run([r,d],[r,back],d-back)}
+  if(d-back>.3){run([l,back],[l,d],d-back);run([right,d],[right,back],d-back)}
   if(m.buildingLod===0)block(m,(l+r)/2,y+h,d,r-l+.05,.055,.06,tint,ENAMEL,false)
 }
 function balcony(m,cx,y,a,width){
@@ -184,7 +189,7 @@ function lunette(m,x,y,r,z,trim){
 }
 /** The same bays without relief: one wall behind, and the openings on it. */
 function farWindows(m,wall,zone,y0,y1,blind,rand,from,to){
-  const [tile,tint]=zone.wall,far=m.buildingLod===2;
+  const [tile,tint]=zone.wall,far=m.buildingLod===2&&!zone.grade;
   const floors=zone.n||Math.max(1,Math.round((y1-y0)/(zone.floor||3.1))),H=(y1-y0)/floors;
   const bays=rhythm(to-from,zone.bays,zone.margin??.55);
   const open=Math.max(0,Math.ceil((blind-y0)/H-.3)),ya=y0+open*H;
@@ -207,7 +212,7 @@ function farWindows(m,wall,zone,y0,y1,blind,rand,from,to){
     }else if(strip)face(m,cx-ww,cx+ww,y0,y1,strip[1],strip[0],.03);
     for(let k=0;k<floors;k++){
       const a=y0+k*H+Math.min(bay.y,H*.4),b=Math.min(a+bay.h,y0+(k+1)*H-.13);
-      if(k===0&&zone.solid||a<blind)continue;
+      if(k===0&&zone.solid||a<blind||buriedSill(zone.grade,cx,ww,a))continue;
       if(!far){
         const g=bay.glass??zone.glass??0xd6dde3;
         m.panel(cx,(a+b)/2,.06,2*ww,b-a,shade(g,.8+.32*rand()),bay.sash||zone.sash||IRON_SASH,bay.c||2,bay.r||1);
@@ -247,7 +252,7 @@ function windows(m,wall,zone,y0,y1,blind,rand,from,to){
     for(let k=0;k<floors;k++){
       let a=y0+k*H+Math.min(bay.y,H*.4),b=Math.min(a+bay.h,y0+(k+1)*H-.13);
       if(bay.full){a=y0+k*H+.12;b=y0+(k+1)*H-.12}
-      if(k===0&&zone.solid||a<blind)continue;
+      if(k===0&&zone.solid||a<blind||buriedSill(zone.grade,cx,ww,a))continue;
       open=true;
       face(m,L,R,done,a,scol,stile,skin);
       done=b;
@@ -340,7 +345,10 @@ function shopfront(m,wall,zone,y0,y1,level,foot,main,id){
   const units=zone.shops||[{}],band=zone.band??.78,post=Math.min(zone.post??.42,U*.2);
   const metal=zone.metal??0x2c2d2d;
   for(let j=0;j<n;j++){
-    const l=j*U+post/2,r=(j+1)*U-post/2,x=(l+r)/2,shop=units[(j+(zone.first||0))%units.length];
+    const l=j*U+post/2,r=(j+1)*U-post/2,x=(l+r)/2,store=units[(j+(zone.first||0))%units.length];
+    const canopyRight=Math.min(r,wall.canopyEnd??len);
+    // A sign on an omitted valance belongs on the original sign band.
+    const shop=canopyRight<r&&store.awning&&canopyRight-l<=1.4?{...store,awning:null}:store;
     const g=Math.min(1.4,level(x)),top=Math.max(g+2.35,y1-band),sill=g+(shop.sill??.46);
     face(m,l,r,foot,sill,shop.base??shade(tint,.7),tile);
     const wide=r-l>3.3&&shop.entry!=='none',entry=wide?1.924:0,side=j%2?1:-1;
@@ -374,7 +382,7 @@ function shopfront(m,wall,zone,y0,y1,level,foot,main,id){
     const name=shop.name&&main&&j<units.length?shop.name:'';
     if(name&&(!shop.awning||shop.header))
       lettering(m,shop.name,x,(top+y1)/2,.085,(r-l)*.84,Math.min(.46,(y1-top)*.52),shop.ink??0xf6f0e2);
-    if(shop.awning&&r-l>1.4)awning(m,l+.03,r-.03,top+.06,shop.awning,shop.header?'':name,shop.ink)
+    if(shop.awning&&canopyRight-l>1.4)awning(m,l+.03,canopyRight-.03,top+.06,shop.awning,shop.header?'':name,shop.ink)
   }
   for(let j=0;j<=n;j++){
     const a=j?j*U-post/2:0,b=j===n?len:j*U+post/2;
@@ -388,12 +396,12 @@ function shopfront(m,wall,zone,y0,y1,level,foot,main,id){
   }
 }
 /** A garage deck: long open slots between precast parapets. */
-function deck(m,wall,zone,y0,y1){
+function deck(m,wall,zone,y0,y1,footing){
   const n=zone.n||Math.max(1,Math.round((y1-y0)/3.2)),H=(y1-y0)/n,len=wall.len,near=m.buildingLod===0;
   const [tile,tint]=zone.wall,back=near?-.9:0;
   for(let k=0;k<n;k++){
     const y=y0+k*H,a=y+H*.42,b=y+H*.9;
-    face(m,0,len,y,a,tint,tile);face(m,0,len,b,y+H,tint,tile);
+    face(m,0,len,k?y:Math.min(y,footing),a,tint,tile);face(m,0,len,b,y+H,tint,tile);
     face(m,0,len,a,b,0x24221f,0,back);
     if(near){shelf(m,0,len,a,back,0,shade(tint,.7),true,tile);shelf(m,0,len,b,back,0,shade(tint,.42),false,tile)}
   }
@@ -518,14 +526,20 @@ export function streetBuilding(m,b,w,lod,spec){
       else if(len<1.35||blind>=y1||zone.type==='shop'&&!shops&&(len<4||blind>0)){
         face(m,0,len,y0,y1,tint,tile)
       }else if(shops)shopfront(m,e,zone,y,y1,level,foot,e===plan.front||!!zone.always,b[0]);
-      else if(zone.type==='deck')deck(m,e,zone,Math.max(y0,y-.6),y1);
+      else if(zone.type==='deck'){
+        // Extend only the bottom panel down the bank. Keep the deck and slot elevations.
+        let footing=y0;
+        if(!i)for(let j=0;j<=Math.ceil(len);j++)footing=Math.min(footing,level(Math.min(j,len),0)-.3);
+        deck(m,e,zone,Math.max(y0,y-.6),y1,footing);
+      }
       else{
         if(i===0)face(m,0,len,foot,0,shade(zone.plinth??tint,zone.plinth?1:.82),zone.plinth?CUT_STONE:tile);
         const glass=spec.corner?.[e.index]||[0,0];
         for(const [a,c] of [[0,glass[0]],[len-glass[1],len]])if(c>a&&i>0){
           m.panel((a+c)/2,(y+y1)/2,0,c-a,y1-y,spec.cornerGlass??0x7f98a3,IRON_SASH,Math.max(1,Math.round((c-a)/1.4)),Math.max(1,Math.round((y1-y)/1.6)))
         }
-        if(zone.bays)windows(m,e,zone,y,y1,blind,rand,i?glass[0]:0,i?len-glass[1]:len);
+        // Casa Blanca's first floor meets the bank halfway along two walls.
+        if(zone.bays)windows(m,e,b[0]===366245391&&!i?{...zone,grade:level}:zone,y,y1,blind,rand,i?glass[0]:0,i?len-glass[1]:len);
         else face(m,0,len,y,y1,tint,tile)
       }
       y=y1

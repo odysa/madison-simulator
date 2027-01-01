@@ -18,14 +18,18 @@ const tiles={brick:STREET_BRICK,fieldstone:9,stone:CUT_STONE,concrete:CUT_STONE,
 const types=new Set([undefined,'house','walkup','slab','modern','shop']);
 const mapped=new Map(world.buildings.map(b=>[b[0],b])),count={};
 // Count the geometry actually built. A deck is a broad slab with its
-// center half a depth out from the front wall. The low irregular hip
+// rear face embedded 18 mm into the front wall. The low irregular hip
 // alone has a horizontal shingle cap following an inset ring.
 class Survey extends Batch{
   doors=[];
   decks=0;
   cap=false;
   box(x,y,z,w,h,d,...rest){
-    if(w>4&&d>=1.15&&Math.abs(z-d/2)<.01)this.decks++;
+    const effective=d-.018;
+    if(w>4&&effective>=1.15-1e-8&&Math.abs(z-d/2+.018)<1e-8){
+      assert(effective<=1.85+1e-8,'Landing extends beyond the porch');
+      this.decks++
+    }
     return super.box(x,y,z,w,h,d,...rest)
   }
   flat(rings,y,tint,tile,...rest){

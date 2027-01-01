@@ -1,3 +1,4 @@
+import {hagenah} from './hagenah-site.js';
 import * as T from 'three';
 import {clamp,closest,contains,TAU} from './geo.js';
 import {waterline} from './waterfront.js';
@@ -87,6 +88,17 @@ export function lawnEdges(w,X,Z,size){
     const lip=(kind===1||kind===2)&&m!==4?.293:name==='Howard Temin Lakeshore Path'&&m===4?.105:.061;
     add(p,width*.5+lip,false)
   }
+  // East Campus Mall has an 11 m wide special crossing in roadside.js.
+  // Include its flat ends without clearing the lawn beyond the approaches.
+  if(X<86&&X+size>68&&Z<430&&Z+size>403){
+    const mall=[71.62,406.31,82.78,406.69,82.18,427.02,71.02,426.78];
+    beds.push(mall);add(mall,.04,true)
+  }
+  // Kendall Avenue, building 369454499. The shallow entry slab projects
+  // beyond the footprint used for wall collision.
+  if(X< -1523&&X+size> -1529&&Z<507&&Z+size>503){
+    add([-1527.65,505.22,-1524.64,504.65],.27,false)
+  }
   for(const area of w.paved.near(x,z,r)){
     for(const p of area[1])add(p,.013,true);
     const islands=w.islands.get(area);
@@ -118,6 +130,8 @@ export function lawnEdges(w,X,Z,size){
     space(x,z,minimum=-Infinity){
       for(const p of beds)if(contains(p,x,z))return 0;
       let room=.6;
+      if(Math.abs(x-hagenah.x)<7&&Math.abs(z-hagenah.z)<7)
+        room=Math.min(room,Math.hypot(x-hagenah.x,z-hagenah.z)-hagenah.apron);
       for(const [a,b,u,v,inv,pad] of edges){
         const f=clamp(((x-a)*u+(z-b)*v)*inv);
         room=Math.min(room,Math.sqrt((x-a-f*u)**2+(z-b-f*v)**2)-pad);

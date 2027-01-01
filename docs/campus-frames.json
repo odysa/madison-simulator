@@ -1,0 +1,931 @@
+{
+  "sky": {
+    "old": [
+      129.2,
+      174.8,
+      214.7
+    ],
+    "fixed": [
+      3.4,
+      10.6,
+      27.6
+    ],
+    "gl": [
+      10.0,
+      12.1,
+      24.0
+    ]
+  },
+  "rows": [
+    {
+      "name": "night",
+      "backend": "webgpu",
+      "light": "night",
+      "weather": "clear",
+      "season": "fall",
+      "eye": [
+        572,
+        8.9,
+        240
+      ],
+      "quaternion": [
+        0.030843564597231896,
+        -0.7064337722128922,
+        -0.0308435645972319,
+        -0.706433772212892
+      ],
+      "fov": 64,
+      "image": [
+        1920,
+        1080
+      ],
+      "quality": 2,
+      "rt": "off",
+      "sha256": "4532ccd1b9b132522d79eea9103b433c5fb1023595fd83b5fd8f3b09c978c8d8",
+      "celestial": [
+        -0.6905069549888823,
+        -0.6179647900059025,
+        -0.37592507687695226
+      ],
+      "pond": false,
+      "emitters": 95,
+      "particleInstances": 0,
+      "commit": "2a48892"
+    },
+    {
+      "name": "night",
+      "backend": "webgl2",
+      "light": "night",
+      "weather": "clear",
+      "season": "fall",
+      "eye": [
+        572,
+        8.9,
+        240
+      ],
+      "quaternion": [
+        0.030843564597231896,
+        -0.7064337722128922,
+        -0.0308435645972319,
+        -0.706433772212892
+      ],
+      "fov": 64,
+      "image": [
+        1920,
+        1080
+      ],
+      "quality": 2,
+      "rt": "off",
+      "sha256": "0ef2e01a18ebd7a18395eded44dcd0a90d606db1120232c8dc04879c699d3737",
+      "celestial": [
+        -0.6905069549888823,
+        -0.6179647900059025,
+        -0.37592507687695226
+      ],
+      "pond": false,
+      "emitters": null,
+      "particleInstances": null,
+      "commit": "8cc3979"
+    },
+    {
+      "name": "pond",
+      "backend": "webgpu",
+      "light": "morning",
+      "weather": "clear",
+      "season": "fall",
+      "eye": [
+        -1100.48,
+        8.196,
+        29.47
+      ],
+      "quaternion": [
+        0.11670628132268972,
+        -0.6974092370336296,
+        -0.11670628132268974,
+        -0.6974092370336294
+      ],
+      "fov": 64,
+      "image": [
+        1920,
+        1080
+      ],
+      "quality": 2,
+      "rt": "off",
+      "sha256": "c2648f50f292530b6530b28b731902a3ed8030d7383a0ff1311d9ec292de30e1",
+      "celestial": [
+        0.654203,
+        0.601815,
+        0.458079
+      ],
+      "pond": true,
+      "emitters": 0,
+      "particleInstances": 0,
+      "commit": "2a48892"
+    },
+    {
+      "name": "pond",
+      "backend": "webgl2",
+      "light": "morning",
+      "weather": "clear",
+      "season": "fall",
+      "eye": [
+        -1100.48,
+        8.196,
+        29.47
+      ],
+      "quaternion": [
+        0.11670628132268972,
+        -0.6974092370336296,
+        -0.11670628132268974,
+        -0.6974092370336294
+      ],
+      "fov": 64,
+      "image": [
+        1920,
+        1080
+      ],
+      "quality": 2,
+      "rt": "off",
+      "sha256": "a345d1e27e2fcb5e448c56a037acc7476d78f72317a88f4b81db99ebb6c46cf7",
+      "celestial": [
+        0.654203,
+        0.601815,
+        0.458079
+      ],
+      "pond": false,
+      "emitters": null,
+      "particleInstances": null,
+      "commit": "2a48892"
+    },
+    {
+      "name": "windows",
+      "backend": "webgpu",
+      "light": "afternoon",
+      "weather": "clear",
+      "season": "fall",
+      "eye": [
+        577.9,
+        9.1295,
+        235.6
+      ],
+      "quaternion": [
+        0.01735680032874465,
+        -0.10451254307640283,
+        0.0018242732252117485,
+        0.9943704248665338
+      ],
+      "fov": 64,
+      "image": [
+        1920,
+        1080
+      ],
+      "quality": 2,
+      "rt": "off",
+      "sha256": "4da6c2fab8835ef21a83a88ff386ffef71f771217c64b833d6b720e83037caab",
+      "celestial": [
+        -0.86397629,
+        0.27563736,
+        0.42138939
+      ],
+      "pond": false,
+      "emitters": 0,
+      "particleInstances": 0,
+      "commit": "2a48892"
+    },
+    {
+      "name": "windows",
+      "backend": "webgl2",
+      "light": "afternoon",
+      "weather": "clear",
+      "season": "fall",
+      "eye": [
+        577.9,
+        9.1295,
+        235.6
+      ],
+      "quaternion": [
+        0.01735680032874465,
+        -0.10451254307640283,
+        0.0018242732252117485,
+        0.9943704248665338
+      ],
+      "fov": 64,
+      "image": [
+        1920,
+        1080
+      ],
+      "quality": 2,
+      "rt": "off",
+      "sha256": "f9a2477c36edcf428c75544e6bd61de275265bb1fdca0c0fadb6bc3a05b0c772",
+      "celestial": [
+        -0.86397629,
+        0.27563736,
+        0.42138939
+      ],
+      "pond": false,
+      "emitters": null,
+      "particleInstances": null,
+      "commit": "8cc3979"
+    },
+    {
+      "name": "snow",
+      "backend": "webgpu",
+      "light": "afternoon",
+      "weather": "snow",
+      "season": "winter",
+      "eye": [
+        102,
+        4.390000000000001,
+        144
+      ],
+      "quaternion": [
+        0.068102966787156,
+        -0.2159123779167666,
+        0.01509806424686189,
+        0.9739177991150549
+      ],
+      "fov": 64,
+      "image": [
+        1920,
+        1080
+      ],
+      "quality": 2,
+      "rt": "off",
+      "sha256": "e8e5bd7ef9fa79d9bb5d76c5bc41a190e73a7be8f14a5f9693983d0438030053",
+      "celestial": [
+        -0.675722748365435,
+        0.24392024478674082,
+        0.6956304202122271
+      ],
+      "pond": false,
+      "emitters": 0,
+      "particleInstances": 7920,
+      "commit": "2a48892"
+    },
+    {
+      "name": "snow",
+      "backend": "webgl2",
+      "light": "afternoon",
+      "weather": "snow",
+      "season": "winter",
+      "eye": [
+        102,
+        4.390000000000001,
+        144
+      ],
+      "quaternion": [
+        0.068102966787156,
+        -0.2159123779167666,
+        0.01509806424686189,
+        0.9739177991150549
+      ],
+      "fov": 64,
+      "image": [
+        1920,
+        1080
+      ],
+      "quality": 2,
+      "rt": "off",
+      "sha256": "cf4dbcb0b7d88390efd7801662baf9035446c625678dfc0768ea1fafa2c010cc",
+      "celestial": [
+        -0.675722748365435,
+        0.24392024478674082,
+        0.6956304202122271
+      ],
+      "pond": false,
+      "emitters": null,
+      "particleInstances": null,
+      "commit": "2a48892"
+    },
+    {
+      "name": "sunset",
+      "backend": "webgpu",
+      "light": "sunset",
+      "weather": "clear",
+      "season": "fall",
+      "eye": [
+        45.2,
+        2.163,
+        2.49
+      ],
+      "quaternion": [
+        -0.027312630789421182,
+        -0.6221354175407626,
+        0.021725447508593194,
+        -0.7821314131086241
+      ],
+      "fov": 64,
+      "image": [
+        1920,
+        1080
+      ],
+      "quality": 2,
+      "rt": "off",
+      "sha256": "4e3c6d44efb9db6767d7125003e27581b594ed5a292cdb741ffd0803621cc6b6",
+      "celestial": [
+        -0.9725355337766498,
+        0.0321003637094997,
+        0.23053026307078395
+      ],
+      "pond": false,
+      "emitters": 0,
+      "particleInstances": 0,
+      "commit": "2a48892"
+    },
+    {
+      "name": "sunset",
+      "backend": "webgl2",
+      "light": "sunset",
+      "weather": "clear",
+      "season": "fall",
+      "eye": [
+        45.2,
+        2.163,
+        2.49
+      ],
+      "quaternion": [
+        -0.027312630789421182,
+        -0.6221354175407626,
+        0.021725447508593194,
+        -0.7821314131086241
+      ],
+      "fov": 64,
+      "image": [
+        1920,
+        1080
+      ],
+      "quality": 2,
+      "rt": "off",
+      "sha256": "049c28043d40676c94488948549d258310481cb9db69db629ffdbc63dbf4b7a7",
+      "celestial": [
+        -0.9725355337766498,
+        0.0321003637094997,
+        0.23053026307078395
+      ],
+      "pond": false,
+      "emitters": null,
+      "particleInstances": null,
+      "commit": "2a48892"
+    },
+    {
+      "name": "rain",
+      "backend": "webgpu",
+      "light": "morning",
+      "weather": "rain",
+      "season": "fall",
+      "eye": [
+        41.15,
+        5.2620000000000005,
+        30.75
+      ],
+      "quaternion": [
+        0.11318597237013779,
+        -0.017340219849913727,
+        -0.0019756684966841884,
+        -0.9934205298704946
+      ],
+      "fov": 64,
+      "image": [
+        1920,
+        1080
+      ],
+      "quality": 2,
+      "rt": "off",
+      "sha256": "a48a8eedb0347a5433f06da4fa707a72bc5c7496fd4d753d7f3d7f30dac846d8",
+      "celestial": [
+        0.654203,
+        0.601815,
+        0.458079
+      ],
+      "pond": false,
+      "emitters": 0,
+      "particleInstances": 6000,
+      "commit": "2a48892"
+    },
+    {
+      "name": "rain",
+      "backend": "webgl2",
+      "light": "morning",
+      "weather": "rain",
+      "season": "fall",
+      "eye": [
+        41.15,
+        5.2620000000000005,
+        30.75
+      ],
+      "quaternion": [
+        0.11318597237013779,
+        -0.017340219849913727,
+        -0.0019756684966841884,
+        -0.9934205298704946
+      ],
+      "fov": 64,
+      "image": [
+        1920,
+        1080
+      ],
+      "quality": 2,
+      "rt": "off",
+      "sha256": "4777fab3143845b0393477906e28d77c96645ea5c7cfbb0d62a979797a75769d",
+      "celestial": [
+        0.654203,
+        0.601815,
+        0.458079
+      ],
+      "pond": false,
+      "emitters": null,
+      "particleInstances": null,
+      "commit": "2a48892"
+    },
+    {
+      "name": "redgym",
+      "backend": "webgpu",
+      "light": "morning",
+      "weather": "clear",
+      "season": "fall",
+      "eye": [
+        102,
+        4.390000000000001,
+        144
+      ],
+      "quaternion": [
+        0.1105198455947516,
+        -0.21504830886240506,
+        0.024501659884478263,
+        0.970020235483795
+      ],
+      "fov": 64,
+      "image": [
+        1920,
+        1080
+      ],
+      "quality": 2,
+      "rt": "off",
+      "sha256": "f05f1722d3cb039cc99547c8ee8c6a10f1ab361fecd1be382ea50039571f690d",
+      "celestial": [
+        0.654203,
+        0.601815,
+        0.458079
+      ],
+      "pond": false,
+      "emitters": 0,
+      "particleInstances": 0,
+      "commit": "2a48892"
+    },
+    {
+      "name": "redgym",
+      "backend": "webgl2",
+      "light": "morning",
+      "weather": "clear",
+      "season": "fall",
+      "eye": [
+        102,
+        4.390000000000001,
+        144
+      ],
+      "quaternion": [
+        0.1105198455947516,
+        -0.21504830886240506,
+        0.024501659884478263,
+        0.970020235483795
+      ],
+      "fov": 64,
+      "image": [
+        1920,
+        1080
+      ],
+      "quality": 2,
+      "rt": "off",
+      "sha256": "dab86e4dca2f9c7b087da5bdb5932a5772463e14f05c3078b268b6f0148eb9a2",
+      "celestial": [
+        0.654203,
+        0.601815,
+        0.458079
+      ],
+      "pond": false,
+      "emitters": null,
+      "particleInstances": null,
+      "commit": "2a48892"
+    },
+    {
+      "name": "parallax",
+      "backend": "webgpu",
+      "light": "night",
+      "weather": "clear",
+      "season": "fall",
+      "eye": [
+        566.6,
+        9.156000000000004,
+        234.1
+      ],
+      "quaternion": [
+        0.008651878777458981,
+        -0.13052122218260645,
+        0.0011390414498758598,
+        0.9914071101914461
+      ],
+      "fov": 64,
+      "image": [
+        1920,
+        1080
+      ],
+      "quality": 2,
+      "rt": "off",
+      "sha256": "e7154882d255999eaa32b54f4a0495a48055d88275e7b32f09f8032399a5da19",
+      "celestial": [
+        -0.6905069549888823,
+        -0.6179647900059025,
+        -0.37592507687695226
+      ],
+      "pond": false,
+      "emitters": 72,
+      "particleInstances": 0,
+      "commit": "2a48892"
+    },
+    {
+      "name": "parallax",
+      "backend": "webgl2",
+      "light": "night",
+      "weather": "clear",
+      "season": "fall",
+      "eye": [
+        566.6,
+        9.156000000000004,
+        234.1
+      ],
+      "quaternion": [
+        0.008651878777458981,
+        -0.13052122218260645,
+        0.0011390414498758598,
+        0.9914071101914461
+      ],
+      "fov": 64,
+      "image": [
+        1920,
+        1080
+      ],
+      "quality": 2,
+      "rt": "off",
+      "sha256": "198938171d6c00416e697db7c43650a0ad60dfff15087c7546168b0a94be6673",
+      "celestial": [
+        -0.6905069549888823,
+        -0.6179647900059025,
+        -0.37592507687695226
+      ],
+      "pond": false,
+      "emitters": null,
+      "particleInstances": null,
+      "commit": "8cc3979"
+    },
+    {
+      "name": "lakeshore",
+      "backend": "webgpu",
+      "light": "morning",
+      "weather": "clear",
+      "season": "fall",
+      "eye": [
+        -697,
+        4.13,
+        -100.7
+      ],
+      "quaternion": [
+        0.014208274913254227,
+        -0.5806145118380872,
+        -0.01013466400239917,
+        -0.8139915246196164
+      ],
+      "fov": 64,
+      "image": [
+        1920,
+        1080
+      ],
+      "quality": 2,
+      "rt": "off",
+      "sha256": "862d24968b8a784b46c688cc3a3e77f5a855efc2ab69f55dbc27b6bb1fda0272",
+      "celestial": [
+        0.654203,
+        0.601815,
+        0.458079
+      ],
+      "pond": false,
+      "emitters": 0,
+      "particleInstances": 0,
+      "commit": "2a48892"
+    },
+    {
+      "name": "lakeshore",
+      "backend": "webgl2",
+      "light": "morning",
+      "weather": "clear",
+      "season": "fall",
+      "eye": [
+        -697,
+        4.13,
+        -100.7
+      ],
+      "quaternion": [
+        0.014208274913254227,
+        -0.5806145118380872,
+        -0.01013466400239917,
+        -0.8139915246196164
+      ],
+      "fov": 64,
+      "image": [
+        1920,
+        1080
+      ],
+      "quality": 2,
+      "rt": "off",
+      "sha256": "8f9a9fb0717b3bdeeaa76b4d42a835fac942b69ac00a6218916ee2a4dcfeeadd",
+      "celestial": [
+        0.654203,
+        0.601815,
+        0.458079
+      ],
+      "pond": false,
+      "emitters": null,
+      "particleInstances": null,
+      "commit": "2a48892"
+    },
+    {
+      "name": "bascom",
+      "backend": "webgpu",
+      "light": "morning",
+      "weather": "clear",
+      "season": "fall",
+      "eye": [
+        -226,
+        26.19,
+        198
+      ],
+      "quaternion": [
+        -0.032919969528067215,
+        -0.6554346061656868,
+        0.028616892920063138,
+        -0.7539912639323508
+      ],
+      "fov": 64,
+      "image": [
+        1920,
+        1080
+      ],
+      "quality": 2,
+      "rt": "off",
+      "sha256": "4ef50ff652c97a9ef4bd15350004ad7836811c143d546078d967ef1bde9c0793",
+      "celestial": [
+        0.654203,
+        0.601815,
+        0.458079
+      ],
+      "pond": false,
+      "emitters": 0,
+      "particleInstances": 0,
+      "commit": "2a48892"
+    },
+    {
+      "name": "bascom",
+      "backend": "webgl2",
+      "light": "morning",
+      "weather": "clear",
+      "season": "fall",
+      "eye": [
+        -226,
+        26.19,
+        198
+      ],
+      "quaternion": [
+        -0.032919969528067215,
+        -0.6554346061656868,
+        0.028616892920063138,
+        -0.7539912639323508
+      ],
+      "fov": 64,
+      "image": [
+        1920,
+        1080
+      ],
+      "quality": 2,
+      "rt": "off",
+      "sha256": "b90e63fbf987a16dd97220cdf47986d39fb5b73c5fd14810ee0818cbcb6ced40",
+      "celestial": [
+        0.654203,
+        0.601815,
+        0.458079
+      ],
+      "pond": false,
+      "emitters": null,
+      "particleInstances": null,
+      "commit": "2a48892"
+    },
+    {
+      "name": "garden",
+      "backend": "webgpu",
+      "light": "morning",
+      "weather": "clear",
+      "season": "fall",
+      "eye": [
+        -1091,
+        8.094999999999999,
+        23
+      ],
+      "quaternion": [
+        0.016776329810107984,
+        -0.27559537491262875,
+        0.004810535163016402,
+        0.961115291126052
+      ],
+      "fov": 64,
+      "image": [
+        1920,
+        1080
+      ],
+      "quality": 2,
+      "rt": "off",
+      "sha256": "4615d141eb9c913988b220f201e2cf55ef7f5fdf420a18cc65e60ccc9f332e86",
+      "celestial": [
+        0.654203,
+        0.601815,
+        0.458079
+      ],
+      "pond": false,
+      "emitters": 0,
+      "particleInstances": 0,
+      "commit": "2a48892"
+    },
+    {
+      "name": "garden",
+      "backend": "webgl2",
+      "light": "morning",
+      "weather": "clear",
+      "season": "fall",
+      "eye": [
+        -1091,
+        8.094999999999999,
+        23
+      ],
+      "quaternion": [
+        0.016776329810107984,
+        -0.27559537491262875,
+        0.004810535163016402,
+        0.961115291126052
+      ],
+      "fov": 64,
+      "image": [
+        1920,
+        1080
+      ],
+      "quality": 2,
+      "rt": "off",
+      "sha256": "7211b9ff4460e21c9063f598c14541883fbf3c9112d086876c55a76738180ea1",
+      "celestial": [
+        0.654203,
+        0.601815,
+        0.458079
+      ],
+      "pond": false,
+      "emitters": null,
+      "particleInstances": null,
+      "commit": "2a48892"
+    },
+    {
+      "name": "hagenah",
+      "backend": "webgpu",
+      "light": "morning",
+      "weather": "clear",
+      "season": "fall",
+      "eye": [
+        81.55,
+        5.189499999999998,
+        190.5
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "fov": 64,
+      "image": [
+        1920,
+        1080
+      ],
+      "quality": 2,
+      "rt": "off",
+      "sha256": "4fcc509371f7969b2225600d45687dee568d666a3e808b5a8e3bd490888b70f0",
+      "celestial": [
+        0.654203,
+        0.601815,
+        0.458079
+      ],
+      "pond": false,
+      "emitters": 0,
+      "particleInstances": 0,
+      "commit": "2a48892"
+    },
+    {
+      "name": "hagenah",
+      "backend": "webgl2",
+      "light": "morning",
+      "weather": "clear",
+      "season": "fall",
+      "eye": [
+        81.55,
+        5.189499999999998,
+        190.5
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "fov": 64,
+      "image": [
+        1920,
+        1080
+      ],
+      "quality": 2,
+      "rt": "off",
+      "sha256": "aa449e0255344d09edad32ef0066a47cdebdbb44bdba1bdcd90125f2ce69e858",
+      "celestial": [
+        0.654203,
+        0.601815,
+        0.458079
+      ],
+      "pond": false,
+      "emitters": null,
+      "particleInstances": null,
+      "commit": "2a48892"
+    },
+    {
+      "name": "carillon",
+      "backend": "webgpu",
+      "light": "morning",
+      "weather": "clear",
+      "season": "fall",
+      "eye": [
+        -385,
+        30.73,
+        111
+      ],
+      "quaternion": [
+        -0.1260282405986328,
+        -0.5167593690879065,
+        0.07723020516673115,
+        -0.8432746482857091
+      ],
+      "fov": 64,
+      "image": [
+        1920,
+        1080
+      ],
+      "quality": 2,
+      "rt": "off",
+      "sha256": "6dec4976d876ffbb4f5116a1f49128dfe7c7aef38bca0e1e0c1524d5cb1e9e03",
+      "celestial": [
+        0.654203,
+        0.601815,
+        0.458079
+      ],
+      "pond": false,
+      "emitters": 0,
+      "particleInstances": 0,
+      "commit": "2a48892"
+    },
+    {
+      "name": "carillon",
+      "backend": "webgl2",
+      "light": "morning",
+      "weather": "clear",
+      "season": "fall",
+      "eye": [
+        -385,
+        30.73,
+        111
+      ],
+      "quaternion": [
+        -0.1260282405986328,
+        -0.5167593690879065,
+        0.07723020516673115,
+        -0.8432746482857091
+      ],
+      "fov": 64,
+      "image": [
+        1920,
+        1080
+      ],
+      "quality": 2,
+      "rt": "off",
+      "sha256": "c8e040e1be425429ccff6c8cd44273d87b29d1a2abef51f268cd46b9c776bf22",
+      "celestial": [
+        0.654203,
+        0.601815,
+        0.458079
+      ],
+      "pond": false,
+      "emitters": null,
+      "particleInstances": null,
+      "commit": "2a48892"
+    }
+  ]
+}

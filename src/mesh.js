@@ -1,5 +1,6 @@
 /** Lightweight static batching. Coordinates are [east, up, south], meters.
  * Shapes share a texture array, even when every surface has a different tile. */
+import {wallDeltas} from './building-morph.js';
 import * as T from 'three';
 import {PI,TAU} from './geo.js';
 const colors=new Map();
@@ -155,6 +156,7 @@ export class Batch{
     g.setAttribute('uv',new T.Float32BufferAttribute(this.uv,2));
     g.setAttribute('tint',new T.Float32BufferAttribute(this.col,3));
     g.setAttribute('tile',new T.Float32BufferAttribute(this.tile,1));
+    if(this.wallTargets)g.setAttribute('wallDelta',new T.BufferAttribute(wallDeltas(this),3,true));
     g.setIndex(this.idx);
     g.computeBoundingSphere();return g
   }

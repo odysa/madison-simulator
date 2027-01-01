@@ -5,11 +5,11 @@ import {SEASONS,seasonOf,snowCover} from './seasons.js';
 export const ENABLE_SEASON_WEATHER=false;
 export const DEFAULT_CLIMATE={season:'fall',weather:'clear',time:'morning'};
 export const WEATHERS={
-  clear:{label:'Clear',cloud:0,fog:0,wet:0},
-  cloudy:{label:'Cloudy',cloud:.92,fog:.0002,wet:0},
-  rain:{label:'Rain',cloud:1,fog:.0011,wet:1},
-  snow:{label:'Snow',cloud:.96,fog:.0026,wet:0},
-  fog:{label:'Fog',cloud:.9,fog:.012,wet:.3}
+  clear:{label:'Clear',cloud:0,fog:0,wet:0,wind:1},
+  cloudy:{label:'Cloudy',cloud:.92,fog:.0002,wet:0,wind:.91},
+  rain:{label:'Rain',cloud:1,fog:.0011,wet:1,wind:1.51},
+  snow:{label:'Snow',cloud:.96,fog:.0026,wet:0,wind:1.22},
+  fog:{label:'Fog',cloud:.9,fog:.012,wet:.3,wind:.24}
 };
 export const TIMES={
   sunrise:{label:'Sunrise',at:t=>later(t.sunrise,.45)},
@@ -77,11 +77,13 @@ export function conditions(choices,now=new Date(),report=null){
   const {bare,green,fresh,litter}=SEASONS[season];
   const snow=groundSnow(season,weather,choices,report);
   const [x,,z]=sun.direction,level=Math.hypot(x,z)||1;
-  return {season,weather,key,power,moonlit,cloud,bare,green,fresh,snow,
+  // The sky needs the true sun even below the horizon. The shadow key
+  // is clamped at low angles and points the other way on moonlit nights.
+  return {season,weather,solarDirection:sun.direction,key,power,moonlit,cloud,bare,green,fresh,snow,
     litter:snow>BURIED?0:litter,
     night:step(3,-8,sun.altitude),
     dusk:{x:x/level,z:z/level,strength:step(9,-1,sun.altitude)*step(-12,-2,sun.altitude)*(1-.85*cloud)},
-    wet:WEATHERS[weather].wet,fog:fogDensity(weather,live),
+    wet:WEATHERS[weather].wet,wind:WEATHERS[weather].wind,fog:fogDensity(weather,live),
     falling:weather==='rain'||weather==='snow'?weather:null,
     afternoon:sun.direction[1]<LOW_SUN}
 }

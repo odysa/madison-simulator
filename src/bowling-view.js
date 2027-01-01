@@ -1,3 +1,5 @@
+import {ActivitySurface} from './native-activity.js';
+import {bindBowling} from './native-bowling.js';
 import * as T from 'three';
 import {materials} from './bowling-materials.js';
 import {makeRoom,backgroundPins,pinShape} from './bowling-room.js';
@@ -46,15 +48,15 @@ const smoothMax=(a,b,k)=>Math.max(a,b)+Math.pow(Math.max(0,k-Math.abs(a-b)),2)*.
 export class BowlingView{
   constructor(game){
     this.game=game;
-    const r=this.renderer=game.renderer;
-    this.original={
+    const r=this.renderer=game.native?new ActivitySurface(game.native):game.renderer;
+    this.original=game.native?null:{
       size:r.getSize(new T.Vector2()),viewport:r.getViewport(new T.Vector4()),
       clip:r.getScissor(new T.Vector4()),scissor:r.getScissorTest(),target:r.getRenderTarget()
     };
     this.camera=new T.PerspectiveCamera(26,1,.04,44);
     this.reflector=this.camera.clone();
     this.aim=new T.Vector3();
-    this.target=new T.WebGLRenderTarget(1,1,{
+    this.target=new T.RenderTarget(1,1,{
       generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter,depthBuffer:true
     });
     this.coats=materials(this.target);
@@ -67,6 +69,7 @@ export class BowlingView{
     this.ball=new T.InstancedMesh(new T.SphereGeometry(R,48,32),m.ball,1);
     this.shades=new T.InstancedMesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),m.shade,104);
     this.line=glow();
+    if(game.native)bindBowling(this);
     this.pins.name='Tenpins';this.ball.name='Delivery';this.shades.name='Contact shadows';
     for(const mesh of [this.pins,this.ball,this.shades,this.line]){
       mesh.frustumCulled=false;
@@ -227,22 +230,27 @@ export class BowlingView{
     m.projectionMatrixInverse.copy(c.projectionMatrixInverse);m.updateMatrixWorld();
     coats.mirrorProjection.multiplyMatrices(m.projectionMatrix,m.matrixWorldInverse);
     const auto=r.autoClear;
-    r.info.reset();
+    const native=this.game.native;
+    if(!native)r.info.reset();
     try{
-      r.autoClear=true;
+      if(!native)r.autoClear=true;
       if(reflect){
         ground.visible=shades.visible=line.visible=false;
         coats.mirrored.value=1;
-        r.setRenderTarget(this.target);r.render(scene,m)
+        if(native)r.render(scene,m,null,this.target.texture);
+        else{r.setRenderTarget(this.target);r.render(scene,m)}
       }
-      r.setRenderTarget(null);r.setScissorTest(false);
-      r.setViewport(this.viewport);
+      if(!native){
+        r.setRenderTarget(null);r.setScissorTest(false);
+        r.setViewport(this.viewport)
+      }
       ground.visible=true;line.visible=lineOn;shades.visible=shadeOn;
       coats.mirrored.value=0;
-      r.render(scene,c)
+      if(native)r.render(scene,c,this.viewport);
+      else r.render(scene,c)
     }finally{
       ground.visible=true;line.visible=lineOn;shades.visible=shadeOn;coats.mirrored.value=0;
-      r.autoClear=auto;r.setRenderTarget(null)
+      if(!native){r.autoClear=auto;r.setRenderTarget(null)}
     }
   }
   render(sim,shot,reduced=false){
@@ -261,9 +269,12 @@ export class BowlingView{
       o.geometry.dispose()
     });
     this.line.material.dispose();this.coats.dispose();this.target.dispose();
-    r.setSize(old.size.x,old.size.y,false);
-    r.setViewport(old.viewport);r.setScissor(old.clip);r.setScissorTest(old.scissor);
-    r.setRenderTarget(old.target);
+    if(this.game.native)r.dispose();
+    else{
+      r.setSize(old.size.x,old.size.y,false);
+      r.setViewport(old.viewport);r.setScissor(old.clip);r.setScissorTest(old.scissor);
+      r.setRenderTarget(old.target);
+    }
     this.game.optics?.temporal?.reset();this.game.optics?.rays?.reset();
     this.game.force=true
   }

@@ -10,6 +10,10 @@
     "preview:rooms": "vite build --config vite.rooms.config.js --outDir dist-rooms/local && vite preview --config vite.rooms.config.js --outDir dist-rooms/local",
     "test:rooms": "node tests/rooms.mjs && node tests/friends.mjs",
     "build": "vite build",
+    "dev:lab": "vite --mode lab",
+    "build:lab": "vite build --mode lab",
+    "preview:lab": "vite preview --mode lab",
+    "test:lab": "node tests/lab.mjs",
     "preview": "vite preview",
     "package": "node scripts/package.mjs",
     "test:portable": "node tests/portable.mjs"

@@ -17,11 +17,11 @@ The loopback server prints the actual port. The default port is 5189. Open these
 
 | Path | Purpose |
 | --- | --- |
-| `/?wasm=off&rt=on` | Original JS calculations with ray tracing enabled |
-| `/?wasm=bvh&rt=on` | Use Rust only in the static ray Worker. Recommended first trial |
-| `/?wasm=auto&rt=on` | Use Rust for all three kernels |
-| `/?wasm=simd&rt=on` | Request the SIMD module explicitly |
-| `/?wasm=scalar&rt=on` | Request the scalar module explicitly |
+| `/?renderer=webgl2&wasm=off&rt=on` | Original JS calculations with ray tracing enabled |
+| `/?renderer=webgl2&wasm=bvh&rt=on` | Use Rust only in the static ray Worker. Recommended first trial |
+| `/?renderer=webgl2&wasm=auto&rt=on` | Use Rust for all three kernels |
+| `/?renderer=webgl2&wasm=simd&rt=on` | Request the SIMD module explicitly |
+| `/?renderer=webgl2&wasm=scalar&rt=on` | Request the scalar module explicitly |
 | `/devtool/wasm/` | Run a four-way CPU replay in the browser and download elapsed samples |
 
 Omitting the parameter or specifying `off` leaves WASM unloaded. The `auto` and `bvh` options try SIMD, then scalar, then JS if loading or compilation fails. A failed forced module reverts directly to JS. This fallback covers startup. Unexpected runtime errors during a kernel call are surfaced by the experiment. Both modules are required for the four-way benchmark. `window.wasmLab` shows the active module. In the game, check `window.tour.game.rays.stats.wasmKind` after the ray field is ready. Outside the experimental server, `?wasm=off` disables both WASM paths. Use `?selection=off` to isolate the old ray selector with the SIMD tree.

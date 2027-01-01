@@ -86,15 +86,44 @@ export function unpackLake(packet){
   const {waves,bed,focus}=packet;
   return {waves,bed,focus,geometry:packet.indices&&geometry(attributes(packet.attributes),packet.indices)}
 }
+// Only for newly built, static city blocks, after glazing and subdivision.
+// Each partition owns its indices but shares the same vertex attributes.
+// Keep positions and UVs exact for bounds, shadow proxies and ray queries.
+export function compactBlock(root){
+  if(!root)return;
+  const parts=root.isMesh?[root]:root.children;
+  const {normal,tint,tile}=parts[0].geometry.attributes;
+  const packed={};
+  if(normal.array instanceof Float32Array){
+    const src=normal.array,dst=new Int16Array(src.length);
+    for(let i=0;i<src.length;i++)dst[i]=Math.round(Math.max(-1,Math.min(1,src[i]))*32767);
+    packed.normal=new T.BufferAttribute(dst,3,true)
+  }
+  // Some authored tints exceed one. Native half floats keep the extra
+  // range and need no decoding in the ray worker or custom shaders.
+  if(typeof Float16Array!=='undefined'&&tint.array instanceof Float32Array)
+    packed.tint=new T.BufferAttribute(new Float16Array(tint.array),3);
+  // Layer IDs include negatives and fractional flags. Narrow only when
+  // every value round-trips, including on engines without Float16Array.
+  if(tile.array instanceof Float32Array){
+    const src=tile.array,dst=typeof Float16Array==='undefined'?new Int16Array(src):new Float16Array(src);
+    let i=0;
+    while(i<src.length&&src[i]===dst[i])i++;
+    if(i===src.length)packed.tile=new T.BufferAttribute(dst,1)
+  }
+  for(const part of parts)Object.assign(part.geometry.attributes,packed)
+}
 function packBlock(items,w,lod,transfer,wasm,panels){
   const batch=blockBatch(items,w,lod,panels?wasm:null);
   if(!batch.idx.length)return null;
   const mesh=batch.mesh(dummy);
-  if(lod<2)registerGlazing(mesh);
-  const list=packAttributes(mesh.geometry,transfer);
+  if(lod<2)registerGlazing(mesh,lod===0);
   const parts=lod===0?subdivide(mesh,26,wasm):mesh;
-  const cells=(parts===mesh?[mesh]:parts.children).map(o=>packIndices(o.geometry,transfer));
-  return {list,cells,...facadeDetail(batch,lod)}
+  compactBlock(parts);
+  const meshes=parts===mesh?[mesh]:parts.children;
+  const list=packAttributes(meshes[0].geometry,transfer);
+  const cells=meshes.map(o=>packIndices(o.geometry,transfer));
+  return {list,cells,apertures:mesh.userData.apertures,...facadeDetail(batch,lod)}
 }
 function block(packet,w,light,lod){
   if(!packet)return null;
@@ -111,6 +140,7 @@ function block(packet,w,light,lod){
       return m
     }
   },w,light,lod);
+  first.userData.apertures=packet.apertures;
   if(cells.length===1)return first;
   const root=new T.Group();
   root.add(first);

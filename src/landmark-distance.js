@@ -1,8 +1,12 @@
+import {enableFade} from './lod-fade.js';
+import {facadeMorph} from './building-morph.js';
 import {letterBlend,letterShader,letterVertex} from './landmark-letters.js';
 import {common,material,objVert} from './light.js';
 import {sashShadow} from './landmark-reflections.js';
 import {wallField} from './building-masonry.js';
 import {windowField,apertureVertex} from './building-glazing.js';
+import {hagenah} from './hagenah-site.js';
+import {poolShader} from './hagenah-water.js';
 import {benchShader} from './landmark-bleachers.js';
 import {picketShader} from './landmark-pickets.js';
 
@@ -17,6 +21,7 @@ varying float vTile;
 #ifdef LANDMARK
 uniform sampler2D letterMask;
 ${letterShader}
+${poolShader}
 #endif
 
 ${wallField}
@@ -130,6 +135,9 @@ void main(){
   else if(id==-12.){
     gl_FragColor=inscription(vUv,base,n,normalize(cameraPosition-vP),vP);
     return;
+  }else if(id==${hagenah.tile}.){
+    gl_FragColor=vec4(fogged(hagenahPool(normalize(cameraPosition-vP)),vP),1.);
+    return;
   }else if(id==-56.){
     // Keep the same dark shallows when using the lighter facade shader.
     vec3 v=normalize(cameraPosition-vP);
@@ -170,7 +178,7 @@ void main(){
     return;
   }else if(id<=-16.&&id>=-29.){
     vec2 cell=id<=-27.?vec2(-id-23.,0.):id<=-22.?vec2(-id-22.,0.):vec2(-id-14.,1.);
-    vec2 unit=vec2(.125,.2);
+    vec2 unit=vec2(.125,.08);
     vec4 mask=textureGrad(letterMask,(cell+.017+fract(vUv)*.966)*unit,dFdx(vUv)*unit,dFdy(vUv)*unit);
     if(mask.a<.285)discard;
     base*=.188+.941*mask.r;
@@ -239,6 +247,7 @@ export function distantFacade(light,landmark,mask){
     const uniforms=landmark?{...light.u,letterMask:{value:mask}}:light.u;
     const shader=material(uniforms,apertureVertex(landmark?letterVertex(objVert):objVert),flags+common+fragment(landmark),landmark?letterBlend:undefined);
     shader.defaultAttributeValues.opening=[0,0,0,0];
+    enableFade(shader);facadeMorph(shader);
     shader.name=landmark?'Distant landmarks':'Distant masonry';
     shaders[index]=shader
   }

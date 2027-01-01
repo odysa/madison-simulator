@@ -82,6 +82,7 @@ function makeCue(scene) {
   `)
   let aiming=false,age=1,ox,oz,ux,uz,pull
   return {
+    wood,penumbra,
     update(active,cue,dx,dz,power,rolling,dt) {
       if(active) {
         ox=cue.x; oz=cue.z; ux=dx; uz=dz
@@ -250,7 +251,7 @@ export function makeShot(scene) {
     if(mesh.visible) lines.needsUpdate=style.needsUpdate=true
     return cue.update(active,cueBall,dx/length,dz/length,T.MathUtils.clamp(power,0,1),sim.rolling,dt)
   }
-  return {update,dispose() {
+  return {mesh,cue,update,dispose() {
     cue.dispose()
     geometry.dispose()
     mesh.dispose()

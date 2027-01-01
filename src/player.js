@@ -281,6 +281,9 @@ export class Player {
       return 0
     }
     const s=this.state,w=this.world,bike=s.mode==='bike',recumbent=s.mode==='recumbent',kayak=s.mode==='kayak',hotdog=s.mode==='hotdog',steerMode=bike||recumbent||kayak||hotdog,keys=this.keys;
+    const r=kayak?paddleRadius:hotdog?1.15:recumbent?.33:bike?.302:WALK_RADIUS;
+    // Older saved positions can be under the first rows at Camp Randall.
+    if(!this.inside&&!kayak&&!hotdog&&w.stadiumWall?.(s.x,s.z,r))this.relocate(s);
     const held=(...str)=>str.some(v=>keys.has(v))?1:0;
     let front=held('KeyW','ArrowUp')-held('KeyS','ArrowDown')+this.pad[1];
     let side=held('KeyD')-held('KeyA')+this.pad[0];
@@ -321,7 +324,6 @@ export class Player {
       s.pitch=clamp(s.pitch+delta*70*(held('PageUp')-held('PageDown')),-76,78);
       const sin=Math.sin(s.yaw*RAD),cos=Math.cos(s.yaw*RAD);
       const dx=(sin*this.forward+cos*this.side)*delta,dz=(-cos*this.forward+sin*this.side)*delta;
-      const r=kayak?paddleRadius:hotdog?1.15:recumbent?.33:bike?.302:WALK_RADIUS;
       if(Math.abs(dx)+Math.abs(dz)>.00006){
         const x=s.x,z=s.z;
         const test=(u,v)=>{

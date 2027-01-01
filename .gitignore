@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-lab/
 dist-rooms/
 __pycache__/
 *.py[cod]
@@ -17,3 +18,4 @@ Autumn-in-Madison.html
 Autumn-in-Madison-source.zip
 Autumn-in-Madison.bundle
 Autumn-in-Madison.mp4
+dist-benchmark/

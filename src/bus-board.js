@@ -228,9 +228,9 @@ export class StopCard{
     card.style.marginTop='';
     const {left,right,top}=box(card),near=list=>[...hud.querySelectorAll(list)]
       .map(box).filter(o=>o.width&&o.left<right&&o.right>left);
-    const over=max(...near('.location,#clock-toggle').map(o=>o.bottom+8-top));
+    const over=max(...near('.location,#clock-toggle,#nav').map(o=>o.bottom+8-top));
     if(over>0)card.style.marginTop=over+'px';
-    const low=min(...near('.modes,#hint.visible,#chat-preview,#world-chat').map(o=>o.top));
+    const low=min(...near('.modes,#hint.visible,#chat-preview,#world-chat,#run-button').map(o=>o.top));
     while(rows.length>1&&box(card).bottom>low)rows.pop().style.display='none';
     card.hidden=box(card).bottom>low
   }

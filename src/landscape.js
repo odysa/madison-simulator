@@ -5,6 +5,7 @@ import {Batch,shade,unit,release} from './mesh.js';
 import {random,bbox,contains,inPolygon,clamp,TAU} from './geo.js';
 import {isShore} from './waterfront.js';
 import {meadow,meadowMaterial} from './meadow.js';
+import {groundcover} from './near-groundcover.js';
 import {colorGrass} from './grass-field.js';
 import {LawnGround} from './lawn-ground.js';
 import {GroundView,patchView} from './ground-view.js';
@@ -22,6 +23,7 @@ const litter=[0xd55516,0xf5ab21,0x963a16,0xf39b18,0xd97716,0xffbc30,0xd65914,0xb
 const randColor=(list,r)=>list[Math.floor(r()*list.length)];
 
 function plant(b,x,y,z,height,width,tile,c,r,n=3){
+  b.roots?.push([x,y,z,height,width,tile,c]);
   const a0=r()*TAU;
   for(let j=0;j<n;j++){
     const a=a0+j*(TAU/n)+r()*.25;
@@ -81,6 +83,7 @@ function square(w,light,x,z,size,layer,q,turf,fall,parent){
   }
   if(layer===0){
     const bush=new Batch();
+    if(q===2)bush.roots=[];
     riverbank(w,bush,x,z);
     // Planted borders are sampled in the actual mapped garden outlines.
     for(const p of w.gardensGrid.get(x,z)){
@@ -122,10 +125,14 @@ function square(w,light,x,z,size,layer,q,turf,fall,parent){
         plant(bush,X,w.altitude(X,Z)-h*.137,Z,h*1.16,h*(hedge?1.65:.89),hedge?41:straw?43:40,shade(co,.73+.44*r()),r,hedge?3:2)
       }
     }
-    if(!bush.idx.length)return null;
-    const g=new T.Group(),m=bush.mesh(light.plants,true);
-    m.userData.depth=light.plantDepth;g.add(m);
-    return g
+    if(!bush.idx.length&&!bush.roots)return null;
+    const g=new T.Group();
+    if(bush.idx.length){
+      const m=bush.mesh(light.plants,true);
+      m.userData.depth=light.plantDepth;g.add(m)
+    }
+    if(bush.roots)groundcover(g,bush.roots,w,x,z,size,turf,seed);
+    return g.children.length?g:null
   }
   if(layer===1){
     pathLeaves(w,x,z,size,q,(u,v)=>{

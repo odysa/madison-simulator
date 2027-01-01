@@ -1,3 +1,4 @@
+import {flattenToWall} from './building-morph.js';
 import {dist,closest} from './geo.js';
 import {shade} from './mesh.js';
 import {CUT_STONE,ENAMEL} from './landmark-surfaces.js';
@@ -48,6 +49,7 @@ const sash=[
 // All units, including the rear pane, retain the same UV as a flat upper
 // bay so the blind pattern follows the building across the LOD boundary.
 export function streetWindows(m,x,z,angle,length,base,top,co,tile,style,count,levels,rows,entry){
+  const first=m.pos.length;
   const [left,low,dw,dh]=sash[style];
   const modern=style===2;
   const width=length/count,h=(top-base)/levels;
@@ -118,5 +120,6 @@ export function streetWindows(m,x,z,angle,length,base,top,co,tile,style,count,le
     const b=h*rows,t=top-base;
     m.quad([0,b,0],[length,b,0],[length,t,0],[0,t,0],co,material,count,levels-rows,0,rows)
   }
-  m.at()
+  m.at();
+  if(!m.buildingLod)flattenToWall(m,first,x,z,-Math.sin(angle),Math.cos(angle))
 }

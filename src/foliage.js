@@ -1,3 +1,4 @@
+import {treeMaterial} from './tree-fade.js';
 import {writeBlocker} from './penumbra.js';
 import * as T from 'three';
 import {trimTree} from './tree-view.js';
@@ -359,7 +360,7 @@ export async function initPlants(light,withTrees=true,images=null){
 // sampler. Bind it before the actual atlas arrives.
 export function plantMaterials(light){
   const u={...light.u,trees:{value:null},shoots:{value:null},tissue:{value:null}};
-  light.plants=cutoutMaterial(u,vert,frag);
+  light.plants=treeMaterial(cutoutMaterial(u,vert,frag));
   light.plantDepth=material(u,vert,depthFrag)
 }
 export function plantDetails(light,image,wasm){

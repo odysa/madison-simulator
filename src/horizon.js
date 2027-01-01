@@ -454,11 +454,54 @@ void main(){
   gl_FragColor=vec4(color,1.);
 }`;
 
+// The outer survey buildings use altitude clamped at the west edge. Carry
+// that same contour across their footprints and down to the actual bank,
+// then blend into the coarse DEM beyond the last streamed street.
+function westBank(b,world,relief){
+  const west=world.bounds[0],path=world.shore[0];
+  const distances=[0,2,4,8,12,22,44,80,136,228,390,750,1420,2690];
+  let last=-1;
+  const column=(x,shore)=>{
+    const here=b.tile.length,edge=west-x;
+    const blend=Math.min(1,Math.max(0,(edge-280)/152));
+    for(const d of distances){
+      const z=shore+d,h=world.altitude(west,z);
+      const y=d===0?-.55:Math.max(.12,Math.min(1,d/10)*(h+blend*(relief(world.backdrop,x,z)-h)));
+      const color=d<=2?[.28,.253,.166]:d<10?[.338,.335,.207]:[.311,.343,.197];
+      const i=b.tile.length;
+      b.v([x,y,z],[0,1,0],color,x,Math.min(1,d*.1),1);
+      if(last>=0&&d){
+        const j=i+last-here;
+        b.idx.push(j-1,i-1,j,j,i-1,i)
+      }
+    }
+    // Seal the detailed patch edge across the 2/4/8 m ground LODs.
+    if(last<0)for(let i=here+1;i<here+distances.length;i++){
+      const a=b.tile.length;
+      for(const j of [i-1,i])b.v([x,-.6,b.pos[j*3+2]],[0,1,0],[.27,.28,.164],x,0,1);
+      b.idx.push(i-1,i,a,a,i,a+1)
+    }
+    last=here
+  };
+  // Walk the westward span of the surveyed north-facing shore, keeping
+  // each measured bend and subdividing the longest sections.
+  for(let i=0;i<path.length-2;i+=2){
+    const x=path[i],z=path[i+1],X=path[i+2],Z=path[i+3];
+    if(X>=x||X>west||x<=west-880||z<world.bounds[1]||z>0)continue;
+    const a=Math.min(west,x),beyond=Math.max(west-880,X),steps=Math.ceil((a-beyond)/44);
+    for(let j=last<0?0:1;j<=steps;j++){
+      const u=a+(beyond-a)*j/steps;
+      column(u,z+(Z-z)*(u-x)/(X-x))
+    }
+  }
+}
+
 export function horizonGeometry(world){
   const b=new Batch(),rng=random(4937);
   hills(b,world,rng);
   if(world.east)capitolApproach(b,world.henryField);
   bank(b,world,rng);
+  westBank(b,world,dem);
   const faces=rooftops(b,world,random(984));
   const geometry=b.geometry();
   geometry.setAttribute('blockN',faces);

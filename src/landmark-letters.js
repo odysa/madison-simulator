@@ -39,7 +39,8 @@ vec4 inscription(vec2 uv,vec3 ink,vec3 n,vec3 eye,vec3 p){
   vec2 span=(abs(dx)+abs(dy))*vec2(8.,5.);
   float pixel=max(span.x,span.y);
   float scale=.71/max(1.,pixel*3.);
-  float mark=textureGrad(letterMask,uv,dx*scale,dy*scale).a;
+  vec2 atlas=vec2(1.,.4);
+  float mark=textureGrad(letterMask,uv*atlas,dx*scale*atlas,dy*scale*atlas).a;
   float coverage=sat((mark-.025)*1.58)*(1.-smoothstep(.39,.86,pixel));
   if(coverage<.01)discard;
   float glint=sat(.31+dot(normalize(sun+eye),n));

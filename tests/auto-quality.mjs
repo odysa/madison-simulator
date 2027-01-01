@@ -1,6 +1,7 @@
 // Run on a dev server. Auto quality must help the slowest computers, leave the
 // picture alone after a few stalls, and know renderers without a graphics chip.
 import {chromium} from 'playwright';
+import {testURL} from './screen.mjs';
 import assert from 'node:assert/strict';
 const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',
   args:['--enable-unsafe-swiftshader']});
@@ -8,7 +9,7 @@ try{
   const page=await browser.newPage();
   await page.routeWebSocket(u=>u.protocol==='ws:',()=>{});
   await page.route(u=>u.pathname==='/src/main.js',r=>r.fulfill({contentType:'application/javascript',body:''}));
-  await page.goto(process.env.URL||'http://127.0.0.1:5174');
+  await page.goto(testURL('webgl2'));
   const {scale,stalls,software}=await page.evaluate(async()=>{
     const {Runtime}=await import('/src/runtime.js');
     const run=(count,time,start=5)=>{

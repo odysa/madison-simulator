@@ -17,7 +17,7 @@ try{
     const mode=process.env.MODE||'bvh';
     assert(['bvh','auto','simd','scalar','off'].includes(mode));
     const expected=mode==='off'?'js':mode==='scalar'?'scalar':'simd';
-    const env={...process.env,EXPECT_BVH:expected,OUT:out,URL:url+'/?wasm='+mode+'&rt=on&quality=performance'};
+    const env={...process.env,EXPECT_BVH:expected,OUT:out,URL:url+'/?renderer=webgl2&wasm='+mode+'&rt=on&quality=performance'};
     const child=spawn(process.execPath,args,{cwd,env,stdio:['ignore','pipe','pipe']});
     let output='';
     for(const stream of [child.stdout,child.stderr])stream.on('data',b=>{

@@ -88,6 +88,13 @@ export class PerfHUD{
           </div>
           <div class="ph-meter">
             <div class="ph-meter-top">
+              <span class="ph-meter-name">Tick &amp; Latency</span>
+              <span class="ph-meter-val ph-mono" data-k="mTick">--</span>
+            </div>
+            <div class="ph-track"><i data-k="bTick" style="width:0%;background:#60a5fa"></i></div>
+          </div>
+          <div class="ph-meter">
+            <div class="ph-meter-top">
               <span class="ph-meter-name">Shaders &amp; Uploads</span>
               <span class="ph-meter-val ph-mono" data-k="mUp">--</span>
             </div>
@@ -145,7 +152,9 @@ export class PerfHUD{
           <div class="ph-foot-left">
             <button type="button" class="ph-btn" data-act="inspect" aria-pressed="false">Inspect view</button>
             <button type="button" class="ph-btn" data-act="details" aria-pressed="false">Details</button>
+            <button type="button" class="ph-btn" data-act="record" aria-pressed="false" title="Record Chrome Trace / Perfetto profile">Record</button>
             <button type="button" class="ph-btn" data-act="copy">Copy JSON</button>
+            <button type="button" class="ph-btn" data-act="otel" title="Copy OpenTelemetry OTLP JSON">OTel</button>
           </div>
           <span class="ph-status" data-k="status"></span>
         </div>
@@ -177,7 +186,9 @@ export class PerfHUD{
       else if(act==='clear')this.probe.clearSpikes();
       else if(act==='inspect')this.toggleInspect();
       else if(act==='details')this.toggleDetails();
+      else if(act==='record')this.toggleRecord();
       else if(act==='copy')this.copyJson();
+      else if(act==='otel')this.copyOtel();
     });
     document.body.append(el);
     const q=k=>el.querySelector(`[data-k="${k}"]`);
@@ -186,6 +197,7 @@ export class PerfHUD{
       gpu:q('gpu'),meta:q('meta'),fps:q('fps'),ms:q('ms'),p95:q('p95'),
       badge:q('badge'),
       mGpu:q('mGpu'),bGpu:q('bGpu'),mCpu:q('mCpu'),bCpu:q('bCpu'),
+      mTick:q('mTick'),bTick:q('bTick'),
       mUp:q('mUp'),bUp:q('bUp'),mScene:q('mScene'),bScene:q('bScene'),
       spikeTitle:q('spikeTitle'),spikes:q('spikes'),inspect:q('inspect'),details:q('details'),
       gpuTitle:q('gpuTitle'),gpuTotal:q('gpuTotal'),cpuTotal:q('cpuTotal'),
@@ -195,6 +207,8 @@ export class PerfHUD{
       modeBtn:el.querySelector('[data-act="mode"]'),
       inspectBtn:el.querySelector('[data-act="inspect"]'),
       detailsBtn:el.querySelector('[data-act="details"]'),
+      recordBtn:el.querySelector('[data-act="record"]'),
+      otelBtn:el.querySelector('[data-act="otel"]'),
       passVal:Object.fromEntries(PASS_DEFS.map(p=>[p.id,el.querySelector(`[data-p="${p.id}"]`)])),
       cpuVal:Object.fromEntries(CPU_DEFS.map(p=>[p.id,el.querySelector(`[data-c="${p.id}"]`)])),
     };
@@ -306,6 +320,7 @@ export class PerfHUD{
       `${rt.canvas.width}×${rt.canvas.height}`,
       qName,
       rt.rays?.active?'Ray Tracing On':'Ray Tracing Off',
+      p.otel?.enabled?`OTel (${p.otel.spans.length}s/${p.otel.logs.length}l)`:null,
       rt.software?'Software GPU':null,
     ].filter(Boolean);
     els.meta.textContent=meta.join(' · ');
@@ -336,6 +351,14 @@ export class PerfHUD{
     els.bCpu.style.width=cPct+'%';
     els.bCpu.style.background=cMs>14?'#fb7185':cMs>9?'#fbbf24':'#34d399';
 
+    // 2b. Tick & Latency meter
+    const tMs=p.emaTickMs,tHz=Math.round(p.tickHz()),latMs=p.emaLatencyMs,jit=p.emaFpsJitter;
+    const netPart=p.netLatencyMs!=null?` · Net ${Math.round(p.netLatencyMs)}ms`:'';
+    els.mTick.textContent=`Tick ${fmtMs(tMs)}ms (${tHz}Hz) · Lat ${fmtMs(latMs)}ms (±${jit.toFixed(0)})${netPart}`;
+    const latPct=Math.min(100,Math.round(latMs/33.33*100));
+    els.bTick.style.width=latPct+'%';
+    els.bTick.style.background=latMs>33.3||jit>=12?'#fb7185':latMs>20||jit>=6?'#fbbf24':'#60a5fa';
+
     // 3. Shaders & Uploads meter
     const recentUp=p.recentUploadInfo&&now-p.recentUploadInfo.time<4000?p.recentUploadInfo:null;
     const progs=rt.renderer.info.programs?.length||0;
@@ -344,7 +367,7 @@ export class PerfHUD{
       els.bUp.style.width=Math.min(100,Math.max(15,Math.round(recentUp.ms/budget*100)))+'%';
       els.bUp.style.background='#c084fc';
     }else{
-      els.mUp.textContent=`Idle · ${progs} shaders ready`;
+      els.mUp.textContent=p.gl?`Idle · ${progs} shaders ready`:'Unavailable';
       els.bUp.style.width=Math.min(100,Math.round(p.emaUploadMs/budget*100))+'%';
       els.bUp.style.background='#e879f9';
     }
@@ -391,9 +414,9 @@ export class PerfHUD{
       }
 
       const cStats=p.compile;
-      els.shaders.textContent=`${progs} active · ${cStats?.totalLinks||0} linked (${fmtMs(cStats?.totalMs||0)} ms)`;
+      els.shaders.textContent=!p.gl?'Unavailable':`${progs} active · ${cStats?.totalLinks||0} linked (${fmtMs(cStats?.totalMs||0)} ms)`;
       const heap=performance.memory?` · ${Math.round(performance.memory.usedJSHeapSize/1048576)} MB JS`:'';
-      els.mem.textContent=`${info.memory.geometries} meshes · ${info.memory.textures} tex${heap}`;
+      els.mem.textContent=!info.memory?`Unavailable${heap}`:`${info.memory.geometries} meshes · ${info.memory.textures} tex${heap}`;
     }
   }
 
@@ -454,6 +477,44 @@ export class PerfHUD{
     if(this.detailsOpen){
       this.updateText(performance.now());
       this.root.scrollTop=this.root.scrollHeight;
+    }
+  }
+
+  toggleRecord(){
+    const p=this.probe,btn=this.els?.recordBtn;
+    if(!p.capture){
+      p.startCapture('HUD Profile');
+      if(btn){btn.textContent='Stop';btn.setAttribute('aria-pressed','true')}
+      this.flashStatus('Recording…');
+      return;
+    }
+    const cap=p.stopCapture({includeFrames:true,inspect:true});
+    if(btn){btn.textContent='Record';btn.setAttribute('aria-pressed','false')}
+    const trace=p.exportChromeTrace(cap);
+    const json=JSON.stringify(trace);
+    try{
+      const blob=new Blob([json],{type:'application/json'});
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement('a');
+      a.href=url;a.download=`madverse-trace-${Date.now()}.json`;
+      document.body.append(a);a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),15000);
+      this.flashStatus(`Saved ${cap?.frames?.length||0}f`);
+    }catch{
+      console.log('[Madverse PerfTrace]',trace);
+      this.flashStatus('Logged');
+    }
+  }
+
+  async copyOtel(){
+    const payload=this.probe.otel.export();
+    const text=JSON.stringify(payload,null,2);
+    try{
+      await navigator.clipboard.writeText(text);
+      this.flashStatus(`OTel ${payload.stats.spans}s/${payload.stats.logs}l`);
+    }catch{
+      console.log('[Madverse OTel]',payload);
+      this.flashStatus('Logged OTel');
     }
   }
 

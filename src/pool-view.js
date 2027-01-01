@@ -1,15 +1,18 @@
 import * as T from 'three'
+import {ActivitySurface} from './native-activity.js'
+import {bindPool} from './native-pool.js'
 import { makeTable } from './pool-art-table.js'
 import { makeBalls } from './pool-art-balls.js'
 import { makeShot } from './pool-art-shot.js'
 
-// Lazily constructed by the Stiftskeller game. Uses a dedicated WebGL canvas
+// Lazily constructed by the Stiftskeller game. Uses a dedicated canvas
 // and CSS client coordinates, with +x towards the rack and +z across the bed.
 // In portrait the rack goes up, so touch, keyboard and mouse share one map.
 export class PoolView {
-  constructor(canvas) {
+  constructor(canvas,native) {
+    this.native=native
     this.canvas=canvas
-    this.renderer=new T.WebGLRenderer({canvas,alpha:false,powerPreference:'low-power'})
+    this.renderer=native?new ActivitySurface(native,canvas):new T.WebGLRenderer({canvas,alpha:false,powerPreference:'low-power'})
     this.scene=new T.Scene()
     this.camera=new T.OrthographicCamera(-1,1,1,-1,.05,8)
     this.camera.position.set(0,4,0)
@@ -33,7 +36,8 @@ export class PoolView {
     this.back.frustumCulled=false
     this.scene.add(this.back)
     this.restore=()=>{this.dirty=true}
-    canvas.addEventListener('webglcontextrestored',this.restore)
+    if(native)bindPool(this)
+    else canvas.addEventListener('webglcontextrestored',this.restore)
     this.animating=false
     this.resize()
   }
@@ -56,8 +60,8 @@ export class PoolView {
     camera.updateProjectionMatrix()
     const x=Math.round(w*ratio), y=Math.round(h*ratio)
     this.renderer.setSize(x,y,false)
-    // Cache just the colour attachment. Reuse the canvas depth buffer so
-    // a full-size table never needs a second depth texture on mobile.
+    // Cache the dressed table only until the next resize.
+    if(this.native)this.renderer.release(this.plate)
     this.plate.dispose()
     this.plate=new T.FramebufferTexture(x,y)
     this.back.material.uniforms.plate.value=this.plate
@@ -87,8 +91,11 @@ export class PoolView {
     if(!this.w || !this.h) return
     const {renderer,camera}=this
     if(this.dirty) {
-      renderer.render(this.table.scene,camera)
-      renderer.copyFramebufferToTexture(this.plate)
+      if(this.native)renderer.render(this.table.scene,camera,null,this.plate)
+      else{
+        renderer.render(this.table.scene,camera)
+        renderer.copyFramebufferToTexture(this.plate)
+      }
       this.dirty=false
     }
     const dt=T.MathUtils.clamp(options.dt??1/60,0,.1)
@@ -108,6 +115,7 @@ export class PoolView {
     this.back.geometry.dispose()
     this.back.material.dispose()
     this.plate.dispose()
+    if(this.native){this.renderer.dispose();return}
     // Return this canvas to default GL state before a subsequent game.
     // In particular, a texture's UNPACK_FLIP_Y would otherwise leak into
     // the next renderer's initial 3D texture allocation.

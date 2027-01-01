@@ -4,6 +4,7 @@
 // https://dcimapapps.danecounty.gov/arcgisimg/rest/services/ColorOrtho3Inch2024Web/ImageServer
 // https://uwbadgers.com/sports/2023/8/30/wisconsin-athletics-facilities-accessibility-ada-guide
 // https://uwbadgers.com/facilities/camp-randall-stadium/4
+import {spokes,tunnelWidth,aisleFraction} from './stadium-rim.js';
 import {BLEACHERS} from './landmark-bleachers.js';
 
 const stone=0xc7bba6,trim=0xe2ded0,lip=0x686662,silver=0xd4d3cd,
@@ -47,8 +48,10 @@ function benches(m,a,b,c,d,tint,start,end,w){
 function aisle(m,p,q,P,Q,opening,flip,detail,upper){
   const band=(a,b,c,d,color)=>flip?strip(m,b,a,d,c,color):strip(m,a,b,c,d,color);
   if(!opening){band(p,q,P,Q,stone);return}
-  const a=mix(p,q,.84),A=mix(P,Q,.84);
-  const h=opening==='tunnel'?-.7:-.04;
+  const a=mix(p,q,aisleFraction),A=mix(P,Q,aisleFraction);
+  // Run the ramp beneath the grass at the mouth. It emerges 1.5 m
+  // inside the tunnel, just beyond the playable edge of the field.
+  const h=opening==='tunnel'?-p[1]-.45:-.04;
   // The dark lintel overlaps the survey behind the visible mouth.
   // Keep even the 16 m ground grid below the top of the ramp.
   const H=opening==='tunnel'?2.56-P[1]:h-(upper?.15:.86);
@@ -79,7 +82,7 @@ function block(m,lod,left,right,{east,north,west,upper,tunnel}){
     const width=upper?.054:.043;
     const leftWell=passage&&tunnel<0?'tunnel':portal&&!(tunnel<0&&t===.31);
     const rightWell=passage&&tunnel>0?'tunnel':portal&&!(tunnel>0&&t===.31);
-    const gap=entry=>entry==='tunnel'?.15:entry?.114:width;
+    const gap=entry=>entry==='tunnel'?tunnelWidth:entry?.114:width;
     const gl=gap(leftWell),gr=gap(rightWell);
     const a=k=>mix(left(k),right(k),gl),b=k=>mix(left(k),right(k),1-gr);
     aisle(m,left(t),a(t),left(u),a(u),leftWell,false,!lod,upper);
@@ -101,17 +104,6 @@ function block(m,lod,left,right,{east,north,west,upper,tunnel}){
     }
   }
 }
-
-// The south club returns meet the existing 45° edges exactly. The
-// sideline aisles are much straighter than an ellipse at mid-field.
-const c=Math.SQRT1_2;
-const spokes=[ // front x,z and rear x,z relative to the field centre
-  [34.271*c,68.8*c,78.051*c,118.6*c],
-  [32.1,43.6,64.1,68.8],[36.5,34,70.4,49],[38.5,22.5,75.7,29.6],
-  [39.1,7.6,78.9,10],[39.1,-7.6,78.9,-10],[38.4,-22.5,75.7,-29.6],
-  [35.7,-36.4,70.4,-49],[31.1,-49.3,64.1,-68.8],
-  [24.1,-59.8,50.7,-93],[13,-66.3,25.8,-111],[0,-68.8,0,-118.6]
-];
 
 // Rear landings tuck under the east suite bank and the west overhang.
 // At the north end they follow the curved arcade behind the scoreboard.
@@ -138,8 +130,10 @@ export function lowerBowl(m,lod){
       const l=spoke(side>0?i:i+1),r=spoke(side>0?i+1:i);
       block(m,lod,l,r,{east:side>0&&i>=3&&i<=5,north:i>=8,west:side<0&&i<9,tunnel:i===10?side:0});
       const a=l(0),b=r(0);
-      const A=i===10&&side<0&&lod<2?mix(a,b,.15):a;
-      const B=i===10&&side>0&&lod<2?mix(a,b,.85):b;
+      // The pale strip beside each opening also needs a vertical front.
+      const gap=tunnelWidth*aisleFraction;
+      const A=i===10&&side<0&&lod<2?mix(a,b,gap):a;
+      const B=i===10&&side>0&&lod<2?mix(a,b,1-gap):b;
       strip(m,up(A,-1.4),up(B,-1.4),A,B,scarlet);
       const L=l(1),R=r(1);
       strip(m,L,R,landing(L),landing(R),0x918a80);

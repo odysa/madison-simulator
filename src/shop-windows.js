@@ -1,10 +1,10 @@
 import * as T from 'three';
-import {file} from './geo.js';
+import {file} from './game-assets.js';
 
 // Only the ground-floor panes of a particular tenant receive a plate.
 // Centre of the glazing in metres, finished floor, service depth. Local U
 // follows the face normal so it stays continuous across the door jamb.
-const counters=[
+export const counters=[
   [102744378,'kitchen',348.1,455,2.89,4.34,1.7,5.5],
   [102744378,'tavern',348,466.24,2.81,4.68,1.7,5.9],
   [102737839,'tavern',350,568,1.47,4.57,20,22],
@@ -18,7 +18,7 @@ const library=[37749300,'library',-104.405,39.47];
 // The Gilman corner is over two loading radii from both bars and
 // the nearest galley. Give each side of the shared party wall its
 // own image using the two existing sampler slots.
-const displays=[
+export const displays=[
   [102291497,'cream',568.03,229.92,7.54,1.64,6.74,.28],
   [102291497,'cookies',579.72,229.97,7.53,1.34,3.94,.28],
   [102376949,'outfitter',261.80,243.62,3.59,1.97,13.14,.32]
@@ -65,12 +65,13 @@ export function markWindows(m,id,start){
 // other display. Two blocks overlap while prefetching. The outfitter
 // and the galley are 100 m apart, so fade them out before the midpoint.
 // WebGL 2 guarantees just 16 fragment texture units for the entire facade.
-const plates={kitchen:1,galley:2,library:3,cream:4,outfitter:5};
+export const plates={kitchen:1,galley:2,library:3,cream:4,outfitter:5};
+export const frontages=[[49.87,49.51,4.26],[355,245,4.56],[562,230,7.78],[199,245,3.46],[619.5,250,7.45]];
 const radius=86;
 export function counterMaps(light){
   if(light.counterMaps)return light.counterMaps;
   const maps={};
-  for(const name of ['tavern','cookies',...Object.keys(plates)]){
+  for(const name of ['tavern','cookies','frontages',...Object.keys(plates)]){
     const t=new T.Texture();
     t.name='Street window · '+name;
     t.wrapS=T.MirroredRepeatWrapping;
@@ -106,6 +107,10 @@ function loadWindow(maps,name){
 export function visitWindows(light,x,z){
   if(typeof Image==='undefined')return;
   const maps=counterMaps(light);
+  // The compact V22 frontage atlas is only used by the native outdoor
+  // material. GL has no spare texture slot and uses procedural rooms.
+  if(light.renderer?.isNativeGPU&&maps.frontagesReady.value===0&&
+    frontages.some(([cx,cz])=>(cx-x)**2+(cz-z)**2<115**2))loadWindow(maps,'frontages');
   maps.sideMap.value=maps.tavernMap.value;
   maps.bakery.value=maps.bayPlate.value=0;
   let best=Infinity;

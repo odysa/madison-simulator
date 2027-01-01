@@ -31,7 +31,7 @@ try{
     if(u.hostname==='api.open-meteo.com')return route.fulfill({json:{current:{weather_code:0,cloud_cover:0,temperature_2m:50,snow_depth:0,visibility:24000}}});
     return route.abort();
   });
-  await page.goto(url+'/?start=terrace&quality=performance&rt=on&wasm=bvh',{waitUntil:'load',timeout:180000});
+  await page.goto(url+'/?renderer=webgl2&start=terrace&quality=performance&rt=on&wasm=bvh',{waitUntil:'load',timeout:180000});
   await page.waitForFunction(()=>!!window.tour,null,{timeout:240000});
   const head=execFileSync('git',['rev-parse','HEAD'],{cwd:fileURLToPath(new URL('../../',import.meta.url)),encoding:'utf8'}).trim();
   const result={scope:'ready',head,cpu:cpus()[0].model,chromium:browser.version(),rounds,ready:[]};

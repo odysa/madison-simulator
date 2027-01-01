@@ -179,7 +179,7 @@ assert.match(md, /season=`auto \(fall\)`/);
 assert.match(md, /quality=`Auto \(Balanced\)`/);
 assert.match(md, /rays=`auto \(active\)`/);
 assert.match(md, /1440×900 @ 2x/);
-assert.match(md, /Apple M3 Pro/);
+assert.match(md, /\*\*WebGL 2:\*\* Apple M3 Pro/);
 assert.ok(!md.includes('23456789ABCDEFGH'));
 
 const mdNoShot = formatBugReport(droneDiag, {description: '', screenshotReady: false, mac: false});
@@ -188,8 +188,15 @@ assert.match(mdNoShot, /_Screenshot was unavailable\._/);
 assert.match(mdNoShot, /reduceMotion=`on`/);
 
 const previewRows = diagnosticsPreviewLines(diag);
-assert.ok(previewRows.some(([k, v]) => k === 'WebGL' && v === 'Apple M3 Pro'));
+assert.ok(previewRows.some(([k, v]) => k === 'WebGL 2' && v === 'Apple M3 Pro'));
 assert.ok(previewRows.some(([k, v]) => k === 'Reproduce' && v.includes('inside=union')));
+
+const gpuDiag = collectDiagnostics({
+  game: {...mockGame, native: {adapter: {description: 'Test GPU'}}},
+  state: {}, settings: {}
+});
+assert.ok(diagnosticsPreviewLines(gpuDiag).some(([k, v]) => k === 'WebGPU' && v === 'Test GPU'));
+assert.match(formatBugReport(gpuDiag), /\*\*WebGPU:\*\* Test GPU/);
 
 // 7. Issue URL generation & strict length clamping (including multi-byte emoji)
 const issueHref = buildIssueUrl(diag, {

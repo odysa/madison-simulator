@@ -1,0 +1,53 @@
+// Optional stats HUD. Query existing passes in place so a diagnostic never
+// breaks tile residency. A single async readback may be in flight.
+export function gpuTiming(device,interval=30){
+  if(!device.features.has('timestamp-query'))return null;
+  const count=48;
+  const querySet=device.createQuerySet({type:'timestamp',count});
+  const result=device.createBuffer({size:count*8,usage:GPUBufferUsage.QUERY_RESOLVE|GPUBufferUsage.COPY_SRC});
+  const host=device.createBuffer({size:count*8,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST});
+  let pending=false,labels,latest,begin;
+  return {
+    get ms(){return latest?.passes.scene},
+    get latest(){return latest},
+    begin(frame){
+      if(!pending&&frame%interval===0){
+        begin=performance.now();
+        labels=[]
+      }else labels=undefined
+    },
+    pass(label){
+      if(!labels||labels.length*2>=count)return;
+      const i=labels.length*2;
+      labels.push(label);
+      return {querySet,beginningOfPassWriteIndex:i,endOfPassWriteIndex:i+1}
+    },
+    resolve(encoder){
+      if(!labels?.length)return;
+      const n=labels.length*2;
+      encoder.resolveQuerySet(querySet,0,n,result,0);
+      encoder.copyBufferToBuffer(result,0,host,0,n*8)
+    },
+    read(){
+      if(!labels?.length)return;
+      pending=true;
+      const names=labels,submitted=performance.now(),cpu=submitted-begin;
+      labels=undefined;
+      host.mapAsync(GPUMapMode.READ).then(()=>{
+        // Latency includes scheduling, earlier submissions and mapping.
+        // Never interpret it as GPU work or add it to the pass totals.
+        const readback=performance.now()-submitted;
+        try{
+          const stamps=new BigUint64Array(host.getMappedRange()),passes={};
+          for(let i=0;i<names.length;i++){
+            const dt=stamps[2*i+1]-stamps[2*i];
+            if(dt<0n)return;
+            const name=names[i];
+            passes[name]=(passes[name]||0)+Number(dt)/1e6
+          }
+          latest={passes,cpu,readback}
+        }finally{host.unmap()}
+      }).catch(()=>{}).finally(()=>{pending=false})
+    }
+  }
+}

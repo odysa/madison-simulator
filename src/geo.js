@@ -1,3 +1,4 @@
+import {stadiumSeats} from './stadium-rim.js';
 import {gradePond,bridgeFloor,pondMaple} from './pond-site.js';
 import {gradePergola,gardenFloor} from './garden-site.js';
 import {ecbId,ecbFootprint,ecbTrees,skywalkId} from './ecb-site.js';
@@ -18,6 +19,8 @@ import {addHenry,buildHenryHeight,henryFixtures,henryHeight,terrain} from './hen
 import {unionFloor,unionWall,summitGrade} from './landmark-floor.js';
 import {gradePorticoes,porticoRings} from './portico-floor.js';
 import {gradeDairy} from './babcock-steps.js';
+import {gradeMall,hagenah} from './hagenah-site.js';
+import {gradeDayton} from './dayton-grade.js';
 import {labTrees} from './deluca-site.js';
 import {libraryId,prepareLibrary,registerArcade} from './library-site.js';
 import {creekLevel,reserveSpans,restoreSurfaces} from './campus-surfaces.js';
@@ -158,6 +161,15 @@ export class Campus {
     weeksTrees(this.trees);
     loftsTrees(this.trees);
     ecbTrees(this.trees);
+    // Keep the two crossing approaches and the south wall of the VA
+    // parking ramp clear. Adjust the planting before any spatial index.
+    for(const [x,z,height,pine,X,Z] of [
+      [-1223,405,11.8,0,-1222.1,408.8],[-1128,1009,10.2,0,-1128,1008],
+      [-2707,326,14.7,1,-2707,330]
+    ]){
+      const t=this.trees.find(t=>t[0]===x&&t[1]===z&&t[2]===height&&t[3]===pine);
+      if(t){t[0]=X;t[1]=Z}
+    }
     yield;
     restoreLinks(this);
     this.hillWalks=hillWalks(this.roads);
@@ -203,9 +215,11 @@ export class Campus {
     restoreSurfaces(this);
     yield;
     gradeDrive(this);
+    gradeDayton(this);
+    gradeMall(this);
     preparePiers(this);
     this.setPiers(false);
-    this.circle(-300.52,186.88,1.5,"monument");this.circle(81.55,178.69,4.8,"fountain");
+    this.circle(-300.52,186.88,1.5,"monument");this.circle(hagenah.x,hagenah.z,hagenah.radius,"fountain");
     this.street=new Grid(40);
     this.paved=new Grid(40);
     for (const r of this.roads)this.street.extent(r,r[4],r[1]/2+2);
@@ -250,6 +264,7 @@ export class Campus {
       // Street furniture supplies the posts, benches and waste bin.
       if(b[0]===eastStop)b.groundRings=[backScreen(eastFrame)];
       this.solid.extent({type:'building',rings:b.groundRings??porticoRings(b),b},b[6][0],.6);
+      if(b[0]===-21128419)this.stadiumField=b[6][1];
       if(b[0]===libraryId&&b.groundRings)registerArcade(this,b);
     }
     yield;
@@ -319,10 +334,35 @@ export class Campus {
     for(const o of this.piersGrid.get(x,z))if(inPolygon(o,x,z))return o===this.swimPier?swim.level:.86;
     return 0;
   }
+  // Chamberlain Avenue, house 442675605. The walkable deck starts
+  // behind the pickets. Leave the terrain sample under the front edge
+  // intact because the porch builder uses it to measure both risers.
+  chamberlainFloor(x,z,y){
+    const deck=22.66+.45;
+    if(z>=719.23)return Math.max(y,deck);
+    if(x< -3024.4||x> -3022.233333333333)return y;
+    if(z>=718.87)return Math.max(y,deck);
+    const ground=this.altitude(-3020.85,719.15);
+    return Math.max(y,(deck+ground)*.5)
+  }
+  chamberlainWall(x,z,r){
+    // The two returns meet the wall. Keep the western stair bay open,
+    // including the passage behind the first post leading to the door.
+    const west=-3024.55,east=-3017.15,bay=(east-west)/3;
+    const front=719.23,gate=west+bay;
+    if(z>front-r&&z<721+r&&
+       (Math.abs(x-west)<r+.025||Math.abs(x-east)<r+.025))return true;
+    if(Math.abs(z-front)<r+.025&&x>gate-r&&x<east+r)return true;
+    if(Math.abs(z-719.25)<r+.075){
+      for(let i=0;i<3;i++)if(Math.abs(x-(east-.09-i*bay))<r+.075)return true
+    }
+    return false
+  }
   floor(x,z){
     const y=this.altitude(x,z);
     if(x> -1127&&x< -1096&&z>23&&z<36)return bridgeFloor(x,z,y);
     if(x> -1121&&x< -1097&&z> -29&&z<13)return gardenFloor(x,z,y);
+    if(x>=-3024.55&&x<=-3017.15&&z>=718.595&&z<=721)return this.chamberlainFloor(x,z,y);
     if(x> -115&&x< -108&&z>44&&z<55)return courtFloor(x,z,y);
     if(x> -1790&&x< -1726&&z> -106&&z<178)return creekLevel(x,z,y);
     return unionFloor(x,z,driveFloor(x,z,Math.max(y,this.deck(x,z))));
@@ -350,7 +390,16 @@ export class Campus {
     }
     return top
   }
+  stadiumWall(x,z,r){
+    // Only the surveyed opening can expose a seat to a walker. Outside
+    // that opening the stadium and all its approaches keep their old rings.
+    if(!this.stadiumField||x< -1071||x> -996||z<708||z>845||!contains(this.stadiumField,x,z))return false;
+    for(const seat of stadiumSeats)if(contains(seat,x,z)||closest(seat,x,z,true).dist<r)return true;
+    return false
+  }
   collide(x,z,r=.26,foot=-Infinity){
+    if(this.stadiumWall(x,z,r))return 'building';
+    if(foot<24.2-FOOTHOLD&&x>=-3025-r&&x<=-3017+r&&z>=719-r&&z<=721+r&&this.chamberlainWall(x,z,r))return 'wall';
     if(x<this.minX||z<this.minZ||z>this.maxZ)return 'boundary';
     if(x>this.maxX&&(!this.east||z<this.east.north||z>this.east.south||x>this.east.east))return 'boundary';
     if(this.floor(x,z)<.14)return 'lake';
@@ -389,6 +438,7 @@ export class Campus {
     for(const r of this.street.get(x,z))if(r[0]!==5&&closest(r[4],x,z).dist<=r[1]*.5+.06)return r;
   }
   onLawn(x,z,clearOfRoad=false){
+    if((x-hagenah.x)**2+(z-hagenah.z)**2<hagenah.apron**2)return false;
     if(onStateMall(x,z)||isShore(x,z)||this.altitude(x,z)<.42||(!clearOfRoad&&this.roadway(x,z))||this.collide(x,z,.06))return false;
     for(const a of this.paved.get(x,z))if(inPolygon(a[1],x,z)){
       if(!this.islands.get(a)?.some(p=>inPolygon(p,x,z)))return false

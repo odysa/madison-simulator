@@ -169,14 +169,14 @@ function porch(m,b,w,plan,two,tint,floor,open){
   const step=W/Math.max(2,Math.round(W/2.3)),end=open?x:r,gate=end-step;
   for(let k=0;k<levels;k++){
     const y=deck+k*H;
-    m.box(x,k?y-.1:(y+ground)/2-.2,d/2,W,k?.22:y-ground+.4,d,k?white:0xb3aea2,k?ENAMEL:CUT_STONE,3);
-    if(!open)for(let u=l+.09;u<r+.01;u+=step)m.box(Math.min(u,r-.09),y+H/2,d-.1,.15,H,.15,white,ENAMEL);
-    railing(m,l,k?r:gate,y+.02,d-.08,0,'picket',white);
+    m.box(x,k?y-.1:(y+ground)/2-.2,(d-.018)/2,W,k?.22:y-ground+.4,d+.018,k?white:0xb3aea2,k?ENAMEL:CUT_STONE,3);
+    if(!open)for(let u=l+.09;u<r+.01;u+=step)m.box(Math.min(u,r-.09),y+H/2-.006,d-.1,.15,H+.012,.15,white,ENAMEL);
+    railing(m,l,k?r:gate,y+.02,d-.08,0,'picket',white,open&&!k?gate:r);
     if(open)railing(m,end,r,y+.02,d-.08,0,'picket',white)
   }
   if(!near)return;
   const n=Math.max(1,Math.round((deck-ground)/.18));
-  for(let i=0;i<n;i++)m.box((gate+end)/2,ground+(i+.5)*(deck-ground)/n-.05,d+.14+(n-1-i)*.27,step-.3,(deck-ground)/n+.1,.29,0xa8a397,CUT_STONE)
+  for(let i=0;i<n;i++)m.box((gate+end)/2,ground+(i+.5)*(deck-ground)/n-.05,d+.14+(n-1-i)*.27,step-.3,(deck-ground)/n+.1,i===n-1?.28:.29,0xa8a397,CUT_STONE)
 }
 
 // At a narrow return an inward mitre can turn an edge backwards or
@@ -211,7 +211,7 @@ export function houseSpec(b,w,o={}){
   const brick=o.brick??(mat==='brick'||!shed&&r()<.13);
   const tint=o.tint??(brick?choose(r,[0x8a5a45,0x9c5a45,0xb18d66]):choose(r,boards)),skin=[o.tile??(brick?STREET_BRICK:SIDING),tint];
   // One roof over the whole lot would float above a deep missing corner.
-  const box=q.fill>.7&&!(o.snug&&(1-q.fill)*q.size>60),flat=o.flat??(roof==='flat'||!box&&q.w>15);
+  const box=q.fill>.7&&id!==439630183&&!(o.snug&&(1-q.fill)*q.size>60),flat=o.flat??(roof==='flat'||!box&&q.w>15);
   const hip=o.hip??(!shed&&r()<.3),cover=choose(r,roofs);
   let rise=flat?0:Math.min(q.w*(hip?.36:.44),h*.45,4.6);
   if(!box)rise=Math.min(rise,2.1);
@@ -258,6 +258,12 @@ export function houseSpec(b,w,o={}){
           if(lod<2)m.quad([o[k],Y-.4,o[k+1]],[o[j],Y-.4,o[j+1]],[o[j],Y-.16,o[j+1]],[o[k],Y-.16,o[k+1]],white,ENAMEL)
         }
         m.flat([i],t,cover,13,4)
+        // Retain the original North Prospect chimney on the flat crown
+        // through all three LODs. The lower 46 cm are inside the roof.
+        if(id===439630183){
+          m.at(q.x,0,q.z,q.angle);
+          m.box(q.w*.17,t+.77,q.d*.2,.72,2.46,.72,0x8a5a49,STREET_BRICK,0,true)
+        }
       }
       if(stack&&lod<2&&!flat&&box&&!langdon){
         m.at(q.x,0,q.z,q.angle);

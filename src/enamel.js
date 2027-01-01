@@ -1,3 +1,4 @@
+import {terraceGL} from './terrace-field.js';
 import {writeBlocker} from './penumbra.js';
 import * as T from 'three';
 import {Batch} from './mesh.js';
@@ -15,7 +16,7 @@ float sunburst(float id,vec2 uv){
 // Reflect the real sky, with a broad specular lobe for baked enamel and a
 // restrained edge reflection on the rolled lips of the seats and tables.
 export function furniture(light){
-  const paint=material(light.u,objVert,common+specular+perforation+relief+physicallyBased+`
+  const paint=material(light.u,objVert,common+specular+perforation+relief+terraceGL+physicallyBased+`
     varying vec3 vP,vN,vColor;
     varying vec2 vUv;
     varying float vTile;
@@ -59,6 +60,10 @@ export function furniture(light){
         vec3 sky=mix(vec3(.315,.244,.154),skybox(r),smoothstep(-.08,.33,r.y));
         // Powder-coated steel has a broad highlight over its pigment.
         // Reflected tables and greenery are strongest at grazing angles.
+        float radius=min(distance(vP.xz,vec2(51.,26.4)),distance(vP.xz,vec2(38.,27.)));
+        float amount=(1.-smoothstep(7.,15.,radius))*(1.-climate.y)*(1.-.72*climate.x)*(1.-.68*climate.z);
+        vec3 baked=terraceField(r,smoothstep(38.,51.,vP.x));
+        sky=sqrt(mix(sky*sky,baked,.89*amount));
         float local=lf*rayInfluence(vP,1.);
         sky=traceReflection(sky,vP,N,r,local*.819,.047,16.);
         vec3 radiance=sky*(.037+.211*fres)*(.72+sh*.28)*lf;

@@ -108,6 +108,12 @@ export function nearbyGeometry(game,eye,distance,known,{keepDistance=distance,as
       const needUV=kind==='leaves'||kind==='facade'||kind==='chairs'||kind==='garden';
       const item={id,kind,cover:null,index:copy(geo.index.array),position:copy(a.position.array),
         tint:copy(a.tint?.array),tile:copy(a.tile?.array),uv:needUV?copy(a.uv?.array):null};
+      // Both the SIMD and JS builders round tile IDs. Solid pine needles
+      // must remain opaque instead of acquiring the alpha of card 35.
+      if(kind==='leaves'&&item.tile){
+        const tags=item.tile;
+        for(let i=0;i<tags.length;i++)if(tags[i]>35.15&&tags[i]<35.4)tags[i]=0
+      }
       if(kind==='ground'){
         const texture=m.material.uniforms?.groundMap?.value,source=texture?.image;
         if(asyncCover&&source&&!coverCache.has(texture)&&source.width>4&&source.height>4){

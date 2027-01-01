@@ -1,6 +1,6 @@
 // Worker-only. Transfer independent arrays to Three, never WASM memory.
 import binary from './terrain-binary.js';
-import {scales,steps,specialTile} from './terrain-geometry.js';
+import {scales,steps,specialTile,stitchTerrain} from './terrain-geometry.js';
 
 export function districtKernels(){
   const bytes=Uint8Array.from(atob(binary),c=>c.charCodeAt(0));
@@ -43,14 +43,17 @@ export function terrainPacketBuilder(world,wasm=districtKernels()){
       refresh()
     }
     if(!n)return null;
+    // The upstream kernel ends with four vertical skirts. Strip only
+    // those suffixes before transfer. LOD0 already has 2 m edges.
+    const step=steps[lod],cells=128/step,count=(cells+1)**2;
     const buffer=wasm.memory.buffer;
-    return {
-      position:new Float32Array(buffer,wasm.terrain_positions(),n*3).slice(),
-      normal:new Float32Array(buffer,wasm.terrain_normals(),n*3).slice(),
-      uv:new Float32Array(buffer,wasm.terrain_uvs(),n*2).slice(),
-      index:new Uint16Array(buffer,wasm.terrain_indices(),wasm.terrain_index_count()).slice(),
-      clip:!!wasm.terrain_clip()
-    }
+    const position=new Float32Array(buffer,wasm.terrain_positions(),count*3);
+    const normal=new Float32Array(buffer,wasm.terrain_normals(),count*3);
+    const uv=new Float32Array(buffer,wasm.terrain_uvs(),count*2);
+    const index=new Uint16Array(buffer,wasm.terrain_indices(),wasm.terrain_index_count()-24*cells);
+    const clip=!!wasm.terrain_clip();
+    if(step===2)return {position:position.slice(),normal:normal.slice(),uv:uv.slice(),index:index.slice(),clip,step};
+    return stitchTerrain(world,x,z,step,scales[lod],{position,normal,uv,index,clip})
   }
   return Object.assign(build,{refresh})
 }

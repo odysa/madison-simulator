@@ -404,8 +404,11 @@ export class MotorcycleCockpit{
     u.pace.value=mph;
     if(Math.abs(mph-this.mph)>.6)this.mph=Math.round(mph);
     this.dash.show({mph:this.mph,gear:engine.gear,limit:Math.round(values.limit||0),trip:Math.floor(distance/160.9344)/10});
-    const wipe=renderer.autoClear;renderer.autoClear=false;
-    renderer.clearDepth();renderer.render(this.scene,this.cam);renderer.autoClear=wipe;
+    if(renderer.drawSeat)renderer.drawSeat(this);
+    else{
+      const wipe=renderer.autoClear;renderer.autoClear=false;
+      renderer.clearDepth();renderer.render(this.scene,this.cam);renderer.autoClear=wipe
+    }
     this.mirrors.look(this,renderer,cam,p)
   }
   dispose(){

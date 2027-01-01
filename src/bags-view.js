@@ -1,3 +1,5 @@
+import {ActivitySurface} from './native-activity.js';
+import {bindBags} from './native-bags.js';
 import * as T from 'three';
 import {Kit} from './bags-art.js';
 import {aim,BOARD,COURT,clamp,top} from './bags-sim.js';
@@ -41,11 +43,11 @@ function backdrop(plate){
 
 // Both views pivot about one lens centre. Render the lakefront once
 // per size, then crop the same rays as the live target camera. No second
-// canvas, second GL context or per-toss rerendering of the whole campus.
+// campus render is needed during a throw.
 export class BagsView{
   constructor(game){
     this.game=game;
-    this.renderer=game.renderer;
+    this.renderer=game.native?new ActivitySurface(game.native):game.renderer;
     this.original=this.renderer.getSize(new T.Vector2());
     this.scene=new T.Scene();
     this.cam=new T.PerspectiveCamera(viewAngle,1,.05,21);
@@ -53,13 +55,14 @@ export class BagsView{
     this.cam.updateMatrixWorld();
     const world=new T.Matrix4().makeRotationFromQuaternion(turn).setPosition(COURT.x,COURT.y,COURT.z);
     const light=game.light.u;
-    const shadow=light?.shadows?.value&&{
+    const shadow=!game.native&&light?.shadows?.value&&{
       campusDepth:light.shadows,courtVP:{value:light.sunVP.value.clone().multiply(world)}
     };
     this.kit=new Kit(this.scene,game.light.sun.clone().applyQuaternion(turn.clone().invert()),shadow);
     this.plate=new T.FramebufferTexture();
     this.back=backdrop(this.plate);
     this.scene.add(this.back);
+    if(game.native)bindBags(this,world);
     // Never photograph the walk-up display under a live throw.
     game.bagsCourt?.suspend(true)
   }
@@ -85,20 +88,34 @@ export class BagsView{
     cam.quaternion.copy(turn);cam.updateMatrixWorld();
     const {scene,optics,time,q}=game;
     this.plate.dispose();
-    this.plate=new T.FramebufferTexture(W,H);
+    if(game.native){
+      // Render the actual court view in the world pipeline, then freeze
+      // it before the swap chain presents. The board stays interactive.
+      const native=game.native;
+      native.setSize(W,H);
+      native.begin();native.world(scene,cam);native.finish();
+      renderer.release(this.plate);
+      this.plate=new T.CanvasTexture(game.canvas);
+      this.plate.generateMipmaps=false;
+      renderer.texture(this.plate)
+    }else this.plate=new T.FramebufferTexture(W,H);
     // Runtime's opaque WebGL2 back buffer is RGB. WebGL rejects copying
     // from this framebuffer to the four-channel default on some drivers.
-    this.plate.format=T.RGBFormat;this.plate.internalFormat='RGB8';
+    if(!game.native){this.plate.format=T.RGBFormat;this.plate.internalFormat='RGB8'}
     this.plate.minFilter=this.plate.magFilter=T.LinearFilter;
     const u=this.back.material.uniforms;
     u.image.value=this.plate;u.pixel.value.set(1/W,1/H);
     optics.temporal.reset();optics.rays.reset();
+    if(game.native)return;
+    const capturing=optics.capturing;
+    optics.capturing=true;
     try{
       game.landscape.view.render(game.landscape.cells,cam,q>0);
       game.weather.reflect(renderer,scene,cam,time,q,true);
       optics.render(scene,cam,time,q);
       renderer.copyFramebufferToTexture(this.plate)
     }finally{
+      optics.capturing=capturing;
       renderer.setRenderTarget(null);
       optics.temporal.reset();optics.rays.reset();
       game.force=true
@@ -153,7 +170,7 @@ export class BagsView{
     this.back.material.uniforms.windowRect.value.set(
       (.5-.5*crop)+this.cx/(2*field*aspect),(.5-.5*crop)+this.cy/(2*field),crop,crop);
     this.kit.update(sim.bags);
-    this.renderer.info.reset();
+    if(!this.game.native)this.renderer.info.reset();
     this.renderer.render(this.scene,cam)
   }
   dispose(){
@@ -162,7 +179,8 @@ export class BagsView{
       o.geometry.dispose();o.material.dispose()
     });
     this.plate.dispose();
-    this.renderer.setSize(this.original.x,this.original.y,false);
+    if(this.game.native)this.renderer.dispose();
+    this.game.renderer.setSize(this.original.x,this.original.y,false);
     this.game.bagsCourt?.suspend(false);
     this.game.optics.temporal.reset();this.game.optics.rays.reset();
     this.game.force=true

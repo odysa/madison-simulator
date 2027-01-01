@@ -130,10 +130,10 @@ test('only the map and its directory run the directory check',()=>{
 });
 
 test('profile instrumentation has focused checks',()=>{
-  assert.deepEqual(select(['devtool/perf/probe.js']),{...none,node:'perf-probe'});
+  assert.deepEqual(select(['devtool/perf/probe.js']),{...none,node:'perf-probe perf-otel'});
   assert.deepEqual(select(['devtool/perf/README.md']),none);
   assert(!select(['src/stream.js']).node.split(' ').includes('perf-probe'));
-  includes(full.node,'perf-probe')
+  includes(full.node,'perf-probe perf-otel')
 });
 
 test('every file behind the shared save runs the two-tab checks',()=>{

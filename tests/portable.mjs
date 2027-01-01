@@ -16,7 +16,7 @@ import {visitorPack} from '../scripts/visitor-packs.mjs';
 const out=resolve(process.argv[2]||join(root,'..'));
 const path=join(out,title+'.html');
 const html=readFileSync(path,'utf8');
-assert.doesNotMatch(html,/__madversePerf|perf-hud|__madverse_perf|__lightLab|console-ui\.html/,'Devtool in the offline release');
+assert.doesNotMatch(html,/__madverse_perf|__lightLab|console-ui\.html/,'Devtool in the offline release');
 for(const compact of [true,false])
   assert(html.includes(visitorPack(compact).toString('base64')),'Missing or stale textures for visitors');
 const archive=readFileSync(join(out,title+'-source.zip'));

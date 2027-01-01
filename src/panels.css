@@ -71,6 +71,15 @@
 .volume-row #voice-volume{accent-color:#3565a3}
 .volume-row output{font-size:13px;font-weight:640;font-variant-numeric:tabular-nums;color:#5f5345}
 .volume-row input[type=range]{width:100%;margin:0;accent-color:#39694e;cursor:pointer}
+.otel-row{
+  display:flex;flex-direction:column;gap:6px;width:100%;padding:11px 0;
+  border-bottom:1px solid var(--edge-line);font-weight:620;font-size:15px
+}
+.otel-row small{display:block;font-size:12.5px;font-weight:450;line-height:1.35;color:#5f5345;margin-top:2px}
+.otel-row input[type=url]{
+  width:100%;padding:8px 10px;font:500 13.5px 'DM Sans Variable',sans-serif;color:var(--ink);
+  border:1px solid #38240935;background:#f9f2e6;border-radius:10px;box-sizing:border-box
+}
 #panel[data-name=pause]{width:min(380px,calc(100% - 32px))}
 #panel[data-name=pause] header{margin-bottom:10px}
 #panel[data-name=pause] .primary{margin:19px 0 10px}

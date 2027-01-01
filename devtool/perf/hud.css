@@ -269,6 +269,8 @@
 #perf-hud .ph-tag.gpu{background:rgba(251,113,133,.24);color:#fecdd3}
 #perf-hud .ph-tag.cpu{background:rgba(251,146,60,.24);color:#fed7aa}
 #perf-hud .ph-tag.gc{background:rgba(148,163,184,.24);color:#e2e8f0}
+#perf-hud .ph-tag.jitter{background:rgba(251,191,36,.32);color:#fef08a}
+#perf-hud .ph-tag.lowfps{background:rgba(248,113,113,.34);color:#fecaca}
 #perf-hud .ph-drawer{
   display:flex;
   flex-direction:column;

@@ -66,6 +66,7 @@ export class PerfHeatmap{
   }
 
   refresh(force=false){
+    if(import.meta.env&&!(import.meta.env.DEV||import.meta.env.MODE==='perf'))return;
     if(this.fetching||this.fetchFailed)return;
     const now=performance.now();
     if(!force&&now-this.lastFetch<4000)return;

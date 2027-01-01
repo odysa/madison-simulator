@@ -8,6 +8,8 @@ Results cover one Linux host using Chromium on an AMD EPYC CPU. Each arrow goes 
 - Candidate, PR #439 [`7ccea71`](https://github.com/odysa/madverse/commit/7ccea71c3a07f9d3be878e9fcaf5d58f9454a4ac)
 - Chromium 156.0.8078.79 · AMD EPYC 9V74 80-Core Processor · Node 24 · Rust 1.101.0 · wasm32-unknown-unknown
 
+The processor model describes the host. The test container was limited to four CPUs of aggregate time and shared that quota across processes. CPU rendering also used it. The host model name does not imply the full processor was available.
+
 The **main → PR** rows include all changes, including JS-side work such as caching static transforms. **WASM off → on** uses a separate checkout of the exact same candidate with `?wasm=off` as reference. This second pair measures the effect of enabling all default WASM paths in that revision, including ones already present in main. Subtracting these percentages would not isolate one kernel.
 
 ## Route summary

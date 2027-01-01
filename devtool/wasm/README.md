@@ -157,6 +157,8 @@ Use clean checkouts with the same dependencies so each game build has its own Vi
 ```sh
 MAIN=5f811aba547727b214680a4b9aa2d5fd2398436f
 PR=7ccea71c3a07f9d3be878e9fcaf5d58f9454a4ac
+# A squash merge leaves the original PR tip outside the main branch history.
+git fetch --no-tags https://github.com/odysa/madverse.git refs/pull/439/head
 git worktree add --detach ../reference "$MAIN"
 git worktree add --detach ../candidate "$PR"
 (cd ../reference && npm ci)

@@ -14,6 +14,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - Load five games near their venues or on launch, keeping them out of the initial Pages download (#339).
 - On GitHub Pages, load interiors and motorcycle models when needed and keep recent versions available for open tabs (#339).
 - Move campus geometry, street lookups, vegetation, lighting and WebGPU mesh preparation into browser-side Rust/WebAssembly with a JavaScript fallback (#438, #439).
+- Publish [browser timing data and frame comparisons](devtool/wasm/measurements/README.md) for the Rust changes, with tools to replay startup and investigate slow updates (#438, #439).
 - On desktop WebGL 2, Auto, Balanced and Performance can show smaller surface maps while full detail loads. High starts at full detail, and photo exports wait for the full maps (#506).
 - Pack the same Lake Mendota depth readings into a smaller download for the browser and offline game (#339, #494).
 

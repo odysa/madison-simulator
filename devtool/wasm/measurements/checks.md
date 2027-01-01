@@ -17,6 +17,10 @@ Browser client `7ccea71`, compared with main `5f811ab` · Chromium 156.0.8078.79
 
 The building geometry budget test appears in two groups. A repeated run is not another distinct failure. All four modules rebuilt byte-for-byte with the documented toolchain. The release, lighting lab, WGSL compilation and release recovery checks passed. The separate `tests/native-recovery.mjs` and [cross-checkout geometry comparison](tables.md#geometry-checks) also passed.
 
+## Integration after squash
+
+A local checkout matching the complete [merged tree](https://github.com/odysa/madverse/commit/16e9af2ffa20b26129ee8e954641a3fae965ea0d) also passed release recovery, the lighting lab build and the lab shader checks. Both [CI on main](https://github.com/odysa/madverse/actions/runs/53157623965) and the [Pages deployment](https://github.com/odysa/madverse/actions/runs/53157623821) passed. These runs are separate from the pinned A/B runs. The additional tests here do not move the performance baseline forward.
+
 ## Existing differences from old budgets and assets
 
 Each failing check produced **identical stdout and stderr** in both checkouts after replacing the directory name. No triangle budget or tree-height assertion changed.
@@ -55,6 +59,9 @@ For local checks, each name below is the part after `tests/` and before `.mjs`. 
 `tree-index-wasm`, `panels-wasm`, `distant-wasm`, `shrubs-wasm`, `props-wasm`, `groundcover-wasm`, `meadow-wasm`, `litter-wasm`, `sprays-wasm`, `near-trees-wasm`, `blocks-wasm`, `mesh-wasm`, `curbs-wasm`, `indoor-wasm`, `roadway-wasm`, `footprints-wasm`, `sparks-wasm`, `terrain-wasm`, `district-view-wasm`, `lamps-wasm`, `emitters-wasm`, `bus-drive-wasm`, `terrain-worker`.
 
 ## Full-data output
+
+Some tests inject exceptions to check recovery in JavaScript. For example, `sparks-wasm` requires exactly one simulated error, and `footprints-wasm` requires one simulated trap. The results above use each test's assertions and exit status.
+
 
 The following lines are from the full test runs. Injected failure counts describe checks of the fallback.
 

@@ -1,3 +1,8 @@
+// Safari shades every sample of a 4x target when a shader has loops, so
+// High relies on TAA there. iOS browsers share the engine. See #446.
+const webkit=/^Apple/.test(globalThis.navigator?.vendor);
+export const wantsCoverage=g=>!webkit&&g.q===2&&!g.software&&!g.compact;
+
 // WebGPU guarantees 4 samples for these two attachments. Resolve color in
 // hardware and retain nearest depth for reprojection and contact lighting.
 // Reflections, the shadow atlas, ray receivers and the cockpit are separate

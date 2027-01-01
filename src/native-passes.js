@@ -1,4 +1,4 @@
-import {createCoverage} from './native-coverage.js';
+import {createCoverage,wantsCoverage} from './native-coverage.js';
 import {createContact} from './native-near-light.js';
 import {createWaterfront} from './native-waterfront.js';
 import {gardenMirror} from './native-pond.js';
@@ -96,7 +96,7 @@ export async function pipelines(d,game,format){
     }
     return {opaque:specialized[0],transparent:glass[0],skyPass,spray,details,waterfront,specialized,glass,getPipeline}
   }
-  const wantHigh=game.q===2&&!game.software&&!game.compact;
+  const wantHigh=wantsCoverage(game);
   let high,pending;
   const lakePromise=createLakePass(d,layout,lighting,sky);
   const highPromise=wantHigh?Promise.all([eye(4,true),createCoverage(d),lakePromise.then(l=>l.prepareHigh())]).then(([passes,coverage])=>{

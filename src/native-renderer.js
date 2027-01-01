@@ -9,6 +9,7 @@ import {writeWaterfront,waterfrontPass} from './native-waterfront.js';
 import {NativeRays} from './native-rays.js';
 import {NativeTemporal} from './native-temporal.js';
 import {RayBudget} from './ray-budget.js';
+import {wantsCoverage} from './native-coverage.js';
 import {packLawn} from './native-lawn.js';
 import {Frustum,Matrix4,Vector3} from 'three';
 import {gpuTiming} from './native-timing.js';
@@ -147,7 +148,7 @@ class NativeRenderer{
       this.optics.image=this.color=make('rgba16float');this.depth=make('depth24plus');
       this.hdr=this.color.createView();this.z=this.depth.createView()
     }
-    const high=g.q===2&&!g.software&&!g.compact;
+    const high=wantsCoverage(g);
     if(high&&!p.high&&!this.compilingHigh){
       this.compilingHigh=p.prepareHigh().catch(error=>this.recover(error))
     }

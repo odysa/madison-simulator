@@ -39,13 +39,17 @@ export function gpuTiming(device,interval=30){
         const readback=performance.now()-submitted;
         try{
           const stamps=new BigUint64Array(host.getMappedRange()),passes={};
+          let first=null,last=null;
           for(let i=0;i<names.length;i++){
-            const dt=stamps[2*i+1]-stamps[2*i];
+            const start=stamps[2*i],end=stamps[2*i+1],dt=end-start;
             if(dt<0n)return;
+            if(first===null||start<first)first=start;
+            if(last===null||end>last)last=end;
             const name=names[i];
             passes[name]=(passes[name]||0)+Number(dt)/1e6
           }
-          latest={passes,cpu,readback}
+          const total=first!==null&&last!==null&&last>=first?Number(last-first)/1e6:0;
+          latest={passes,total,cpu,readback}
         }finally{host.unmap()}
       }).catch(()=>{}).finally(()=>{pending=false})
     }

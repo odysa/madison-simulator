@@ -147,17 +147,17 @@ export class PerfHUD{
             <div class="ph-kv"><span class="ph-k">WebGL memory</span><span class="ph-v ph-mono" data-k="mem">--</span></div>
           </div>
         </div>
+      </div>
 
-        <div class="ph-foot">
-          <div class="ph-foot-left">
-            <button type="button" class="ph-btn" data-act="inspect" aria-pressed="false">Inspect view</button>
-            <button type="button" class="ph-btn" data-act="details" aria-pressed="false">Details</button>
-            <button type="button" class="ph-btn" data-act="record" aria-pressed="false" title="Record Chrome Trace / Perfetto profile">Record</button>
-            <button type="button" class="ph-btn" data-act="copy">Copy JSON</button>
-            <button type="button" class="ph-btn" data-act="otel" title="Copy OpenTelemetry OTLP JSON">OTel</button>
-          </div>
-          <span class="ph-status" data-k="status"></span>
+      <div class="ph-foot">
+        <div class="ph-foot-left">
+          <button type="button" class="ph-btn" data-act="inspect" aria-pressed="false" title="Inspect heaviest visible objects">Inspect</button>
+          <button type="button" class="ph-btn" data-act="details" aria-pressed="false">Details</button>
+          <button type="button" class="ph-btn" data-act="record" aria-pressed="false" title="Record Chrome Trace / Perfetto profile">Record</button>
+          <button type="button" class="ph-btn" data-act="copy" title="Copy performance snapshot JSON">JSON</button>
+          <button type="button" class="ph-btn" data-act="otel" title="Copy OpenTelemetry OTLP JSON">OTel</button>
         </div>
+        <span class="ph-status" data-k="status"></span>
       </div>
     `;
     for(const ev of ['pointerdown','mousedown','wheel','click','dblclick','touchstart']){

@@ -364,22 +364,34 @@ Which curb spaces are taken is a guess, because the map has no parking survey.
 ### Listen while driving
 
 In a car, on a motorcycle or in the hot dog truck, tap **Radio** or press **8**.
-All three share **Lake Drive 88.7 FM**. Choose **Add music** or drop audio
-files onto the radio. The first song starts playing. More files join the queue.
-Open **Queue** to play or remove a song. Use **[** and **]** to skip backward
-or forward even with the panel closed. Power turns the radio off and back on.
-The main sound switch mutes the radio too. Getting out, opening the map or
-hiding the tab pauses playback.
+All three share **Lake Drive 88.7 FM**, which ships with a built-in college-radio
+lineup alternating three original sunny acoustic folk-indie instrumentals
+(**Lakeshore Morning**, **Terrace Breeze**, **Mendota Golden Hour**) and three
+satirical UW–Madison campus news bulletins. The radio starts off and downloads
+no audio until you press **Power**, pick a track in **Queue**, or press **[** / **]**.
 
-Only you hear the music. Files you pick stay in this tab until you clear the
-queue or reload. Madison's [student radio](https://wsum.org/the-station/training/)
-inspired the feature. The station name and frequency are fictional.
+Choose **Add music** or drop local MP3, M4A, OGG, WAV or FLAC files onto the
+tuner to play your own songs alongside the station (your first added file starts
+immediately, and additional files join the queue). Open **Queue** to pick,
+remove, or **Clear** tracks (or tap **88.7 FM** after clearing to restore the
+built-in station). Use **[** and **]** to skip backward or forward even with the
+panel closed. Power turns the radio off and back on. The main sound switch mutes
+the radio too. Getting out, opening the map or hiding the tab pauses playback.
 
-For a private offline copy with music built in, put your own MP3, M4A, OGG,
+Only you hear the radio. Files you pick stay in this tab until you clear the
+queue or reload. Built-in music tracks were generated locally with
+[ACE-Step v1.5 XL Turbo](https://huggingface.co/ACE-Music/acestep-v15-xl-turbo-diffusers)
+(MIT License) and the satirical news voices with
+[Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0 License).
+Madison's [student radio](https://wsum.org/the-station/training/) inspired the
+feature. The station name, frequency and news bulletins are fictional.
+
+For a private offline copy with your own music built in, put your own MP3, M4A, OGG,
 WAV or FLAC files directly in one folder outside the project. After `npm run build`, run
 `node scripts/standalone.mjs test-results/Radio.html --radio /path/to/music`.
-The HTML includes the audio files. Share it only if you have permission to
-redistribute them. Ordinary builds and the source archive omit personal music.
+The HTML replaces the default station with your embedded audio files. Share it
+only if you have permission to redistribute them. Ordinary builds and the source
+archive omit personal music.
 
 ### Play Prop Hunt
 

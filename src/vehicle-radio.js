@@ -1,9 +1,19 @@
 import {icon} from './interface.js';
+import {fileUrl} from './game-assets.js';
 import './vehicle-radio.css';
 
-// One fictional station shares a private queue across all three vehicles.
+// One fictional station shares a queue across all three vehicles.
 const station='Lake Drive',frequency='88.7 FM';
 const titleOf=name=>name.replace(/\.[^.]+$/,'')||name;
+const BUILTIN_TRACKS=[
+  {title:'Lakeshore Morning',path:'audio/radio/lakeshore-cruise.mp3',builtin:true},
+  {title:'Campus News · Bascom Hill & Bus 80',path:'audio/radio/news-bascom-commute.mp3',builtin:true},
+  {title:'Terrace Breeze',path:'audio/radio/state-street-lofi.mp3',builtin:true},
+  {title:'Mendota Watch · Terrace & Cones',path:'audio/radio/news-terrace-weather.mp3',builtin:true},
+  {title:'Mendota Golden Hour',path:'audio/radio/mendota-night-drive.mp3',builtin:true},
+  {title:'Badger Beat · Babcock & Langdon',path:'audio/radio/news-babcock-late-night.mp3',builtin:true}
+];
+const defaultStation=()=>BUILTIN_TRACKS.map(t=>({...t}));
 
 function tuner(){
   return `<div class="radio-header">
@@ -34,6 +44,7 @@ function tuner(){
     <div class="radio-library">
       <button id="radio-add" title="Choose files or drop them on the tuner">${icon('Plus',16)}Add music</button>
       <button id="radio-clear" title="Clear playlist" hidden>Clear</button>
+      <button id="radio-reset" title="Restore Lake Drive 88.7 FM" hidden>88.7 FM</button>
       <small>Local to this tab</small>
       <button id="radio-queue" aria-controls="radio-tracks" aria-expanded="false" hidden>Queue</button>
     </div>
@@ -45,8 +56,11 @@ export class VehicleRadio{
   constructor(hud,sound,canvas,onOpen){
     this.sound=sound;
     this.onOpen=onOpen;
-    // Private offline copies can include audio. Defer playback until requested.
-    this.tracks=(globalThis.MENDOTA_RADIO||[]).filter(t=>t.src.startsWith('data:audio/'));
+    // Private offline copies can include custom audio; otherwise start with
+    // the built-in Lake Drive 88.7 FM lineup. Defer downloads until requested.
+    const embedded=(globalThis.MENDOTA_RADIO||[]).filter(t=>t.src.startsWith('data:audio/'));
+    this.embedded=embedded.length>0;
+    this.tracks=this.embedded?embedded:defaultStation();
     this.index=0;
     this.on=false;
     const button=this.button=document.createElement('button');
@@ -71,6 +85,11 @@ export class VehicleRadio{
     get('clear').onclick=()=>{
       this.unload();
       this.tracks.length=0;this.index=0;
+      this.on=false;this.queue(false);this.sync()
+    };
+    get('reset').onclick=()=>{
+      this.unload();
+      this.tracks=defaultStation();this.index=0;
       this.on=false;this.queue(false);this.sync()
     };
     get('power').onclick=()=>{
@@ -108,10 +127,12 @@ export class VehicleRadio{
     // Exclude streaming playlists, which can reference remote resources.
     const songs=Array.from(files).filter(f=>/\.(mp3|m4a|ogg|wav|flac)$/i.test(f.name));
     if(!songs.length)return this.render('Unsupported file');
+    const hadCustom=this.tracks.some(t=>!t.builtin);
     const first=this.tracks.length;
     for(const file of songs)this.tracks.push({file,title:titleOf(file.name)});
-    // Adding to an existing queue must not interrupt the current song.
-    if(!first||this.track.bad)this.select(first);
+    // Put the first user-added track active right away; appending more local
+    // files must not interrupt a song that is already playing.
+    if(!first||!hadCustom||this.track.bad)this.select(first);
     if(!this.list.hidden)this.queue(true);else this.render();
     this.focus()
   }
@@ -236,7 +257,7 @@ export class VehicleRadio{
     if(!m.hasAttribute('src')){
       this.gain.gain.setValueAtTime(this.playbackGain,sound.ctx.currentTime);
       if(this.track.file)this.objectURL=URL.createObjectURL(this.track.file);
-      m.src=this.objectURL||this.track.src
+      m.src=this.objectURL||(this.track.path?fileUrl(this.track.path):this.track.src)
     }
     const track=this.track;
     m.play().catch(err=>{
@@ -263,6 +284,7 @@ export class VehicleRadio{
     const queue=get('queue');
     queue.hidden=!track;
     queue.textContent=this.list.hidden?'Queue · '+tracks.length:'Player';
+    get('reset').hidden=!!track||this.embedded;
     panel.querySelector('.radio-library small').hidden=!!track;
     if(!this.list.hidden){
       const current=this.list.children[index];

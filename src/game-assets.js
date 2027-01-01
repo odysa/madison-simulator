@@ -1,8 +1,12 @@
 // Idempotent, local art and map downloads only. Never repeat a room
 // request, user action or external link on a transient failure.
-export async function file(path){
+export function fileUrl(path){
   // Offline bundles store one copy of each file, without the hosted cache key.
   return globalThis.MENDOTA_FILES?.[path.split('?')[0]]||'./'+path
+}
+
+export async function file(path){
+  return fileUrl(path)
 }
 
 export async function asset(path,read=reply=>reply.arrayBuffer(),retrying=false){

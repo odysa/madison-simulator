@@ -115,6 +115,26 @@ effects were generated with Sound and edited for the game. The campus is an
 artistic recreation. It includes inferred and stylized details. The
 motorcycle is an original design without a brand, and code makes its sound.
 
+LAKE DRIVE 88.7 FM RADIO
+
+The built-in vehicle radio station includes six original, AI-assisted audio
+tracks stored under public/audio/radio/:
+
+- Three original instrumental tracks (lakeshore-cruise.mp3, state-street-lofi.mp3
+  and mendota-night-drive.mp3), generated locally with ACE-Step v1.5 XL Turbo
+  (ACE-Music/acestep-v15-xl-turbo-diffusers), available under the MIT License
+  (with the Qwen3-Embedding-0.6B text encoder under the Apache 2.0 License).
+  https://huggingface.co/ACE-Music/acestep-v15-xl-turbo-diffusers
+- Three original satirical campus news bulletins (news-bascom-commute.mp3,
+  news-terrace-weather.mp3 and news-babcock-late-night.mp3), voiced locally
+  with Kokoro-82M (hexgrad/Kokoro-82M), available under the Apache 2.0 License,
+  mixed over original synthesized station chimes and background beds.
+  https://huggingface.co/hexgrad/Kokoro-82M
+  https://www.apache.org/licenses/LICENSE-2.0
+
+All station segments are fictional campus satire with no affiliation with or
+endorsement by UW–Madison, WSUM 91.7 FM or Metro Transit.
+
 The following texture layers were selected from Poly Haven under CC0 1.0.
 https://polyhaven.com/license
 https://creativecommons.org/publicdomain/zero/1.0/

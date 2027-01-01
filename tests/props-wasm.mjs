@@ -9,9 +9,9 @@ import {pavement,nativeKernels} from '../src/walk-bridge.js';
 const read=id=>gunzipSync(readFileSync(new URL('../public/world/'+id+'.gz',import.meta.url)));
 const h=read('height'),world=new Campus(JSON.parse(read('campus')),new Int16Array(h.buffer,h.byteOffset,h.length/2));
 assert(await pavement().ready);
-const api=nativeKernels('props');
-let calls=0,vertices=0,meshes=0;
-const wasm={...api,panel_expand(n){calls++;return api.panel_expand(n)}};
+const api=nativeKernels();
+let calls=0,vertices=0,meshes=0,grades=0;
+const wasm={...api,panel_grades(n){grades+=n;return api.panel_grades(n)},panel_expand(n){calls++;return api.panel_expand(n)}};
 function same(a,b,label){
   assert.equal(!!a,!!b,label);
   if(!a)return;
@@ -51,4 +51,10 @@ for(const lod of [0,1,2])for(const items of groups){
   a?.geometry.dispose();b?.geometry.dispose()
 }
 assert(calls>groups.length/2);
-console.log({cells:groups.length,calls,meshes,vertices});
+assert(grades>0);
+const rack=cells.find(group=>group.some(o=>o.kind==='bicycle_parking'));
+let traps=0;
+const build=wasm=>renderProps(rack,street.surface,0,world,true,wasm).geometry;
+same(build(null),build({...api,panel_grades(){traps++;throw Error('grade')}}),'grade trap');
+assert.equal(traps,1);
+console.log({cells:groups.length,calls,meshes,vertices,grades});

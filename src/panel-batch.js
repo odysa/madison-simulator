@@ -30,6 +30,11 @@ class Panels extends Batch{
     Object.defineProperties(this,fields);
     this.data=null;this.pages=[];this.used=page*stride
   }
+  // Bikes in the same rack can sit on different slopes. Delay this edit
+  // until positions are transformed, before converting them to float32.
+  gradeVertices(first,x,z,dx,dz,grade){
+    (this.grades??=[]).push([first,this.tile.length,x,z,dx,dz,grade])
+  }
   // Room and shop tags depend on finished positions. Limit their scan
   // to the original building, even when the next one shares a material.
   deferWindows(fn){
@@ -133,7 +138,12 @@ class Panels extends Batch{
   expand(wasm){
     const {pages,used,tile,idx,wallTargets}=this;
     const ptrWalls=wasm.panel_walls(wallTargets?.length??0);
+    const ptrGrades=this.grades&&wasm.panel_grades(this.grades.length);
     const ptr=wasm.panel_input(),memory=wasm.memory.buffer;
+    if(this.grades){
+      const slopes=new Float64Array(memory,ptrGrades,this.grades.length*7);
+      for(let j=0;j<this.grades.length;j++)slopes.set(this.grades[j],7*j)
+    }
     const scratch=new Float64Array(memory,ptr,stride*page);
     const delta=wallTargets&&new Int8Array(tile.length*3);
     if(delta){
@@ -208,7 +218,10 @@ class Panels extends Batch{
       this[key]=m[key]
     }
     this.v=m.v;this.quad=m.quad;this.tube=m.tube;this.oval=m.oval;this.ring=m.ring;this.wasm=null;
-    this.deferWindows=null;
+    for(const [a,b,x,z,dx,dz,grade] of this.grades??[]){
+      for(let i=3*a;i<3*b;i+=3)this.pos[i+1]+=grade*((this.pos[i]-x)*dx+(this.pos[i+2]-z)*dz)
+    }
+    this.gradeVertices=this.deferWindows=null;
     this.tagWindows(this)
   }
   finish(){

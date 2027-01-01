@@ -19,6 +19,8 @@ struct Panels {
     uv: Vec<[f32; 2]>,
     walls: Vec<[f64; 7]>,
     wall: usize,
+    grades: Vec<[f64; 7]>,
+    grade: usize,
     offset: usize,
     delta: Vec<[i8; 3]>,
     layout: [usize; 6],
@@ -33,9 +35,19 @@ pub extern "C" fn panel_walls(count: usize) -> *mut [f64; 7] {
     PANELS.with_borrow_mut(|s| {
         s.walls.resize(count, [0.; 7]);
         s.wall = 0;
+        s.grades.clear();
+        s.grade = 0;
         s.offset = 0;
         s.bounds = crate::bounds::Bounds::default();
         s.walls.as_mut_ptr()
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn panel_grades(count: usize) -> *mut [f64; 7] {
+    PANELS.with_borrow_mut(|s| {
+        s.grades.resize(count, [0.; 7]);
+        s.grades.as_mut_ptr()
     })
 }
 
@@ -109,7 +121,19 @@ impl Panels {
         let [nx, ny, nz] = normal;
         let (co, si) = (c[3], c[4]);
         let (px, py, pz) = (c[0] + x * co - z * si, c[1] + y, c[2] + x * si + z * co);
-        s.positions[n] = [px as f32, py as f32, pz as f32];
+        let mut height = py;
+        if s.grade < s.grades.len() {
+            let at = (s.offset + n) as f64;
+            while s.grade < s.grades.len() && s.grades[s.grade][1] <= at {
+                s.grade += 1;
+            }
+            if let Some(&[first, _, x, z, dx, dz, slope]) = s.grades.get(s.grade) {
+                if first <= at {
+                    height += slope * ((px - x) * dx + (pz - z) * dz);
+                }
+            }
+        }
+        s.positions[n] = [px as f32, height as f32, pz as f32];
         if !s.walls.is_empty() {
             let at = ((s.offset + n) * 3) as f64;
             s.delta[n] = [0; 3];

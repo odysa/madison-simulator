@@ -244,10 +244,11 @@ function rack(m,o,lod,world){
     const dx=-Math.sin(heading),dz=Math.cos(heading);
     if(!lod)for(const s of [-1,1])o.wheels.push({x:X+s*.524*dx,z:Z+s*.524*dz,a:heading});
     const rear=world.altitude(X-.524*dx,Z-.524*dz),front=world.altitude(X+.524*dx,Z+.524*dz);
-    const begin=m.pos.length,grade=(front-rear)/1.048;
+    const begin=m.tile.length,grade=(front-rear)/1.048;
     m.at(X,(front+rear)*.5,Z,heading);
     bicycle(m,rental?0xca2433:paint[Math.floor(r()*paint.length)],lod);
-    for(let i=begin;i<m.pos.length;i+=3)m.pos[i+1]+=grade*((m.pos[i]-X)*dx+(m.pos[i+2]-Z)*dz)
+    if(m.gradeVertices)m.gradeVertices(begin,X,Z,dx,dz,grade);
+    else for(let i=3*begin;i<m.pos.length;i+=3)m.pos[i+1]+=grade*((m.pos[i]-X)*dx+(m.pos[i+2]-Z)*dz)
   }
 }
 // West Dayton at North Bassett. The taper and upper straps match

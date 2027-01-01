@@ -10,6 +10,19 @@ import {Light} from '../src/light.js';
 import {architectureProxy,bindShadowProxies} from '../src/shadow-proxy.js';
 import {LETTERS,PATINA} from '../src/landmark-surfaces.js';
 
+// The uniforms exist before the adapter reports its texture limit.
+const initial=shadowLayout(1);
+assert.deepEqual(initial,shadowLayout(1,8192));
+assert.equal(initial.width,2048);
+assert.deepEqual(shadowUniforms().cascadeTile.value.map(t=>t.toArray()),initial.tiles);
+assert.equal(shadowLayout(0).width,1024);
+for(const quality of [1,2]){
+  const limited=shadowLayout(quality,1537);
+  assert.equal(limited.width,1536);
+  for(const [x,y,size] of limited.tiles)
+    assert(size>0&&x+size<=limited.width&&y+size<=limited.height)
+}
+
 const sample=new T.BufferGeometry();
 // Keep tiny sculpture triangles, remove small trim and even broad masked lettering.
 sample.setAttribute('position',new T.Float32BufferAttribute([

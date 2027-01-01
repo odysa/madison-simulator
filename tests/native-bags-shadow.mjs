@@ -52,20 +52,34 @@ try{
     const game={native,renderer:native,canvas,light,optics:{temporal:{reset},rays:{reset}},camera:{far:300}};
     const view=new BagsView(game),sim=new BagGame('solo',38);
     view.resize({getBoundingClientRect:()=>({bottom:14})},{getBoundingClientRect:()=>({top:294})});
-    const out=document.createElement('canvas'),ctx=out.getContext('2d');
-    function draw(depthClearValue){
+    // Canvas2D can see a transparent frame when copying an unpresented
+    // WebGPU overlay. Read the submitted texture before presentation.
+    const ctx=view.renderer.context;
+    ctx.configure({device,format,alphaMode:'premultiplied',
+      usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.COPY_SRC});
+    async function draw(depthClearValue){
       const encoder=device.createCommandEncoder();
       encoder.beginRenderPass({colorAttachments:[],depthStencilAttachment:{
         view:native.maps,depthLoadOp:'clear',depthClearValue,depthStoreOp:'store'}}).end();
       device.queue.submit([encoder.finish()]);
       view.render(sim,0,false);
-      const el=view.renderer.domElement;
-      out.width=el.width;out.height=el.height;ctx.drawImage(el,0,0);
-      return ctx.getImageData(0,0,out.width,out.height).data
+      const texture=ctx.getCurrentTexture(),{width,height}=texture;
+      const bytesPerRow=Math.ceil(width*4/256)*256;
+      const buffer=device.createBuffer({size:bytesPerRow*height,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ});
+      try{
+        const copy=device.createCommandEncoder();
+        copy.copyTextureToBuffer({texture},{buffer,bytesPerRow},[width,height]);
+        device.queue.submit([copy.finish()]);
+        await buffer.mapAsync(GPUMapMode.READ);
+        const bytes=new Uint8Array(buffer.getMappedRange()),red=new Uint8Array(width*height);
+        const channel=format==='bgra8unorm'?2:0;
+        for(let y=0;y<height;y++)for(let x=0;x<width;x++)red[y*width+x]=bytes[y*bytesPerRow+x*4+channel];
+        return red
+      }finally{buffer.destroy()}
     }
-    const day=draw(1),shade=draw(0);
+    const day=await draw(1),shade=await draw(0);
     let changed=0;
-    for(let i=0;i<day.length;i+=4)if(day[i]-shade[i]>10)changed++;
+    for(let i=0;i<day.length;i++)if(day[i]-shade[i]>10)changed++;
     await device.queue.onSubmittedWorkDone();
     await new Promise(resolve=>requestAnimationFrame(resolve));
     view.dispose();atlas.destroy();context.unconfigure();device.destroy();

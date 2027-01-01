@@ -18,7 +18,7 @@ export function shadowLayout(quality,maxSize=Infinity){
       width,height,tiles:[[0,0,a],[0,a,b],[stack,0,c],[stack+c,0,d]]
     }
   }
-  const s=quality===0?512:Math.min(1024,maxSize>>1);
+  const s=quality===0?512:Math.min(1024,Math.floor(maxSize/2));
   return {width:2*s,height:2*s,tiles:[[0,0,s],[s,0,s],[0,s,s],[s,s,s]]}
 }
 // Keep transitions in world space. The two close intervals cover a few

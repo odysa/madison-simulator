@@ -34,8 +34,11 @@ function encode(data,k,source){
   for(let i=0;i<area;i++)data[4*i+k]=clamp(Math.round(127.5+(source[i]-mean)*scale),0,255);
 }
 
-export function grassField(){
-  if(pattern)return pattern;
+export function grassBands(wasm){
+  if(wasm?.lawn_field)try{
+    const ptr=wasm.lawn_field();
+    return new Uint8Array(wasm.memory.buffer,ptr,area*4).slice()
+  }catch{/* Generate the same four seeded bands below. */}
   const data=new Uint8Array(area*4),r=random(7481273);
   let source=new Float32Array(area),soft=new Float32Array(area);
   const tmp=new Float32Array(area);
@@ -50,7 +53,12 @@ export function grassField(){
     [source,soft]=[soft,source];
   }
   encode(data,0,source);
-  const t=pattern=new T.DataTexture(data,side,side);
+  return data
+}
+
+export function grassField(wasm){
+  if(pattern)return pattern;
+  const t=pattern=new T.DataTexture(grassBands(wasm),side,side);
   t.name='Grass growth and thatch';
   t.wrapS=t.wrapT=T.RepeatWrapping;
   t.magFilter=T.LinearFilter;t.minFilter=T.LinearMipmapLinearFilter;
@@ -126,7 +134,7 @@ function tintPatch(wasm,roots,tint,count,data){
 export function colorGrass(mesh,wasm){
   if(!mesh)return mesh;
   shadeShoots(mesh.geometry);
-  const data=grassField().image.data;
+  const data=grassField(wasm).image.data;
   const roots=mesh.instanceMatrix.array,tint=mesh.instanceColor.array;
   if(tintPatch(wasm,roots,tint,mesh.count,data))return mesh;
   for(let i=0,j=12,k=0;i<mesh.count;i++,j+=16,k+=3){

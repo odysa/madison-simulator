@@ -5,7 +5,7 @@ import * as T from 'three';
 import {Campus,random} from '../src/geo.js';
 import {pavement,nativeKernels} from '../src/walk-bridge.js';
 import {shoulderField} from '../src/trail.js';
-import {colorGrass} from '../src/grass-field.js';
+import {colorGrass,grassBands} from '../src/grass-field.js';
 import {meadow} from '../src/meadow.js';
 import {pedestrianBatch} from '../src/traffic-kernel.js';
 import {TrafficFlow,yieldGap} from '../src/life-traffic-flow.js';
@@ -13,10 +13,14 @@ import {TrafficFlow,yieldGap} from '../src/life-traffic-flow.js';
 assert(await pavement().ready);
 const kernel=nativeKernels(),calls={};
 const wasm={...kernel};
-for(const k of ['lawn_tint','path_field','traffic_gap']){
+for(const k of ['lawn_field','lawn_tint','path_field','traffic_gap']){
   calls[k]=0;
   wasm[k]=(...args)=>{calls[k]++;return kernel[k](...args)}
 }
+const bands=grassBands(null);
+assert.deepEqual(grassBands(wasm),bands);
+assert.equal(calls.lawn_field,1);
+assert.deepEqual(grassBands({lawn_field(){throw Error('trap')}}),bands);
 const load=name=>gunzipSync(readFileSync(new URL('../public/world/'+name+'.gz',import.meta.url)));
 const h=load('height'),world=new Campus(JSON.parse(load('campus')),new Int16Array(h.buffer,h.byteOffset,h.length/2));
 const tiles=[];

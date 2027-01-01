@@ -479,7 +479,7 @@ export function buildGround(w,light,x,z,lod,walk,packet){
   if(w.nielsenCourts&&w.areasGrid.get(x,z).includes(w.nielsenCourts))defines.NIELSEN_COURTS=1;
   else if(recTile(w,x,z))defines.REC_COURTS=1;
   if(fieldTile(w,x,z))defines.LAKESHORE_FIELDS=1;
-  extra.grassMap={value:grassField()};
+  extra.grassMap={value:grassField(nativeKernels('textures'))};
   if(!lod&&walk){defines.WALK_FIELD=1;Object.assign(extra,walk.u)}
   const shader=material({...light.u,...extra,groundMap:{value:t}},vert,frag,{defines});
   enableFade(shader);

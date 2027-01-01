@@ -84,3 +84,63 @@ pub extern "C" fn lawn_tint(a: f64, b: f64, c: f64, d: f64, count: usize) {
         }
     })
 }
+
+const SIDE: usize = 128;
+const AREA: usize = SIDE * SIDE;
+fn blur(src: &[f32], dst: &mut [f32], radius: usize) {
+    let weight = 1. / (radius * 2 + 1) as f64;
+    for (j, row) in src.chunks_exact(SIDE).enumerate() {
+        let mut sum = 0.;
+        for i in SIDE - radius..=SIDE + radius {
+            sum += row[i % SIDE] as f64
+        }
+        for i in 0..SIDE {
+            dst[j + i * SIDE] = (sum * weight) as f32;
+            sum += row[(i + radius + 1) % SIDE] as f64 - row[(i + SIDE - radius) % SIDE] as f64;
+        }
+    }
+}
+
+fn encode(src: &[f32], output: &mut [u8], channel: usize) {
+    let (mut mean, mut squares) = (0., 0.);
+    for &v in src {
+        let x = v as f64;
+        mean += x;
+        squares += x * x
+    }
+    mean /= AREA as f64;
+    let scale = 37.8 / (squares / AREA as f64 - mean * mean).sqrt();
+    for (p, &v) in output.chunks_exact_mut(4).zip(src) {
+        // Saturating cast. Negative ties also become zero.
+        p[channel] = (127.5 + (v as f64 - mean) * scale).round() as u8;
+    }
+}
+
+// Keep the same write to f32 after every transposed pass. The map is
+// generated once, before any swatch colours are interpolated.
+#[no_mangle]
+pub extern "C" fn lawn_field() -> *const u8 {
+    LAWN.with_borrow_mut(|lawn| {
+        let mut rng = super::random::Rng(7481273);
+        let mut src = vec![0f32; AREA];
+        let mut tmp = vec![0f32; AREA];
+        let mut soft = vec![0f32; AREA];
+        lawn.map.resize(4 * AREA, 0);
+        for x in &mut src {
+            *x = (rng.next() + rng.next() + rng.next() - 1.5) as f32;
+        }
+        for (channel, radius) in [(3, 1), (2, 2), (1, 5)] {
+            blur(&src, &mut tmp, radius);
+            blur(&tmp, &mut soft, radius);
+            blur(&soft, &mut tmp, radius);
+            blur(&tmp, &mut soft, radius);
+            for i in 0..AREA {
+                src[i] -= soft[i]
+            }
+            encode(&src, &mut lawn.map, channel);
+            std::mem::swap(&mut src, &mut soft)
+        }
+        encode(&src, &mut lawn.map, 0);
+        lawn.map.as_ptr()
+    })
+}

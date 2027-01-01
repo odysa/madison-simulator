@@ -1,6 +1,8 @@
 // Expand the middle-distance stand after JS has run the seeded growth
 // rules. Keep botany.js and twig-conifer.js arithmetic in f64 until upload.
 use std::cell::RefCell;
+#[path = "bark.rs"]
+mod bark;
 
 #[link(wasm_import_module = "math")]
 unsafe extern "C" {
@@ -315,7 +317,7 @@ struct Stand {
     commands: Vec<[f64; 20]>,
     mesh: Mesh,
     sphere: [f64; 4],
-    layout: [usize; 8],
+    layout: [usize; 9],
 }
 thread_local! {static STAND:RefCell<Stand>=RefCell::default();}
 #[no_mangle]
@@ -364,11 +366,19 @@ fn expand(slope: f64, close: bool) -> *const usize {
                 m.broadleaf(d, slope)
             }
         }
-        s.sphere = m.sphere();
-        s.layout = [
-            count,
+        s.output()
+    })
+}
+
+impl Stand {
+    // Read and copy the complete mesh before reusing the arena for bark.
+    fn output(&mut self) -> *const usize {
+        let m = &self.mesh;
+        self.sphere = m.sphere();
+        self.layout = [
+            m.pos.len(),
             m.pos.as_ptr() as usize,
-            if close {
+            if m.close {
                 m.full_normal.as_ptr() as usize
             } else {
                 m.normal.as_ptr() as usize
@@ -377,8 +387,9 @@ fn expand(slope: f64, close: bool) -> *const usize {
             m.tint.as_ptr() as usize,
             m.layer.as_ptr() as usize,
             m.index.as_ptr() as usize,
-            s.sphere.as_ptr() as usize,
+            self.sphere.as_ptr() as usize,
+            m.index.len(),
         ];
-        s.layout.as_ptr()
-    })
+        self.layout.as_ptr()
+    }
 }

@@ -40,7 +40,7 @@ try{
     const {stand}=await import('/src/foliage.js');
     const {release}=await import('/src/mesh.js');
     const {meadow}=await import('/src/meadow.js');
-    const {colorGrass}=await import('/src/grass-field.js');
+    const {colorGrass,grassBands}=await import('/src/grass-field.js');
     const T=await import('/node_modules/three/build/three.module.js');
     await pavement().ready;
     const wasm=nativeKernels(),district=districtKernels();
@@ -124,6 +124,11 @@ try{
         };
         run('props',()=>build(null),()=>build(wasm),{cells:groups.length})
       }
+    }
+    if(include('grass-field')){
+      if(!wasm.lawn_field)throw Error('Missing lawn field');
+      equal(grassBands(null),grassBands(wasm),'grass field');
+      run('grass-field',()=>grassBands(null),()=>grassBands(wasm),{pixels:128*128})
     }
     if(include('atlas')){
       const {atlasKernel,atlasAlpha}=await import('/src/atlas-kernel.js');

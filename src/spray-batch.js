@@ -104,23 +104,7 @@ class Sprays{
       const ptr=wasm.spray_input(count);
       new Float64Array(wasm.memory.buffer,ptr,count*stride).set(data.subarray(0,count*stride));
       const layout=this.close?wasm.spray_near(shootSlope):wasm.spray_mesh(shootSlope),buffer=wasm.memory.buffer;
-      const [n,pos,normal,uv,tint,tile,index,bounds]=new Uint32Array(buffer,layout,8);
-      if(n!==this.tile.length)return;
-      const g=new T.BufferGeometry();
-      const attribute=(key,addr,size,Type=Float32Array,normalized=false)=>{
-        const values=new Type(buffer,addr,n*size).slice();
-        g.setAttribute(key,new T.BufferAttribute(values,size,normalized))
-      };
-      attribute('position',pos,3);
-      if(this.close)attribute('normal',normal,3);
-      else attribute('normal',normal,3,Int16Array,true);
-      attribute('uv',uv,2);
-      attribute('tint',tint,3);
-      attribute('tile',tile,1);
-      const ids=new Uint32Array(buffer,index,this.indices);
-      g.setIndex(new T.BufferAttribute(n>=65536?ids.slice():new Uint16Array(ids),1));
-      const sphere=new Float64Array(buffer,bounds,4);
-      g.boundingSphere=new T.Sphere(new T.Vector3().fromArray(sphere),sphere[3]);
+      const g=standMesh(buffer,layout,this.close,this.tile.length,this.indices);
       if(data.byteLength<=2*1024*1024)spare=data
       return g
     }catch{broken.add(wasm)}
@@ -146,4 +130,27 @@ class Sprays{
     }
     return batch.geometry()
   }
+}
+
+// Both bark and foliage copy their results before another job can grow
+// the arena. Typed arrays passed to Three must remain transferable.
+export function standMesh(buffer,layout,close,expected,count){
+  const [n,pos,normal,uv,tint,tile,index,bounds,indices]=new Uint32Array(buffer,layout,9);
+  if(n!==expected||count!==undefined&&count!==indices)throw Error('Incomplete stand mesh');
+  const g=new T.BufferGeometry();
+  const attribute=(key,addr,size,Type=Float32Array,normalized=false)=>{
+    const values=new Type(buffer,addr,n*size).slice();
+    g.setAttribute(key,new T.BufferAttribute(values,size,normalized))
+  };
+  attribute('position',pos,3);
+  if(close)attribute('normal',normal,3);
+  else attribute('normal',normal,3,Int16Array,true);
+  attribute('uv',uv,2);
+  attribute('tint',tint,3);
+  attribute('tile',tile,1);
+  const ids=new Uint32Array(buffer,index,indices);
+  g.setIndex(new T.BufferAttribute(n>=65536?ids.slice():new Uint16Array(ids),1));
+  const sphere=new Float64Array(buffer,bounds,4);
+  g.boundingSphere=new T.Sphere(new T.Vector3().fromArray(sphere),sphere[3]);
+  return g
 }

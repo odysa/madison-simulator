@@ -51,9 +51,16 @@ function ring(n){
 
 export function grow(mesh,path,widths,seed,sides=9,subdivisions=2,bole=false,layer=11,joint=null){
   const rows=profile(path,widths,seed,sides,subdivisions,bole,through,joint);
-  const coarse=bole||sides>=8,small=sides===3;
   const repeat=bole?Math.max(1,Math.round(widths[3]*5.65)):1;
   const grain=bole?1.16:Math.max(.43,widths[0]*5.163);
+  // Collar interpolation reads the parent's unrounded bark. Independent
+  // branches can be expanded together once the whole stand is collected.
+  if(mesh.branch&&!bole&&!joint?.trunk)return mesh.branch(rows,grain,seed,sides,layer);
+  return barkRows(mesh,rows,grain,seed,sides,layer,bole,repeat,joint)
+}
+
+export function barkRows(mesh,rows,grain,seed,sides,layer,bole=false,repeat=1,joint=null){
+  const coarse=bole||sides>=8,small=sides===3;
   const spin=small?0:.031+(coarse?.028:.053)*Math.sin(seed*.7703);
   let up=null,v=seed%268/269,fork=null,before,direction;
   for(let j=0;j<rows.length;j++){

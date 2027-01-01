@@ -10,6 +10,7 @@ import {fitProjections,shootSlope} from './shoot.js';
 import {leafOptics,leafModel} from './leaf-optics.js';
 import {physicallyBased} from './surface.js';
 import {conifer} from './twig-conifer.js';
+import {barkBatch} from './bark-batch.js';
 import {sprayBatch} from './spray-batch.js';
 import {hardwood} from './botany.js';
 import { Batch,rgb,shade,unit,vec,plus,cross } from './mesh.js';
@@ -457,7 +458,7 @@ export function stand(trees,world,light,lod,collect=null,wasm){
   // especially dense stands grow these buffers as the sprays are added.
   const sprays=sprayBatch(wasm,trees.length,lod===0);
   const crown=sprays??(lod===0?new Batch():new StandBatch(trees.length*1224));
-  const trunk=lod===0?new Batch():new StandBatch(trees.length*492);
+  const trunk=lod===0?barkBatch(wasm,trees.length):new StandBatch(trees.length*492);
   for(const t of trees){
     const ground=world.altitude(t[0],t[1]);
     if(t[3])conifer(t,ground,lod,trunk,crown,world,identity(t));

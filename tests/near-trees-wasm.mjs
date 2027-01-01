@@ -19,10 +19,14 @@ const sample=[
   ...cells.filter(a=>a.some(t=>t.shore)).slice(0,6)
 ];
 const full=process.argv.includes('--full'),groups=full?cells:sample;
-let calls=0,trees=0,vertices=0,tips=0,traps=0;
+let calls=0,bark=0,trees=0,vertices=0,wood=0,tips=0,traps=0,barkTraps=0;
 const track=api=>({...api,spray_near(slope){
   const ptr=api.spray_near(slope);
   if(calls++===0)api.memory.grow(1);
+  return ptr
+},bark_mesh(n){
+  const ptr=api.bark_mesh(n);
+  if(bark++===0)api.memory.grow(1);
   return ptr
 }});
 const apis=[track(client),track(worker)];
@@ -50,14 +54,19 @@ for(const [i,items] of groups.entries())for(const q of full?[1]:[0,1]){
   compare(ref,test,[i,q,items[0][0],items[0][1]]);
   if(!full&&i<4){
     const failed={...worker,spray_near(){traps++;worker.memory.grow(1);throw Error('trap')}};
-    compare(ref,run(items,q,failed),'trap'+i)
+    compare(ref,run(items,q,failed),'trap'+i);
+    const broken={...worker,bark_mesh(){barkTraps++;worker.memory.grow(1);throw Error('trap')}};
+    compare(ref,run(items,q,broken),'bark trap'+i)
   }
   trees+=items.length;
   for(const s of test.packet.sections){
-    for(const m of s.meshes)if(m.plant)vertices+=m.attr[0][1].length/3;
+    for(const m of s.meshes){
+      if(m.plant)vertices+=m.attr[0][1].length/3;
+      else wood+=m.attr[0][1].length/3
+    }
     for(const tree of s.trees)tips+=tree.data.length
   }
   if(full&&i%500===0)console.log(i,groups.length,trees,vertices)
 }
-assert(calls>=groups.length);assert(full||traps);
-console.log({trees,vertices,calls,traps,tipDoubles:tips});
+assert(calls>=groups.length);assert(bark>groups.length/2);assert(full||traps&&barkTraps);
+console.log({trees,vertices,wood,calls,bark,traps,barkTraps,tipDoubles:tips});

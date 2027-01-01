@@ -52,6 +52,7 @@ const enabled={
   woodland:all||options.get('woodlandWasm')==='on',
   terrain:options.get('terrainWasm')!=='off',
   lighting:options.get('lightingWasm')!=='off',
+  emitters:options.get('emitterWasm')!=='off',
   lamps:options.get('lampWasm')!=='off',
   reflections:options.get('reflectionsWasm')!=='off',
   shadows:options.get('shadowWasm')!=='off',

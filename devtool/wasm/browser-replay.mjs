@@ -319,6 +319,41 @@ try{
         run('canopy-sheet-'+size,()=>pack[0].copy(image,4),()=>pack[1].copy(image,4),{pixels:pixels.length/4})
       }
     }
+    if(include('emitters')){
+      const {ClusterLight}=await import('/src/cluster-light.js');
+      const {lampHeads,NightLights}=await import('/src/night-lights.js');
+      const {Street}=await import('/src/street.js');
+      const {WorldStream}=await import('/src/stream.js');
+      const {arrivalBlocks}=await import('/src/arrival-blocks.js');
+      const world=await readCampus(),scene=new T.Scene(),cam=new T.PerspectiveCamera(68,1.4,.1,1200);
+      const light={u:{time:{value:0},twilight:{value:1},lampCount:{value:3}},solid:new T.MeshBasicMaterial()};
+      const street=new Street(scene,world,light),stream=new WorldStream(scene,world,light,2);
+      const nightLights={heads:lampHeads(street.tiles),life:{street}},game={q:2,stream,world,light,nightLights};
+      const lights=new ClusterLight(),poses=120;
+      for(const [name,x,z] of [['terrace',53,63],['state',640,260]]){
+        stream.clear();
+        for(const job of arrivalBlocks(world,{x,z}))if(job.lod===0)stream.build(job);
+        NightLights.prototype.gather.call(nightLights,x,z);
+        let calls=0;
+        const check={...wasm,light_visible(n){calls++;return wasm.light_visible(n)}};
+        const sweep=(api,target)=>{
+          for(let i=0;i<poses;i++){
+            cam.position.set(x+45*Math.sin(i*.17),world.altitude(x,z)+1.7,z+45*Math.cos(i*.1));
+            cam.rotation.set(Math.sin(i*.07)*.4,i*.219,0);cam.updateMatrixWorld();
+            lights.update(game,cam,1920,1080,true,api);
+            if(target)target.push(lights.values.slice(0,lights.count*12))
+          }
+        };
+        const a=[],b=[];
+        sweep(null,a);sweep(check,b);
+        if(calls!==poses)throw Error('Lighting fallback');
+        let count=0;
+        for(let i=0;i<poses;i++){equal(a[i],b[i],'light list');count+=b[i].length/12}
+        if(!count)throw Error('No lights');
+        run('light-list-'+name,()=>sweep(null),()=>sweep(wasm),{poses,count})
+      }
+      stream.clear()
+    }
     if(include('lamps')){
       const {lampHeads,windowSpill}=await import('/src/night-lights.js');
       const {paintLamps}=await import('/src/lamp-field.js');

@@ -30,3 +30,4 @@ mod sparks;
 mod indoor;
 mod curbs;
 mod district_view;
+mod emitters;

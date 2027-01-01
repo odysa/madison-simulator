@@ -93,16 +93,16 @@ void main(){
   if(texture(nature,vec3(st,floor(id+.5)*2.)).a<.43)discard;
   gl_FragColor=blockerDepth(0.);
 }`;
-export function woodlandTexture(image,wasm){
+export function woodlandTexture(image,wasm,transpose=false){
   // Stack one row of the atlas vertically. A single read produces four
   // complete layers without rearranging thousands of small typed arrays.
   const side=image.width/4,bytes=side*side*4;
   const d=new Uint8Array(16*bytes);
   const c=document.createElement('canvas');
-  c.width=wasm?.page?image.width:side;c.height=4*side;
+  c.width=transpose&&wasm?.page?image.width:side;c.height=4*side;
   const ctx=c.getContext('2d',{willReadFrequently:true});
   let tiled=false;
-  if(wasm?.page){
+  if(transpose&&wasm?.page){
     ctx.drawImage(image,0,0);
     const p=ctx.getImageData(0,0,c.width,c.height).data;
     tiled=atlasTiles(p,d,side,4,0,16,true,wasm,true);
@@ -149,7 +149,10 @@ export async function woodlandAssets(compact=false){
   const group=JSON.parse(new TextDecoder().decode(bin));
   const assets=group.concat([group[4]]).map((items,k)=>items.map(({lods,height})=>
     ({height,lods:lods.map(data=>template(data,k))})));
-  return {assets,texture:woodlandTexture(image,nativeKernels('woodland')&&atlasKernel())}
+  // The compact sheets fit the scalar arena. For the full sheets, use
+  // SIMD on each color layer without transposing or copying the others.
+  const api=nativeKernels('woodland');
+  return {assets,texture:woodlandTexture(image,api&&(compact?api:atlasKernel()||api))}
 }
 
 // Intersect the same pair of triangles as the playable DEM at the waterline.

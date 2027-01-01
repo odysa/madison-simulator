@@ -252,6 +252,23 @@ try{
         run(id,()=>build(null),()=>build(wasm),{cells:groups.length,used,leaves:a.reduce((n,p)=>n+p.length/16,0)})
       }
     }
+    if(include('path')){
+      const {shoulderField}=await import('/src/trail.js');
+      const world=await readCampus(),jobs=[];
+      let calls=0;
+      const check={...wasm,path_field(...args){calls++;return wasm.path_field(...args)}};
+      for(let x=-2304;x<=0;x+=128)for(let z=-512;z<256;z+=128){
+        const roads=world.roadsGrid.get(x,z);
+        const a=shoulderField(roads,x,z,null),b=shoulderField(roads,x,z,check);
+        if(!a&&!b)continue;
+        equal(a.image.data,b.image.data,'Temin Path');
+        a.dispose();b.dispose();
+        jobs.push([roads,x,z])
+      }
+      if(!jobs.length||calls<jobs.length)throw Error('No path tiles');
+      const draw=api=>{for(const [roads,x,z] of jobs)shoulderField(roads,x,z,api).dispose()};
+      run('path',()=>draw(null),()=>draw(wasm),{tiles:jobs.length})
+    }
     if(include('grass-field')){
       if(!wasm.lawn_field)throw Error('Missing lawn field');
       equal(grassBands(null),grassBands(wasm),'grass field');
@@ -574,7 +591,11 @@ try{
         const {atlasKernel}=await import('/src/atlas-kernel.js');
         const simd=atlasKernel();
         if(!simd)throw Error('Woodland SIMD unavailable');
-        const wood=api=>woodlandTexture(image,api).image.data;
+        const wood=(api,transpose=false)=>woodlandTexture(image,api,transpose).image.data;
+        if(only&&include('transpose')){
+          equal(wood(null),wood(simd,true),'woodland transpose');
+          run('woodland-transpose-'+size,()=>wood(null),()=>wood(simd,true),{pixels:image.width*image.height})
+        }
         equal(wood(null),wood(simd),'woodland SIMD');
         run('woodland-simd-'+size,()=>wood(null),()=>wood(simd),{pixels:image.width*image.height});
         const palette={image:{width:compact?256:512,data:(await loadSheets(compact,null,'colors')).pixels}};

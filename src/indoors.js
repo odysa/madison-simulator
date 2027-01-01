@@ -76,6 +76,8 @@ export class Indoors{
     if(!visit){
       const {renderer,compact,light,world}=game;
       const scene=new Scene();
+      // The room keeps a fixed origin. Signs, doors and actors still update.
+      scene.matrixAutoUpdate=false;
       const build=create[site.slug];
       if(!build)return false;
       const model=await build({scene,world,renderer,compact,light,afternoon:light.afternoon});

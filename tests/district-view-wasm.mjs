@@ -42,6 +42,18 @@ scene.traverse(m=>{
   assert.deepEqual(m.matrixWorld,scene.matrixWorld)
 });
 scene.position.set(0,0,0);scene.updateMatrixWorld();
+// The game scene has a fixed identity. Ensure a newly attached static
+// batch is positioned once, then inherits changes from a dynamic ancestor.
+scene.matrixAutoUpdate=false;
+const {fixedLocal}=await import('../src/mesh.js');
+const parent=new T.Group(),model=new T.Mesh(new T.BoxGeometry(),light.solid);
+model.position.set(1,4,5);
+scene.add(parent);parent.add(fixedLocal(model));
+scene.updateMatrixWorld();
+assert.deepEqual(model.matrixWorld.elements.slice(12,15),[1,4,5]);
+parent.position.z=8;scene.updateMatrixWorld();
+assert.deepEqual(model.matrixWorld.elements.slice(12,15),[1,4,13]);
+model.geometry.dispose();scene.remove(parent);
 const room=[...stream.active.values()].find(r=>r.node?.children.length>1);
 assert(room);
 const face=room.node.children[0],other=room.node.children[1];

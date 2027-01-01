@@ -30,6 +30,20 @@ for(let x=-2304;x<=0;x+=128)for(let z=-512;z<256;z+=128){
   assert.deepEqual(b?.image.data,a?.image.data);
   if(a)tiles.push([roads,x,z])
 }
+// Mixed slope, zero-length, reversed and clipped segments. Reusing a
+// smaller span after a full-height stroke must never retain old pixels.
+const rand=random(7109);
+for(let j=0;j<64;j++){
+  const x=-512,z=-256,p=[];
+  for(let i=0;i<6;i++)p.push(x-15+rand()*154,z-15+rand()*154);
+  p.push(...p.slice(-2));
+  const roads=[[0,rand()*8+.1,4,'Howard Temin Lakeshore Path',p]];
+  const a=shoulderField(roads,x,z),b=shoulderField(roads,x,z,wasm);
+  assert.deepEqual(b?.image.data,a?.image.data);
+  if(a){a.dispose();b.dispose()}
+}
+const interrupt={...kernel,path_field(...args){kernel.path_field(...args);throw Error('trap')}};
+assert.deepEqual(shoulderField(...tiles[0],interrupt).image.data,shoulderField(...tiles[0]).image.data);
 // Exercise the real cells. A threshold above 196 roots silently
 // prevented the browser's opt-in path from running on any quality tier.
 const material=new T.MeshBasicMaterial();

@@ -28,7 +28,11 @@ function pathMap(wasm,roads,x,z){
       }
     }
     const out=wasm.path_field(x,z);
-    return out?new Uint8Array(wasm.memory.buffer,out,side*side).slice():null
+    if(!out)return null;
+    const [addr,offset,length]=new Uint32Array(wasm.memory.buffer,out,3);
+    const map=new Uint8Array(side*side);
+    map.set(new Uint8Array(wasm.memory.buffer,addr+offset,length),offset);
+    return map
   }catch{failed.add(wasm)}
 }
 export function shoulderField(roads,x,z,wasm){

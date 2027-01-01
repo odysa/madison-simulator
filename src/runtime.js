@@ -71,7 +71,11 @@ export class Runtime{
     // Select one renderer per visit. Never probe WebGL on a WebGPU visit.
     this.nativeRequested=backend!=='webgl2'&&!!navigator.gpu;
     if(!this.nativeRequested)this.openGL();
-    this.scene=new T.Scene();this.camera=new T.PerspectiveCamera(64,innerWidth/innerHeight,.065,11200);
+    // Campus coordinates never move. Updating this identity matrix each
+    // pass forces Three to multiply every static descendant's world matrix.
+    // Leave world propagation on for new objects and all moving parents.
+    this.scene=new T.Scene();this.scene.matrixAutoUpdate=false;
+    this.camera=new T.PerspectiveCamera(64,innerWidth/innerHeight,.065,11200);
     this.shadowEye=new T.Vector3();
     this.scale=1;this.time=12;this.frame=0;this.average=0;this.handling=0;
     this.q=this.quality();

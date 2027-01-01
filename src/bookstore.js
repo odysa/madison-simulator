@@ -1,6 +1,7 @@
 // Enterable University Book Store interior module (711 State St., Madison).
 // Implements the standard indoor visit contract consumed by src/indoors.js.
 import * as T from 'three';
+import {fixedLocal} from './mesh.js';
 import {angle, bookstoreArea, counters, exits, floor, origin, spawn, staff} from './bookstore-plan.js';
 import {createBookstoreTextures} from './bookstore-textures.js';
 import {buildBookstoreRoom} from './bookstore-room.js';
@@ -19,7 +20,8 @@ export async function createBookstore({scene, renderer, compact = false, light})
   built.group.position.set(origin.x, floor, origin.z);
   built.group.rotation.y = -angle;
   root.add(built.group);
-  scene.add(root);
+  scene.add(fixedLocal(root));
+  for (const sign of built.animated.signs) sign.matrixAutoUpdate = true;
 
   const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   let active = true;

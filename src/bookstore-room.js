@@ -206,10 +206,18 @@ export function buildBookstoreRoom(textures) {
 
   const seats = [];
   const animated = { signs: [] };
-  const geometries = [];
+  const geometries = new Map();
   const materials = [];
 
-  const geo = g => { geometries.push(g); return g; };
+  // Identical shelves, lights and fixtures share geometry and GPU buffers.
+  // Keep each object's material, submission order and model matrix intact.
+  const geo = (Type, ...args) => {
+    let cache = geometries.get(Type);
+    if (!cache) geometries.set(Type, cache = new Map());
+    const key = args.join(',');
+    if (!cache.has(key)) cache.set(key, new Type(...args));
+    return cache.get(key);
+  };
   const mat = opts => { const m = createBookstoreMaterial(opts); materials.push(m); return m; };
 
   // Grounded architectural & collegiate retail material palette
@@ -290,9 +298,9 @@ export function buildBookstoreRoom(textures) {
     group.add(mesh);
     return mesh;
   };
-  const box = (w, h, d, m, x, y, z, ry = 0) => add(geo(new T.BoxGeometry(w, h, d)), m, x, y, z, 0, ry, 0);
+  const box = (w, h, d, m, x, y, z, ry = 0) => add(geo(T.BoxGeometry, w, h, d), m, x, y, z, 0, ry, 0);
   const cyl = (rt, rb, h, seg, m, x, y, z, rx = 0, rz = 0) =>
-    add(geo(new T.CylinderGeometry(rt, rb, h, seg)), m, x, y, z, rx, 0, rz);
+    add(geo(T.CylinderGeometry, rt, rb, h, seg), m, x, y, z, rx, 0, rz);
 
   const registerSeat = (u, v, localYaw, tableH = 0.76, seatH = 0.46, radius = 0.24) => {
     stage.circle(u, v, radius);
@@ -307,17 +315,17 @@ export function buildBookstoreRoom(textures) {
   const W = 26.0, D = 20.0, H = 4.35;
 
   // Main floor around open central stairwell (opening: x in [-1.2, +3.2], z in [12.6, 17.8])
-  add(geo(new T.PlaneGeometry(W, 12.6)), mFloor, 0, 0, 6.3, -Math.PI / 2, 0, 0);
-  add(geo(new T.PlaneGeometry(W, 2.2)), mFloor, 0, 0, 18.9, -Math.PI / 2, 0, 0);
-  add(geo(new T.PlaneGeometry(11.8, 5.2)), mFloor, -7.1, 0, 15.2, -Math.PI / 2, 0, 0);
-  add(geo(new T.PlaneGeometry(9.8, 5.2)), mFloor, 8.1, 0, 15.2, -Math.PI / 2, 0, 0);
+  add(geo(T.PlaneGeometry, W, 12.6), mFloor, 0, 0, 6.3, -Math.PI / 2, 0, 0);
+  add(geo(T.PlaneGeometry, W, 2.2), mFloor, 0, 0, 18.9, -Math.PI / 2, 0, 0);
+  add(geo(T.PlaneGeometry, 11.8, 5.2), mFloor, -7.1, 0, 15.2, -Math.PI / 2, 0, 0);
+  add(geo(T.PlaneGeometry, 9.8, 5.2), mFloor, 8.1, 0, 15.2, -Math.PI / 2, 0, 0);
 
   // Grounded architectural polished concrete / terrazzo circulation paths (entry + east checkout/MOKA lane)
-  add(geo(new T.PlaneGeometry(W - 0.6, 2.55)), mTerrazzo, 0, 0.007, 1.95, -Math.PI / 2, 0, 0);
-  add(geo(new T.PlaneGeometry(5.6, 10.6)), mTerrazzo, 7.6, 0.007, 8.4, -Math.PI / 2, 0, 0);
+  add(geo(T.PlaneGeometry, W - 0.6, 2.55), mTerrazzo, 0, 0.007, 1.95, -Math.PI / 2, 0, 0);
+  add(geo(T.PlaneGeometry, 5.6, 10.6), mTerrazzo, 7.6, 0.007, 8.4, -Math.PI / 2, 0, 0);
 
   // Exposed architectural dark-slate ceiling plenum + suspended acoustic clouds + matte-black track lights
-  add(geo(new T.PlaneGeometry(W, D)), mCeiling, 0, H, D / 2, Math.PI / 2, 0, 0);
+  add(geo(T.PlaneGeometry, W, D), mCeiling, 0, H, D / 2, Math.PI / 2, 0, 0);
   // Exposed structural steel ceiling girders & round matte-charcoal HVAC ducting
   for (const gz of [2.6, 7.2, 11.8, 16.4]) {
     box(W, 0.24, 0.16, mCharcoal, 0, H - 0.12, gz);
@@ -339,21 +347,21 @@ export function buildBookstoreRoom(textures) {
   }
 
   // Warm architectural plaster walls with dark charcoal baseboard & Badger Red architectural frieze
-  add(geo(new T.PlaneGeometry(D, H)), mPlasterWall, -W / 2, H / 2, D / 2, 0, Math.PI / 2, 0);
+  add(geo(T.PlaneGeometry, D, H), mPlasterWall, -W / 2, H / 2, D / 2, 0, Math.PI / 2, 0);
   box(0.14, 0.44, D, mBadgerRed, -W / 2 + 0.07, H - 0.48, D / 2);
   box(0.06, 0.14, D, mCharcoal, -W / 2 + 0.03, 0.07, D / 2);
 
-  add(geo(new T.PlaneGeometry(D, H)), mPlasterWall, W / 2, H / 2, D / 2, 0, -Math.PI / 2, 0);
+  add(geo(T.PlaneGeometry, D, H), mPlasterWall, W / 2, H / 2, D / 2, 0, -Math.PI / 2, 0);
   box(0.14, 0.44, D, mBadgerRed, W / 2 - 0.07, H - 0.48, D / 2);
   box(0.06, 0.14, D, mCharcoal, W / 2 - 0.03, 0.07, D / 2);
 
-  add(geo(new T.PlaneGeometry(W, H)), mPlasterWall, 0, H / 2, D, 0, Math.PI, 0);
+  add(geo(T.PlaneGeometry, W, H), mPlasterWall, 0, H / 2, D, 0, Math.PI, 0);
   box(W, 0.44, 0.14, mBadgerRed, 0, H - 0.48, D - 0.07);
   box(W, 0.14, 0.06, mCharcoal, 0, 0.07, D - 0.03);
 
   // North storefront wall (z = 0): commercial aluminum glazing + autumn Library Mall vista
-  add(geo(new T.PlaneGeometry(W + 0.4, 3.75)), mVista, 0, 2.02, -0.24, 0, 0, 0);
-  add(geo(new T.PlaneGeometry(W - 0.2, 3.35)), mGlass, 0, 2.02, 0.04, 0, 0, 0);
+  add(geo(T.PlaneGeometry, W + 0.4, 3.75), mVista, 0, 2.02, -0.24, 0, 0, 0);
+  add(geo(T.PlaneGeometry, W - 0.2, 3.35), mGlass, 0, 2.02, 0.04, 0, 0, 0);
   box(W, 0.36, 0.16, mCharcoal, 0, 0.18, 0.08);
   box(W, 0.64, 0.2, mCharcoal, 0, H - 0.32, 0.1);
   box(W, 0.16, 0.22, mBadgerRed, 0, H - 0.72, 0.1);
@@ -397,18 +405,18 @@ export function buildBookstoreRoom(textures) {
     const sg = new T.Group();
     sg.position.set(sx, sy, sz);
     sg.rotation.y = ry;
-    const frame = new T.Mesh(geo(new T.BoxGeometry(w + 0.06, h + 0.06, 0.07)), mCharcoal);
+    const frame = new T.Mesh(geo(T.BoxGeometry, w + 0.06, h + 0.06, 0.07), mCharcoal);
     sg.add(frame);
-    const front = new T.Mesh(geo(new T.PlaneGeometry(w, h)), signMat);
+    const front = new T.Mesh(geo(T.PlaneGeometry, w, h), signMat);
     front.position.z = -0.04;
     front.rotation.y = Math.PI;
     sg.add(front);
-    const back = new T.Mesh(geo(new T.PlaneGeometry(w, h)), signMat);
+    const back = new T.Mesh(geo(T.PlaneGeometry, w, h), signMat);
     back.position.z = 0.04;
     sg.add(back);
     for (const side of [-w * 0.38, w * 0.38]) {
       const rodH = H - sy - h * 0.5;
-      const rod = new T.Mesh(geo(new T.CylinderGeometry(0.008, 0.008, rodH, 6)), mCharcoal);
+      const rod = new T.Mesh(geo(T.CylinderGeometry, 0.008, 0.008, rodH, 6), mCharcoal);
       rod.position.set(side, h * 0.5 + rodH * 0.5, 0);
       sg.add(rod);
     }
@@ -446,11 +454,11 @@ export function buildBookstoreRoom(textures) {
     // Back coffee counter + illuminated MOKA chalkboard menu + 3 warm brass pendants
     box(0.55, 1.1, 3.4, mWalnut, 12.68, 0.55, 4.4);
     box(0.08, 1.28, 2.56, mWalnut, 12.92, 2.55, 4.4);
-    add(geo(new T.PlaneGeometry(2.44, 1.16)), mMokaBoard, 12.85, 2.55, 4.4, 0, -Math.PI / 2, 0);
+    add(geo(T.PlaneGeometry, 2.44, 1.16), mMokaBoard, 12.85, 2.55, 4.4, 0, -Math.PI / 2, 0);
     for (const pz of [3.3, 4.4, 5.5]) {
       cyl(0.008, 0.008, 1.4, 6, mCharcoal, 9.9, H - 0.7, pz);
       cyl(0.05, 0.16, 0.14, 10, mBrass, 9.9, H - 1.42, pz);
-      add(geo(new T.SphereGeometry(0.075, 10, 8)), mWarmGlow, 9.9, H - 1.5, pz);
+      add(geo(T.SphereGeometry, 0.075, 10, 8), mWarmGlow, 9.9, H - 1.5, pz);
     }
   }
 
@@ -461,27 +469,27 @@ export function buildBookstoreRoom(textures) {
     const bg = new T.Group();
     bg.position.set(bx, by, bz);
     bg.rotation.y = ry;
-    const torso = new T.Mesh(geo(new T.CylinderGeometry(0.08, 0.1, 0.17, 10)), mBadgerRed);
+    const torso = new T.Mesh(geo(T.CylinderGeometry, 0.08, 0.1, 0.17, 10), mBadgerRed);
     torso.position.y = 0.085;
     bg.add(torso);
-    const stripe = new T.Mesh(geo(new T.BoxGeometry(0.075, 0.085, 0.04)), mCream);
+    const stripe = new T.Mesh(geo(T.BoxGeometry, 0.075, 0.085, 0.04), mCream);
     stripe.position.set(0, 0.095, 0.08);
     bg.add(stripe);
-    const head = new T.Mesh(geo(new T.SphereGeometry(0.09, 10, 8)), mBuckyWhite);
+    const head = new T.Mesh(geo(T.SphereGeometry, 0.09, 10, 8), mBuckyWhite);
     head.position.y = 0.23;
     bg.add(head);
     for (const side of [-1, 1]) {
-      const patch = new T.Mesh(geo(new T.BoxGeometry(0.034, 0.085, 0.075)), mBuckyDark);
+      const patch = new T.Mesh(geo(T.BoxGeometry, 0.034, 0.085, 0.075), mBuckyDark);
       patch.position.set(side * 0.052, 0.235, 0.032);
       bg.add(patch);
-      const ear = new T.Mesh(geo(new T.SphereGeometry(0.024, 8, 6)), mBuckyDark);
+      const ear = new T.Mesh(geo(T.SphereGeometry, 0.024, 8, 6), mBuckyDark);
       ear.position.set(side * 0.068, 0.305, -0.01);
       bg.add(ear);
     }
-    const snout = new T.Mesh(geo(new T.SphereGeometry(0.034, 8, 6)), mBuckyWhite);
+    const snout = new T.Mesh(geo(T.SphereGeometry, 0.034, 8, 6), mBuckyWhite);
     snout.position.set(0, 0.21, 0.088);
     bg.add(snout);
-    const nose = new T.Mesh(geo(new T.SphereGeometry(0.015, 6, 6)), mBuckyDark);
+    const nose = new T.Mesh(geo(T.SphereGeometry, 0.015, 6, 6), mBuckyDark);
     nose.position.set(0, 0.218, 0.118);
     bg.add(nose);
     group.add(bg);
@@ -522,8 +530,8 @@ export function buildBookstoreRoom(textures) {
       }
     }
     // Angled graphic display tees + slim brand standee card
-    add(geo(new T.BoxGeometry(0.4, 0.36, 0.04)), mHoodieRed, tx - 0.32, 1.28, tz, -0.28, 0, 0);
-    add(geo(new T.BoxGeometry(0.4, 0.36, 0.04)), variant === 0 ? mTeeWhite : mCrewGray, tx + 0.32, 1.28, tz, -0.28, 0, 0);
+    add(geo(T.BoxGeometry, 0.4, 0.36, 0.04), mHoodieRed, tx - 0.32, 1.28, tz, -0.28, 0, 0);
+    add(geo(T.BoxGeometry, 0.4, 0.36, 0.04), variant === 0 ? mTeeWhite : mCrewGray, tx + 0.32, 1.28, tz, -0.28, 0, 0);
   };
 
   buildApparelTable(-4.4, 4.6, 0);
@@ -540,7 +548,7 @@ export function buildBookstoreRoom(textures) {
     for (let i = 0; i < 5; i++) {
       const gx = tx - 0.48 + i * 0.24;
       box(0.19, 0.09 + (i % 3) * 0.05, 0.24, cols[i], gx, 0.81 + (i % 3) * 0.025, tz - 0.2);
-      add(geo(new T.BoxGeometry(0.18, 0.24, 0.03)), cols[(i + 2) % 5], gx, 0.89, tz + 0.2, -0.25, 0, 0);
+      add(geo(T.BoxGeometry, 0.18, 0.24, 0.03), cols[(i + 2) % 5], gx, 0.89, tz + 0.2, -0.25, 0, 0);
     }
   }
 
@@ -552,7 +560,7 @@ export function buildBookstoreRoom(textures) {
     rg.rotation.y = rotY;
     // Honey-maple plinth base + matte-charcoal & chrome A-frame garment rail
     const mk = (w, h, d, m, x, y, z) => {
-      const mesh = new T.Mesh(geo(new T.BoxGeometry(w, h, d)), m);
+      const mesh = new T.Mesh(geo(T.BoxGeometry, w, h, d), m);
       mesh.position.set(x, y, z);
       rg.add(mesh);
     };
@@ -565,7 +573,7 @@ export function buildBookstoreRoom(textures) {
     // Two parallel chrome hang-bars packed with 10 hanging Badger hoodies/jerseys each!
     const gMats = [mBadgerRed, mBadgerRed, mCream, mGrayCloth, mBlackCloth, mBadgerRed, mCream, mSlate, mBadgerRed, mBlackCloth];
     for (const bz of [-0.22, 0.22]) {
-      const bar = new T.Mesh(geo(new T.CylinderGeometry(0.016, 0.016, 1.54, 8)), mChrome);
+      const bar = new T.Mesh(geo(T.CylinderGeometry, 0.016, 0.016, 1.54, 8), mChrome);
       bar.rotation.z = Math.PI / 2;
       bar.position.set(0, 1.54, bz);
       rg.add(bar);
@@ -609,7 +617,7 @@ export function buildBookstoreRoom(textures) {
       const cx = tx - 1.0 + i * 0.4;
       const capMat = i % 3 === 0 ? mBadgerRed : i % 3 === 1 ? mCream : mBlackCloth;
       cyl(0.01, 0.01, 0.12, 6, mChrome, cx, 1.08, tz + 0.38);
-      add(geo(new T.SphereGeometry(0.09, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.58)), capMat, cx, 1.14, tz + 0.38);
+      add(geo(T.SphereGeometry, 0.09, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.58), capMat, cx, 1.14, tz + 0.38);
       box(0.13, 0.016, 0.095, capMat, cx, 1.14, tz + 0.46);
     }
     // UW stainless tumblers along north side
@@ -630,7 +638,7 @@ export function buildBookstoreRoom(textures) {
     for (let c = 0; c < 6; c++) {
       const cz = 3.28 + c * 0.38;
       const capM = (row + c) % 3 === 0 ? mBadgerRed : (row + c) % 3 === 1 ? mCream : mBlackCloth;
-      add(geo(new T.SphereGeometry(0.088, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.58)), capM, -12.76, cy, cz);
+      add(geo(T.SphereGeometry, 0.088, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.58), capM, -12.76, cy, cz);
     }
   }
   // Dense hanging face-out hoodies & upper folded sweatshirt cubbies (z = 5.8..12.0)
@@ -675,7 +683,7 @@ export function buildBookstoreRoom(textures) {
     box(0.24, 0.3, 0.28, i % 3 === 0 ? mBadgerRed : i % 3 === 1 ? mCream : mCharcoal, 12.52, 1.48, 7.6 + i * 0.48);
   }
   box(0.1, 1.32, 5.2, mCharcoal, 12.92, 3.02, 9.8);
-  add(geo(new T.PlaneGeometry(5.06, 1.22)), mBannerMain, 12.84, 3.02, 9.8, 0, -Math.PI / 2, 0);
+  add(geo(T.PlaneGeometry, 5.06, 1.22), mBannerMain, 12.84, 3.02, 9.8, 0, -Math.PI / 2, 0);
 
   // =========================================================================
   // 5. OPEN CENTRAL STAIRWELL TO LOWER LEVEL (Textbooks, Course Materials & Art Kits)
@@ -683,16 +691,16 @@ export function buildBookstoreRoom(textures) {
   stage.obstacle(1.0, 15.2, 4.9, 5.7);
   const swX0 = -1.2, swX1 = 3.2, swZ0 = 12.6, swZ1 = 17.8, swDepth = 3.4;
 
-  add(geo(new T.PlaneGeometry(4.4, 5.2)), mTerrazzo, 1.0, -swDepth, 15.2, -Math.PI / 2, 0, 0);
-  add(geo(new T.PlaneGeometry(5.2, swDepth)), mOffWhite, swX0, -swDepth / 2, 15.2, 0, Math.PI / 2, 0);
-  add(geo(new T.PlaneGeometry(5.2, swDepth)), mOffWhite, swX1, -swDepth / 2, 15.2, 0, -Math.PI / 2, 0);
-  add(geo(new T.PlaneGeometry(4.4, swDepth)), mBadgerRed, 1.0, -swDepth / 2, swZ1, 0, Math.PI, 0);
-  add(geo(new T.PlaneGeometry(4.4, swDepth)), mOffWhite, 1.0, -swDepth / 2, swZ0, 0, 0, 0);
+  add(geo(T.PlaneGeometry, 4.4, 5.2), mTerrazzo, 1.0, -swDepth, 15.2, -Math.PI / 2, 0, 0);
+  add(geo(T.PlaneGeometry, 5.2, swDepth), mOffWhite, swX0, -swDepth / 2, 15.2, 0, Math.PI / 2, 0);
+  add(geo(T.PlaneGeometry, 5.2, swDepth), mOffWhite, swX1, -swDepth / 2, 15.2, 0, -Math.PI / 2, 0);
+  add(geo(T.PlaneGeometry, 4.4, swDepth), mBadgerRed, 1.0, -swDepth / 2, swZ1, 0, Math.PI, 0);
+  add(geo(T.PlaneGeometry, 4.4, swDepth), mOffWhite, 1.0, -swDepth / 2, swZ0, 0, 0, 0);
 
   // Visible lower-level textbook shelves & Badger Red wall signage
   box(3.8, 1.7, 0.42, mCharcoal, 1.0, -swDepth + 0.85, swZ1 - 0.24);
-  add(geo(new T.PlaneGeometry(3.6, 1.5)), mBooks, 1.0, -swDepth + 0.88, swZ1 - 0.46, 0, Math.PI, 0);
-  add(geo(new T.PlaneGeometry(2.6, 0.82)), mSignStairs, 1.0, -0.82, swZ1 - 0.04, 0, Math.PI, 0);
+  add(geo(T.PlaneGeometry, 3.6, 1.5), mBooks, 1.0, -swDepth + 0.88, swZ1 - 0.46, 0, Math.PI, 0);
+  add(geo(T.PlaneGeometry, 2.6, 0.82), mSignStairs, 1.0, -0.82, swZ1 - 0.04, 0, Math.PI, 0);
 
   // Wide descending maple-tread staircase with charcoal safety nosings & flush handrail
   const stepCount = 14;
@@ -706,7 +714,7 @@ export function buildBookstoreRoom(textures) {
   }
   const stairSlope = Math.atan2(swDepth, stepCount * 0.31);
   const railLen = Math.hypot(swDepth, stepCount * 0.31);
-  add(geo(new T.BoxGeometry(0.06, 0.055, railLen)), mAluminum, 1.0, -swDepth * 0.5 + 0.72, swZ0 + 0.25 + stepCount * 0.155, stairSlope, 0, 0);
+  add(geo(T.BoxGeometry, 0.06, 0.055, railLen), mAluminum, 1.0, -swDepth * 0.5 + 0.72, swZ0 + 0.25 + stepCount * 0.155, stairSlope, 0, 0);
   for (let i = 0; i < 4; i++) {
     const t = (i + 0.35) / 3.8;
     const pz = swZ0 + 0.25 + t * stepCount * 0.31;
@@ -718,19 +726,19 @@ export function buildBookstoreRoom(textures) {
     const rg = new T.Group();
     rg.position.set(x, 0, z);
     rg.rotation.y = rotY;
-    const curb = new T.Mesh(geo(new T.BoxGeometry(len, 0.14, 0.14)), mWalnut);
+    const curb = new T.Mesh(geo(T.BoxGeometry, len, 0.14, 0.14), mWalnut);
     curb.position.y = 0.07;
     rg.add(curb);
-    const glass = new T.Mesh(geo(new T.BoxGeometry(len - 0.12, 0.88, 0.03)), mStairGlass);
+    const glass = new T.Mesh(geo(T.BoxGeometry, len - 0.12, 0.88, 0.03), mStairGlass);
     glass.position.y = 0.58;
     rg.add(glass);
-    const rail = new T.Mesh(geo(new T.BoxGeometry(len + 0.04, 0.055, 0.08)), mMaple);
+    const rail = new T.Mesh(geo(T.BoxGeometry, len + 0.04, 0.055, 0.08), mMaple);
     rail.position.y = 1.05;
     rg.add(rail);
     const posts = Math.max(2, Math.round(len / 1.4) + 1);
     for (let i = 0; i < posts; i++) {
       const px = -len / 2 + (i * len) / (posts - 1);
-      const post = new T.Mesh(geo(new T.BoxGeometry(0.055, 1.04, 0.055)), mCharcoal);
+      const post = new T.Mesh(geo(T.BoxGeometry, 0.055, 1.04, 0.055), mCharcoal);
       post.position.set(px, 0.52, 0);
       rg.add(post);
     }
@@ -753,9 +761,9 @@ export function buildBookstoreRoom(textures) {
     stage.obstacle(gx, gondolaZ, gondolaW + 0.12, gondolaLen + 0.56);
     box(gondolaW, gondolaH, gondolaLen, mCharcoal, gx, gondolaH / 2, gondolaZ);
     box(gondolaW + 0.06, 0.07, gondolaLen + 0.06, mMaple, gx, gondolaH + 0.035, gondolaZ);
-    add(geo(new T.PlaneGeometry(gondolaLen - 0.16, gondolaH - 0.24)), mBooks,
+    add(geo(T.PlaneGeometry, gondolaLen - 0.16, gondolaH - 0.24), mBooks,
       gx - gondolaW / 2 - 0.008, gondolaH / 2 + 0.02, gondolaZ, 0, -Math.PI / 2, 0);
-    add(geo(new T.PlaneGeometry(gondolaLen - 0.16, gondolaH - 0.24)), mBooks,
+    add(geo(T.PlaneGeometry, gondolaLen - 0.16, gondolaH - 0.24), mBooks,
       gx + gondolaW / 2 + 0.008, gondolaH / 2 + 0.02, gondolaZ, 0, Math.PI / 2, 0);
 
     // North-facing Bestsellers & UW Press Endcap
@@ -768,7 +776,7 @@ export function buildBookstoreRoom(textures) {
       box(gondolaW - 0.06, 0.035, 0.18, mCharcoal, gx, ty - 0.13, ez - 0.14);
       for (let b = -1; b <= 1; b++) {
         const bm = coverMats[(gi * 3 + tier + b + 5) % coverMats.length];
-        add(geo(new T.BoxGeometry(0.21, 0.27, 0.04)), bm, gx + b * 0.26, ty, ez - 0.16, -0.16, 0, 0);
+        add(geo(T.BoxGeometry, 0.21, 0.27, 0.04), bm, gx + b * 0.26, ty, ez - 0.16, -0.16, 0, 0);
       }
     }
   }
@@ -780,7 +788,7 @@ export function buildBookstoreRoom(textures) {
     const pw = (bw - 0.4) / panels;
     for (let i = 0; i < panels; i++) {
       const px = bx - bw / 2 + 0.2 + (i + 0.5) * pw;
-      add(geo(new T.PlaneGeometry(pw - 0.14, 2.12)), mBooks, px, 1.2, D - 0.43, 0, Math.PI, 0);
+      add(geo(T.PlaneGeometry, pw - 0.14, 2.12), mBooks, px, 1.2, D - 0.43, 0, Math.PI, 0);
     }
   }
   addHangingSign(-7.0, 3.35, 12.6, 2.55, 0.78, mSignBooks, 0);
@@ -801,8 +809,8 @@ export function buildBookstoreRoom(textures) {
       const lx = tx - 0.82 + i * 0.55;
       const side = i % 2 === 0 ? -1 : 1;
       box(0.32, 0.018, 0.22, mAluminum, lx, 0.9, tz + side * 0.22);
-      add(geo(new T.BoxGeometry(0.32, 0.22, 0.014)), mAluminum, lx, 1.0, tz + side * 0.32, side * -0.25, 0, 0);
-      add(geo(new T.BoxGeometry(0.28, 0.18, 0.01)), mScreen, lx, 1.0, tz + side * 0.305, side * -0.25, 0, 0);
+      add(geo(T.BoxGeometry, 0.32, 0.22, 0.014), mAluminum, lx, 1.0, tz + side * 0.32, side * -0.25, 0, 0);
+      add(geo(T.BoxGeometry, 0.28, 0.18, 0.01), mScreen, lx, 1.0, tz + side * 0.305, side * -0.25, 0, 0);
     }
   }
   addHangingSign(8.4, 3.35, 13.4, 2.65, 0.78, mSignTech, 0);
@@ -812,7 +820,7 @@ export function buildBookstoreRoom(textures) {
   box(0.46, 2.35, 6.0, mCharcoal, 12.74, 1.175, 15.8);
   box(0.52, 0.08, 6.08, mMaple, 12.72, 2.38, 15.8);
   for (const sz of [14.3, 17.3]) {
-    add(geo(new T.PlaneGeometry(2.8, 2.08)), mSupplies, 12.49, 1.18, sz, 0, -Math.PI / 2, 0);
+    add(geo(T.PlaneGeometry, 2.8, 2.08), mSupplies, 12.49, 1.18, sz, 0, -Math.PI / 2, 0);
   }
 
   // Modern Browsing Table + Chairs & Free Maple-and-Crimson Benches
@@ -822,7 +830,7 @@ export function buildBookstoreRoom(textures) {
     cg.position.set(cx, 0, cz);
     cg.rotation.y = Math.PI - a;
     const mk = (w, h, d, m, x, y, z) => {
-      const mesh = new T.Mesh(geo(new T.BoxGeometry(w, h, d)), m);
+      const mesh = new T.Mesh(geo(T.BoxGeometry, w, h, d), m);
       mesh.position.set(x, y, z);
       cg.add(mesh);
     };
@@ -875,9 +883,9 @@ export function buildBookstoreRoom(textures) {
     seats,
     animated,
     dispose() {
-      for (const g of geometries) g.dispose();
+      for (const cache of geometries.values()) for (const g of cache.values()) g.dispose();
       for (const m of materials) m.dispose();
-      geometries.length = 0;
+      geometries.clear();
       materials.length = 0;
     }
   };

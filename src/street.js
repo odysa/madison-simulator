@@ -9,7 +9,7 @@ import {lakeshoreFixtures} from './lakeshore-fields.js';
 import {fieldFixture,fieldWire} from './lakeshore-fixtures.js';
 import {courtFurniture} from './white-site.js';
 import {selleryPosts,selleryHoop,selleryGlass} from './district-sellery.js';
-import {Batch,shade} from './mesh.js';
+import {Batch,shade,fixedLocal} from './mesh.js';
 import {PI, TAU, RAD, bbox, clamp, closest, dist, Grid, inPolygon, random, wayTo} from './geo.js';
 import {lamp as mallLamp,planter as mallPlanter,furnishMall,shelter} from './mall-furniture.js';
 import {car} from './life-motor.js';
@@ -567,7 +567,7 @@ function gather(w){
 
 export class Street{
   constructor(scene,world,light){
-    this.group=new T.Group();this.group.name='Street life';scene.add(this.group);
+    this.group=fixedLocal(new T.Group());this.group.name='Street life';scene.add(this.group);
     this.surface=finish(light);this.world=world;
     this.surface.street=this; // so that bus-fleet.js finds it
     this.contact=new StreetShadows(this.group,world);
@@ -579,7 +579,7 @@ export class Street{
     const old=this.visible.get(key)?.mesh;
     if(old){this.group.remove(old);old.geometry.dispose()}
     const mesh=renderProps(items,this.surface,lod,this.world,this.compact||!this.q);
-    if(mesh)this.group.add(mesh);
+    if(mesh)this.group.add(fixedLocal(mesh));
     this.visible.set(key,{mesh,lod,items})
   }
   parkedCars(x,z,r){return [...this.tiles.near(x,z,r)].filter(o=>o.kind==='car')}

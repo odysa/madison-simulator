@@ -3,7 +3,7 @@ import * as T from 'three';
 import {profiling} from '../devtool/perf/enabled.js';
 import {Grid,dist} from './geo.js';
 import {blockRanges,blocksFor,visitCells,detailLevel} from './arrival-blocks.js';
-import {release} from './mesh.js';
+import {release,fixedLocal} from './mesh.js';
 import {buildGround} from './ground.js';
 import {WalkField} from './walk-surface.js';
 import {terrain} from './henry.js';
@@ -30,18 +30,6 @@ function placeFacades(node,eye){
     if(!m.geometry.boundingBox)m.geometry.computeBoundingBox();
     m.material=m.geometry.boundingBox.distanceToPoint(eye)>58?pair.far:pair.close
   })
-}
-
-// Streamed terrain, partitions and stands bake positions in world space.
-// Only their material/vertex or instance data animate. Compose their local
-// matrices once. Three still updates world transforms if a parent moves.
-function fixedDistrict(root){
-  root.traverse(o=>{
-    if(!o.matrixAutoUpdate)return;
-    o.updateMatrix();
-    o.matrixAutoUpdate=false
-  });
-  return root
 }
 
 /** Ground, buildings and trees have independent chunk sizes. The nearest
@@ -71,7 +59,7 @@ export class WorldStream{
         });
         m.material=replacement
       });
-      scene.add(fixedDistrict(dome))
+      scene.add(fixedLocal(dome))
     }
     for(const t of w.trees)this.stands.insert(t,t[0],t[1]);
     this.lastX=Infinity;this.lastZ=Infinity;
@@ -207,7 +195,7 @@ export class WorldStream{
       if(forest.node&&forest.node!==g)release(forest.node);
       forest.node=g;
       g.name='Tree line '+forest.key;
-      this.scene.add(fixedDistrict(g))
+      this.scene.add(fixedLocal(g))
     }
     this.dirtyForests.clear()
   }
@@ -224,7 +212,7 @@ export class WorldStream{
       if(blend&&kind==='t'&&prev.lod!==lod&&this.fades.pending.size<6){
         if(prev.forest){
           outgoing=stand(items,w,l,2);
-          this.scene.add(fixedDistrict(outgoing))
+          this.scene.add(fixedLocal(outgoing))
         }else outgoing=prev.node
       }
       // Keep the tree budget independent. At most one extra near
@@ -255,7 +243,7 @@ export class WorldStream{
       bindShadowProxies(node,nativeKernels('shadows'));
       if(l.software&&this.eye)placeFacades(node,this.eye)
     }
-    if(node){node.name=id;this.scene.add(fixedDistrict(node))}
+    if(node){node.name=id;this.scene.add(fixedLocal(node))}
     if(kind==='b')this.blockVersion++;
     this.active.set(id,{node,lod});
     if(outgoing&&!node)release(outgoing);

@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {shade} from './mesh.js';
+import {shade,fixedLocal} from './mesh.js';
 import {staticBatch} from './panel-batch.js';
 import {nativeKernels} from './walk-bridge.js';
 import {traceCurbs} from './curb-kernel.js';
@@ -956,7 +956,7 @@ export function buildRoadside(w,light,x,z,fine,bars,street,wasm=nativeKernels('c
 
 export class Roadside {
   constructor(scene,world,light){
-    this.group=new T.Group();
+    this.group=fixedLocal(new T.Group());
     this.group.name='Roadside';
     scene.add(this.group);
     this.bridges=new SurfaceBridges(scene,light.solid,world);
@@ -1012,7 +1012,7 @@ export class Roadside {
       const old=this.active.get(key);
       if(old)this.remove(key,old);
       const mesh=buildRoadside(this.world,this.light,a,b,fine,this.bars,this.street);
-      if(mesh)this.group.add(mesh);
+      if(mesh)this.group.add(fixedLocal(mesh));
       this.active.set(key,{mesh,fine});
       if(mesh||old?.mesh)changed=true;
     }while(this.jobs.length&&(jump||performance.now()-start<1.8));

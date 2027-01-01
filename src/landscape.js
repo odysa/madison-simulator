@@ -1,7 +1,7 @@
 import {nativeKernels} from './walk-bridge.js';
 import * as T from 'three';
 import {nearPoint,pointShrub} from './progress-point.js';
-import {Batch,shade,unit,release} from './mesh.js';
+import {Batch,shade,unit,release,fixedLocal} from './mesh.js';
 import {random,bbox,contains,inPolygon,clamp,TAU} from './geo.js';
 import {isShore} from './waterfront.js';
 import {grassPatch,meadowMaterial} from './meadow.js';
@@ -258,7 +258,7 @@ export class Landscape{
         m.userData.patch=patchView(m,l,q);
         if(this.view)this.view.changed=true
       }
-      if(m){this.scene.add(m);if(!l)changed=true}
+      if(m){this.scene.add(fixedLocal(m));if(!l)changed=true}
     }
     for(const m of this.cells.values())m?.userData.detail?.(x,z);
     // Forecast one normal step. Skip jumps, forced refreshes and quality changes.

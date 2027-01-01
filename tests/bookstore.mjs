@@ -67,10 +67,12 @@ const textures = {
 };
 
 const built = buildBookstoreRoom(textures);
+const shared = new Set();
 let meshCount = 0, triCount = 0;
 built.group.traverse(obj => {
   if (!obj.isMesh) return;
   meshCount++;
+  shared.add(obj.geometry);
   const pos = obj.geometry.attributes.position;
   assert(pos && pos.count > 0, 'Empty geometry on ' + obj.name);
   for (let i = 0; i < pos.array.length; i++) {
@@ -204,6 +206,10 @@ for (const chair of free) {
   assert(offered, `Counter hides Sit down all around seat ${visit.seats.indexOf(chair)}`);
 }
 
+assert(shared.size < meshCount, 'Repeated shapes should share buffers');
+let disposed = 0;
+for (const g of shared) g.addEventListener('dispose', () => disposed++);
 built.dispose();
+assert.equal(disposed, shared.size, 'Shared buffers should be released once');
 dummyTex.dispose();
 console.log(`University Book Store OK: 3 exterior doors (incl. 159.1, 239.0), ${meshCount} meshes (${Math.round(triCount)} tris), ${built.seats.length} seats (${free.length} free), ${visit.staff.length} staff, origin=(${origin.x}, ${origin.z}).`);

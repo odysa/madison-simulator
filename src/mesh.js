@@ -3,6 +3,16 @@
 import {wallDeltas} from './building-morph.js';
 import * as T from 'three';
 import {PI,TAU} from './geo.js';
+// Only for authored transforms that stay fixed. Animating a material or
+// instance buffer is fine. A moving ancestor still updates matrixWorld.
+export function fixedLocal(root){
+  root.traverse(o=>{
+    if(!o.matrixAutoUpdate)return;
+    o.updateMatrix();
+    o.matrixAutoUpdate=false
+  });
+  return root
+}
 const colors=new Map();
 export function rgb(co){
   if(Array.isArray(co))return co;

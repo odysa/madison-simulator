@@ -34,15 +34,17 @@ try{
       let bytes=0,draws=0,instances=0,elements=0;
       const device={createBuffer:({size})=>({size,destroy(){}}),queue:{writeBuffer(b,off,v){bytes+=v.byteLength}}};
       const cache=new MeshCache(device),frustum=new T.Frustum(),matrix=new T.Matrix4();
-      // Street.update has an independent 1.75 ms budget even on forced
-      // relocations. Finish each step before measuring its submitted scene,
-      // so a faster build can never be penalized for showing more props.
-      const street=g.life.street,update=street.update.bind(street);
-      street.update=(...args)=>{
-        let changed=update(...args);
-        while(street.todo.length)changed=update(...args)||changed;
-        return changed
-      };
+      // Street furniture and roadside detail have independent 1.75 ms
+      // and 1.8 ms budgets even on forced relocations. Drain both before
+      // counting the scene so both checkouts finish exactly the same work.
+      for(const [owner,list] of [[g.life.street,'todo'],[g.roads,'jobs']]){
+        const update=owner.update.bind(owner);
+        owner.update=(...args)=>{
+          let changed=update(...args);
+          while(owner[list].length)changed=update(...args)||changed;
+          return changed
+        }
+      }
       g.light.updateShadow=()=>{};
       g.weather.reflect=()=>{};
       g.optics.render=()=>{

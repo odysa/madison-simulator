@@ -1,6 +1,7 @@
 // Mirror meadow.js and lawn-ground.js, including per-cell random consumption.
 // The browser retains the live collision grid. Avoid duplicating the special
 // site rules (and the movable furniture) in a second, stale spatial index.
+use super::footprints::contains;
 use super::lawn::LAWN;
 use super::random::Rng;
 use super::terrain::{Terrain, GROUND};
@@ -22,23 +23,6 @@ pub extern "C" fn meadow_input(n: usize) -> *mut f64 {
         data.resize(n, 0.);
         data.as_mut_ptr()
     })
-}
-
-fn contains(p: &[f64], x: f64, z: f64) -> bool {
-    let mut inside = false;
-    if p.is_empty() {
-        return false;
-    }
-    let mut j = p.len() - 2;
-    for i in (0..p.len()).step_by(2) {
-        if (p[i + 1] > z) != (p[j + 1] > z)
-            && x < (p[j] - p[i]) * (z - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]
-        {
-            inside = !inside
-        }
-        j = i
-    }
-    inside
 }
 
 fn ring<'a>(input: &mut &'a [f64]) -> &'a [f64] {

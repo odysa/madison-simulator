@@ -1,3 +1,4 @@
+import {footprintHit} from './footprint-kernel.js';
 import {indexedRoad} from './roadway-kernel.js';
 import {stadiumSeats} from './stadium-rim.js';
 import {gradePond,bridgeFloor,pondMaple} from './pond-site.js';
@@ -408,7 +409,9 @@ export class Campus {
     for(const o of this.solid.get(x,z)){
       if(o.type==='swimObject'&&!this.summerPiers)continue;
       if(o.rings){
-        if(inPolygon(o.rings,x,z))return o.type;
+        const hit=footprintHit(this,o.rings,x,z,r);
+        if(hit===false)continue;
+        if(hit||inPolygon(o.rings,x,z))return o.type;
         for(const p of o.rings)if(closest(p,x,z,true).dist<r)return o.type;
       } else if((x-o.x)**2+(z-o.z)**2<(r+o.r)**2&&this.topOf(o)>foot+FOOTHOLD)return o.type;
     }
@@ -445,7 +448,7 @@ export class Campus {
   onLawn(x,z,clearOfRoad=false){
     if((x-hagenah.x)**2+(z-hagenah.z)**2<hagenah.apron**2)return false;
     if(onStateMall(x,z)||isShore(x,z)||this.altitude(x,z)<.42||(!clearOfRoad&&this.roadway(x,z))||this.collide(x,z,.06))return false;
-    for(const a of this.paved.get(x,z))if(inPolygon(a[1],x,z)){
+    for(const a of this.paved.get(x,z))if(footprintHit(this,a[1],x,z,0)??inPolygon(a[1],x,z)){
       if(!this.islands.get(a)?.some(p=>inPolygon(p,x,z)))return false
     }
     return true;

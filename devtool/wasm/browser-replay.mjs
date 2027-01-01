@@ -90,8 +90,37 @@ try{
       }
       return d
     }
-    if(include('roads')||include('props')){
+    if(include('roads')||include('props')||include('footprints')){
       const world=await readCampus();
+      if(include('footprints')){
+        const {indexFootprints}=await import('/src/footprint-kernel.js');
+        const other=Object.create(world),points=[],rng=random(6613);
+        for(const b of world.buildings){
+          const p=b[6][0];
+          for(let i=0;i<4;i++)points.push(p[0]+(rng()-.5)*10,p[1]+(rng()-.5)*10)
+        }
+        for(const [,rings] of world.areas){
+          const p=rings[0];
+          points.push(p[0]+rng(),p[1]+rng())
+        }
+        // Both variants use the same street index. Include live prop
+        // checks and terrain sampling in the call, not just ring math.
+        const {indexRoadways}=await import('/src/roadway-kernel.js');
+        if(!indexRoadways(world,wasm))throw Error('No shared road index');
+        const query=(w,out)=>{
+          for(let i=0;i<points.length;i+=2){
+            const x=points[i],z=points[i+1];
+            out[i]=w.collide(x,z,.26);
+            out[i+1]=w.onLawn(x,z)
+          }
+        };
+        const a=[],b=[];
+        if(!indexFootprints(other,wasm))throw Error('No footprint index');
+        query(world,a);query(other,b);
+        if(a.some((v,i)=>v!==b[i]))throw Error('Footprint mismatch');
+        run('footprints-setup',null,()=>indexFootprints(other,wasm));
+        run('footprints',()=>query(world,a),()=>query(other,b),{pairs:points.length/2})
+      }
       if(include('roads')){
         const {indexRoadways}=await import('/src/roadway-kernel.js');
         const {Campus}=await import('/src/geo.js');

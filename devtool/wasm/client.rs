@@ -23,4 +23,5 @@ mod random;
 mod roadway;
 mod partition;
 mod litter;
+mod footprints;
 mod meadow;

@@ -6,7 +6,7 @@ import {cpus} from 'node:os';
 import {writeFileSync} from 'node:fs';
 import {ordered,stats} from './timing.mjs';
 import {addCpuTimes} from './trace.mjs';
-import {places,serve,open} from './paired.mjs';
+import {disableBaseWasm,places,serve,open} from './paired.mjs';
 
 const servers={};
 const rounds=+(process.env.ROUNDS||4),turns=+(process.env.TURNS||120),steps=+(process.env.STEPS||8);
@@ -14,7 +14,7 @@ const quality=process.env.QUALITY||'high',moves=Number(process.env.MOVES||0);
 const tasks=moves?['stream','turn','walk','bike']:['stream','turn'];
 if(!Number.isSafeInteger(moves)||moves<0)throw Error('Invalid move count');
 if(![rounds,turns,steps].every(x=>Number.isSafeInteger(x)&&x>0)||!['high','balanced'].includes(quality))throw Error('Invalid parameters');
-const report={rounds,turns,steps,moves,quality,places,cpu:cpus()[0].model,heads:{},samples:[],summary:{}};
+const report={disableBaseWasm,rounds,turns,steps,moves,quality,places,cpu:cpus()[0].model,heads:{},samples:[],summary:{}};
 let browser;
 try{
   await serve(servers,report.heads);
@@ -24,7 +24,7 @@ try{
   for(let round=0;round<rounds;round++)for(const key of ordered(['main','pr'],round)){
     const page=await browser.newPage({viewport:{width:480,height:270},deviceScaleFactor:1});
     const errors=[];
-    const coords=await open(page,servers[key],'webgl2',quality,errors);
+    const coords=await open(page,servers[key],'webgl2',quality,errors,key);
     await browser.startTracing(page,{categories:['blink.user_timing']});
     const sample=await page.evaluate(async({turns,steps,moves,tasks,coords,key})=>{
       const {game:g,state}=window.tour;

@@ -6,12 +6,16 @@ import {cpus} from 'node:os';
 import {writeFileSync} from 'node:fs';
 import {ordered,stats} from './timing.mjs';
 import {addCpuTimes} from './trace.mjs';
-import {places,mall,serve} from './paired.mjs';
+import {disableBaseWasm,places,mall,serve} from './paired.mjs';
 import assert from 'node:assert/strict';
 
 const rounds=Number(process.env.ROUNDS||6),quality=+(process.env.Q||2);
 if(!Number.isSafeInteger(rounds)||rounds<1||![1,2].includes(quality))throw Error('Invalid settings');
-const report={rounds,places,quality,cpu:cpus()[0].model,heads:{},samples:[],summary:{}};
+// Retest one packet family without letting a large preceding tree or
+// lake allocation dominate its tail. The default remains the mixed route.
+const kinds=process.env.KINDS?.split(',');
+if(kinds?.some(k=>!['lake','b0','b1','t0','t1'].includes(k)))throw Error('Invalid packet kind');
+const report={disableBaseWasm,rounds,places,quality,kinds,cpu:cpus()[0].model,heads:{},samples:[],summary:{}};
 const servers={},pages={},errors=[];
 let browser;
 try{
@@ -28,7 +32,7 @@ try{
     await page.route('**/*',r=>r.request().url()===origin?r.fulfill({contentType:'text/html',body:'<!doctype html>'}):
       r.request().url().startsWith(origin)?r.continue():r.abort());
     await page.goto(origin,{timeout:120000});
-    const check=await page.evaluate(async({places,mall,quality})=>{
+    const check=await page.evaluate(async({places,mall,quality,kinds,enableWasm})=>{
       const {readCampus,Grid}=await import('/src/geo.js');
       const {PLACES}=await import('/src/places.js');
       const {districtSeed,lakeSeed}=await import('/src/district-packets.js');
@@ -56,9 +60,9 @@ try{
           worker.postMessage({job,suffix})
         })
       }
-      if(!(await send({seed:districtSeed(world),wasm:true})).ready)throw Error('No worker');
+      if(!(await send({seed:districtSeed(world),wasm:enableWasm})).ready)throw Error('No worker');
       URL.revokeObjectURL(url);
-      const jobs=[{id:'lake',job:{lake:lakeSeed(world,false)}}];
+      const candidates=[{id:'lake',job:{lake:lakeSeed(world,false)}}];
       const seen=new Set();
       for(const id of places){
         const pt=id==='state'?mall:PLACES.find(p=>p.id===id);
@@ -74,10 +78,12 @@ try{
             if(seen.has(label))continue;
             seen.add(label);
             const {kind,items}=group;
-            jobs.push({id:kind+lod+'-'+id+'-'+label,job:{kind,lod,items,quality}})
+            candidates.push({id:kind+lod+'-'+id+'-'+label,job:{kind,lod,items,quality}})
           }
         }
       }
+      const jobs=kinds?candidates.filter(({id})=>kinds.includes(id.split('-')[0])):candidates;
+      if(!jobs.length)throw Error('No matching jobs');
       const hash=async data=>{
         const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',data));
         return Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('')
@@ -109,7 +115,7 @@ try{
         return {round,key,scenarios:groups}
       };
       return checks
-    },{places,mall,quality});
+    },{places,mall,quality,kinds,enableWasm:key!=='main'||!disableBaseWasm});
     if(!reference)reference=check;
     else assert.deepEqual(check,reference,'District worker outputs differ');
     console.log(key,'verified',check.length,'jobs',check.reduce((a,b)=>a+b.bytes,0),'bytes')

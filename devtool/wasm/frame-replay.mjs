@@ -6,7 +6,7 @@ import {writeFileSync,mkdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {ordered,stats} from './timing.mjs';
 import {addCpuTimes} from './trace.mjs';
-import {places,serve,open} from './paired.mjs';
+import {disableBaseWasm,places,serve,open} from './paired.mjs';
 
 const servers={},rounds=+(process.env.ROUNDS||2),frames=+(process.env.FRAMES||12);
 const quality=process.env.QUALITY||'balanced',renderer=process.env.RENDERER||'webgpu';
@@ -15,7 +15,7 @@ const out=process.env.OUT;
 if(![rounds,frames,width,height].every(v=>Number.isSafeInteger(v)&&v>0)||
    !['balanced','high'].includes(quality)||!['webgpu','webgl2'].includes(renderer))throw Error('Invalid settings');
 if(out)mkdirSync(out,{recursive:true});
-const report={renderer,quality,width,height,rounds,frames,places,cpu:cpus()[0].model,heads:{},runs:[],summary:{}};
+const report={disableBaseWasm,renderer,quality,width,height,rounds,frames,places,cpu:cpus()[0].model,heads:{},runs:[],summary:{}};
 const save=()=>{if(out)writeFileSync(join(out,'frames.json'),JSON.stringify(report))};
 let browser;
 try{
@@ -29,7 +29,7 @@ try{
   for(let round=0;round<rounds;round++)for(const key of ordered(['main','pr'],round)){
     const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1});
     const errors=[];
-    const coords=await open(page,servers[key],renderer,quality,errors);
+    const coords=await open(page,servers[key],renderer,quality,errors,key);
     const environment=await page.evaluate(async(key)=>{
       const {game:g}=window.tour,gl=g.renderer.getContext?.();
       const ext=gl?.getExtension('WEBGL_debug_renderer_info');

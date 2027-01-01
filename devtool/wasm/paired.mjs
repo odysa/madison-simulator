@@ -8,11 +8,15 @@ import {streetCenter} from '../../src/state-street.js';
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 if(!process.env.BASE)throw Error('Set BASE to a clean main checkout with npm dependencies installed');
-const roots={main:resolve(process.env.BASE),pr:root};
+const roots={main:resolve(process.env.BASE),pr:resolve(root)};
 export const mall={id:'state',x:640,z:streetCenter(640),yaw:270,pitch:0};
+// Compare the same source with its JS fallback to distinguish Rust from
+// the static-matrix and buffer reuse changes that also benefit that path.
+export const disableBaseWasm=process.env.BASE_WASM==='off';
 export const places=(process.env.PLACES||'terrace,lakeshore,bascom,state,mendota,avenue').split(',');
 
 export async function serve(servers,heads){
+  if(roots.main===roots.pr)throw Error('Use separate checkouts to avoid sharing Vite caches');
   for(const [key,dir] of Object.entries(roots)){
     heads[key]=execFileSync('git',['rev-parse','HEAD'],{cwd:dir,encoding:'utf8'}).trim();
     const server=servers[key]=await createServer({root:dir,logLevel:'error',server:{host:'127.0.0.1',port:0,hmr:false}});
@@ -20,7 +24,7 @@ export async function serve(servers,heads){
   }
 }
 
-export async function open(page,server,renderer,quality,errors){
+export async function open(page,server,renderer,quality,errors,key){
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{if(m.type()==='error')console.error(renderer,m.text().slice(0,300))});
   const url=new URL(server.resolvedUrls.local[0]);
@@ -33,6 +37,8 @@ export async function open(page,server,renderer,quality,errors){
   });
   url.search=new URLSearchParams({renderer,quality,stream:'sync',textures:'sync',
     season:'fall',weather:'clear',light:'morning',rt:'off',start:'terrace'});
+  const baseline=disableBaseWasm&&key==='main';
+  if(baseline)url.searchParams.set('wasm','off');
   await page.addInitScript(()=>{
     const RealDate=Date;
     window.Date=class extends RealDate{
@@ -43,6 +49,10 @@ export async function open(page,server,renderer,quality,errors){
   });
   await page.goto(url.href,{waitUntil:'domcontentloaded',timeout:180000});
   await page.waitForFunction(()=>window.tour?.game?.ready,null,{timeout:600000});
+  if(baseline&&await page.evaluate(async()=>{
+    const {nativeKernels}=await import('/src/walk-bridge.js');
+    return !!nativeKernels()||new URLSearchParams(location.search).get('wasm')!=='off'
+  }))throw Error('Expected a JS-only baseline');
   // Traffic normally starts fetching the timetable on the first render.
   // Finish it now, outside the timed route, on both sides of the replay.
   await page.evaluate(async()=>{

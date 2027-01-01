@@ -2,6 +2,7 @@
 // deliberately reads the raw samples rather than trusting the saved summary.
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
+import {gunzipSync} from 'node:zlib';
 import {dirname,join} from 'node:path';
 import {stats} from './timing.mjs';
 
@@ -39,8 +40,10 @@ function paired(rows,report,verify){
 const keys=['main','pr'];
 const cpu=(s,k)=>s.threadCpu.samples[k],wall=(s,k)=>s.samples[k];
 function read(file){
-  const r=JSON.parse(readFileSync(file,'utf8'));
+  const data=readFileSync(file);
+  const r=JSON.parse((file.endsWith('.gz')?gunzipSync(data):data).toString('utf8'));
   console.log(file,r.chromium,r.quality||'',r.heads||r.head);
+  if(r.disableBaseWasm)console.log('Baseline forced to ?wasm=off');
   console.log('n, mean/p50/p95/p99 in ms, percent change in mean');
   if(r.runs){
     let matched=0;

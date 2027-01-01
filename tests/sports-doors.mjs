@@ -143,7 +143,30 @@ async function check(touch){
   await hit('[data-bd=start]');await page.waitForFunction(()=>tour.game.badminton.live);
   await press('Escape');await wait('#badminton[data-menu=pause]');
   await hit('.bd-options [data-bd=leave]');await wait('#badminton-near');
-  console.log('Both doors,',sizes.length,'viewports, touch',touch);await page.close()
+  // A visible toast can hide the door even though pointer-events lets the tap through.
+  await page.setViewportSize(touch?{width:320,height:480}:{width:1366,height:768});
+  await page.evaluate(async()=>{
+    const {HotdogVehicle}=await import('/src/hotdog-vehicle.js');
+    const {player,game,state}=tour;
+    player.relocate({x:-583,z:532,yaw:229,pitch:0});
+    game.hotdog=new HotdogVehicle({add(){}},game.world,{solid:{},u:{}});
+    Object.assign(game.hotdog.pose,{x:state.x,z:state.z,y:state.foot})
+  });
+  await wait('#hotdog-door');
+  if(touch)await hit('#hotdog-door');else await press('z');
+  await wait('#hotdog-near');
+  assert.match(await page.innerText('#toast'),/door opened/);
+  assert.equal(await page.locator('#toast.visible').count(),touch?0:1);
+  if(touch)await hit('#hotdog-near');else await press('Enter');
+  await page.waitForFunction(()=>tour.state.mode==='hotdog');
+  await hidden('#hotdog-near');
+  assert.equal(await page.locator('#toast.visible').count(),touch?0:1);
+  if(touch){
+    const label=page.locator('#hotdog-door span');
+    assert.match(await label.innerText(),/8 mph/);
+    assert(await label.evaluate(el=>el.clientWidth>0&&el.scrollWidth<=el.clientWidth+1))
+  }else assert.match(await page.innerText('#toast'),/Enter exit/);
+  console.log('Doors and boarding,',sizes.length,'viewports, touch',touch);await page.close()
 }
 try{await check(true);await check(false);assert.deepEqual(errors,[])}
 finally{await browser.close()}

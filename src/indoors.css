@@ -65,6 +65,13 @@
   }
 }
 
+/* Leave room for the open-door speed limit, including short landscape phones. */
+@media(max-width:520px){
+  #hud.bike #hotdog-door :is(svg,kbd){display:none}
+  #hud.bike #hotdog-door{font-size:14px;padding-inline:8px}
+  #hud.bike #hotdog-door span{white-space:normal;text-wrap:balance}
+}
+
 /* Leave space for Run, Jump and the drone beside paired actions at the Sett, the Nick and the Hot Dog Mobile. */
 @media(max-width:520px){
   #door-actions.joint:has(:is(#bowling-near,#badminton-near,#hotdog-near):not([hidden])) button{padding-inline:10px}

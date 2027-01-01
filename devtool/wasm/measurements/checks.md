@@ -21,6 +21,26 @@ The building geometry budget test appears in two groups. A repeated run is not a
 
 A local checkout matching the complete [merged tree](https://github.com/odysa/madverse/commit/16e9af2ffa20b26129ee8e954641a3fae965ea0d) also passed release recovery, the lighting lab build and the lab shader checks. Both [CI on main](https://github.com/odysa/madverse/actions/runs/53157623965) and the [Pages deployment](https://github.com/odysa/madverse/actions/runs/53157623821) passed. These runs are separate from the pinned A/B runs. The additional tests here do not move the performance baseline forward.
 
+### WebGL 2 and WebGPU on the merged revision
+
+With `REQUIRE_WEBGPU=1`, Chromium and the software adapter, [the renderer test at the merge](https://github.com/odysa/madverse/blob/16e9af2ffa20b26129ee8e954641a3fae965ea0d/tests/renderer-parity.mjs) passed both tiers. The first attempt timed out during WebGPU initialization. I allowed 1,800 s instead of 240 s in a local copy of the test harness and added progress logging. I kept the same scene settings, thresholds and assertions. The retry took about 520 s to initialize WebGPU.
+
+The first tier exercised 48 shader operations covering 38 of the 60 surface kinds. The other 22 require other game modes. The second tier compared nine 640 × 360 views across the two renderers. PSNR measures image similarity in decibels. Higher values indicate a closer match. The final column gives mean absolute channel error on a 0–255 scale.
+
+| View | PSNR | Required minimum | Mean absolute error |
+| --- | ---: | ---: | ---: |
+| terrace-day | 18.44 dB | 17.5 dB | 21.52/255 |
+| bascom-day | 20.71 dB | 17.5 dB | 16.16/255 |
+| terrace-sunset | 21.44 dB | 17.5 dB | 13.72/255 |
+| library-night | 24.52 dB | 17.5 dB | 10.73/255 |
+| indoor-union | 30.68 dB | 22.5 dB | 4.46/255 |
+| indoor-college | 25.34 dB | 22.5 dB | 9.43/255 |
+| indoor-redgym | 24.04 dB | 22.5 dB | 12.73/255 |
+| indoor-fugu | 29.69 dB | 22.5 dB | 4.51/255 |
+| indoor-bookstore | 30.34 dB | 22.5 dB | 6.21/255 |
+
+These checks allow differences between renderers. For a direct comparison of main and the Rust revision on each renderer, see [the paired screenshots](README.md#drawing-the-full-game). Neither test measures frame rates on a hardware GPU.
+
 ## Existing differences from old budgets and assets
 
 Each failing check produced **identical stdout and stderr** in both checkouts after replacing the directory name. No triangle budget or tree-height assertion changed.

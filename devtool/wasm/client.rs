@@ -26,3 +26,4 @@ mod partition;
 mod litter;
 mod footprints;
 mod meadow;
+mod sparks;

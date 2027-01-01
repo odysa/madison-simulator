@@ -41,6 +41,7 @@ export function pavement(){
 // default for them until the whole operation consistently gets faster.
 const all=options.get('wasm')==='all';
 const enabled={
+  sparks:options.get('sparkWasm')!=='off',
   path:all||options.get('pathWasm')==='on',
   meadow:options.get('meadowWasm')!=='off',
   lawn:all||options.get('lawnWasm')==='on',

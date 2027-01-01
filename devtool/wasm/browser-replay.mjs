@@ -348,6 +348,37 @@ try{
         run(name,()=>create(null),()=>create(wasm),{bytes:a.byteLength})
       }
     }
+    if(include('sparks')){
+      const {FireworksShow}=await import('/src/fireworks.js');
+      const eye={x:42,y:4,z:31};
+      const make=(sparks,finale)=>{
+        const show=new FireworksShow({seed:689,sparks});
+        show.wasActive=true;show.nextLaunch=Infinity;
+        for(let i=0;i<(finale?15:3);i++){
+          const shell=show.spawnShell({type:i%5});
+          shell.age=shell.fuse+(i%3)*.19+.24
+        }
+        return show
+      };
+      for(const finale of [false,true]){
+        const js=make(null,finale),native=make(wasm,finale);
+        const frames=90;
+        for(let i=0;i<frames;i++){
+          const n=js.step(1/60,1,eye);
+          if(native.step(1/60,1,eye)!==n)throw Error('Missing stars');
+          equal(js.instances,native.instances,'spark particles')
+        }
+        const fly=show=>{
+          for(let i=0;i<show.shells.length;i++){
+            const s=show.shells[i];
+            if(s.active)s.age=s.fuse+(i%3)*.19+.24
+          }
+          show.simTime=0;
+          for(let i=0;i<frames;i++)show.step(1/60,1,eye)
+        };
+        run('sparks-'+(finale?'finale':'normal'),()=>fly(js),()=>fly(native),{frames,shells:finale?15:3})
+      }
+    }
     if(include('motion')){
       const {decodeVisitors}=await import('/src/visitor-library.js');
       const {motionRows,refitPeople,rigidModel}=await import('/src/ray-people.js');

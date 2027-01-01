@@ -1,5 +1,7 @@
 import * as T from 'three';
 import {clamp} from './geo.js';
+import {nativeKernels} from './walk-bridge.js';
+import {sparkTrails} from './spark-kernel.js';
 import {FireworksAudio} from './fireworks-audio.js';
 
 export const INSTANCE_FLOATS=12;
@@ -239,7 +241,8 @@ void main(){
 }`;
 
 export class FireworksShow{
-  constructor({seed=20260101,audio=null}={}){
+  constructor({seed=20260101,audio=null,sparks}={}){
+    this.sparks=sparks;
     this.rng=mulberry32(seed);
     this.audio=audio?new FireworksAudio(audio):null;
     this.shells=Array.from({length:MAX_SHELLS},makeShellSlot);
@@ -540,6 +543,7 @@ export class FireworksShow{
     };
 
     const launchG=16;
+    const wasm=this.sparks===undefined?nativeKernels('sparks'):this.sparks;
     const showReflections=cy>.4;
 
     for(const s of this.shells){
@@ -614,7 +618,11 @@ export class FireworksShow{
       let liveEnergy=0;
       const steps=s.trailSteps,segDt=s.trailDt;
 
-      if(s.type===3){
+      const native=wasm&&sparkTrails(wasm,s,bt,fade,this.reduce,CROSSETTE_SPLIT_TIME,out,count);
+      if(native){
+        count=native.count;
+        liveEnergy=native.energy
+      }else if(s.type===3){
         // Crossette Split-Star shell: bright parent comets -> 4-way crossing mini-stars!
         const splitAt=CROSSETTE_SPLIT_TIME;
         for(let i=0;i<s.sparkCount;i++){

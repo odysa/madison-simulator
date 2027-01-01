@@ -53,6 +53,7 @@ for(let i=0;i<actors.length;i++){
 }
 assert(calls>actors.length*2);
 check([],extras,motionKernel({}));
+check(actors.slice(0,5),extras,motionKernel({}));
 console.log('Byte-identical motion refits:',calls);
 if(process.argv.includes('--bench')){
   for(const [n,pieces] of [[0,extras],[2,[]],[5,[]],[5,extras]]){

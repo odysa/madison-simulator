@@ -127,10 +127,12 @@ function wardrobe(actor,model){
   tints.set(actor.visitor,colors);
   return colors
 }
-function skin(actor,mesh){
+function preparePose(actor){
   actor.mesh.updateWorldMatrix(true,false);
   const pose=actor.visitor.pose;
   for(let i=0;i<pose.length;i++)matrices[i].multiplyMatrices(actor.mesh.matrixWorld,pose[i]);
+}
+function skin(mesh){
   const {vertices,output,positions:p,weights,joints}=mesh;
   for(let i=0;i<vertices.length;i++){
     const k=vertices[i],j=3*k,x=p[j],y=p[j+1],z=p[j+2];
@@ -155,11 +157,12 @@ function rigid(matrix,model){
   }
 }
 function appendObject(out,start,end,first,actor,model,matrix,kernel){
-  if(matrix)rigid(matrix,model);
-  else skin(actor,model);
+  if(!matrix)preparePose(actor);
   const {nodes,faces,output:p,count}=model;
   const color=matrix?model.colors:wardrobe(actor,model);
-  if(kernel?.(out,start,end,first,model,color))return;
+  if(kernel?.(out,start,end,first,model,color,matrix||matrices))return;
+  if(matrix)rigid(matrix,model);
+  else skin(model);
   for(let i=0,k=4*end+first*16;i<count;i++,k+=16){
     const a=faces[3*i],b=faces[3*i+1],c=faces[3*i+2];
     for(let j=0;j<3;j++){

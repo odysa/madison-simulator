@@ -90,6 +90,41 @@ try{
       }
       return d
     }
+    if(include('motion')){
+      const {decodeVisitors}=await import('/src/visitor-library.js');
+      const {motionRows,refitPeople,rigidModel}=await import('/src/ray-people.js');
+      const {motionKernel}=await import('/src/motion-kernel.js');
+      const {textureWidth}=await import('/src/ray-bvh.js');
+      const {coachGeometry}=await import('/src/bus-coach.js');
+      const {plainBody}=await import('/src/bus-paint.js');
+      const cast=decodeVisitors(await unpack('visitors'));
+      const actors=[...cast.values()].slice(0,5).map((asset,i)=>{
+        const mesh=new T.Object3D();mesh.position.set(-709+2*i,4.2,-83.2);mesh.rotation.y=i*.454;
+        return {mesh,visitor:{asset,pose:Array.from({length:15},()=>new T.Matrix4())}}
+      });
+      const geo=coachGeometry('long',false);
+      const extras=[0,1].map(i=>{
+        const {position,color,ids}=plainBody(geo,'long',i>0);
+        return {matrix:new T.Matrix4().makeTranslation(i,2,-45),model:rigidModel(position,color,ids)}
+      });
+      const height=3+motionRows(7),data=new Float32Array(textureWidth*height*4);
+      const texture=new T.DataTexture(data,textureWidth,height,T.RGBAFormat,T.FloatType),range=new T.Vector2();
+      const kernel=motionKernel(wasm);
+      const fit=fn=>{
+        for(let i=0;i<8;i++){
+          actors[0].mesh.rotation.y=.1*i;
+          actors[1].visitor.pose[3].makeRotationZ(.15*i);
+          extras[0].matrix.makeRotationY(.05*i);
+          refitPeople(texture,range,3*textureWidth,actors,5,extras,null,fn)
+        }
+      };
+      fit(null);
+      const ref=data.slice();
+      data.fill(0);
+      fit((...args)=>{if(!kernel(...args))throw Error('Pose fallback');return true});
+      equal(data,ref,'motion');
+      run('motion',()=>fit(null),()=>fit(kernel),{frames:8,actors:actors.length,rigid:extras.length})
+    }
     if(include('bus')){
       const lines=JSON.parse(new TextDecoder().decode(await unpack('bus-lines')));
       const build=api=>network(lines).lines.map(l=>l.open(api));

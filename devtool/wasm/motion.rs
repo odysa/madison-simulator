@@ -8,6 +8,7 @@ struct Scratch {
     input: Vec<u32>,
     words: usize,
     output: Vec<f32>,
+    pose: Vec<f64>,
 }
 
 thread_local! {static MOTION:RefCell<Scratch> = RefCell::default();}
@@ -22,6 +23,65 @@ pub extern "C" fn motion_input(words: usize) -> *mut u32 {
         }
         s.words = words;
         s.input.as_mut_ptr()
+    })
+}
+
+// Pose the subset referenced by ray faces in place. The matrix palette
+// and weighted sums stay in f64 until the same rounding point as JS.
+#[no_mangle]
+pub extern "C" fn motion_palette(count: usize) -> *mut f64 {
+    MOTION.with_borrow_mut(|s| {
+        s.pose.resize(count * 16, 0.);
+        s.pose.as_mut_ptr()
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn motion_pose(coords: usize, words: usize, vertices: usize, skinned: bool) {
+    MOTION.with_borrow_mut(|s| {
+        let (input, extra) = s.input[..s.words].split_at_mut(words);
+        let xyz = &mut input[..coords];
+        let (used, rig) = extra.split_at(vertices);
+        let transform = |i: usize, x: f64, y: f64, z: f64| {
+            let m = &s.pose[16 * i..16 * i + 16];
+            [
+                m[0] * x + m[4] * y + m[8] * z + m[12],
+                m[1] * x + m[5] * y + m[9] * z + m[13],
+                m[2] * x + m[6] * y + m[10] * z + m[14],
+            ]
+        };
+        for &index in used {
+            let k = index as usize;
+            let j = 3 * k;
+            let v = &mut xyz[j..j + 3];
+            let (x, y, z) = (
+                f32::from_bits(v[0]) as f64,
+                f32::from_bits(v[1]) as f64,
+                f32::from_bits(v[2]) as f64,
+            );
+            let posed = if skinned {
+                let ids = rig[k].to_le_bytes();
+                let weights = rig[k + coords / 3].to_le_bytes();
+                let mut sum = [0.; 3];
+                for a in 0..4 {
+                    if weights[a] == 0 {
+                        continue;
+                    }
+                    let w = weights[a] as f64 / 255.;
+                    let point = transform(ids[a] as usize, x, y, z);
+                    for axis in 0..3 {
+                        sum[axis] += w * point[axis];
+                    }
+                }
+                sum
+            } else {
+                transform(0, x, y, z)
+            };
+            for axis in 0..3 {
+                v[axis] = (posed[axis] as f32).to_bits();
+            }
+        }
+        s.words = words;
     })
 }
 

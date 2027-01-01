@@ -17,6 +17,7 @@ mod mesh;
 mod terrain;
 mod terrain_lod;
 mod illumination;
+mod lamps;
 mod blocks;
 mod shadows;
 mod random;

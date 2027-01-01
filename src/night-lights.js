@@ -1,3 +1,4 @@
+import {nativeKernels} from './walk-bridge.js';
 import {BEAMS} from './climate-shader.js';
 import {RAD,clamp,inPolygon} from './geo.js';
 import {HEAD} from './road-lamps.js';
@@ -67,7 +68,7 @@ export class NightLights{
   }
   begin(){
     this.heads=[...lampHeads(this.life.street.tiles),...stageSpots(this.world)];
-    const field=paintLamps([...this.heads,...windowSpill(this.world)],this.world.bounds,(x,z)=>this.world.altitude(x,z));
+    const field=paintLamps([...this.heads,...windowSpill(this.world)],this.world.bounds,(x,z)=>this.world.altitude(x,z),nativeKernels('lamps'));
     this.u.lampMap.value=lampTexture(field);this.u.lampRect.value.set(...field.rect)
   }
   gather(x,z){

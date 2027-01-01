@@ -271,6 +271,19 @@ try{
         run('canopy-sheet-'+size,()=>pack[0].copy(image,4),()=>pack[1].copy(image,4),{pixels:pixels.length/4})
       }
     }
+    if(include('lamps')){
+      const {lampHeads,windowSpill}=await import('/src/night-lights.js');
+      const {paintLamps}=await import('/src/lamp-field.js');
+      const {Street}=await import('/src/street.js');
+      const world=await readCampus(),street=new Street(new T.Scene(),world,{u:{time:{value:35}}});
+      const lamps=[...lampHeads(street.tiles),...windowSpill(world)];
+      const bake=api=>paintLamps(lamps,world.bounds,(x,z)=>world.altitude(x,z),api);
+      let bands=0;
+      const probe={...wasm,lamp_band(...a){bands++;return wasm.lamp_band(...a)}};
+      equal(bake(null).pixels,bake(probe).pixels,'night lamps');
+      if(!bands)throw Error('No lamp kernel');
+      run('lamps',()=>bake(null),()=>bake(wasm),{lamps:lamps.length,bands})
+    }
     if(include('lighting')){
       const {loadLighting}=await import('/src/irradiance.js');
       const {reflectionGrid,facadeGrid}=await import('/src/landmark-reflections.js');

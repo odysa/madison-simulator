@@ -23,9 +23,41 @@ vec3 lampLight(vec3 p){
 }
 `;
 
+function paintBands(wasm,lamps,width,depth,x,z,altitude){
+  if(!wasm?.lamp_sources||!Array.isArray(lamps)||lamps.length>65536||
+    width<1||depth<1||width>4096||depth>4096)return;
+  try{
+    const rows=Math.min(depth,Math.max(1,Math.floor(65536/width)));
+    const ptr=wasm.lamp_sources(lamps.length,rows*width);
+    const input=new Float64Array(wasm.memory.buffer,ptr,4*lamps.length);
+    let k=0;
+    for(const lamp of lamps){
+      if(!(lamp.height>0&&lamp.power>=0))return;
+      input[k++]=(lamp.x-x)/CELL-.5;input[k++]=(lamp.z-z)/CELL-.5;
+      input[k++]=lamp.height;input[k++]=lamp.power
+    }
+    const pixels=new Uint8Array(width*depth*4);
+    for(let j=0;j<depth;j+=rows){
+      const n=Math.min(rows,depth-j);
+      const count=wasm.lamp_band(width,depth,j,n,CELL,REACH,EDGE,BRIGHTEST);
+      const mem=wasm.memory.buffer;
+      pixels.set(new Uint8Array(mem,wasm.lamp_pixels(),width*n*4),4*j*width);
+      const lit=new Uint32Array(mem,wasm.lamp_lit(),count);
+      for(const i of lit){
+        const k=j*width+i,column=i%width,row=j+Math.floor(i/width);
+        pixels[4*k+3]=Math.min(255,Math.max(0,altitude(x+(column+.5)*CELL,z+(row+.5)*CELL))*255/ALTITUDE)
+      }
+    }
+    return pixels
+  }catch{/* Redraw the entire field after a failed band. */}
+}
+
 // Each lamp is {x,y,z,height,power}, where y is the ground under it.
-export function paintLamps(lamps,[x,z,X,Z],altitude){
+export function paintLamps(lamps,[x,z,X,Z],altitude,wasm){
   const width=Math.ceil((X-x)/CELL),depth=Math.ceil((Z-z)/CELL);
+  const rect=[x,z,1/(width*CELL),1/(depth*CELL)];
+  const native=paintBands(wasm,lamps,width,depth,x,z,altitude);
+  if(native)return {pixels:native,width,depth,rect};
   const power=new Float32Array(width*depth),east=power.slice(),south=power.slice();
   const pixels=new Uint8Array(width*depth*4);
   for(const lamp of lamps){
@@ -47,7 +79,7 @@ export function paintLamps(lamps,[x,z,X,Z],altitude){
     pixels[p+1]=255*Math.sqrt(Math.min(1,light/BRIGHTEST));
     pixels[p+3]=Math.min(255,Math.max(0,altitude(x+(column+.5)*CELL,z+(row+.5)*CELL))*255/ALTITUDE)
   }
-  return {pixels,width,depth,rect:[x,z,1/(width*CELL),1/(depth*CELL)]}
+  return {pixels,width,depth,rect}
 }
 export function lampTexture({pixels,width,depth}){
   const map=new T.DataTexture(pixels,width,depth);

@@ -60,4 +60,41 @@ g.setAttribute('skinIndex',new T.BufferAttribute(Uint16Array.from({length:n*4},(
 g.setAttribute('skinWeight',new T.BufferAttribute(new Float32Array(n*4).fill(.25),4));
 verify(g,'cut');
 verify(new T.BoxGeometry(),false);
-console.log({count,vertices});
+
+// An instance stream may reserve more than a vertex page. Its capacity
+// must never change the offsets of subsequent vertex attributes.
+wasm.mesh_input(14870,14870*20);
+const attribute=(size,Type,fn,normalized=false)=>
+  new T.BufferAttribute(Type.from({length:n*size},(_,i)=>fn(i)),size,normalized);
+const axisValues=[-351,-250,-149.5,-50,-37.5,-1,-0,0,.45,49.98,50,120.4,350];
+for(const name of ['axis','axis2','spot','trail','spray','flow','enclosure']){
+  const geo=new T.BufferGeometry().setAttribute('position',g.attributes.position);
+  if(name==='axis')geo.setAttribute(name,attribute(1,Float32Array,i=>axisValues[i%axisValues.length]));
+  else if(name==='axis2')geo.setAttribute('axis',attribute(2,Float32Array,i=>Math.sin(i)));
+  else if(name==='enclosure'){
+    geo.setAttribute('tile',attribute(1,Float32Array,i=>i-32));
+    geo.setAttribute(name,attribute(1,Uint8Array,i=>i%256,true))
+  }else{
+    geo.setAttribute(name,attribute(4,Float32Array,i=>Math.cos(i)));
+    if(name==='spray')geo.setAttribute('slot',attribute(1,Float32Array,i=>i%5))
+  }
+  verify(geo)
+}
+for(const detail of [true,false]){
+  const {motorGeometry}=await import('../src/life-traffic-model.js');
+  const {coachGeometry}=await import('../src/bus-coach.js');
+  for(const kind of ['long','short'])verify(coachGeometry(kind,detail));
+  for(let i=0;i<8;i++)verify(motorGeometry(i*7,detail))
+}
+const modelsForRooms=[(await import('../src/rathskeller-room.js')).roomModel,
+  (await import('../src/redgym-room.js')).roomModel,(await import('../src/college-model.js')).collegeModel,
+  (await import('../src/college-upper.js')).upperModel];
+for(const make of process.argv.includes('--full')?modelsForRooms:modelsForRooms.slice(0,1)){
+  for(const page of make().pages){
+    const geo=new T.BufferGeometry();
+    for(const [name,key,size,normalized] of [['position','xyz',3],['normal','norm',3,true],['uv','tex',2],
+      ['coat','finish',4,true],['sampleAt','light',2]])geo.setAttribute(name,new T.BufferAttribute(page[key],size,normalized));
+    verify(geo,page.xyz.length>=384&&page.xyz.length<=524288*3)
+  }
+}
+console.log({count,vertices})

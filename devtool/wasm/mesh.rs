@@ -82,7 +82,9 @@ pub extern "C" fn mesh_pack(
 ) -> *const u32 {
     MESH.with_borrow_mut(|s| {
         let a = &s.data;
-        let n = a.len() / 20;
+        // A preceding large instance upload can grow the arena. Vertex
+        // attribute offsets always refer to JS's fixed 8192-vertex page.
+        let n = 8192;
         let out = &mut s.packed[start..];
         let coords = &a[..3 * n];
         let uv = &a[3 * n..5 * n];
@@ -102,13 +104,20 @@ pub extern "C" fn mesh_pack(
             dst[0] = coords[k].to_bits();
             dst[1] = coords[k + 1].to_bits();
             dst[2] = coords[k + 2].to_bits();
-            let u = if has_uv { uv[i * 2] } else { 0. };
-            let v = if has_uv { uv[i * 2 + 1] } else { 0. };
+            let mut u = if has_uv { uv[i * 2] } else { 0. };
+            let mut v = if has_uv { uv[i * 2 + 1] } else { 0. };
             let mut tile = if has_layer { layer[i] } else { 0. };
+            if flags & 2048 != 0 {
+                tile = scaled(tint_in[i * 4 + 3], tint)
+            }
             if cut {
                 dst[3] = pair(u, v);
                 dst[4] = half(tile);
                 continue;
+            }
+            if flags & 32768 != 0 {
+                u = extra[i * 4];
+                v = extra[i * 4 + 1]
             }
             dst[3] = u.to_bits();
             dst[4] = v.to_bits();
@@ -162,6 +171,34 @@ pub extern "C" fn mesh_pack(
                         offset[2] = scaled(hinge_in[j + 2], hinge);
                     }
                 }
+            }
+            if flags & 4096 != 0 {
+                // The wheel axis and the nearest 100-unit door tag must
+                // be rounded independently. JS rounds half steps upward.
+                let axis = offset[0] as f64;
+                let split = axis / 100.;
+                let floor = split.floor();
+                let tag = if split - floor < 0.5 {
+                    floor
+                } else {
+                    floor + 1.
+                };
+                let tag = if tag == 0. { tag.copysign(axis) } else { tag } * 100.;
+                offset[0] = (axis - tag) as f32;
+                offset[1] = tag as f32;
+            } else if flags & 8192 != 0 {
+                if flags & 16384 != 0 {
+                    code = hinge_in[i]
+                }
+                offset.copy_from_slice(&extra[4 * i..4 * i + 3]);
+                fourth = extra[4 * i + 3]
+            } else if flags & 32768 != 0 {
+                offset[0] = extra[4 * i + 2];
+                offset[1] = extra[4 * i + 3];
+            } else if flags & 65536 != 0 {
+                code = extra[i] / 255.;
+                fourth = (tile / 512.).floor();
+                tile %= 512.
             }
             if normal == 0. {
                 dst[5] = pair(0., 1.);

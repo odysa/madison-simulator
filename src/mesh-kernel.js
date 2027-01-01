@@ -19,15 +19,44 @@ export function meshKernel(wasm,a,cut){
   // Tiny geometries, unusual materials and custom getters keep their
   // existing packers. Cap the retained arena for unbounded user meshes.
   if(n<128||n>524288||p.itemSize!==3||p.isInterleavedBufferAttribute||!(p.array instanceof Float32Array))return;
-  const uv=a.uv,layer=a.tile||a.source||a.region||a.actor||a.who;
-  if((!a.tile&&!a.source&&!a.region&&(a.coat||a.footprint))||
-      (uv&&scale(uv,2,n)!==1)||(layer&&scale(layer,1,n)!==1))return;
+  const uv=a.uv,layer=a.tile||a.source||a.region;
+  const coat=!layer&&(a.coat||a.footprint),tile=layer||(!coat&&(a.actor||a.who));
+  if((uv&&scale(uv,2,n)!==1)||(tile&&scale(tile,1,n)!==1))return;
   const normal=a.normal,t=a.tint||a.color||a.coat||a.footprint;
-  const h=a.hinge||a.wallDelta||a.heightDelta||a.lever||a.joint;
-  let flags=(uv?1:0)|(layer?2:0),ns=0,ts=0,hs=0;
+  const wake=a.flow||a.trail||a.spray;
+  const h=a.sampleAt||a.axis||a.joint||a.hinge||a.wallDelta||a.heightDelta||a.lever;
+  let flags=(uv?1:0)|(tile?2:0),ns=0,ts=0,hs=0,aux;
+  // Interior pages keep the material layer in the fourth coat channel.
+  if(coat){
+    if(t!==coat||(ts=scale(coat,4,n))<=0)return;
+    flags|=2048
+  }
   if(cut)flags|=128;
   else{
-    if(a.skinIndex||a.skinWeight||a.enclosure||a.signSide||a.flow||a.trail||a.spray||a.sampleAt||a.axis||a.spot)return;
+    if(a.skinIndex||a.skinWeight||a.signSide)return;
+    // One extra stream can share the packed opening / rigging workspace.
+    // Unsupported combinations retain the original attribute getters.
+    aux=wake||a.spot||a.enclosure;
+    if(aux){
+      if(a.opening||a.jointIds||a.weights||h||coat||
+        (wake&&a.spot)||(a.enclosure&&(a.spot||wake)))return;
+      if(a.enclosure){
+        if(!a.tile||scale(aux,1,n)!==255)return;
+        flags|=65536
+      }else{
+        if(scale(aux,4,n)!==1)return;
+        if(wake&&a.slot){
+          if(scale(a.slot,1,n)!==1)return;
+          flags|=16384
+        }
+        flags|=wake?8192:32768
+      }
+    }
+    if(a.sampleAt&&a.sampleAt.itemSize!==2||a.joint&&a.joint.itemSize!==1)return;
+    if(a.axis){
+      if(a.axis.itemSize===1)flags|=4096;
+      else if(a.axis.itemSize!==2)return
+    }
     ns=scale(normal,3,n);ts=scale(t,t?.itemSize,n);hs=scale(h,h?.itemSize,n);
     if(ns<0||ts<0||hs<0||t&&(t.itemSize!==3&&t.itemSize!==4)||h&&(h.itemSize<1||h.itemSize>3))return;
     flags|=(t?.itemSize||0)<<2|(h?.itemSize||0)<<5;
@@ -46,7 +75,7 @@ export function meshKernel(wasm,a,cut){
   }
   try{
     const base=wasm.mesh_input(page,words),buffer=wasm.memory.buffer;
-    const input=new Float32Array(buffer,base,page*16),extra=new Uint8Array(buffer,base+page*64,page*16);
+    const input=new Float32Array(buffer,base,page*20),extra=new Uint8Array(buffer,base+page*64,page*16);
     let result;
     for(let start=0;start<n;start+=page){
       const count=Math.min(page,n-start);
@@ -57,11 +86,14 @@ export function meshKernel(wasm,a,cut){
       const raw=(attr,plane)=>extra.set(attr.array.subarray(start*4,(start+count)*4),page*4*plane);
       copy(p,0);
       if(uv)copy(uv,3);
-      if(layer)copy(layer,5);
+      if(tile)copy(tile,5);
+      if(cut&&coat)copy(coat,9);
       if(!cut){
         if(normal)copy(normal,6);
         if(t)copy(t,9);
         if(h)copy(h,13);
+        if(flags&16384)copy(a.slot,13);
+        if(aux)copy(aux,16);
         if(a.opening)raw(a.opening,0);
         if(flags&512){
           raw(a.jointIds,1);raw(a.weights,2);

@@ -1,9 +1,12 @@
-// An optional diagnostic mode for frame-replay.mjs. A matched pair of
+// Optional timing for the frame and campus CPU replays. A matched pair of
 // marks measures the renderer thread only. Nested work (including GC)
 // stays in the enclosing pass. Other CPU includes all unwrapped stages.
-export function instrumentFrame(){
+export function instrumentFrame(campus=false){
   const {game:g}=window.tour;
-  const hooks=g.native?
+  const hooks=campus?[
+    ['stream',g.stream,'step'],['life',g.life,'update'],['landscape',g.landscape,'update'],
+    ['curbs',g.roads,'update'],['world',g.optics,'render']
+  ]:g.native?
     [['stream',g.stream,'step'],['shadows',g.renderer,'shadows'],['world',g.renderer,'world'],['finish',g.native,'finish']]:
     [['stream',g.stream,'step'],['shadows',g.light,'updateShadow'],['mirror',g.weather,'reflect'],['world',g.optics,'render']];
   const active={suffix:null};

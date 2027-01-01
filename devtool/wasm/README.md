@@ -2,6 +2,8 @@
 
 The normal site, development server and portable build use the checked-in WebAssembly modules. Everything still runs in the browser. See [game integration](#game-integration), [A/B switches](#browser-ab-controls) and [paired measurements](#paired-game-replays). The server, room protocol and renderer selection are independent of these kernels.
 
+See the [measurement report](measurements/README.md) for paired browser timings, raw data, limitations and comparisons against the same build with WASM disabled.
+
 ## Original experiment
 
 The standalone lab began on Madverse `e7cd322394c7770408c8bf147f3ec1169202ffcb`. Its separate server swaps selected functions for earlier experiments. Its URL switches and results apply to that server only. Use the regular Vite app and the paired scripts below to measure the current game.
@@ -110,6 +112,9 @@ Start the game with the regular Vite server or a preview build. Omit the query t
 | `?walkWasm=off`, `?pathWasm=off` | Pavement updates and Temin Path shoulder fields |
 | `?terrainWasm=off` | Regular synchronous terrain tiles and LOD morphing. Worker prefetch is separate |
 | `?forestWasm=off`, `?sprayWasm=off` | Distant tree packing and the client and worker stand builders |
+| `?treeIndexWasm=off` | Ordered tree lookups shared by grass, fallen leaves and static shadows |
+| `?groundcoverWasm=off`, `?shrubWasm=off` | Sparse High grass and shrub geometry |
+| `?drawWasm=off` | WebGPU eye pass draw order for large opaque or transparent lists |
 | `?meadowWasm=off`, `?litterWasm=off`, `?groundWasm=off` | Grass placement with tint, leaf scatter and dense ground visibility |
 | `?atlasWasm=off`, `?textureWasm=off`, `?woodlandWasm=off` | Texture sheet conversion, leaf relief and shoot data, woodland alpha |
 | `?panelWasm=off`, `?indoorWasm=off` | Client and worker facade expansion, Workshop room construction |
@@ -123,13 +128,15 @@ Start the game with the regular Vite server or a preview build. Omit the query t
 | `?sparkWasm=off` | Fireworks trail calculations |
 | `?selection=off` | Original static ray selection, retaining the worker BVH |
 
-The client shares one scalar instance. Loading overlaps survey and lighting requests. JS handles live game objects, dynamic obstacles, authored exceptions, Canvas painting, networking and GPU commands. Each native pass consumes results before the next allocation or copies them to engine-owned arrays. The district and ray workers own their own modules. Texture SIMD is independent and can fall back to JS when unsupported. Unsupported vertex formats, small batches and custom terrain can remain in JS. The normal path keeps full geometry, texture sizes and actor counts.
+The client shares one scalar instance. The release and offline entries contain the same gzip-compressed, base64-encoded client binary. The browser expands the binary once on first use. Loading overlaps survey and lighting requests. JS handles live game objects, dynamic obstacles, authored exceptions, Canvas painting, networking and GPU commands. Each native pass consumes results before the next allocation or copies them to engine-owned arrays. The district and ray workers own their own modules. Texture SIMD is independent and can fall back to JS when unsupported. Unsupported vertex formats, small batches and custom terrain can remain in JS. The normal path keeps full geometry, texture sizes and actor counts.
 
 Grass placement and tint normally share Rust memory. Sending only tint on a second trip is opt-in, as is packing distant beds that cost very little to reject in JS. Neither option changes the distance tests. The compiler does not turn a GPU-bound scene into a CPU-bound one.
 
-The facade builder queues quads and individual vertices in pages of 1,024 commands. Only the material tags and indices need mutable arrays for most buildings. If a model edits existing positions, normals, UVs or colours, the builder reconstructs those arrays before the first edit and finishes in JS. A trap also replays the pending commands in JS. Both fallbacks preserve the original draw order. Each thread caches at most 16 idle pages (3.5 MiB). The WASM module reuses a single page and copies its outputs into independent Three.js buffers.
+The facade builder queues quads and individual vertices in pages of 1,024 commands. Only the material tags and indices need mutable arrays for most buildings. The queue retains disjoint edits to signs, pennants, awnings, parked bikes, roof lights and covered walkways until expansion. An unsupported or overlapping edit reconstructs the pending arrays before continuing in JS. A trap also replays the pending commands in JS. Both fallbacks preserve the original draw order. Each thread caches at most 16 idle pages (3.5 MiB). The WASM module reuses a single page and copies its outputs into independent Three.js buffers.
 
 The district worker refreshes the survey view when building geometry, tree expansion or lake texture generation can grow memory. Both client and worker finish reading ground heights before expanding the middle-distance tree geometry. Each 48 m cell preserves the original branch order, projected leaf margins, vine and pine layouts, normal quantization and index width. Both modules use browser math for tree rotations and pine normals. The client uses the browser's `Math.hypot` for the bus spline. The worker uses `Math.sin`, `Math.cos` and `Math.pow` for the procedural lake maps. The SIMD ray worker remains independent. All binaries are embedded for offline packaging.
+
+The spatial tree index is built after site edits. A replacement world, a changed bin length, or a trapped query falls back to the original grid. Sparse High grass computes slope, clearances and appearance in 16 m batches. The original collision grid, live obstacles and special planting sites stay in JS. The seed after the sparse layer is reused to orient the neighboring hedges. The draw sorter uses the original item index to break ties. It leaves shadow order alone. Lists under 128 or over 32,768 items and non-finite keys keep the original comparator.
 
 ### Replaying individual operations
 
@@ -145,31 +152,71 @@ Use `ONLY` to filter the named groups in [browser-replay.mjs](browser-replay.mjs
 
 ### Paired game replays
 
-Use clean checkouts with the same dependencies. Keep the two roots separate so each gets an independent Vite cache. Run the following sequentially on an otherwise idle machine, from the PR checkout. Replace `MAIN` with the exact target revision for the comparison.
+Use clean checkouts with the same dependencies so each game build has its own Vite cache. Run these commands from the repository root containing the replay scripts. The two pinned commits reproduce [the comparison in #439](measurements/README.md). For a new comparison, set `MAIN` and `PR` to the revisions you want to test. Run the replays one at a time on an otherwise idle machine.
 
 ```sh
-MAIN=174c319052738fa3aeeaa448ae0a239e2f39f265
+MAIN=5f811aba547727b214680a4b9aa2d5fd2398436f
+PR=7ccea71c3a07f9d3be878e9fcaf5d58f9454a4ac
 git worktree add --detach ../reference "$MAIN"
+git worktree add --detach ../candidate "$PR"
 (cd ../reference && npm ci)
+(cd ../candidate && npm ci)
 npm ci
-export BASE=../reference CHROME=/usr/bin/chromium
-OUT=/tmp/worker.json ROUNDS=12 node devtool/wasm/worker-replay.mjs
+export BASE=../reference CANDIDATE=../candidate CHROME=/usr/bin/chromium
+OUT=/tmp/worker.json ROUNDS=16 node devtool/wasm/worker-replay.mjs
 for QUALITY in balanced high
 do
   OUT=/tmp/$QUALITY.json QUALITY=$QUALITY ROUNDS=4 TURNS=120 STEPS=8 MOVES=180 node devtool/wasm/campus-replay.mjs
 done
 node devtool/wasm/compare-replay.mjs /tmp/worker.json /tmp/balanced.json /tmp/high.json
+QUALITY=high ROUNDS=51 OUT=/tmp/draw.json node devtool/wasm/draw-replay.mjs
+node devtool/wasm/compare-replay.mjs /tmp/draw.json
 for RENDERER in webgl2 webgpu
 do
-  OUT=/tmp/$RENDERER RENDERER=$RENDERER WIDTH=384 HEIGHT=216 ROUNDS=2 FRAMES=6 QUALITY=balanced node devtool/wasm/frame-replay.mjs
+  OUT=/tmp/$RENDERER RENDERER=$RENDERER STAGES=1 WIDTH=384 HEIGHT=216 ROUNDS=2 FRAMES=6 QUALITY=balanced node devtool/wasm/frame-replay.mjs
   node devtool/wasm/compare-replay.mjs /tmp/$RENDERER/frames.json
 done
 ```
+
+For the software frame configuration in the report, set `SOFTWARE=1` for `frame-replay.mjs`. Omit this setting for a hardware run. The archived WebGL 2 comparison reports six PNG mismatches. The comparison command returns a nonzero status in that case. Run the WebGPU command separately if your shell stops at the first failure.
 
 To separate the effect of Rust from other changes, use a second checkout of **the same PR commit** for `BASE` and set `BASE_WASM=off` on both the campus and worker commands. This forces the reference through the same JS fallback used when WASM is disabled. The names `main` and `pr` in the output always refer to the reference and candidate respectively. Check `heads` and `disableBaseWasm` before interpreting the result. To isolate a packet type, e.g. medium buildings, pass `KINDS=b1` to the worker replay. Its default mix includes `lake,b0,b1,t0,t1`.
 
 - The **worker replay** runs the actual district worker on each revision. The unmeasured preflight compares every returned typed array and serialized metadata. The worker uses a fixed seeded world and warms up on these jobs. The timed sweeps separate CPU inside the worker message handler from elapsed time between sending a single job and receiving the response. This is a serial sum over a batch of jobs, not the game's concurrent loading time.
 - The **campus CPU replay** uses synchronous streaming in a real browser. It includes player input and collision on movement runs, district generation, scene updates, visibility tests and the WebGPU mesh cache against a mock upload queue. It drains independent street and roadside jobs so the workload is comparable. It omits actual rendering, mirror and shadow draws and first-person overlays. `draws` counts candidate meshes, `bytes` counts attempted writes. No FPS or GPU time can be derived from this replay.
+- The **draw replay** takes the production WebGPU traversal and sort functions and supplies them with a WebGL scene from the candidate only. Each place has eight orientations, the benchmark checks material order against the original comparator and times a fresh pair of opaque and transparent lists per iteration. This isolates sort work, excluding scene traversal and drawing. The paired launcher still needs `BASE`.
 - The **frame replay** selects the actual backend, rejects fallback, captures canvases and records draw and triangle counts. The time before returning from render is reported separately from elapsed time through queue completion or WebGL readback. Waiting on every frame prevents normal pipelining. The reciprocal of mean elapsed time is serial throughput, not interactive FPS. Boot includes Vite requests, page initialization and a local transit timetable. The reported WebGPU cache size omits textures, drivers and render targets. It does not estimate total VRAM. On a software-only host, prefix the frame command with `SOFTWARE=1` to opt into SwiftShader. Do not compare those frame rates with hardware numbers.
 - The default locations are Terrace, Lakeshore Path, Bascom Hill, State Street, Lake Mendota and University Avenue. `PLACES=terrace,state` runs a subset. Both checkouts use local assets, the same Madison clock and bus date, fall, clear morning, RT off and the same site coordinates. Motion at the pier follows the deck toward land. The paired scripts record both commit hashes. Keep changes out of both directories until the tests complete.
 - The comparison command checks that both runs are present in every round, that sampled geometry and motion agree, and that captured PNGs have identical bytes. If the PNG encoding differs, compare decoded pixels before drawing conclusions. Keep launch, frame and job times separate. Low sample counts and shared CPUs make tails particularly noisy.
+
+For detailed CPU samples use `CPU_STAGES=1` with the campus replay. This wraps the mock mesh traversal, streaming, campus life, landscaping and roadside passes, and also captures V8 garbage collection intervals. It adds tracing overhead. Keep its results separate from normal runs. `CANDIDATE=/path/to/checkout` selects a different source root from the scripts, so you can rerun a pinned build using a newer diagnostic tool.
+
+Use `CPU_SAMPLES=1` on a separate campus replay to sample the Chromium renderer thread at a requested interval of 500 μs. For each update above 50 ms the JSON records the top eight leaf frames, number of samples and longest unsampled gap. Samples are assigned to updates by matching monotonic clock timestamps. Neither hit counts nor gaps are measurements of exclusive function time. Background work and browser scheduling can change both. This option does not store the full Chromium profile.
+
+### Release startup
+
+Build the reference and candidate in separate clean checkouts with `npm run build`. From this directory's repository root, use the commands below. Omit `SOFTWARE=1` on a hardware graphics adapter. Use `BASE_WASM=off` with a second clean candidate build for the JS comparison.
+
+```sh
+export CHROME=/usr/bin/chromium BASE=/path/to/reference CANDIDATE=/path/to/candidate
+SOFTWARE=1 RENDERER=webgl2 ROUNDS=4 OUT=/tmp/launch.json node devtool/wasm/launch-replay.mjs
+ROUNDS=80 OUT=/tmp/init.json node devtool/wasm/init-replay.mjs
+node devtool/wasm/compare-replay.mjs /tmp/launch.json /tmp/init.json
+```
+
+The release replay waits for the title module at DOMContentLoaded, clicks Play immediately and records the time until the HUD is shown and loading ends. It checks the actual renderer, entry size, canvas dimensions and Rust client activation. This measures an immediate start on a local connection. The initialization replay isolates base64 decoding, decompression and startup of a new client instance. It checks raw bytes before alternating the uncompressed and compressed variants of the exact same binary. It reuses one browser page and V8 may cache compiled code.
+
+### Checking geometry and rendered frames
+
+Run these from the candidate checkout. Install the same dependencies in the separate reference checkout first.
+
+```sh
+BASE=/path/to/main OUT=/tmp/blocks.json.gz node devtool/wasm/block-replay.mjs
+BASE=/path/to/main STAGES=1 RENDERER=webgl2 OUT=/tmp/passes node devtool/wasm/frame-replay.mjs
+node devtool/wasm/pixel-replay.mjs /tmp/passes/frames.json > /tmp/pixels.json
+node devtool/wasm/compare-replay.mjs /tmp/passes/frames.json
+```
+
+The block check hashes the attributes, indices, bounds and street data for each campus building batch at three detail levels. It builds the reference through the original JS building functions so a shared change to both paths on the candidate cannot hide a regression.
+
+`STAGES=1` marks selected rendering passes in both builds. Render thread time includes work inside each pass. GC overlaps are elapsed intervals and can overlap pass timings. Use this diagnostic on both builds together. The pixel script compares decoded RGBA across builds and between repeated runs of each build. It reports the size of differences separately from the pass/fail check, which still requires byte-for-byte identical screenshots.

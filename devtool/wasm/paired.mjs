@@ -8,7 +8,7 @@ import {streetCenter} from '../../src/state-street.js';
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 if(!process.env.BASE)throw Error('Set BASE to a clean main checkout with npm dependencies installed');
-const roots={main:resolve(process.env.BASE),pr:resolve(root)};
+const roots={main:resolve(process.env.BASE),pr:resolve(process.env.CANDIDATE||root)};
 export const mall={id:'state',x:640,z:streetCenter(640),yaw:270,pitch:0};
 // Compare the same source with its JS fallback to distinguish Rust from
 // the static-matrix and buffer reuse changes that also benefit that path.
@@ -48,7 +48,7 @@ export async function open(page,server,renderer,quality,errors,key){
     localStorage.setItem('mendota.v1',JSON.stringify({sound:false}))
   });
   await page.goto(url.href,{waitUntil:'domcontentloaded',timeout:180000});
-  await page.waitForFunction(()=>window.tour?.game?.ready,null,{timeout:600000});
+  await page.waitForFunction(()=>window.tour?.game?.ready,null,{timeout:1200000});
   if(baseline&&await page.evaluate(async()=>{
     const {nativeKernels}=await import('/src/walk-bridge.js');
     return !!nativeKernels()||new URLSearchParams(location.search).get('wasm')!=='off'

@@ -45,6 +45,36 @@ function read(file){
   console.log(file,r.chromium,r.quality||'',r.heads||r.head);
   if(r.disableBaseWasm)console.log('Baseline forced to ?wasm=off');
   console.log('n, mean/p50/p95/p99 in ms, percent change in mean');
+  if(r.kind==='client-init'){
+    assert(Number.isInteger(r.rounds)&&r.rounds>0&&r.runs.length===2*r.rounds);
+    const samples=['raw','packed'].map(key=>Array.from({length:r.rounds},(_,i)=>{
+      const run=r.runs.find(s=>s.key===key&&s.round===i);
+      assert(run?.unpack>=0&&run.ready>=run.unpack&&run.linear>0);
+      assert.equal(run.linear,r.runs[0].linear);
+      return run
+    }));
+    for(const label of ['unpack','ready'])print(label,...samples.map(rows=>rows.map(s=>s[label])));
+    return
+  }
+  if(r.kind==='launch'){
+    assert(Number.isInteger(r.rounds)&&r.rounds>0&&r.runs.length===2*r.rounds);
+    const samples=keys.map(key=>Array.from({length:r.rounds},(_,i)=>{
+      const run=r.runs.find(s=>s.key===key&&s.round===i);
+      assert(run?.title>0&&run.playToHud>0&&Math.abs(run.hud-run.title-run.playToHud)<.00001,'Invalid launch '+key+' '+i);
+      assert.deepEqual(run.canvas,r.runs[0].canvas);
+      assert.equal(run.backend,r.renderer);
+      assert.equal(run.entry.length,1);
+      assert(run.entry[0].encoded>0);
+      const files=Object.entries(r.assets[key]).filter(([name])=>name.startsWith('index-'));
+      assert.equal(files.length,1);
+      assert.equal(run.entry[0].decoded,files[0][1].bytes);
+      if(key==='pr')assert(run.client>0&&run.client<run.hud);
+      else if(r.disableBaseWasm)assert.equal(run.client,undefined);
+      return run
+    }));
+    for(const label of ['title','playToHud','hud'])print(label,...samples.map(rows=>rows.map(s=>s[label])));
+    return
+  }
   if(r.runs){
     let matched=0;
     const mismatches=[];
@@ -98,5 +128,5 @@ function read(file){
     if(js&&wasm)print(row.id,js,wasm)
   }
 }
-if(!process.argv[2])throw Error('Pass paths to campus, worker, frame or kernel replay JSON files');
+if(!process.argv[2])throw Error('Pass paths to initialization, launch, campus, worker, frame or kernel replay JSON files');
 for(const file of process.argv.slice(2))read(file)

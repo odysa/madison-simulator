@@ -1,6 +1,7 @@
 // Test synthetic timestamps without a GPU. Collected GC events can overlap,
 // nest, start outside a pass or refer to a different thread or process.
 import assert from 'node:assert/strict';
+import {slowSamples} from '../devtool/wasm/slow-samples.mjs';
 import {addCpuTimes} from '../devtool/wasm/trace.mjs';
 import {measureFrameStages} from '../devtool/wasm/frame-stages.mjs';
 const traceEvents=[];
@@ -24,4 +25,27 @@ assert.throws(()=>frames(traceEvents.filter((_,i)=>i!==2)),/Missing/);
 assert.throws(()=>frames(traceEvents.map((e,i)=>i===2?{...e,tid:4}:e)),/Missing/);
 assert.throws(()=>frames(traceEvents.map((e,i)=>i===3?{...e,tts:41}:e)),/Missing/);
 assert.throws(()=>frames(traceEvents.map((e,i)=>i===2?{...e,tts:54}:e)),/Overlap/);
-console.log('Verified per-pass CPU timestamps, GC overlap and rejection of invalid traces');
+// A gap between two profile ticks is not time spent in a JS function.
+// Check out-of-order ticks, half-open boundaries, gap-only samples and
+// stripping local paths and URLs before results are written to disk.
+const slow={key:'pr',scenarios:[{id:'state',samples:{pr:[70,50,51]}}]};
+const events={traceEvents:[]};
+for(const [i,a,b] of [[0,10000,80000],[1,90000,140000],[2,150000,201000]]){
+  for(const [name,ts] of [['start',a],['end',b]]){
+    events.traceEvents.push({ph:'I',ts,name:'madverse/'+name+'/state/pr/'+i})
+  }
+}
+const profile={startTime:100,endTime:205000,nodes:[
+  {id:1,callFrame:{url:'http://local/src/batch.js?t=205',functionName:'copy'}},
+  {id:2,callFrame:{url:'wasm://wasm/abcde',functionName:'wasm-function[57]'}}
+],samples:[1,1,2,1,1,1],timeDeltas:[9000,900,12000,-1000,59000,700]};
+slowSamples(events,slow,profile);
+assert.deepEqual(slow.scenarios[0].slow,[
+  {index:0,hits:3,maxGapMs:58,top:[['batch.js copy',2],['(wasm)',1]]},
+  {index:2,hits:0,maxGapMs:51,top:[]}
+]);
+assert.throws(()=>slowSamples(events,slow,{...profile,startTime:10001}),/Out-of-range/);
+assert.throws(()=>slowSamples(events,slow,{...profile,endTime:200500}),/Out-of-range/);
+assert.throws(()=>slowSamples(events,slow,{...profile,samples:[]}),/Missing/);
+assert.throws(()=>slowSamples(events,slow,{...profile,nodes:[]}),/Invalid/);
+console.log('Verified frame CPU timestamps, GC overlap, slow update profiles and rejection of invalid traces');

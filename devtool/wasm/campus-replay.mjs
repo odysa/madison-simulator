@@ -6,6 +6,8 @@ import {cpus} from 'node:os';
 import {writeFileSync} from 'node:fs';
 import {ordered,stats} from './timing.mjs';
 import {addCpuTimes} from './trace.mjs';
+import {startSampler,slowSamples} from './slow-samples.mjs';
+import {instrumentFrame,measureFrameStages} from './frame-stages.mjs';
 import {disableBaseWasm,places,serve,open} from './paired.mjs';
 
 const servers={};
@@ -14,7 +16,9 @@ const quality=process.env.QUALITY||'high',moves=Number(process.env.MOVES||0);
 const tasks=moves?['stream','turn','walk','bike']:['stream','turn'];
 if(!Number.isSafeInteger(moves)||moves<0)throw Error('Invalid move count');
 if(![rounds,turns,steps].every(x=>Number.isSafeInteger(x)&&x>0)||!['high','balanced'].includes(quality))throw Error('Invalid parameters');
-const report={disableBaseWasm,rounds,turns,steps,moves,quality,places,cpu:cpus()[0].model,heads:{},samples:[],summary:{}};
+const diagnostic=process.env.CPU_STAGES==='1';
+const sampled=process.env.CPU_SAMPLES==='1';
+const report={diagnostic,sampled,disableBaseWasm,rounds,turns,steps,moves,quality,places,cpu:cpus()[0].model,heads:{},samples:[],summary:{}};
 let browser;
 try{
   await serve(servers,report.heads);
@@ -25,8 +29,8 @@ try{
     const page=await browser.newPage({viewport:{width:480,height:270},deviceScaleFactor:1});
     const errors=[];
     const coords=await open(page,servers[key],'webgl2',quality,errors,key);
-    await browser.startTracing(page,{categories:['blink.user_timing']});
-    const sample=await page.evaluate(async({turns,steps,moves,tasks,coords,key})=>{
+    await browser.startTracing(page,{categories:diagnostic?['blink.user_timing','v8']:['blink.user_timing']});
+    await page.evaluate(async key=>{
       const {game:g,state}=window.tour;
       const {MeshCache}=await import('/src/native-mesh.js');
       const T=await import('/node_modules/three/build/three.module.js');
@@ -71,6 +75,17 @@ try{
         cache.flush()
       };
       for(const k of ['bike','recumbent','moto','snack','kayak','fishing'])if(g[k])g[k].render=()=>{};
+      window.replayCounts={
+        get bytes(){return bytes},get draws(){return draws},get instances(){return instances},get elements(){return elements},
+        clear(){bytes=draws=instances=elements=0},size:()=>wasm?.memory.buffer.byteLength
+      }
+    },key);
+    // Install after replacing the renderer so the hook times the same work.
+    const passes=diagnostic?await page.evaluate(instrumentFrame,true):null;
+    const finish=sampled?await startSampler(page):null;
+    const sample=await page.evaluate(({turns,steps,moves,tasks,coords,key})=>{
+      const {game:g,state}=window.tour;
+      const counts=window.replayCounts;
       const scenarios=[];
       for(const task of tasks)for(const place of coords){
         const id=task+'-'+place.id,times=[];
@@ -85,9 +100,10 @@ try{
         }else if(task==='turn'){g.relocate(place);g.render(0,{force:true})}
         const startX=state.x,startZ=state.z;
         let distance=0;
-        bytes=draws=instances=elements=0;
+        counts.clear();
         for(let i=0;i<(moving?moves:task==='stream'?steps:turns);i++){
           const suffix='/'+id+'/'+key+'/'+i;
+          if(window.frameDiagnostic)window.frameDiagnostic.suffix=suffix;
           performance.mark('madverse/start'+suffix);
           const start=performance.now();
           if(task==='stream'){
@@ -101,17 +117,23 @@ try{
             state.yaw=yaw+i*(360/turns);g.render(1/60)
           }
           times.push(performance.now()-start);
-          performance.mark('madverse/end'+suffix)
+          performance.mark('madverse/end'+suffix);
+          if(window.frameDiagnostic)window.frameDiagnostic.suffix=null
         }
         if(moving)g.player.keys.clear();
         const travel=moving?{startX,startZ,x:state.x,z:state.z,distance}:undefined;
         if(moving&&(!Number.isFinite(distance)||moves>=60&&distance<1||state.mode!==task))throw Error('Invalid movement '+id);
+        const {bytes,draws,instances,elements}=counts;
         scenarios.push({id,task,bytes,draws,instances,elements,travel,samples:{[key]:times}})
       }
       if(!scenarios.some(s=>s.draws&&s.bytes))throw Error('Missing draw submissions');
-      return {scenarios,quality:g.q,linearBytes:wasm?.memory.buffer.byteLength}
+      return {scenarios,quality:g.q,linearBytes:counts.size()}
     },{coords,steps,turns,moves,tasks,key});
-    addCpuTimes(sample,JSON.parse((await browser.stopTracing()).toString()));
+    const profile=await finish?.();
+    const trace=JSON.parse((await browser.stopTracing()).toString());
+    addCpuTimes(sample,trace);
+    if(profile)slowSamples(trace,{key,scenarios:sample.scenarios},profile);
+    if(diagnostic)measureFrameStages(trace,{key,scenarios:sample.scenarios},passes);
     await page.close();
     if(errors.length||sample.quality!==(quality==='high'?2:1))throw Error('Unexpected runtime '+JSON.stringify([sample.quality,errors]));
     const row={key,round,...sample};

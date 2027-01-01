@@ -114,7 +114,8 @@ async function smoke(browser,backend){
     await page.keyboard.press('Alt+KeyJ');
     assert(!await page.locator('#madison-inspector #command').isVisible());
     if(backend==='webgl2'){
-      assert(await page.evaluate(()=>!!__lightLab.game.perf));
+      assert(await page.evaluate(()=>!__lightLab.game.perf),
+        'A fresh lab session should leave the profiler detached until Shift+P');
       assert(await page.evaluate(()=>!document.querySelector('#madison-inspector').shadowRoot.activeElement));
       await page.keyboard.press('Shift+KeyP');
       await page.waitForSelector('#perf-hud:visible');

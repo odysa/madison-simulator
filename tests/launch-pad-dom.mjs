@@ -12,16 +12,18 @@ try{
   const page=await browser.newPage({hasTouch:true,isMobile:true,deviceScaleFactor:1});
   const problems=[];
   page.on('pageerror',e=>problems.push(e.message));
+  const fflate='/node_modules/three/examples/jsm/libs/fflate.module.js';
   const html=`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
     <link rel="stylesheet" href="/src/hud.css"><link rel="stylesheet" href="/src/fishing.css">
     <style>#hud{position:fixed;inset:0}[hidden]{display:none!important}</style>
-    <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+    <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js",
+      "three/addons/libs/fflate.module.js":"${fflate}"}}</script>
     <body class="playing"><div id="hud"><div id="stick"><div></div></div></div>`;
   await page.route('**/*',route=>{
     const u=new URL(route.request().url()),path=u.pathname;
     if(u.origin!=='http://campus.test')return route.abort();
     if(path==='/')return route.fulfill({body:html,contentType:'text/html'});
-    if(!/^\/(src|node_modules\/three\/build)\/[a-z0-9.-]+\.(js|css|json)$/i.test(path))return route.abort();
+    if(path!==fflate&&!/^\/(src|node_modules\/three\/build)\/[a-z0-9.-]+\.(js|css|json)$/i.test(path))return route.abort();
     const file=fileURLToPath(new URL('..'+path,import.meta.url));
     return route.fulfill({path:file,contentType:path.endsWith('.json')?'application/json':path.endsWith('.css')?'text/css':'text/javascript'})
   });

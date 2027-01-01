@@ -27,7 +27,7 @@ export function meshKernel(wasm,a,cut){
   let flags=(uv?1:0)|(layer?2:0),ns=0,ts=0,hs=0;
   if(cut)flags|=128;
   else{
-    if(a.enclosure||a.signSide||a.flow||a.trail||a.spray||a.sampleAt||a.axis||a.spot)return;
+    if(a.skinIndex||a.skinWeight||a.enclosure||a.signSide||a.flow||a.trail||a.spray||a.sampleAt||a.axis||a.spot)return;
     ns=scale(normal,3,n);ts=scale(t,t?.itemSize,n);hs=scale(h,h?.itemSize,n);
     if(ns<0||ts<0||hs<0||t&&(t.itemSize!==3&&t.itemSize!==4)||h&&(h.itemSize<1||h.itemSize>3))return;
     flags|=(t?.itemSize||0)<<2|(h?.itemSize||0)<<5;

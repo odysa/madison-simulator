@@ -21,7 +21,7 @@ let count=0,vertices=0;
 function verify(g,native=true){
   for(const cut of [false,true]){
     const js=packVertices(g,cut,null),out=packVertices(g,cut,wasm);
-    assert.equal(out.buffer===wasm.memory.buffer,native);
+    assert.equal(out.buffer===wasm.memory.buffer,cut&&native==='cut'||native===true);
     const a=bytes(js),b=bytes(out);
     if(!a.equals(b)){
       const i=a.findIndex((v,k)=>v!==b[k]);
@@ -54,5 +54,10 @@ g.deleteAttribute('normal');g.deleteAttribute('hinge');g.deleteAttribute('uv');g
 verify(g);
 g.setAttribute('heightDelta',new T.BufferAttribute(Float32Array.from({length:n},(_,i)=>values[i%values.length]),1));
 verify(g);
+// Standard Three.js skin indices may use 16-bit IDs and float weights.
+// Let the JS eye pass pack those, without disabling the lean shadow path.
+g.setAttribute('skinIndex',new T.BufferAttribute(Uint16Array.from({length:n*4},(_,i)=>i%16),4));
+g.setAttribute('skinWeight',new T.BufferAttribute(new Float32Array(n*4).fill(.25),4));
+verify(g,'cut');
 verify(new T.BoxGeometry(),false);
 console.log({count,vertices});

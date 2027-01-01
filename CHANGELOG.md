@@ -32,6 +32,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 
 ### Fixed
 - **Production bus shader crash on teleport (`src/bus-paint.js`):** Replaced comment and indentation-sensitive shader patch anchors (`// The convex hull`, indented `gl_FragColor=`) that were stripped by Vite's `compactShaders()` plugin in production builds.
+- On phones, opening and boarding the Hot Dog Mobile keeps the door and seat buttons visible. Drivers can see the open-door speed limit on the button (#508).
 - **WebGPU shadows (#497)** now start with a valid texture size before the browser reports the GPU limit.
 - **College Library on WebGPU (#460):** The sofa pattern, striped carpet, blinds, shiny columns and plain painted walls look the same as on WebGL 2. Street trees outside the Media Lab are no longer blurred, and the stair doors on the first floor have their numbers. Every indoor place now keeps its brightness when the light outside changes.
 - **Motorcycles, figures and the library on WebGPU:** The five motorcycles have their stripes, lettering and lamps again, riders and walkers no longer tear apart away from the middle of the map, and the second floor of College Library has its room signs, carpet, pierced chair backs and clear glass back.

@@ -249,8 +249,9 @@ const flash=$('#toast'),hint=$('#hint');
 function toast(text,duration=2450,symbol=''){
   clearTimeout(toastTimer);flash.textContent=text;
   if(symbol)flash.insertAdjacentHTML('afterbegin',icon(symbol,19));
-  flash.classList.add('visible');
-  toastTimer=setTimeout(()=>flash.classList.remove('visible'),duration)
+  // A zero-duration status stays available to screen readers without covering controls.
+  flash.classList.toggle('visible',duration>0);
+  if(duration>0)toastTimer=setTimeout(()=>flash.classList.remove('visible'),duration)
 }
 function hintOff(){clearTimeout(hintTimer);hint.classList.remove('visible')}
 function activity(){
@@ -753,13 +754,14 @@ hotdogDoorBtn.hidden=true;
 hotdogDoorBtn.innerHTML=icon('DoorOpen')+'<span>Open Door</span><small>Open</small><kbd>Z</kbd>';
 hotdogDoorBtn.addEventListener('click',()=>toggleHotdogDoor());
 
+const compactHotdog=matchMedia('(pointer:coarse), (max-width:780px), (max-height:540px)');
 function toggleHotdogDoor(){
   if(view!=='game'||flying()||!game?.hotdog)return false;
   const pose=game.hotdog.pose;
   if(state.mode!=='hotdog'&&(game.interior||dist(state.x,state.z,pose.x,pose.z)>5.5))return false;
   const open=game.hotdog.toggleDoor();
   activity();game.force=true;telemetry(true);
-  toast(open?'Gullwing door opened · slow speed until closed':'Gullwing door closed',2000,'DoorOpen');
+  toast(open?'Gullwing door opened · slow speed until closed':'Gullwing door closed',compactHotdog.matches?0:2000,'DoorOpen');
   return true;
 }
 function honkHotdog(){
@@ -794,7 +796,7 @@ function boardHotdog(){
   const role=nearHotdog();
   if(view!=='game'||!role)return false;
   if(!game.hotdog.doorOpen){
-    toast('Open the gullwing door first (Z)',2200,'DoorOpen');
+    toast(isTouch?'Open the gullwing door first':'Open the gullwing door first (Z)',compactHotdog.matches?0:2200,'DoorOpen');
     return false;
   }
   const pose=game.hotdog.pose;
@@ -807,6 +809,10 @@ function boardHotdog(){
   player.hotdogView=role==='driver'?'third':'first';
   mode('hotdog');
   game.force=true;
+  if(compactHotdog.matches){
+    toast(role==='driver'?'Driving the Hot Dog Mobile. Close the door to go faster.':'Riding as Passenger',0);
+    return true
+  }
   const hintView=!isTouch&&!viewHinted&&!linkedMode;
   if(hintView)viewHinted=true;
   toast(role==='driver'
@@ -1283,8 +1289,11 @@ function telemetry(start=false){
   hotdogDoorBtn.hidden=!hdDoorAvailable;
   if(hdDoorAvailable){
     const dLabel=hotdogDoorBtn.querySelector('span'),dShort=hotdogDoorBtn.querySelector('small');
-    if(dLabel)dLabel.textContent=game.hotdog.doorOpen?'Close Door':'Open Door';
-    if(dShort)dShort.textContent=game.hotdog.doorOpen?'Close':'Open';
+    const limited=state.mode==='hotdog'&&player.hotdogSeat===0&&compactHotdog.matches;
+    const label=game.hotdog.doorOpen?(limited?'Close · 8 mph limit':'Close Door'):'Open Door';
+    const short=game.hotdog.doorOpen?'Close':'Open';
+    if(dLabel&&dLabel.textContent!==label)dLabel.textContent=label;
+    if(dShort&&dShort.textContent!==short)dShort.textContent=short;
   }
   hotdogBtn.hidden=!(hdRole&&game.hotdog?.doorOpen);
   if(hdRole&&game.hotdog?.doorOpen){

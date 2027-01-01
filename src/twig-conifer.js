@@ -36,7 +36,8 @@ export function fin(batch,root,U,V,F,len,breadth,roll,tone,droop=.22){
 // Natural-scale 3D pine-needle fascicle tufts along the bough.
 // Each needle is a slender 10-18 cm tapered 3D blade (tile 35.25) that fades
 // in smoothly via alpha-to-coverage as the viewer approaches 32 -> 18 m.
-function fascicles(batch,root,U,x,y,len,breadth,tone,seed){
+export function fascicles(batch,root,U,x,y,len,breadth,tone,seed){
+  if(batch.tuft)return batch.tuft(root,U,x,y,len,breadth,tone,seed);
   const r=random(seed);
   const whorls=3;
   for(let w=0;w<whorls;w++){

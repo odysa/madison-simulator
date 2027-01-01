@@ -40,9 +40,9 @@ self.onmessage=({data})=>{
   }
   let packet;
   try{
-    const native=data.kind==='b'&&(data.lod===0||panels)||sprays&&data.kind==='t'&&data.lod===1;
+    const native=data.kind==='b'&&(data.lod===0||panels)||sprays&&data.kind==='t'&&data.lod<2;
     const api=native?kernels():undefined;
-    packet=districtPacket(data,world,transfer,api,panels)
+    packet=districtPacket(data,world,transfer,api,panels,terrain?.refresh)
   }finally{
     // Building or tree geometry may grow the same linear memory that owns the survey.
     terrain?.refresh()

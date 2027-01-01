@@ -455,14 +455,14 @@ export function stand(trees,world,light,lod,collect=null,wasm){
   const g=new T.Group();
   // Reserve a typical broadleaf's vertex count. Taller specimens or
   // especially dense stands grow these buffers as the sprays are added.
-  const sprays=lod===1?sprayBatch(wasm,trees.length):null;
+  const sprays=sprayBatch(wasm,trees.length,lod===0);
   const crown=sprays??(lod===0?new Batch():new StandBatch(trees.length*1224));
   const trunk=lod===0?new Batch():new StandBatch(trees.length*492);
   for(const t of trees){
     const ground=world.altitude(t[0],t[1]);
     if(t[3])conifer(t,ground,lod,trunk,crown,world,identity(t));
     else {
-      const tips=[],traits=identity(t),first=sprays?0:crown.tile.length;
+      const tips=[],traits=identity(t),first=crown.tile.length,command=sprays?.count;
       const quality=light.u?.highQuality?.value??0;
       // A small spreading maple can put its entire crown in the
       // close-up range. Keep the individual leaves on outer tips and
@@ -471,7 +471,10 @@ export function stand(trees,world,light,lod,collect=null,wasm){
       hardwood(t,ground,lod,trunk,crown,traits,tips,world,layered);
       if(!sprays)fitProjections(crown,first);
       if(lod===0){
-        if(layered)enrollLaterals(crown,tips,first,ground);
+        if(layered){
+          if(sprays)sprays.laterals(tips,command,first,ground);
+          else enrollLaterals(crown,tips,first,ground)
+        }
         else if(t.crownScale)youngTip(t,tips,world);
         if(collect)collect(t,traits.species,tips);
         else registerTree(g,t,traits.species,tips,light)
@@ -479,7 +482,7 @@ export function stand(trees,world,light,lod,collect=null,wasm){
     }
   }
   if(sprays?sprays.count:crown.idx.length){
-    const geo=sprays?(sprays.expand()??sprays.replay(new StandBatch(trees.length*1224))):crown.geometry();
+    const geo=sprays?(sprays.expand()??sprays.replay(lod===0?new Batch():new StandBatch(trees.length*1224))):crown.geometry();
     const obj=new T.Mesh(geo,light.plants);
     obj.layers.enable(1);
     if(lod===0)g.userData.folds=obj.geometry.getAttribute('position');

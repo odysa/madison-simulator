@@ -229,9 +229,9 @@ export class WorldStream{
       node=lod===0?subdivide(block,26,nativeKernels()):block;
       compactBlock(node,nativeKernels('panels'))
     }else{
-      const chunks=standGroups(items,lod);
-      node=chunks?groupStands(Array.from(chunks,list=>stand(list,w,l,lod))):
-        stand(items,w,l,lod,null,lod===1?nativeKernels('sprays'):null)
+      const chunks=standGroups(items,lod),sprays=nativeKernels('sprays');
+      node=chunks?groupStands(Array.from(chunks,list=>stand(list,w,l,lod,null,sprays))):
+        stand(items,w,l,lod,null,sprays)
     }
     if(outgoing&&kind==='b')this.apertures.delete(id);
     if(kind==='b'&&lod===0&&node){

@@ -90,6 +90,32 @@ try{
       }
       return d
     }
+    if(include('atlas')){
+      const {atlasKernel,atlasAlpha}=await import('/src/atlas-kernel.js');
+      const kernel=atlasKernel();
+      if(!kernel)throw Error('SIMD unavailable');
+      const {packSheets}=await import('/src/atlas-pixels.js');
+      for(const compact of [true,false]){
+        const size=compact?256:512;
+        const image=await getImage('canopy',compact);
+        const canvas=document.createElement('canvas');
+        canvas.width=image.width;canvas.height=image.height;
+        const ctx=canvas.getContext('2d',{willReadFrequently:true});
+        ctx.drawImage(image,0,0);
+        const pixels=ctx.getImageData(0,0,image.width,image.height).data;
+        const copy=pixels.slice();
+        const alpha=api=>{copy.set(pixels);atlasAlpha(copy,api)};
+        alpha(null);
+        const bytes=copy.slice();
+        alpha(kernel);
+        equal(copy,bytes,'atlas');
+        run('alpha-'+size,()=>alpha(null),()=>alpha(kernel),{pixels:pixels.length/4});
+        const pack=[false,true].map(api=>packSheets(size,document.createElement('canvas'),'colors',api));
+        for(const x of pack)x.copy(image,4);
+        equal(pack[0].data.pixels,pack[1].data.pixels,'canopy');
+        run('canopy-sheet-'+size,()=>pack[0].copy(image,4),()=>pack[1].copy(image,4),{pixels:pixels.length/4})
+      }
+    }
     if(include('lighting')){
       const {loadLighting}=await import('/src/irradiance.js');
       const {reflectionGrid,facadeGrid}=await import('/src/landmark-reflections.js');
@@ -179,7 +205,7 @@ try{
         }
       }
     }
-    if(include('ground')||include('grass')||include('sprays')||include('panels')||include('mesh')||include('terrain')){
+    if(include('ground')||include('grass')||include('sprays')||include('panels')||include('mesh')||include('terrain')||include('near')||include('shadows')){
       const world=await readCampus();
       world.texturedShore=true;
       const light={u:{},plants:new T.MeshBasicMaterial(),solid:new T.MeshBasicMaterial()};
@@ -215,13 +241,42 @@ try{
         };
         run('terrain-morph',()=>morph(null),()=>morph(wasm),{tiles:cells.length*3})
       }
-      if(include('panels')||include('mesh')){
+      if(include('panels')||include('mesh')||include('shadows')){
         const {blocksFor}=await import('/src/arrival-blocks.js');
         const {blocks}=blocksFor(world);
         // Include a hand-edited block as well as dense and ordinary blocks.
         // Keep subdivision on the same path on both sides of this comparison.
         const sample=[[0,0],[384,256],[640,384],[128,128],[-128,0],[-256,128],[-512,128],[128,384]];
         const groups=sample.map(([x,z])=>blocks.get(x,z)).filter(items=>items.length);
+        if(include('shadows')){
+          const {blockBatch}=await import('/src/architecture.js');
+          const {compactBlock}=await import('/src/district-packets.js');
+          const {subdivide}=await import('/src/partitions.js');
+          const {bindShadowProxies}=await import('/src/shadow-proxy.js');
+          const blocks=[];
+          for(const group of groups){
+            const batch=blockBatch(group,world,0,null);
+            if(!batch.idx.length)continue;
+            const parts=subdivide(batch.mesh(light.solid),26);
+            compactBlock(parts);blocks.push(parts.isMesh?[parts]:parts.children)
+          }
+          const build=api=>{
+            const output=[];
+            for(const parts of blocks){
+              const root=new T.Group();
+              for(const {geometry} of parts){
+                const g=new T.BufferGeometry();g.attributes=geometry.attributes;g.index=geometry.index.clone();
+                const obj=new T.Mesh(g,light.solid);root.add(obj)
+              }
+              bindShadowProxies(root,api);
+              for(const o of root.children)output.push(o.geometry.index.array,o.userData.shadowProxy?.index.array||[])
+            }
+            return output
+          };
+          const a=build(null),b=build(wasm);
+          for(const [i,x] of a.entries())if(x.length||b[i].length)equal(x,b[i],'casters');
+          run('shadows',()=>build(null),()=>build(wasm),{blocks:blocks.length,cells:a.length/2})
+        }
         if(include('mesh')){
           const {blockBatch}=await import('/src/architecture.js');
           const {registerGlazing}=await import('/src/building-glazing.js');
@@ -260,7 +315,7 @@ try{
           run('panels-'+lod,()=>batch(false),()=>batch(true),{blocks:groups.length,pages})
         }
       }
-      if(include('sprays')){
+      if(include('sprays')||include('near')){
         const grid=new Grid(48);
         for(const t of world.trees)grid.insert(t,t[0],t[1]);
         const groups=[...grid.cells.values()];
@@ -272,6 +327,20 @@ try{
           if(!pool.length)throw Error('No tree stands for '+name);
           const size=Math.min(pool.length,6);
           const sample=Array.from({length:size},(_,i)=>pool[Math.floor(i*pool.length/size)]);
+          if(include('near')){
+            const batch=api=>{
+              const buffers=[];
+              for(const items of sample)districtPacket({kind:'t',lod:0,quality:1,items},world,buffers,api);
+              return buffers
+            };
+            let calls=0;
+            const api={...wasm,spray_near(slope){calls++;return wasm.spray_near(slope)}};
+            const a=batch(null),b=batch(api);
+            if(!calls||a.length!==b.length)throw Error('Close stand fallback');
+            for(const [i,x] of a.entries())equal(new Uint8Array(x),new Uint8Array(b[i]),'close trees');
+            run('near-'+name,()=>batch(null),()=>batch(wasm),{trees:sample.flat().length,cells:sample.length})
+          }
+          if(!include('sprays'))continue;
           const build=(trees,api)=>stand(trees,world,light,1,null,api);
           calls.spray_mesh=0;
           for(const trees of sample){

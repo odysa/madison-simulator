@@ -231,11 +231,16 @@ function unpackStand(packet,l,lod){
   }
   return node
 }
-export function districtPacket({kind,lod,items,quality},w,transfer,wasm,panels=true){
+export function districtPacket({kind,lod,items,quality},w,transfer,wasm,panels=true,refresh){
   if(kind==='b')return packBlock(items,w,lod,transfer,wasm,panels);
   const groups=standGroups(items,lod);
   const sections=[];
-  for(const list of groups||[items])sections.push(packTrees(list,w,lod,quality,transfer,wasm));
+  for(const list of groups||[items]){
+    // One close cell can contain multiple 16 m sections. An allocation
+    // in any previous section can invalidate the worker's survey view.
+    if(sections.length)refresh?.();
+    sections.push(packTrees(list,w,lod,quality,transfer,wasm))
+  }
   return {sections,grouped:!!groups}
 }
 export function drawDistrict(job,packet,w,light){

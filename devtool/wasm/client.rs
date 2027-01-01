@@ -18,3 +18,4 @@ mod terrain_lod;
 mod illumination;
 mod blocks;
 mod shadows;
+mod random;

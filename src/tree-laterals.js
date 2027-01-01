@@ -53,6 +53,10 @@ export function leader(wood,crown,neck,angle,seed,species,floor,tone,live){
     const corner=(pt,s,h)=>plus(plus(pt,half,s*width),normal,h*l);
     const left=unit(plus(normal,half,-.2)),right=unit(plus(normal,half,.24));
     const [u,v]=insertion(tile);
+    if(crown.lateral){
+      crown.lateral([corner(root,-2*u,0),corner(root,2-2*u,0),corner(tip,1,-.141),corner(tip,-1,.081)],left,right,col,v,tex);
+      continue
+    }
     crown.v(corner(root,-2*u,0),left,col,0,v,tex);
     crown.v(corner(root,2-2*u,0),right,col,1,v,tex);
     crown.v(corner(tip,1,-.141),right,col,1,1,tex);

@@ -21,3 +21,4 @@ mod shadows;
 mod random;
 mod roadway;
 mod partition;
+mod litter;

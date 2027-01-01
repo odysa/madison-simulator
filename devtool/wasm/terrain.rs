@@ -3,7 +3,7 @@
 use std::cell::RefCell;
 
 #[derive(Default)]
-struct Terrain {
+pub(super) struct Terrain {
     height: Vec<i16>,
     bounds: [i32; 4],
     stride: usize,
@@ -15,7 +15,7 @@ struct Terrain {
     clip: bool,
 }
 
-thread_local! { static GROUND: RefCell<Terrain> = RefCell::default(); }
+thread_local! { pub(super) static GROUND: RefCell<Terrain> = RefCell::default(); }
 
 #[no_mangle]
 pub extern "C" fn terrain_grid(w: i32, n: i32, e: i32, s: i32) -> *mut i16 {
@@ -43,7 +43,7 @@ pub extern "C" fn terrain_origin(w: i32, n: i32, e: i32, s: i32) {
 
 impl Terrain {
     #[inline(always)]
-    fn sample(&self, x: f64, z: f64) -> f64 {
+    pub(super) fn sample(&self, x: f64, z: f64) -> f64 {
         let [a, b, c, d] = self.bounds;
         let u = (x.clamp(a as f64, c as f64 - 0.01) - a as f64) * 0.5;
         let v = (z.clamp(b as f64, d as f64 - 0.01) - b as f64) * 0.5;

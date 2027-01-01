@@ -125,6 +125,37 @@ try{
         run('props',()=>build(null),()=>build(wasm),{cells:groups.length})
       }
     }
+    if(include('litter')){
+      const {leafSquare}=await import('/src/landscape.js');
+      const world=await readCampus(),fall={blade:new T.MeshBasicMaterial(),shadow:new T.MeshBasicMaterial()};
+      const cells=new Set();
+      for(let i=0;i<world.trees.length;i+=433){
+        const [x,z]=world.trees[i];
+        cells.add([16*Math.floor(x/16),16*Math.floor(z/16)].join(','))
+      }
+      for(const [x,z] of [[-704,-112],[-496,-64],[-240,112],[0,0],[256,240]])cells.add([x,z].join(','));
+      const patch=(x,z,layer,parent,api)=>{
+        const obj=leafSquare(world,x,z,layer===1?16:8,layer,2,fall,parent,api);
+        if(!obj)return new Float32Array(0);
+        const g=obj.children[0].geometry;
+        const data=g.attributes.leafOrigin.data.array;
+        g.dispose();
+        return data
+      };
+      const loose=[...cells].map(k=>k.split(',').map(Number)),dense=[];
+      for(const [x,z] of loose){
+        const older=patch(x,z,1,null,null);
+        for(const a of [x,x+8])for(const b of [z,z+8])dense.push([a,b,older])
+      }
+      for(const [id,layer,groups] of [['litter',1,loose],['pockets',3,dense]]){
+        const build=api=>groups.map(([x,z,parent])=>patch(x,z,layer,parent,api));
+        let used=0;
+        const a=build(null),b=build({...wasm,litter_build(...args){used++;return wasm.litter_build(...args)}});
+        if(used<groups.length*.7)throw Error('Litter fallback');
+        a.forEach((v,i)=>equal(v,b[i],id));
+        run(id,()=>build(null),()=>build(wasm),{cells:groups.length,used,leaves:a.reduce((n,p)=>n+p.length/16,0)})
+      }
+    }
     if(include('grass-field')){
       if(!wasm.lawn_field)throw Error('Missing lawn field');
       equal(grassBands(null),grassBands(wasm),'grass field');

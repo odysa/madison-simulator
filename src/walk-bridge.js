@@ -47,6 +47,7 @@ const enabled={
   lighting:options.get('lightingWasm')!=='off',
   reflections:options.get('reflectionsWasm')!=='off',
   shadows:options.get('shadowWasm')!=='off',
+  litter:options.get('litterWasm')!=='off',
   roads:options.get('roadWasm')!=='off',
   props:options.get('propWasm')!=='off',
   mesh:options.get('meshWasm')!=='off',

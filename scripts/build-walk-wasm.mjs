@@ -8,7 +8,7 @@ const bytes=execFileSync('rustc',['--edition=2021','--crate-type=cdylib','--targ
   '-Ctarget-feature=-simd128','-Dwarnings','client.rs','-o','-'],{cwd:new URL('../devtool/wasm/',import.meta.url)});
 const module=new WebAssembly.Module(bytes);
 for(const {module:ns,name,kind} of WebAssembly.Module.imports(module)){
-  const allowed=ns==='math'&&['hypot','sin','cos','atan2'].includes(name)||ns==='vectors'&&name==='len3';
+  const allowed=ns==='math'&&['hypot','sin','cos','atan2','pow'].includes(name)||ns==='vectors'&&name==='len3';
   if(!allowed||kind!=='function')throw Error('Unexpected WASM dependency '+ns+'.'+name)
 }
 writeFileSync(new URL('../src/walk-binary.js',import.meta.url),

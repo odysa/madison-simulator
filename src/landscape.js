@@ -11,6 +11,7 @@ import {LawnGround} from './lawn-ground.js';
 import {GroundView,patchView} from './ground-view.js';
 import {riverbank,pathLeaves} from './understory.js';
 import {bough} from './botany.js';
+import {collectLitter} from './litter-kernel.js';
 import {Litter,fallMaterial,leafPockets} from './leaf-fall.js';
 import {identity} from './foliage.js';
 import {WalkDrains,gutterDrifts} from './walk-drain.js';
@@ -58,11 +59,73 @@ function bed(b,w,x,z,r,scale){
   plant(b,x,y,z,h,h*(kind===41?1.39:1.025),kind,c,r,kind===41?4:3)
 }
 function square(w,light,x,z,size,layer,q,turf,fall,parent){
+  if(layer===1||layer===3)return leafSquare(w,x,z,size,layer,q,fall,parent,nativeKernels('litter'));
   const seed=6719*x+15373*z;
   const r=random(seed+layer*772);
   if(layer===2)return colorGrass(meadow(w,turf,x,z,size,q,r),nativeKernels('lawn'));
-  const ground=layer===0?null:new Litter(x,z,size,parent);
-  const trees=layer===0?null:w.treesGrid.near(x+size*.5,z+size*.5,size*.5+12);
+  const bush=new Batch();
+  if(q===2)bush.roots=[];
+  riverbank(w,bush,x,z);
+  // Planted borders are sampled in the actual mapped garden outlines.
+  for(const p of w.gardensGrid.get(x,z)){
+    const [x0,z0,x1,z1]=bbox(p);
+    if(x1<x||z1<z||x0>=x+size||z0>=z+size)continue;
+    const step=(x1-x0)*(z1-z0)>240?.842:.609;
+    for(let i=Math.max(x,x0);i<Math.min(x+size,x1);i+=step)for(let j=Math.max(z,z0);j<Math.min(z+size,z1);j+=step){
+      const u=i+r()*step,v=j+r()*step;
+      if(isShore(u,v)||!contains(p,u,v)||w.roadway(u,v)||w.collide(u,v,.035))continue;
+      bed(bush,w,u,v,r,1.14)
+    }
+  }
+  for(const [type,p] of w.wallsGrid.get(x,z)){
+    if(type!==2)continue;
+    for(let i=2;i<p.length;i+=2){
+      const X=p[i]-p[i-2],Z=p[i+1]-p[i-1],n=Math.ceil(Math.hypot(X,Z)/.61);
+      for(let k=0;k<n;k++){
+        const u=p[i-2]+X*k/n,v=p[i-1]+Z*k/n;
+        if(u<x||v<z||u>=x+size||v>=z+size)continue;
+        plant(bush,u,w.altitude(u,v),v,.973+r()*.252,1.27,41,0xc4d4b2,r)
+      }
+    }
+  }
+  const covers=w.areasGrid.get(x,z).filter(a=>a[0]===6);
+  // The paths wind between open stretches and patches of woodland.
+  for(let i=0;i<(w.texturedShore?14:45);i++){
+    const u=x+size*r(),v=z+size*r(),y=w.altitude(u,v);
+    const shore=u< -35&&v<36&&y<2.36;
+    const outdoors=covers.some(([,p])=>inPolygon(p,u,v));
+    if(!(shore||outdoors)||y<.29||!w.onLawn(u,v))continue;
+    const hedge=r()<.34,straw=shore&&!w.texturedShore&&r()<.286;
+    const H=(.156+r()**1.46*.61)*(hedge?1.42:1);
+    const co=hedge?0xd5b892:straw?0xd2b58e:0xb9b574;
+    const n=3+Math.ceil(r()*5);
+    for(let j=0;j<n;j++){
+      const rho=r()*1.02,ang=r()*TAU,X=u+Math.sin(ang)*rho,Z=v+Math.cos(ang)*rho;
+      if(!w.onLawn(X,Z)||w.floor(X,Z)<.26)continue;
+      const h=H*(1.-rho*.647);
+      plant(bush,X,w.altitude(X,Z)-h*.137,Z,h*1.16,h*(hedge?1.65:.89),hedge?41:straw?43:40,shade(co,.73+.44*r()),r,hedge?3:2)
+    }
+  }
+  if(!bush.idx.length&&!bush.roots)return null;
+  const g=new T.Group();
+  if(bush.idx.length){
+    const m=bush.mesh(light.plants,true);
+    m.userData.depth=light.plantDepth;g.add(m)
+  }
+  if(bush.roots)groundcover(g,bush.roots,w,x,z,size,turf,seed);
+  return g.children.length?g:null
+}
+
+export function leafSquare(w,x,z,size,layer,q,fall,parent,wasm){
+  const seed=6719*x+15373*z+layer*772,r=random(seed);
+  const native=collectLitter(wasm,w,x,z,size,parent);
+  const ground=native??new Litter(x,z,size,parent);
+  const draw=()=>{
+    if(!native)return ground.draw(fall,x,z,size,q);
+    const result=native.finish();
+    return result?result.draw(fall,x,z,size,q):leafSquare(w,x,z,size,layer,q,fall,parent,null)
+  };
+  const trees=w.treesGrid.near(x+size*.5,z+size*.5,size*.5+12);
   if(layer===3){
     const species=new Map();
     // leafPockets seeds extend 2 m beyond a cell. Cover can only
@@ -79,66 +142,16 @@ function square(w,light,x,z,size,layer,q,turf,fall,parent){
       if(t&&!species.has(t))species.set(t,identity(t).species);
       ground.add(w,u,v,a,width,col,species.get(t),true)
     });
-    return ground.draw(fall,x,z,size,q)
-  }
-  if(layer===0){
-    const bush=new Batch();
-    if(q===2)bush.roots=[];
-    riverbank(w,bush,x,z);
-    // Planted borders are sampled in the actual mapped garden outlines.
-    for(const p of w.gardensGrid.get(x,z)){
-      const [x0,z0,x1,z1]=bbox(p);
-      if(x1<x||z1<z||x0>=x+size||z0>=z+size)continue;
-      const step=(x1-x0)*(z1-z0)>240?.842:.609;
-      for(let i=Math.max(x,x0);i<Math.min(x+size,x1);i+=step)for(let j=Math.max(z,z0);j<Math.min(z+size,z1);j+=step){
-        const u=i+r()*step,v=j+r()*step;
-        if(isShore(u,v)||!contains(p,u,v)||w.roadway(u,v)||w.collide(u,v,.035))continue;
-        bed(bush,w,u,v,r,1.14)
-      }
-    }
-    for(const [type,p] of w.wallsGrid.get(x,z)){
-      if(type!==2)continue;
-      for(let i=2;i<p.length;i+=2){
-        const X=p[i]-p[i-2],Z=p[i+1]-p[i-1],n=Math.ceil(Math.hypot(X,Z)/.61);
-        for(let k=0;k<n;k++){
-          const u=p[i-2]+X*k/n,v=p[i-1]+Z*k/n;
-          if(u<x||v<z||u>=x+size||v>=z+size)continue;
-          plant(bush,u,w.altitude(u,v),v,.973+r()*.252,1.27,41,0xc4d4b2,r)
-        }
-      }
-    }
-    const covers=w.areasGrid.get(x,z).filter(a=>a[0]===6);
-    // The paths wind between open stretches and patches of woodland.
-    for(let i=0;i<(w.texturedShore?14:45);i++){
-      const u=x+size*r(),v=z+size*r(),y=w.altitude(u,v);
-      const shore=u< -35&&v<36&&y<2.36;
-      const outdoors=covers.some(([,p])=>inPolygon(p,u,v));
-      if(!(shore||outdoors)||y<.29||!w.onLawn(u,v))continue;
-      const hedge=r()<.34,straw=shore&&!w.texturedShore&&r()<.286;
-      const H=(.156+r()**1.46*.61)*(hedge?1.42:1);
-      const co=hedge?0xd5b892:straw?0xd2b58e:0xb9b574;
-      const n=3+Math.ceil(r()*5);
-      for(let j=0;j<n;j++){
-        const rho=r()*1.02,ang=r()*TAU,X=u+Math.sin(ang)*rho,Z=v+Math.cos(ang)*rho;
-        if(!w.onLawn(X,Z)||w.floor(X,Z)<.26)continue;
-        const h=H*(1.-rho*.647);
-        plant(bush,X,w.altitude(X,Z)-h*.137,Z,h*1.16,h*(hedge?1.65:.89),hedge?41:straw?43:40,shade(co,.73+.44*r()),r,hedge?3:2)
-      }
-    }
-    if(!bush.idx.length&&!bush.roots)return null;
-    const g=new T.Group();
-    if(bush.idx.length){
-      const m=bush.mesh(light.plants,true);
-      m.userData.depth=light.plantDepth;g.add(m)
-    }
-    if(bush.roots)groundcover(g,bush.roots,w,x,z,size,turf,seed);
-    return g.children.length?g:null
+    return draw()
   }
   if(layer===1){
     pathLeaves(w,x,z,size,q,(u,v)=>{
       const color=shade(randColor(litter,r),.539+r()*.493);
       ground.add(w,u,v,r()*TAU,.059+r()*.102,color);
     });
+    // Each path leaf consumes four draws from the cell seed. Gutter
+    // leaves have their own generator and never advance this sequence.
+    if(native)native.seed=seed+4*native.count*0x6d2b79f5;
     gutterDrifts(w,x,z,size,q,(u,v,a,width,c)=>ground.add(w,u,v,a,width,c));
     // A light scattering of curled leaves with heavier drifts under crowns.
     for(const t of trees){
@@ -149,11 +162,12 @@ function square(w,light,x,z,size,layer,q,turf,fall,parent){
       const radius=t.crownScale ? .86 : Math.min(11,.586*h);
       const shift=h*.079,center=a-shift,reach=radius*1.035;
       if(center+reach<x||center-reach>x+size||c+reach<z||c-reach>z+size)continue;
-      const k=random(t.id*742+983),species=identity(t).species;
+      const species=identity(t).species;
       // A few leaves caught in each small well. Isolate their seed
       // so surrounding scatter and mature trees retain their colors.
       const n=t.crownScale?4:q===2?627:q===1?462:306;
-      const sample=t.crownScale?random(t.id*742+984):r;
+      if(native){native.tree(a,c,radius,shift,t.id,species,n,!!t.crownScale);continue}
+      const k=random(t.id*742+983),sample=t.crownScale?random(t.id*742+984):r;
       for(let i=0;i<n;i++){
         const angle=k()*TAU,l=radius*(.034+Math.pow(k(),.692));
         const u=a+Math.sin(angle)*l-shift,v=c+Math.cos(angle)*l;
@@ -161,13 +175,13 @@ function square(w,light,x,z,size,layer,q,turf,fall,parent){
         ground.add(w,u,v,sample()*TAU,.076+sample()*.117,shade(randColor(litter,sample),.728+.59*sample()),species)
       }
     }
-    for(let j=0;j<98;j++){
+    if(!native)for(let j=0;j<98;j++){
       const u=x+r()*size,v=z+r()*size;
       if(w.altitude(u,v)<.31)continue;
       ground.add(w,u,v,r()*TAU,.072+r()*.094,randColor(litter,r))
     }
   }
-  return ground.draw(fall,x,z,size,q)
+  return draw()
 }
 export class Landscape{
   constructor(scene,w,light){

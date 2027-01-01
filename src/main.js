@@ -367,7 +367,7 @@ function mode(to){
   hud.classList.toggle('driving',car);
   radio.vehicle(view==='game'&&!flying()&&to);
   hud.classList.toggle('bike',wheeled||horn||isAfloat(to)||to==='moto');
-  rides?.show(to==='moto',car);
+  rides?.show(to==='moto',car,to==='moto'||horn);
   hud.classList.toggle('sail',to==='sail');
   if(to==='sail'&&active())helm?.update();
   hud.classList.toggle('kayak',to==='kayak');
@@ -747,7 +747,7 @@ hotdogBtn.id='hotdog-near';
 hotdogBtn.type='button';
 hotdogBtn.className='glass sit-nearby';
 hotdogBtn.hidden=true;
-hotdogBtn.innerHTML=icon('Utensils')+'<span>Drive Hot Dog Truck</span><kbd>Enter</kbd>';
+hotdogBtn.innerHTML=icon('Utensils')+'<span>Drive Hot Dog Mobile</span><small>Drive</small><kbd>Enter</kbd>';
 hotdogBtn.addEventListener('click',()=>boardHotdog());
 
 // Hidden by default; appears on mobile & desktop only when near or inside the Hot Dog Mobile.
@@ -756,7 +756,7 @@ hotdogDoorBtn.id='hotdog-door';
 hotdogDoorBtn.type='button';
 hotdogDoorBtn.className='glass sit-nearby';
 hotdogDoorBtn.hidden=true;
-hotdogDoorBtn.innerHTML=icon('DoorOpen')+'<span>Open Door</span><kbd>Z</kbd>';
+hotdogDoorBtn.innerHTML=icon('DoorOpen')+'<span>Open Door</span><small>Open</small><kbd>Z</kbd>';
 hotdogDoorBtn.addEventListener('click',()=>toggleHotdogDoor());
 
 function toggleHotdogDoor(){
@@ -1288,13 +1288,15 @@ function telemetry(start=false){
   const hdDoorAvailable=!!(game?.hotdog&&!game.interior&&(state.mode==='hotdog'||hdDoorNear));
   hotdogDoorBtn.hidden=!hdDoorAvailable;
   if(hdDoorAvailable){
-    const dLabel=hotdogDoorBtn.querySelector('span');
+    const dLabel=hotdogDoorBtn.querySelector('span'),dShort=hotdogDoorBtn.querySelector('small');
     if(dLabel)dLabel.textContent=game.hotdog.doorOpen?'Close Door':'Open Door';
+    if(dShort)dShort.textContent=game.hotdog.doorOpen?'Close':'Open';
   }
   hotdogBtn.hidden=!(hdRole&&game.hotdog?.doorOpen);
   if(hdRole&&game.hotdog?.doorOpen){
-    const label=hotdogBtn.querySelector('span');
+    const label=hotdogBtn.querySelector('span'),short=hotdogBtn.querySelector('small');
     if(label)label.textContent=hdRole==='driver'?'Drive Hot Dog Mobile':'Ride as Passenger';
+    if(short)short.textContent=hdRole==='driver'?'Drive':'Ride';
   }
   if(indoors.action.hidden)indoors.actions.classList.toggle('joint',(nearby==='bowling'&&counters.near===sett)||(!hotdogBtn.hidden&&!hotdogDoorBtn.hidden));
   refreshBus();refreshCar();syncWaterModes(start);

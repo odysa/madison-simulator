@@ -79,6 +79,7 @@ body:has(dialog[open],#photo:not([hidden])) :is(#chat-preview,#chat-bubbles){dis
 @media(max-width:665px) and (orientation:portrait){
   #chat-preview{--lift:calc(122px + var(--stick-y))}
   #hud:has(#door-actions button:not([hidden]),#hint.visible) #chat-preview{--lift:calc(176px + var(--stick-y))}
+  #hud.bike:has(#hotdog-door:not([hidden])) #chat-preview{--lift:calc(222px + var(--stick-y))}
   #hud.sail:not(.flying) #chat-preview{--lift:clamp(224px,100vh - 256px,247px)}
   body:has(#toast.visible) #hud #chat-preview{--lift:calc(214px + var(--stick-y))}
 }

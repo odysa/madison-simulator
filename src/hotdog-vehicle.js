@@ -288,6 +288,53 @@ function addDoorJambs(m,sausageLoft,bunLoft){
   });
 }
 
+// Sample exact inner-skin door attachment and doorframe jamb anchor from sausageLoft
+// so telescoping gas struts seat flush against both surfaces with 0 mm gap when open.
+function computeStrutAnchors(sausageLoft,pivot){
+  const {ringData,rings,segs}=sausageLoft;
+  let minI=Infinity,maxI=-1,minJ=Infinity,maxJ=-1;
+  for(let i=0;i<rings;i++){
+    const r0=ringData[i],r1=ringData[i+1];
+    const tMid=(r0.t+r1.t)*.5,zMid=(r0.p[2]+r1.p[2])*.5;
+    for(let j=0;j<segs;j++){
+      const aMid=((j+.5)/segs)*TAU;
+      if(classifySausageCell(tMid,aMid,zMid)!=='doorway')continue;
+      if(i<minI)minI=i;
+      if(i>maxI)maxI=i;
+      if(j<minJ)minJ=j;
+      if(j>maxJ)maxJ=j;
+    }
+  }
+  const pickJ=(ring,targetY)=>{
+    let bestJ=minJ,bestD=Infinity;
+    for(let j=minJ;j<=maxJ+1;j++){
+      const d=Math.abs(ring.pts[j][1]-targetY);
+      if(d<bestD){bestD=d;bestJ=j}
+    }
+    return bestJ;
+  };
+  const pairs=[];
+  // Front & rear edges of the doorway (nudged slightly inside the door edge)
+  const edgeIndices=[
+    [minI,Math.min(minI+1,maxI)],
+    [maxI+1,Math.max(maxI,minI+1)],
+  ];
+  for(const [frameIdx,doorIdx] of edgeIndices){
+    const rFrame=ringData[frameIdx],rDoor=ringData[doorIdx];
+    const jBody=pickJ(rFrame,1.80);
+    const jDoor=pickJ(rDoor,1.62);
+    // Body anchor seated flush on the inset rubber door-jamb flange (-0.048 along normal)
+    const bodyAnchor=plus(rFrame.pts[jBody],rFrame.norms[jBody],-.048);
+    // Door anchor seated flush on the inner upholstered door card (-0.038 along normal)
+    const doorWorld=plus(rDoor.pts[jDoor],rDoor.norms[jDoor],-.038);
+    pairs.push({
+      bodyAnchor,
+      doorLocal:shiftPt(doorWorld,pivot),
+    });
+  }
+  return pairs;
+}
+
 // Unit-length (+Z, 0..1) cylinder for articulated telescoping gullwing gas struts.
 function makeStrutTube(mat,radius,hex,matId){
   const m=new Batch();
@@ -699,20 +746,16 @@ export class HotdogVehicle{
     this.doorPivot.add(buildGullwingDoor(this.mat,loft,bunLoft,doorPivotPos));
     this.group.add(this.doorPivot);
 
-    // Articulated telescoping gas struts connecting cabin door-frame cavity to the door panel.
+    // Articulated telescoping gas struts sampled directly from the doorway loft
+    // so both ends seat flush on the inner doorframe and upholstered door card.
     this.doorStruts=[];
-    for(const sz of [DOOR_Z0+.04,DOOR_Z1-.04]){
+    for(const {bodyAnchor,doorLocal} of computeStrutAnchors(loft,doorPivotPos)){
       const barrel=makeStrutTube(this.mat,.013,iron,metal);
       const rod=makeStrutTube(this.mat,.008,bright,metal);
       barrel.visible=false;
       rod.visible=false;
       this.group.add(barrel,rod);
-      this.doorStruts.push({
-        bodyAnchor:[.38,1.76,sz],
-        doorLocal:[.58-doorPivotPos[0],1.62-doorPivotPos[1],sz-doorPivotPos[2]],
-        barrel,
-        rod,
-      });
+      this.doorStruts.push({bodyAnchor,doorLocal,barrel,rod});
     }
     this.doorOpen=false;
     this.doorAngle=0;

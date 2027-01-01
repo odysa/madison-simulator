@@ -366,7 +366,8 @@ body:has(#nav:not([hidden])) #toast{top:auto;bottom:calc(var(--btm) + 79px)}
 @media(max-width:465px) and (min-height:450px){
   #run-button{left:calc(var(--edge) + var(--stick-x) + (var(--atlas-diameter) - 84px)/2)}
   #hud:not(.bike) #door-actions.joint,#hud:not(.bike,.inside) #door-actions:not(.joint) #door{margin-bottom:calc(56px + var(--stick-y))}
-  #hud:not(.bike) #door-actions:not(.joint) :is(.market-visit,#chair,.sit-nearby,.indoor-visits){
+  #hud:not(.bike) #door-actions:not(.joint) :is(.market-visit,#chair,.sit-nearby,.indoor-visits),
+  #hud.bike #door-actions:not(.joint) #hotdog-door{
     bottom:calc(var(--btm) + var(--stick-y) + 169px)
   }
 }

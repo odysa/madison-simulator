@@ -28,13 +28,13 @@ export class RidePanel{
     hud.append(help);
     this.show(player.state.mode==='moto')
   }
-  show(on,car=this.player.state.mode==='car'){
+  show(on,car=this.player.state.mode==='car',hasHorn=on||car||this.player.state.mode==='hotdog'){
     const {horn}=this;
     this.on=on;this.sign.hidden=!on&&!car;
     this.hud.classList.toggle('moto',on);
-    horn.title=car?'Sound the horn (R)':on?'Sound horn (R)':'Ring bell (R)';
-    horn.setAttribute('aria-label',car?'Sound the horn':on?'Sound horn':'Ring bike bell');
-    horn.innerHTML=icon(on||car?'Megaphone':'BellRing')
+    horn.title=hasHorn?(on?'Sound horn (R)':'Sound the horn (R)'):'Ring bell (R)';
+    horn.setAttribute('aria-label',hasHorn?(on?'Sound horn':'Sound the horn'):'Ring bike bell');
+    horn.innerHTML=icon(hasHorn?'Megaphone':'BellRing')
   }
   leave(){
     const {ride}=this.player;

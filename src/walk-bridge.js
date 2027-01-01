@@ -6,7 +6,10 @@ import {writeWalk} from './walk-surface.js';
 
 let exportsReady;
 async function load(){
-  const bytes=embeddedBytes(binary);
+  // Only inflate on first use. The original JS path remains available
+  // during decompression and if the browser blocks compilation.
+  const stream=new Blob([embeddedBytes(binary)]).stream().pipeThrough(new DecompressionStream('gzip'));
+  const bytes=await new Response(stream).arrayBuffer();
   const {instance}=await WebAssembly.instantiate(bytes,{math:Math,vectors:{len3:Math.hypot},campus:{lawn:lawnSite}});
   const paint=walkKernel(instance.exports);
   exportsReady=instance.exports;

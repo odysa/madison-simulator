@@ -83,6 +83,17 @@ const compare=(paint,x,z)=>{
 compare(blocked,-124,224);
 assert.equal(await blocked.ready,false);
 compare(blocked,-112,240);
+// Missing browser decompression support cannot leave a half-ready module.
+const decompress=globalThis.DecompressionStream;
+try{
+  globalThis.DecompressionStream=undefined;
+  const cold=await import('../src/walk-bridge.js?noInflate');
+  const paint=cold.pavement();
+  compare(paint,-104,248);
+  assert.equal(await paint.ready,false);
+  assert.equal(cold.nativeKernels(),undefined);
+  compare(paint,-100,252)
+}finally{globalThis.DecompressionStream=decompress}
 let calls=0;
 const trapped=createPainter(async()=>()=>{calls++;throw Error('trap')});
 await trapped.ready;

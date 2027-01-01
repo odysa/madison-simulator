@@ -19,6 +19,7 @@ import {watersFloor} from './district-waters-site.js';
 import {lutherFloor,lutherWall} from './luther-site.js';
 import {libraryFloor,libraryWall} from './library-steps.js';
 import {alumniFloor} from './alumni-steps.js';
+import {welcomeFloor,welcomeBlocked} from './alumni-park-site.js';
 import {musicFloor,musicWall} from './hamel-walks.js';
 import {bowenFloor} from './street-luckys-site.js';
 import {hallFloor,hallWall,summitSteps,societySteps} from './hall-steps.js';
@@ -78,6 +79,7 @@ export function unionFloor(x,z,ground){
   if(x> -704&&x< -669&&z>574&&z<586)return galleryFloor(x,z,ground);
   if(x> -289&&x< -274&&z>422&&z<427)return lutherFloor(x,z,ground);
   if(x>116&&x<124&&z>17&&z<24)return alumniFloor(x,z,ground);
+  if(x>74&&x<84&&z>98&&z<108)return welcomeFloor(x,z,ground);
   if(x>110&&x<125&&z>169&&z<192)return libraryFloor(x,z,ground);
   if(x> -911&&x< -866&&z>846&&z<885)return plazaFloor(x,z,ground);
   if(x> -2239&&x< -2223&&z> -200&&z< -191)return serviceFloor(x,z,ground);
@@ -103,6 +105,7 @@ export function unionFloor(x,z,ground){
 export function unionWall(x,z,r=.26){
   if(x> -1120-r&&x< -1068+r&&z>414-r&&z<428+r)return ecbWall(x,z,r);
   if(x> -289&&x< -274&&z>422&&z<429)return lutherWall(x,z,r);
+  if(x>69-r&&x<93+r&&z>98-r&&z<109+r&&welcomeBlocked(x,z,r))return true;
   if(x>110&&x<125&&z>169&&z<192)return libraryWall(x,z,r);
   if(x> -848&&x< -827&&z>159&&z<171)return farmRail(x,z,r);
   if(x> -1238&&x< -1228&&z>212&&z<220)return stockWall(x,z,r);

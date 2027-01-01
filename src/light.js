@@ -11,6 +11,8 @@ import {webp} from './game-assets.js';
 import {loadSheets} from './texture-loader.js';
 import {BEAMS,climateUniforms,climateField,climateSky} from './climate-shader.js';
 import {BAKED_SUN} from './climate.js';
+import {welcomeFountain} from './alumni-park-site.js';
+import {alumniPoolShader} from './hagenah-water.js';
 
 export async function getImage(path,compact=false){
   return webp((compact?'art/compact/':'art/')+path+'.webp')
@@ -59,6 +61,7 @@ ${readBlocker}
 uniform vec3 sun;
 uniform float texel;
 uniform float time;
+uniform float fountainTime;
 uniform float shadeOn;
 uniform float haze;
 uniform float highQuality;
@@ -213,9 +216,14 @@ const objFrag=common+physicallyBased+closeSurface+relief+`
 varying vec3 vP,vN,vColor;
 varying vec2 vUv;
 varying float vTile;
+${alumniPoolShader}
 void main(){
   float id=floor(vTile+.5);
   vec3 n=normalize(vN),base=vColor;
+  if(id==${welcomeFountain.tile}.){
+    gl_FragColor=vec4(fogged(alumniFountainPool(normalize(VIEW_EYE-vP),n),vP),1.);
+    return;
+  }
   float glossy=0.;
   float roughLayer=-1.,strength=.864,gloss=.454;
   vec2 matUV=vUv;
@@ -342,7 +350,7 @@ export class Light {
       rayReflection:{value:null},rayViewport:{value:new T.Vector4(0,0,0,0)},
       rayAtlas:{value:null},rayMoving:{value:new T.Vector2()},rayHeader:{value:new T.Vector4(0,0,0,0)},
       skyField:field,probeRect:rect,microContrast:{value:1},
-      palette:{value:palette},closeTex:{value:options.closeTex},reliefMap:{value:options.reliefMap},skyDome:{value:options.skies},sun:{value:this.sun},time:{value:0},sunVP:{value:new T.Matrix4()},
+      palette:{value:palette},closeTex:{value:options.closeTex},reliefMap:{value:options.reliefMap},skyDome:{value:options.skies},sun:{value:this.sun},time:{value:0},fountainTime:{value:0},sunVP:{value:new T.Matrix4()},
       shadows:{value:null},blockers:{value:null},texel:{value:0},shadeOn:{value:1},haze:{value:.00114},highQuality:{value:1},
       skyTurn:{value:new T.Vector2()},climate:{value:new T.Vector4(0,0,0,0)},foliageYear:{value:new T.Vector4(0,0,0,0)},
       keyLight:{value:new T.Vector4(0,0,0,0)},dusk:{value:new T.Vector4(0,1,0,0)},

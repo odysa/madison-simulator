@@ -20,6 +20,7 @@ import {BLEACHERS} from './landmark-bleachers.js';
 import {PANEL as BANNER_PANEL} from './landmark-banners.js';
 import {side as trailSide,pixels as trailPixels} from './trail.js';
 import {hagenah} from './hagenah-site.js';
+import {welcomeFountain,ALUMNI_SIGN_TILE,ALUMNI_GLOW_TILE,ALUMNI_WATERFALL_TILE} from './alumni-park-site.js';
 import {roomStride} from './window-programs.js';
 import {windowWGSL} from './native-windows.js';
 export {createSurface} from './native-surface-textures.js';
@@ -1098,6 +1099,116 @@ fn surface(i:Vary,front:bool)->vec4f {
     let foam=(1.-smoothstep(.08,.75,abs(radius-1.08+noise.x*.42)))*smoothstep(.42,.72,noise.y+.51);
     let lit=(pool+.19*foam)*(1.-.46*smoothstep(4.08,4.31,radius));
     return vec4f(lit*lit*(day+.06+localLights(point,normal)),1.);
+  }else if(id== ${welcomeFountain.tile}){
+    let p=point.xz;
+    let offset=p-vec2f(${welcomeFountain.x},${welcomeFountain.z});
+    let radius=length(offset);
+    let localY=point.y-${welcomeFountain.y.toFixed(3)};
+    let radial=offset/max(radius,.12);
+    let frozen=max(smoothstep(.04,.16,snow),smoothstep(.45,.75,frame.foliageYear.x));
+    let clock=select(0.,time,frame.wind.z>.001)*(1.-frozen);
+    let resolve=1.-smoothstep(.014,.095,max(length(dpdx(offset)),length(dpdy(offset))));
+    let weatherHaze=frame.weather.z;
+    let fHaze=1.-exp(-max(0.,dist-7.)*(.00114+weatherHaze));
+    let rawN=normalize(i.normal);
+    // Zone A: Sculpted black-granite inverted-cone underside with warm golden night uplight.
+    if(rawN.y< -.05){
+      let ang=atan2(offset.y,offset.x);
+      let texGrain=paletteAt(37,vec2f(ang*radius,localY)*4.8).rg-.5;
+      var shU=1.;
+      if(frame.sun.w>0.){shU=visibility(point,rawN);}
+      let darkStone=vec3f(.028,.031,.036)*(1.+.20*texGrain.r*resolve)*(.55+.45*shU);
+      let nvU=saturate(dot(n,view));
+      let envU=mix(vec3f(.09,.08,.07),campusSky(reflect(-view,n)),.28);
+      let coneCol=mix(darkStone,envU,.08+.24*pow(1.-nvU,3.));
+      let underRim=smoothstep(.20,.85,localY)*smoothstep(.85,2.0,radius);
+      let edgeWarm=pow(1.-nvU,1.8);
+      let warmU=vec3f(.28,.17,.06)*night*(.14*underRim+.36*edgeWarm*underRim);
+      let litU=coneCol*coneCol*(day+.06+localLights(point,n))+warmU;
+      let fogU=mix(sqrt(max(litU,vec3f(0.))),skyTint,fHaze);
+      return vec4f(fogU*fogU,1.);
+    }
+    // Zone B: Recessed circular catch-basin water pool beneath the overhanging rim.
+    if(localY<.20){
+      let swellB=paletteAt(31,offset*1.6-radial*.35*clock).rg-.5;
+      let splashRing=sin(48.*abs(radius-${(welcomeFountain.rimRadius+.12).toFixed(2)})-9.5*clock);
+      let splashMask=(1.-smoothstep(.0,.28,abs(radius-${(welcomeFountain.rimRadius+.12).toFixed(2)})))*(1.-frozen);
+      let slopeB=(swellB*.08+radial*(.06*splashRing*splashMask))*resolve*(1.-.9*frozen);
+      let normB=normalize(vec3f(slopeB.x,1.,slopeB.y));
+      let rayB=reflect(-view,normB);
+      let refB=mix(vec3f(.10,.11,.13),campusSky(rayB),smoothstep(.0,.26,rayB.y));
+      let basin=vec3f(.04,.045,.052);
+      let fresB=mix(.14,.05,frozen)+mix(.70,.20,frozen)*pow(1.-saturate(dot(view,normB)),3.2);
+      var colB=mix(basin,refB,fresB)+vec3f(.34,.38,.40)*splashMask*(.32+.28*swellB.r);
+      let iceB=mix(basin*1.3+vec3f(.16,.20,.25)*fresB,vec3f(.80,.85,.90),smoothstep(.2,.85,snow)*.6);
+      let surfB=mix(colB,iceB,frozen);
+      let warmB=vec3f(.36,.22,.09)*night*(.35+.65*smoothstep(.65,2.15,radius));
+      let litB=surfB*surfB*(day+.08+localLights(point,normB))+warmB;
+      let fogB=mix(sqrt(max(litB,vec3f(0.))),skyTint,fHaze);
+      return vec4f(fogB*fogB,1.);
+    }
+    // Zone C: Elevated carved concentric ripple top surface (4 dual-finish waves).
+    let t=clamp((radius-${welcomeFountain.bezelOuter})/${(welcomeFountain.rimRadius-welcomeFountain.bezelOuter).toFixed(3)},0.,1.);
+    let bandPhase=t*25.13274-.55;
+    let honed=smoothstep(.04,.64,cos(bandPhase))*smoothstep(0.,.05,t)*(1.-smoothstep(.88,1.,t));
+    let swell=paletteAt(31,offset*1.1-radial*.18*clock).rg-.5;
+    let flowWave=sin(40.*radius-4.2*clock+1.6*swell.y)+.4*sin(64.*radius-6.1*clock+2.2*swell.x);
+    let slope=(swell*.042+radial*(.026*flowWave))*resolve*(1.-.55*honed)*(1.-.92*frozen);
+    let normal=normalize(n+vec3f(slope.x,0.,slope.y));
+    let ray=reflect(-view,normal);
+    let warmHorizon=mix(vec3f(.24,.22,.19),vec3f(.68,.63,.54),smoothstep(-.18,.12,ray.y)*smoothstep(.35,-.5,ray.x));
+    let reflection=mix(warmHorizon,campusSky(ray),smoothstep(.02,.24,ray.y));
+    var shW=1.;
+    if(frame.sun.w>0.){shW=visibility(point,normal);}
+    let texGrain=paletteAt(37,offset*5.6).rg-.5;
+    let crystal=(campusHash(floor(offset*82.))-.5)*.38+(campusHash(floor(offset*168.))-.5)*.22;
+    let speckle=(crystal+texGrain.r*.30)*resolve;
+    let polishedBlack=vec3f(.024,.028,.034)*(1.+.22*texGrain.g*resolve);
+    let honedGrey=vec3f(.265,.278,.295)*(1.+speckle);
+    let granite=mix(polishedBlack,honedGrey,honed)*(.62+.38*shW);
+    let nv=saturate(dot(view,normal));
+    let fPolished=mix(.24,.06,frozen)+mix(.74,.22,frozen)*pow(1.-nv,2.8);
+    let fHoned=mix(.06,.02,frozen)+mix(.34,.10,frozen)*pow(1.-nv,3.6);
+    let fresnel=mix(fPolished,fHoned,honed);
+    var wet=mix(granite,reflection,fresnel);
+    let specPow=mix(260.,72.,honed);
+    let specGain=mix(1.15,.30,honed)*(1.-.78*frozen);
+    wet+=vec3f(.98,.94,.86)*pow(saturate(dot(ray,sunDir)),specPow)*shW*frame.sun.w*specGain;
+    let weir=(1.-smoothstep(.0,.055,abs(radius-${(welcomeFountain.bezelOuter+.012).toFixed(3)})))*(1.-frozen);
+    let lip=(1.-smoothstep(.0,.06,abs(radius-${(welcomeFountain.rimRadius-.02).toFixed(2)})))*(1.-frozen);
+    wet+=vec3f(.30,.34,.38)*(weir*.7+lip*.35)*(.60+.40*sin(clock*4.+radius*28.));
+    let frost=mix(granite*1.12+vec3f(.12,.15,.19)*fresnel,vec3f(.84,.88,.93),smoothstep(.15,.80,snow)*(.55-.35*honed));
+    let surfaceCol=mix(wet,frost,frozen);
+    let innerGlow=exp(-max(0.,radius-${welcomeFountain.bezelOuter})*2.2);
+    let warmGlow=vec3f(.34,.21,.08)*night*(.08+.78*innerGlow);
+    let litF=surfaceCol*surfaceCol*(day+.08+localLights(point,normal))+warmGlow;
+    let fFog=mix(sqrt(max(litF,vec3f(0.))),skyTint,fHaze);
+    return vec4f(fFog*fFog,1.);
+  }else if(id== ${ALUMNI_WATERFALL_TILE}){
+    // 360-deg silky translucent cascading water sheet falling from the infinity rim into the catch basin.
+    let frozen=max(smoothstep(.04,.16,snow),smoothstep(.45,.75,frame.foliageYear.x));
+    if(frozen>.92){discard;return vec4f(0.);}
+    let clock=select(0.,time,frame.wind.z>.001)*(1.-frozen);
+    let fallUv=vec2f(i.uv.x*8.,i.uv.y*2.4+clock*1.9);
+    let fineUv=vec2f(i.uv.x*18.,i.uv.y*4.8+clock*3.4);
+    let s1=paletteAt(31,fallUv).r;
+    let s2=paletteAt(31,fineUv).g;
+    let ribbon=.55+.45*sin(i.uv.x*150.79645+s1*3.8);
+    let streak=clamp(.38+.42*s1+.30*s2*ribbon,0.,1.);
+    let nvW=saturate(dot(n,view));
+    let edge=pow(1.-nvW,2.1);
+    let skyCol=campusSky(reflect(-view,n));
+    // Silky clear-center, bright-edge water sheet + warm golden grazing glow at dusk/night.
+    let daySheet=mix(vec3f(.74,.82,.88),skyCol+vec3f(.22,.24,.26),.45+.4*edge)*(.76+.34*streak);
+    let nightSheet=vec3f(1.,.84,.58)*(.52+.58*streak)*(.72+.48*smoothstep(.85,0.,i.uv.y));
+    let sheetLin=mix(daySheet*daySheet*(.48+.52*day),nightSheet*nightSheet*.85,night);
+    let topFade=smoothstep(1.,.93,i.uv.y);
+    let botSplash=.88+.28*smoothstep(.18,0.,i.uv.y);
+    let alpha=clamp((.07+.46*edge+.14*streak*(.25+.75*edge))*botSplash*(.45+.55*topFade)*(1.-frozen),0.,.72);
+    let weatherHaze=frame.weather.z;
+    let wHaze=1.-exp(-max(0.,dist-7.)*(.00114+weatherHaze));
+    let wFog=mix(sqrt(max(sheetLin,vec3f(0.))),skyTint,wHaze);
+    return vec4f(wFog*wFog,alpha);
   }else if(cockpit){
     return vec4f(riderFinish(i,id,color,n,view),opacity);
   }else if(k==8){
@@ -1117,6 +1228,13 @@ fn surface(i:Vary,front:bool)->vec4f {
     let texel=textureSample(detailSheet,clamped,uv);
     if(texel.a<.4&&(k!=8||id==2)){discard;return vec4f(0.);}
     color*=texel.rgb;
+    if(k==13&&id== ${ALUMNI_SIGN_TILE}){
+      glow=color*color*vec3f(1.,.91,.76)*(.02+.24*night);
+      rough=.46;
+    }else if(k==13&&id== ${ALUMNI_GLOW_TILE}){
+      glow=color*color*vec3f(1.,.93,.80)*(.06+.48*night);
+      rough=.28;
+    }
   }else if(k==9){
     let ray=reflect(-view,n);
     let detail=1.-smoothstep(12.,26.,dist);

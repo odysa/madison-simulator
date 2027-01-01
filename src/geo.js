@@ -22,6 +22,7 @@ import {unionFloor,unionWall,summitGrade} from './landmark-floor.js';
 import {gradePorticoes,porticoRings} from './portico-floor.js';
 import {gradeDairy} from './babcock-steps.js';
 import {gradeMall,hagenah} from './hagenah-site.js';
+import {gradeWelcomePlaza,welcomeFountain} from './alumni-park-site.js';
 import {gradeDayton} from './dayton-grade.js';
 import {labTrees} from './deluca-site.js';
 import {libraryId,prepareLibrary,registerArcade} from './library-site.js';
@@ -219,6 +220,7 @@ export class Campus {
     gradeDrive(this);
     gradeDayton(this);
     gradeMall(this);
+    gradeWelcomePlaza(this);
     preparePiers(this);
     this.setPiers(false);
     this.circle(-300.52,186.88,1.5,"monument");this.circle(hagenah.x,hagenah.z,hagenah.radius,"fountain");
@@ -447,6 +449,7 @@ export class Campus {
   }
   onLawn(x,z,clearOfRoad=false){
     if((x-hagenah.x)**2+(z-hagenah.z)**2<hagenah.apron**2)return false;
+    if((x-welcomeFountain.x)**2+(z-welcomeFountain.z)**2<welcomeFountain.apron**2)return false;
     if(onStateMall(x,z)||isShore(x,z)||this.altitude(x,z)<.42||(!clearOfRoad&&this.roadway(x,z))||this.collide(x,z,.06))return false;
     for(const a of this.paved.get(x,z))if(footprintHit(this,a[1],x,z,0)??inPolygon(a[1],x,z)){
       if(!this.islands.get(a)?.some(p=>inPolygon(p,x,z)))return false

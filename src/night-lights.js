@@ -5,6 +5,7 @@ import {HEAD} from './road-lamps.js';
 import {lampTexture,paintLamps} from './lamp-field.js';
 import {NightGlow} from './night-glow.js';
 import {litLenses} from './signals.js';
+import {alumniParkSpots,alumniPoleLights} from './alumni-park-site.js';
 
 const STRIDE=9,GLOW_RANGE=230,SIGNAL_RANGE=170,BEAM_RANGE=95;
 const WARM=[1,.76,.47],WHITE=[1,.94,.82],TAIL=[1,.1,.05];
@@ -67,8 +68,8 @@ export class NightLights{
     this.x=this.z=Infinity;this.still=[];this.signals=[]
   }
   begin(){
-    this.heads=[...lampHeads(this.life.street.tiles),...stageSpots(this.world)];
-    const field=paintLamps([...this.heads,...windowSpill(this.world)],this.world.bounds,(x,z)=>this.world.altitude(x,z),nativeKernels('lamps'));
+    this.heads=[...lampHeads(this.life.street.tiles),...stageSpots(this.world),...alumniPoleLights(this.world)];
+    const field=paintLamps([...this.heads,...windowSpill(this.world),...alumniParkSpots(this.world)],this.world.bounds,(x,z)=>this.world.altitude(x,z),nativeKernels('lamps'));
     this.u.lampMap.value=lampTexture(field);this.u.lampRect.value.set(...field.rect)
   }
   gather(x,z){

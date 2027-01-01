@@ -5,6 +5,7 @@ import {initPlants,Drift} from './foliage.js';
 import {Weather} from './weather.js';
 import {WorldStream} from './stream.js';
 import {Terrace} from "./terrace.js";
+import {AlumniPark} from "./alumni-park.js";
 import {Lake} from "./lake.js";
 
 const start=performance.now();
@@ -18,6 +19,7 @@ await initPlants(light);
 const weather=new Weather(scene,world,light);
 const stream=new WorldStream(scene,world,light,q);
 const terrace=new Terrace(scene,world,light);
+const alumniPark=new AlumniPark(scene,world,light);
 const lake=new Lake(scene,world,light);
 const leaves=new Drift(scene,world,light);
 console.log('Load',performance.now()-start);
@@ -26,6 +28,7 @@ function view(x,z,az=0,pitch=0,y=1.7,fov=65){
   leaves.update(x,z,false);
   camera.rotation.set(pitch*RAD,-az*RAD,0,'YXZ');camera.fov=fov;camera.updateProjectionMatrix();
   terrace.update(x,z);
+  alumniPark.update(x,z);
   lake.update(12,camera);
   camera.updateMatrixWorld(true);
   stream.step(x,z,true,camera);

@@ -60,6 +60,9 @@ type player struct {
 	voiceSpeakers     [voiceMaxSpeakers]activeSpeaker
 	voiceCell         cell
 	hasVoiceCell      bool
+	team              *team
+	voiceScope        string
+	nextTeamInvite    time.Time
 	poseUntil         time.Time
 	onFoot            bool
 	nextChat          time.Time
@@ -74,8 +77,10 @@ type world struct {
 	diag            diagnostics
 	mu              sync.Mutex
 	nextID          int
+	nextTeamID      int
 	players         map[*player]struct{}
 	voiceGrid       map[cell][]*player
+	teamInvites     []*teamInvite
 	chatWindow      [10]time.Time // expiration times for the last ten messages
 	hotdogDriver    *player
 	hotdog          hotdogState
@@ -109,6 +114,7 @@ func (w *world) leave(p *player) {
 	}
 	p.car = nil
 	w.hunt.remove(p)
+	w.leaveTeamLocked(p)
 	w.removeVoiceGrid(p)
 	delete(w.players, p)
 }
@@ -287,7 +293,7 @@ func (p *player) publish(now time.Time, online int, nearby []candidate, hd hotdo
 	}
 	advertiseVoice := p.last.online == 0
 	if advertiseVoice {
-		size += len(`,"voice":true`)
+		size += len(`,"voice":true,"team":true`)
 	}
 	b := append(make([]byte, 0, size), `{"self":`...)
 	b = strconv.AppendInt(b, int64(p.id), 10)
@@ -355,7 +361,7 @@ func (p *player) publish(now time.Time, online int, nearby []candidate, hd hotdo
 		b = append(b, '}')
 	}
 	if advertiseVoice {
-		b = append(b, `,"voice":true`...)
+		b = append(b, `,"voice":true,"team":true`...)
 	}
 	// A slow socket never blocks the simulation or grows an unbounded queue.
 	// Commit all stamps only when queued in socket order.
@@ -385,6 +391,7 @@ func (w *world) broadcast(now time.Time) {
 		online++
 	}
 	w.ensureHotdog(now)
+	w.pruneTeamInvitesLocked(now, true)
 	w.hunt.advance(now)
 	hd := w.hotdog
 	scratch := make([]candidate, 0, online)

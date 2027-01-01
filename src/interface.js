@@ -5,7 +5,7 @@ import {
   Landmark,Trees,Sailboat,Castle,BookOpen,FlaskConical,Bell,Telescope,Flower2,Mic,MicOff,Headphones,HeadphoneOff,
   Waves,TreePine,Coffee,Trophy,BusFront,MousePointer2,RotateCcw,Compass,Navigation,
   Smartphone,SlidersHorizontal,CircleHelp,Leaf,Aperture,Kayak,GitPullRequest,ArrowUpRight,
-  DoorOpen,ShoppingBag,Utensils,Wallet,Plus,Minus,UserRound,UsersRound,Copy,Link2,Bird,LogOut,MessageCircle,Hand,Drone,ArrowDown,ChevronsUp,Shirt,PersonStanding,CarFront,Motorbike,Megaphone,Bug,Download,Image
+  DoorOpen,ShoppingBag,Utensils,Wallet,Plus,Minus,UserRound,UsersRound,Copy,Link2,Bird,LogOut,MessageCircle,Hand,Drone,ArrowDown,ChevronsUp,Shirt,PersonStanding,CarFront,Motorbike,Megaphone,Bug,Download,Image,Lock,Globe
 } from 'lucide';
 import {MIC_LABEL} from './voice-keys.js';
 import {RecumbentIcon} from './ride-icons.js';
@@ -23,7 +23,7 @@ const icons={Footprints,PersonRunning,Bike,ChevronDown,ArrowRight,MapPin,Gamepad
   Landmark,Trees,Sailboat,Castle,BookOpen,FlaskConical,Bell,Telescope,Flower2,Mic,MicOff,Headphones,HeadphoneOff,
   Waves,TreePine,Coffee,Trophy,BusFront,MousePointer2,RotateCcw,Compass,Navigation,
   Smartphone,SlidersHorizontal,CircleHelp,Leaf,Aperture,Kayak,GitPullRequest,ArrowUpRight,
-  DoorOpen,ShoppingBag,Utensils,Wallet,Plus,Minus,UserRound,UsersRound,Copy,Link2,Bird,LogOut,MessageCircle,Hand,Drone,ArrowDown,ChevronsUp,Shirt,PersonStanding,CarFront,Motorbike,Megaphone,Bug,Download,Image,RecumbentIcon};
+  DoorOpen,ShoppingBag,Utensils,Wallet,Plus,Minus,UserRound,UsersRound,Copy,Link2,Bird,LogOut,MessageCircle,Hand,Drone,ArrowDown,ChevronsUp,Shirt,PersonStanding,CarFront,Motorbike,Megaphone,Bug,Download,Image,Lock,Globe,RecumbentIcon};
 export const $=sel=>document.querySelector(sel),all=sel=>Array.from(document.querySelectorAll(sel));
 export function icon(name,size=20,width=1.875){
   return createElement(icons[name],{width:size,height:size,'stroke-width':width,'aria-hidden':'true'}).outerHTML

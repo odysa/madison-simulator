@@ -22,6 +22,10 @@ const VAD_HOLD_MS=650;
 const PREROLL_FRAMES=2;
 const PROBE_SAMPLES=1024;
 const MIC_ON_TOAST='Mic on · Only people nearby (within 35 m) can hear you';
+const MIC_ON_TEAM_TOAST='Mic on · Team voice only (outsiders cannot hear you)';
+const MIC_ON_ALL_TOAST='Mic on · Team + nearby players (within 35 m) can hear you';
+export const TEAM_INVITE_MS=20000;
+export const TEAM_MAX_SIZE=8;
 
 const WORKLET_NAME='madverse-voice-capture';
 const WORKLET_CODE=`
@@ -114,6 +118,12 @@ export class VoiceController{
     this.listenTried=false;
     this.listenAudioCtx=null;
     this.unlockBound=null;
+    this.teamId=0;
+    this.teamMembers=new Map();
+    this.voiceScope='team';
+    this.pendingInvites=[];
+    this.outgoingInvites=new Map();
+    this.remoteScopes=new Map();
     this.onMuteSync=null;
   }
   get enabled(){return this.mode!=='off'}
@@ -124,6 +134,177 @@ export class VoiceController{
   get supported(){
     if(!this.active)return false;
     return this.room.public?this.room.voiceSupported!==false:typeof RTCPeerConnection==='function'
+  }
+  get teamSupported(){
+    if(!this.active)return false;
+    return this.room.public?this.room.teamSupported===true:this.room.teamSupported!==false
+  }
+  get inTeam(){return this.teamMembers.size>=2}
+  get currentInvite(){
+    this.pruneExpiredInvites(performance.now(),false);
+    return this.pendingInvites[0]||null
+  }
+  get micOnToast(){
+    if(!this.inTeam)return MIC_ON_TOAST;
+    return this.voiceScope==='all'?MIC_ON_ALL_TOAST:MIC_ON_TEAM_TOAST
+  }
+  isTeammate(id){
+    const key=String(id);
+    if(!this.inTeam)return false;
+    if(this.room?.id!==undefined&&key===String(this.room.id))return false;
+    return this.teamMembers.has(key)
+  }
+  isInvitePending(id){
+    const exp=this.outgoingInvites.get(String(id));
+    return !!exp&&performance.now()<exp
+  }
+  pruneExpiredInvites(now=performance.now(),notifyOnChange=true){
+    let changed=false;
+    if(this.pendingInvites.length){
+      const next=this.pendingInvites.filter(inv=>now<inv.expiresAt);
+      if(next.length!==this.pendingInvites.length){
+        this.pendingInvites=next;
+        changed=true
+      }
+    }
+    if(this.outgoingInvites.size){
+      for(const [id,exp] of this.outgoingInvites){
+        if(now>=exp){this.outgoingInvites.delete(id);changed=true}
+      }
+    }
+    if(changed&&notifyOnChange)this.notify();
+    return changed
+  }
+  handleTeamEvent(event){
+    if(!event||!this.active)return;
+    const now=performance.now();
+    this.pruneExpiredInvites(now,false);
+    if(event.teamEvent==='invite'){
+      const from=String(event.from);
+      if(this.isTeammate(from))return;
+      const durationMs=Math.max(1000,Math.min(60000,Number(event.expiresMs)||TEAM_INVITE_MS));
+      const existing=this.pendingInvites.find(inv=>inv.from===from);
+      if(existing){
+        existing.name=event.name||existing.name;
+        existing.receivedAt=now;
+        existing.expiresAt=now+durationMs;
+        existing.durationMs=durationMs;
+      }else{
+        this.pendingInvites.push({
+          from,
+          name:event.name||'Player '+from,
+          receivedAt:now,
+          expiresAt:now+durationMs,
+          durationMs
+        })
+      }
+      this.notify();
+      return
+    }
+    if(event.teamEvent==='inviteResult'){
+      const target=String(event.target);
+      const name=this.room?.peers?.get(target)?.name||('Player '+target);
+      if(event.status==='sent'){
+        this.outgoingInvites.set(target,now+TEAM_INVITE_MS);
+        this.toast('Team invite sent to '+name,2200,'UsersRound');
+      }else{
+        this.outgoingInvites.delete(target);
+        if(event.status==='declined')this.toast(name+' declined your team invite',2400,'UsersRound');
+        else if(event.status==='full')this.toast('Team is full (max '+TEAM_MAX_SIZE+')',2400,'UsersRound');
+        else if(event.status==='offline')this.toast(name+' is no longer available',2200,'UsersRound');
+        else if(event.status==='expired'){
+          this.pendingInvites=this.pendingInvites.filter(inv=>inv.from!==target);
+        }
+      }
+      this.notify();
+      return
+    }
+    if(event.teamEvent==='peerScope'){
+      const id=String(event.id);
+      if(event.scope==='team'||event.scope==='all')this.remoteScopes.set(id,event.scope);
+      else this.remoteScopes.delete(id);
+      return
+    }
+    if(event.teamEvent==='state'){
+      const wasInTeam=this.inTeam;
+      const prevSize=this.teamMembers.size;
+      const nextMembers=new Map();
+      if(Array.isArray(event.members)&&event.members.length>=2){
+        for(const m of event.members){
+          const id=String(m.id);
+          nextMembers.set(id,{id,name:m.name||this.room?.peers?.get(id)?.name||('Player '+id)})
+        }
+      }
+      this.teamMembers=nextMembers;
+      this.teamId=nextMembers.size>=2?event.teamId:0;
+      this.voiceScope=event.scope==='all'?'all':'team';
+      // Clear any pending invites involving current teammates.
+      for(const id of nextMembers.keys()){
+        this.outgoingInvites.delete(id);
+        this.pendingInvites=this.pendingInvites.filter(inv=>inv.from!==id)
+      }
+      if(!wasInTeam&&this.inTeam){
+        this.toast('Teamed up · Private team voice on',2800,'Lock');
+      }else if(wasInTeam&&!this.inTeam&&prevSize>=2){
+        this.toast('Returned to nearby proximity voice',2400,'UsersRound');
+      }
+      this.notify()
+    }
+  }
+  sendTeamInvite(targetId){
+    if(!this.teamSupported)return false;
+    const key=String(targetId);
+    if(!key||this.isTeammate(key)||this.isInvitePending(key))return false;
+    const ok=this.room.sendTeamInvite?.(key)??false;
+    if(ok&&!this.outgoingInvites.has(key)){
+      this.outgoingInvites.set(key,performance.now()+TEAM_INVITE_MS);
+      this.notify()
+    }
+    return ok
+  }
+  acceptInvite(fromId){
+    const inv=fromId?this.pendingInvites.find(i=>i.from===String(fromId)):this.currentInvite;
+    if(!inv)return false;
+    this.pendingInvites=this.pendingInvites.filter(i=>i!==inv);
+    const ok=this.room?.respondTeamInvite?.(inv.from,true)??false;
+    this.notify();
+    return ok
+  }
+  declineInvite(fromId){
+    const inv=fromId?this.pendingInvites.find(i=>i.from===String(fromId)):this.currentInvite;
+    if(!inv)return false;
+    this.pendingInvites=this.pendingInvites.filter(i=>i!==inv);
+    const ok=this.room?.respondTeamInvite?.(inv.from,false)??false;
+    this.notify();
+    return ok
+  }
+  leaveTeam(){
+    if(!this.inTeam)return false;
+    const ok=this.room?.leaveTeam?.()??false;
+    this.notify();
+    return ok
+  }
+  setVoiceScope(scope){
+    if(!this.active)return false;
+    const next=scope==='all'?'all':'team';
+    if(next===this.voiceScope&&this.inTeam)return true;
+    this.voiceScope=next;
+    this.room?.setVoiceScope?.(next);
+    if(this.inTeam){
+      this.toast(
+        next==='all'
+          ?'Team + Nearby · People within 35 m can also hear you'
+          :'Team voice only · Outsiders cannot hear you',
+        2600,
+        next==='all'?'Globe':'Lock'
+      );
+    }
+    this.notify();
+    return true
+  }
+  toggleScope(){
+    if(!this.inTeam)return false;
+    return this.setVoiceScope(this.voiceScope==='all'?'team':'all')
   }
   installUnlockListeners(){
     if(this.unlockBound||typeof window==='undefined'||typeof window.addEventListener!=='function')return;
@@ -206,6 +387,7 @@ export class VoiceController{
     this.listenInit=null;
     this.listenTried=false;
     this.listenAudioCtx=null;
+    room.onTeamEvent=event=>this.handleTeamEvent(event);
     if(room.public){
       room.onVoice=(senderId,seq,payload)=>this.receiveWorldVoice(senderId,seq,payload);
     }else{
@@ -242,7 +424,14 @@ export class VoiceController{
     this.mutedPeers.clear();
     this.speakingPeers.clear();
     this.pendingStreams.clear();
+    this.teamId=0;
+    this.teamMembers.clear();
+    this.voiceScope='team';
+    this.pendingInvites=[];
+    this.outgoingInvites.clear();
+    this.remoteScopes.clear();
     if(room){
+      room.onTeamEvent=null;
       if(room.public){
         room.onVoice=null;
         room.setVoiceListen?.(false);
@@ -360,7 +549,7 @@ export class VoiceController{
         this.preRoll.length=0
       }
       this.syncAudioState();
-      if(next==='open'&&!wasOpen)this.toast(MIC_ON_TOAST,2800,'Mic');
+      if(next==='open'&&!wasOpen)this.toast(this.micOnToast,2800,'Mic');
       this.notify();
       return true
     }
@@ -395,7 +584,7 @@ export class VoiceController{
         if(!targetRoom.public){
           targetRoom.setLocalAudioTrack?.(this.rtcTrack||this.micTrack);
         }
-        this.toast(MIC_ON_TOAST,2800,'Mic');
+        this.toast(this.micOnToast,2800,'Mic');
       }else{
         this.mode='listen';
         this.deafened=false;
@@ -637,6 +826,7 @@ export class VoiceController{
   update(listenerPose,peerPoses,roomObj=null){
     if(!this.active)return;
     const now=performance.now();
+    this.pruneExpiredInvites(now,true);
     // In Friend Rooms, run Open Mic VAD from the mic AnalyserNode each frame.
     if(!this.room.public&&this.mode==='open'&&this.micAnalyser&&this.canTransmit()){
       this.micAnalyser.getFloatTimeDomainData(this.probe);
@@ -650,18 +840,31 @@ export class VoiceController{
     this.mixer.setListener(listenerPose);
     const seen=new Set();
     let changed=false;
+    const selfId=this.room?.id!==undefined?String(this.room.id):null;
+    const updateOne=(key,pose,teammate)=>{
+      seen.add(key);
+      const privateOutsider=!teammate&&!this.room.public&&this.remoteScopes.get(key)==='team';
+      const res=this.mixer.updatePeer(key,listenerPose,pose,{
+        muted:this.mutedPeers.has(key)||privateOutsider,
+        deafened:this.deafened,
+        room:roomObj,
+        teammate
+      });
+      const was=this.speakingPeers.has(key);
+      if(res.speaking&&!was){this.speakingPeers.add(key);changed=true}
+      else if(!res.speaking&&was){this.speakingPeers.delete(key);changed=true}
+    };
     if(peerPoses){
       for(const [id,pose] of peerPoses){
         const key=String(id);
-        seen.add(key);
-        const res=this.mixer.updatePeer(key,listenerPose,pose,{
-          muted:this.mutedPeers.has(key),
-          deafened:this.deafened,
-          room:roomObj
-        });
-        const was=this.speakingPeers.has(key);
-        if(res.speaking&&!was){this.speakingPeers.add(key);changed=true}
-        else if(!res.speaking&&was){this.speakingPeers.delete(key);changed=true}
+        updateOne(key,pose,this.isTeammate(key))
+      }
+    }
+    // Always keep distant or indoor teammates active in the mixer even outside peerPoses.
+    if(this.inTeam){
+      for(const key of this.teamMembers.keys()){
+        if(key===selfId||seen.has(key))continue;
+        updateOne(key,null,true)
       }
     }
     for(const id of [...this.speakingPeers]){

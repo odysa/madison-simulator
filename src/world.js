@@ -58,10 +58,11 @@ function validHunt(h){
     !Array.isArray(h.players)&&Object.keys(h.players).length<=12&&
     Object.entries(h.players).every(([id,role])=>positive(+id)&&Number.isInteger(role)&&role>=-1&&role<=3)
 }
-function validSnapshot({self,online,nearby,profiles,activities,hotdog,voice,cars,hunt}){
+function validSnapshot({self,online,nearby,profiles,activities,hotdog,voice,team,cars,hunt}){
   if(!positive(self)||!positive(online)||!Array.isArray(nearby)||
     nearby.length>WORLD_NEARBY||nearby.length>=online||!validHotdog(hotdog)||
-    (voice!==undefined&&typeof voice!=='boolean'))return false;
+    (voice!==undefined&&typeof voice!=='boolean')||
+    (team!==undefined&&typeof team!=='boolean'))return false;
   const seen=new Set([self]);
   for(const row of nearby){
     if(!Array.isArray(row)||row.length!==2||!positive(row[0])||seen.has(row[0])||
@@ -78,6 +79,24 @@ function validSnapshot({self,online,nearby,profiles,activities,hotdog,voice,cars
   }
   return validHunt(hunt)&&validMap(cars,validCar,true)&&validMap(profiles,validProfile)&&validMap(activities,validActivity)
 }
+const TEAM_RESULTS=new Set(['sent','accepted','declined','expired','full','busy','offline']);
+function validTeamEvent(data){
+  if(!data||typeof data!=='object')return false;
+  if(data.teamEvent==='invite'){
+    return positive(data.from)&&(data.name===undefined||data.name===''||validName(data.name))&&
+      positive(data.expiresMs)&&data.expiresMs<=60000
+  }
+  if(data.teamEvent==='inviteResult'){
+    return positive(data.target)&&TEAM_RESULTS.has(data.status)
+  }
+  if(data.teamEvent==='state'){
+    return Number.isSafeInteger(data.teamId)&&data.teamId>=0&&
+      (data.scope==='team'||data.scope==='all')&&
+      Array.isArray(data.members)&&data.members.length<=16&&
+      data.members.every(m=>m&&positive(m.id)&&(m.name===undefined||m.name===''||validName(m.name)))
+  }
+  return false
+}
 
 export class World{
   public=true;
@@ -89,6 +108,7 @@ export class World{
   voiceSupported=false;
   voiceListening=false;
   voiceSent=false;
+  teamSupported=false;
   constructor({endpoint,read,change}){
     Object.assign(this,{endpoint,read,change});
     this.onHide=()=>this.leave()
@@ -120,9 +140,12 @@ export class World{
         if(data.chat!==undefined||data.chatError!==undefined){
           if(data.name!==undefined&&!validName(data.name))return this.retry();
           if(!(positive(data.from)&&validChat(data.chat))&&!['rate','invalid'].includes(data.chatError))return this.retry()
+        }else if(data.teamEvent!==undefined){
+          if(!validTeamEvent(data))return this.retry()
         }else if(!validSnapshot(data))return this.retry()
       }catch{this.retry();return}
       if(data.chat!==undefined||data.chatError!==undefined)this.onChat?.(data);
+      else if(data.teamEvent!==undefined)this.handleTeamEvent(data);
       else this.receive(data)
     };
     ws.onclose=e=>e.code===1013?this.leave('full'):this.retry();
@@ -169,6 +192,57 @@ export class World{
     ws.send(packet);
     return true
   }
+  handleTeamEvent(data){
+    const labelOf=(id,name)=>name||this.peers.get(String(id))?.name||worldIdentity(id)?.name||('Player '+id);
+    if(data.teamEvent==='invite'){
+      this.onTeamEvent?.({
+        teamEvent:'invite',
+        from:String(data.from),
+        name:labelOf(data.from,data.name),
+        expiresMs:data.expiresMs
+      });
+      return
+    }
+    if(data.teamEvent==='inviteResult'){
+      this.onTeamEvent?.({
+        teamEvent:'inviteResult',
+        target:String(data.target),
+        status:data.status
+      });
+      return
+    }
+    if(data.teamEvent==='state'){
+      this.onTeamEvent?.({
+        teamEvent:'state',
+        teamId:data.teamId,
+        scope:data.scope,
+        members:data.members.map(m=>({id:String(m.id),name:labelOf(m.id,m.name)}))
+      });
+    }
+  }
+  sendTeamControl(payload){
+    const ws=this.socket;
+    if(this.status!=='live'||!this.teamSupported||ws?.readyState!==WebSocket.OPEN||
+      ws.bufferedAmount>1024)return false;
+    ws.send(JSON.stringify(payload));
+    return true
+  }
+  sendTeamInvite(targetId){
+    const id=Number(targetId);
+    if(!positive(id)||id===this.seat)return false;
+    return this.sendTeamControl({teamInvite:id})
+  }
+  respondTeamInvite(fromId,accept){
+    const id=Number(fromId);
+    if(!positive(id))return false;
+    return this.sendTeamControl({teamRespond:{from:id,accept:!!accept}})
+  }
+  leaveTeam(){
+    return this.sendTeamControl({teamLeave:true})
+  }
+  setVoiceScope(scope){
+    return this.sendTeamControl({voiceScope:scope==='all'?'all':'team'})
+  }
   gesture(){this.send()}
   wave(){
     this.greeting=(this.greeting+1)%256;
@@ -209,13 +283,14 @@ export class World{
     }
     this.syncActivity(input,frame,now)
   }
-  receive({self,online,nearby,profiles,activities,hotdog,voice,cars,hunt}){
+  receive({self,online,nearby,profiles,activities,hotdog,voice,team,cars,hunt}){
     this.hunt=hunt;
     this.carsSupported=cars!==undefined;
     this.cars=cars??{};
     this.hotdog=hotdog??null;
     if(hotdog!==undefined)this.hotdogSupported=true;
     if(voice===true)this.voiceSupported=true;
+    if(team===true)this.teamSupported=true;
     this.syncVoiceListen();
     if(profiles&&!this.profile){
       this.profile=blankProfile;
@@ -261,6 +336,7 @@ export class World{
     this.hunt=null;this.carsSupported=false;this.cars={};
     this.hotdog=null;this.hotdogSupported=false;
     this.voiceSupported=false;this.voiceSent=false;
+    this.teamSupported=false;
     this.id=this.seat=undefined
   }
   retry(){

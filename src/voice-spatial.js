@@ -34,6 +34,29 @@ const heightOf=p=>Number.isFinite(p?.y)?p.y:Number.isFinite(p?.foot)?p.foot:0;
  * smooth perceptual rolloff (1 - (d - 5) / 30) ** 1.8 from 5..35 m, silent >= 35 m.
  */
 export function voiceMix(listener,speaker,options={}){
+  if(options.teammate){
+    if(options.muted||options.deafened){
+      return {audible:false,distance:Infinity,gain:0,pan:0}
+    }
+    if(!listener||!speaker||
+      !Number.isFinite(listener.x)||!Number.isFinite(listener.z)||
+      !Number.isFinite(speaker.x)||!Number.isFinite(speaker.z)){
+      return {audible:true,distance:0,gain:1,pan:0}
+    }
+    const ly=heightOf(listener),sy=heightOf(speaker);
+    const dx=speaker.x-listener.x,dy=sy-ly,dz=speaker.z-listener.z;
+    const distance=Math.hypot(dx,dy,dz);
+    const sameInterior=(listener.interior||0)===(speaker.interior||0);
+    let pan=0;
+    if(sameInterior&&distance<VOICE_RANGE){
+      const hd=Math.hypot(dx,dz);
+      if(hd>=0.05){
+        const r=(listener.yaw||0)*RAD;
+        pan=clamp((dx*Math.cos(r)+dz*Math.sin(r))/hd,-1,1);
+      }
+    }
+    return {audible:true,distance,gain:1,pan}
+  }
   if(!listener||!speaker||
     !Number.isFinite(listener.x)||!Number.isFinite(listener.z)||
     !Number.isFinite(speaker.x)||!Number.isFinite(speaker.z)){
@@ -394,14 +417,21 @@ export class SpatialVoiceMixer{
     const ctx=this.ctx;
     if(ctx){
       const now=ctx.currentTime;
-      if(entry.panner&&Number.isFinite(speaker?.x)&&Number.isFinite(speaker?.z)){
-        const sy=heightOf(speaker)+EAR_HEIGHT;
-        if(entry.panner.positionX){
-          setParam(entry.panner.positionX,speaker.x,now);
-          setParam(entry.panner.positionY,sy,now);
-          setParam(entry.panner.positionZ,speaker.z,now);
-        }else if(typeof entry.panner.setPosition==='function'){
-          entry.panner.setPosition(speaker.x,sy,speaker.z);
+      const nearbySpatial=!options.teammate||
+        (speaker&&Number.isFinite(speaker.x)&&Number.isFinite(speaker.z)&&
+          (listener?.interior||0)===(speaker.interior||0)&&mix.distance<VOICE_RANGE);
+      if(entry.panner){
+        const px=nearbySpatial&&Number.isFinite(speaker?.x)?speaker.x:listener?.x;
+        const pz=nearbySpatial&&Number.isFinite(speaker?.z)?speaker.z:listener?.z;
+        const py=(nearbySpatial&&speaker?heightOf(speaker):heightOf(listener))+EAR_HEIGHT;
+        if(Number.isFinite(px)&&Number.isFinite(pz)){
+          if(entry.panner.positionX){
+            setParam(entry.panner.positionX,px,now);
+            setParam(entry.panner.positionY,py,now);
+            setParam(entry.panner.positionZ,pz,now);
+          }else if(typeof entry.panner.setPosition==='function'){
+            entry.panner.setPosition(px,py,pz);
+          }
         }
       }else if(entry.stereo){
         setParam(entry.stereo.pan,mix.pan,now);

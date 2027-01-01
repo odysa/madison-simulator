@@ -177,7 +177,8 @@ try{
         if(packed.buffer!==wasm.memory.buffer)throw Error('Instance fallback');
         equal(expected,packed,'instances');
         const visible=out.slice(0,turf(m,null));
-        equal(visible,out.slice(0,turf(m,check)),'turf')
+        equal(visible,out.slice(0,turf(m,check)),'turf');
+        equal(visible,out.slice(0,turf(m,undefined)),'turf automatic')
       }
       if(calls!==cells.length*2)throw Error('Culling fallback');
       // Also replay the patch selection the WebGPU renderer actually
@@ -193,7 +194,7 @@ try{
       for(const [id,select,pool,repetitions] of [['instances',packInstances,cells,6],
         ['turf',turf,cells,6],['turf-near',turf,visible,96]]){
         const build=api=>{for(let i=0;i<repetitions;i++)for(const m of pool)select(m,api)};
-        run(id,()=>build(null),()=>build(wasm),{repetitions,cells:pool.length,roots:pool.reduce((n,m)=>n+m.count,0)})
+        run(id,()=>build(null),()=>build(id==='instances'?wasm:undefined),{repetitions,cells:pool.length,roots:pool.reduce((n,m)=>n+m.count,0)})
       }
     }
     if(include('meadow')){
@@ -348,6 +349,36 @@ try{
         run(name,()=>create(null),()=>create(wasm),{bytes:a.byteLength})
       }
     }
+    if(include('district')){
+      const {WorldStream}=await import('/src/stream.js');
+      const {DistrictView}=await import('/src/district-view.js');
+      const {arrivalBlocks}=await import('/src/arrival-blocks.js');
+      const world=await readCampus(),scene=new T.Scene();
+      const stream=new WorldStream(scene,world,{u:{},solid:new T.MeshBasicMaterial()},2);
+      const view=new DistrictView(),cam=new T.PerspectiveCamera(68,1.7,.1,1400);
+      let calls=0;
+      const check={...wasm,district_hidden(){calls++;return wasm.district_hidden()}};
+      for(const [name,x,z] of [['terrace',53,63],['state',640,260],['bascom',-240,203]]){
+        stream.clear();
+        const blocks=arrivalBlocks(world,{x,z});
+        for(const job of blocks)stream.build(job);
+        const poses=192,renderer={render(){}};
+        const turn=(api,items)=>{
+          for(let i=0;i<poses;i++){
+            cam.position.set(x+Math.sin(i*.1)*60,6,z+Math.cos(i*.1)*60);
+            cam.rotation.set(.4*Math.cos(i*.12),i*6.28/poses,0);
+            cam.updateMatrixWorld();
+            view.draw(renderer,scene,cam,stream,api);
+            if(items)items[i]=view.rejected
+          }
+        };
+        const a=new Uint32Array(poses),b=new Uint32Array(poses);
+        calls=0;turn(null,a);turn(check,b);equal(a,b,'district culling');
+        if(calls!==poses)throw Error('District fallback '+name);
+        run('district-'+name,()=>turn(null),()=>turn(wasm),{poses,blocks:blocks.length,meshes:view.state.meshes.length})
+      }
+      stream.clear()
+    }
     if(include('curbs')){
       const {buildRoadside,Roadside}=await import('/src/roadside.js');
       const light={solid:new T.MeshBasicMaterial(),u:{}},world=await readCampus();
@@ -360,6 +391,7 @@ try{
       for(const fine of [false,true]){
         const build=(x,z,api)=>buildRoadside(world,light,x,z,fine,roads.bars,roads.street,api);
         let traces=0,vertices=0;
+        const path={...wasm,panel_input:null};
         const check={...wasm,curb_trace(...args){traces++;return wasm.curb_trace(...args)}};
         for(const [x,z] of cells){
           const a=build(x,z,null),b=build(x,z,check);
@@ -375,6 +407,7 @@ try{
         }
         if(!traces)throw Error('Curb kernel unavailable');
         const batch=api=>{for(const [x,z] of cells){const mesh=build(x,z,api);if(mesh)release(mesh)}};
+        if(only&&include('trace-only'))run(fine?'trace-near':'trace-far',()=>batch(null),()=>batch(path),{cells:cells.length,traces,vertices});
         run(fine?'curbs-near':'curbs-far',()=>batch(null),()=>batch(wasm),{cells:cells.length,traces,vertices})
       }
     }
@@ -656,6 +689,10 @@ try{
             const a=batch(null),b=batch(api);
             if(!calls||a.length!==b.length)throw Error('Close stand fallback');
             for(const [i,x] of a.entries())equal(new Uint8Array(x),new Uint8Array(b[i]),'close trees');
+            if(only&&include('buds')){
+              const jsBuds={...wasm,bud_grow:null};
+              run('buds-close-'+name,()=>batch(jsBuds),()=>batch(wasm),{cells:sample.length,trees:sample.flat().length})
+            }
             run('near-'+name,()=>batch(null),()=>batch(wasm),{trees:sample.flat().length,cells:sample.length})
           }
           if(!include('sprays'))continue;
@@ -674,6 +711,10 @@ try{
           }
           if(calls.spray_mesh!==sample.length)throw Error('Stand fallback');
           const batch=api=>{for(const trees of sample)release(build(trees,api))};
+          if(only&&include('buds')){
+            const jsBuds={...wasm,bud_grow:null};
+            run('buds-'+name,()=>batch(jsBuds),()=>batch(wasm),{cells:sample.length,trees:sample.flat().length})
+          }
           run('sprays-'+name,()=>batch(null),()=>batch(wasm),{cells:sample.length,trees:sample.flat().length})
         }
       }

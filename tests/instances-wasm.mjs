@@ -36,6 +36,7 @@ for(const n of groups){
     assert(bytes(js).equals(bytes(packInstances(m,broken))))
   }
   verify(true);
+  if(n===196)api.memory.grow(1);
   for(let i=0;i<n;i++)m.setColorAt(i,new T.Color(rng(),rng(),rng()));
   verify(true);
   g.setAttribute('motion',new T.InstancedBufferAttribute(Float32Array.from({length:4*n},()=>rng()),4));
@@ -49,6 +50,9 @@ for(const n of groups){
     const ref=packLawn(m,eye,q,f.planes,a,20,null);
     assert.equal(packLawn(m,eye,q,f.planes,b,20,wasm),ref);
     assert(bytes(a).equals(bytes(b)),name+'/'+n+'/'+q);
+    b.fill(-2);
+    assert.equal(packLawn(m,eye,q,f.planes,b,20),ref);
+    assert(bytes(a).equals(bytes(b)),name+' automatic');
     b.fill(-2);a.fill(-2)
   }
   m.instanceColor=new T.InstancedBufferAttribute(Uint8Array.from({length:n*3},()=>rng()*256),3,true);

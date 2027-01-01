@@ -212,6 +212,8 @@ export function registerTree(group,tree,species,tips,light){
           m.userData.ids=[];m.name=v<3?'Leaves':short(v)?'Low leaves':'Outer leaves';
           trimTips(m,v<3?0:short(v)?2:1);
           m.instanceMatrix.setUsage(T.DynamicDrawUsage);
+          // Individual branches move through instance matrices only.
+          m.matrixAutoUpdate=false;
           group.add(m)
         }
         if(m.userData.ids[n]!==i){

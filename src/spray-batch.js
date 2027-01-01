@@ -5,7 +5,7 @@ import {fitProjections,shootSlope} from './shoot.js';
 
 // A crown is a sequence of folded leaves, pairs of pine fins, close
 // tufts and climbing vines. Retain their original order and seeded growth.
-// Only touch WASM after the last tree has read the worker's height field.
+// Delay growable WASM allocations until after the last survey read.
 const stride=20;
 const broken=new WeakSet();
 // Single synchronous producer in each realm. Take a reusable buffer out
@@ -22,6 +22,17 @@ class Sprays{
     this.count=0;
     this.data=spare??new Float64Array(stride*192*trees);
     spare=null
+  }
+  append(src,n,vertices){
+    const end=this.count+n;
+    if(end*stride>this.data.length){
+      const grown=new Float64Array(Math.max(end*stride,2*this.data.length));
+      grown.set(this.data);
+      this.data=grown
+    }
+    this.data.set(src.subarray(0,n*stride),this.count*stride);
+    this.count=end;
+    this.tile.length+=n*vertices;this.indices+=12*n
   }
   next(){
     const i=this.count++*stride;

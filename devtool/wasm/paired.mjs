@@ -39,7 +39,7 @@ export async function open(page,server,renderer,quality,errors){
     };
     localStorage.setItem('mendota.v1',JSON.stringify({sound:false}))
   });
-  await page.goto(url.href,{waitUntil:'domcontentloaded'});
+  await page.goto(url.href,{waitUntil:'domcontentloaded',timeout:180000});
   await page.waitForFunction(()=>window.tour?.game?.ready,null,{timeout:600000});
   // Traffic normally starts fetching the timetable on the first render.
   // Finish it now, outside the timed route, on both sides of the replay.

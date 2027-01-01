@@ -135,7 +135,18 @@ pub extern "C" fn mesh_pack(
             }
             let mut rgb = [1.; 3];
             let mut offset = [0.; 3];
-            if flags & 512 != 0 {
+            if flags & 131072 != 0 {
+                let j = 4 * i;
+                let ids = &tint_in[j..j + 4];
+                let weights = &extra[j..j + 4];
+                rgb.copy_from_slice(&weights[..3]);
+                // JS adds in double precision before rounding to a float.
+                offset = [
+                    (ids[0] as f64 + 16. * ids[1] as f64) as f32,
+                    (ids[2] as f64 + 16. * ids[3] as f64) as f32,
+                    weights[3],
+                ];
+            } else if flags & 512 != 0 {
                 let ids = extra[n + i].to_bits();
                 let w = extra[2 * n + i].to_bits();
                 rgb = [byte(w, 0) / 255., byte(w, 1) / 255., byte(w, 2) / 255.];

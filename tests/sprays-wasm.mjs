@@ -48,9 +48,9 @@ function compare(ref,group){
   }
   release(group)
 }
-let branches=0;
+let branches=0,limbs=0;
 function tracked(api){
-  return {...api,stem_mesh(n){branches++;return api.stem_mesh(n)},spray_mesh(slope){
+  return {...api,bud_grow(n,seed){limbs++;return api.bud_grow(n,seed)},stem_mesh(n){branches++;return api.stem_mesh(n)},spray_mesh(slope){
     const layout=api.spray_mesh(slope);
     if(calls++===0)api.memory.grow(1);
     return layout
@@ -67,6 +67,7 @@ for(const [i,list] of check.entries()){
 }
 assert.equal(calls,check.length);
 assert.equal(branches,check.length);
+assert.equal(limbs,7*check.flat().filter(t=>!t[3]).length);
 assert.deepEqual(widths,new Set([2,4]));
 for(const list of samples){
   const ref=stand(list,w,light,1);

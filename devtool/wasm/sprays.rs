@@ -3,6 +3,8 @@
 use std::cell::RefCell;
 #[path = "bark.rs"]
 mod bark;
+#[path = "buds.rs"]
+mod buds;
 
 #[link(wasm_import_module = "math")]
 unsafe extern "C" {

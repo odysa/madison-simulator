@@ -1,3 +1,4 @@
+import {embeddedBytes} from './embedded-bytes.js';
 import binary from './walk-binary.js';
 import {lawnSite} from './meadow-site.js';
 import {walkKernel} from './walk-kernel.js';
@@ -5,7 +6,7 @@ import {writeWalk} from './walk-surface.js';
 
 let exportsReady;
 async function load(){
-  const bytes=Uint8Array.from(atob(binary),c=>c.charCodeAt(0));
+  const bytes=embeddedBytes(binary);
   const {instance}=await WebAssembly.instantiate(bytes,{math:Math,vectors:{len3:Math.hypot},campus:{lawn:lawnSite}});
   const paint=walkKernel(instance.exports);
   exportsReady=instance.exports;
@@ -41,6 +42,7 @@ export function pavement(){
 // default for them until the whole operation consistently gets faster.
 const all=options.get('wasm')==='all';
 const enabled={
+  districtView:options.get('districtViewWasm')!=='off',
   sparks:options.get('sparkWasm')!=='off',
   indoor:options.get('indoorWasm')!=='off',
   curbs:options.get('curbWasm')!=='off',
@@ -58,7 +60,8 @@ const enabled={
   footprints:options.get('footprintWasm')!=='off',
   props:options.get('propWasm')!=='off',
   instances:options.get('instanceWasm')!=='off',
-  turf:all||options.get('turfWasm')==='on',
+  turf:options.get('turfWasm')!=='off',
+  beds:all||options.get('turfWasm')==='on',
   mesh:options.get('meshWasm')!=='off',
   sprays:options.get('sprayWasm')!=='off',
   panels:options.get('panelWasm')!=='off',

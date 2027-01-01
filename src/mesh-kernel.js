@@ -33,7 +33,16 @@ export function meshKernel(wasm,a,cut){
   }
   if(cut)flags|=128;
   else{
-    if(a.skinIndex||a.skinWeight||a.signSide)return;
+    if(a.signSide)return;
+    // Standard Three skinned meshes carry four raw IDs and four float
+    // weights. They use the normal tint and extra planes instead of the
+    // compact byte ABI for game avatars.
+    if(a.skinIndex||a.skinWeight){
+      if(a.sampleAt||a.opening||a.enclosure||a.mimic||a.jointIds||a.weights||
+        a.axis||a.joint||a.spot||wake||coat||scale(a.skinIndex,4,n)!==1||
+        !(a.skinWeight?.array instanceof Float32Array)||scale(a.skinWeight,4,n)!==1)return;
+      flags|=131072
+    }
     // One extra stream can share the packed opening / rigging workspace.
     // Unsupported combinations retain the original attribute getters.
     aux=wake||a.spot||a.enclosure;
@@ -90,7 +99,9 @@ export function meshKernel(wasm,a,cut){
       if(cut&&coat)copy(coat,9);
       if(!cut){
         if(normal)copy(normal,6);
-        if(t)copy(t,9);
+        if(flags&131072){
+          copy(a.skinIndex,9);copy(a.skinWeight,16)
+        }else if(t)copy(t,9);
         if(h)copy(h,13);
         if(flags&16384)copy(a.slot,13);
         if(aux)copy(aux,16);
@@ -106,6 +117,7 @@ export function meshKernel(wasm,a,cut){
   }catch{/* Repack entirely from the untouched Three attributes. */}
 }
 
+const uploads=new WeakMap();
 // Rigid bodies and the visible lawn share the same 80-byte record. Limit
 // the typed input to one upload only. Unsupported attribute layouts go
 // through Three's own getters, including normalized and interleaved tints.
@@ -116,12 +128,18 @@ export function instanceKernel(wasm,o,t,channels,planes,eye,reach,extent){
       t.count<n||t.normalized))||planes&&planes.length!==6)return;
   try{
     const data=wasm.mesh_input(n,n*20),memory=wasm.memory.buffer;
-    const input=new Float32Array(memory,data,n*20);
-    const copy=(src,size,at)=>input.set(src.length===size?src:src.subarray(0,size),at);
-    copy(m.array,n*16,0);
-    if(t)copy(t.array,n*channels,n*16);
+    // mesh_input can relocate without growing the memory. Both the
+    // address and the buffer must match before reusing a cached view.
+    let batch=uploads.get(wasm.memory);
+    if(batch?.input.buffer!==memory||batch.input.byteOffset!==data||batch.input.length<n*20){
+      batch={input:new Float32Array(memory,data,n*20)};
+      uploads.set(wasm.memory,batch)
+    }
+    const {input}=batch;
+    input.set(m.array.length===n*16?m.array:m.array.subarray(0,n*16));
+    if(t)input.set(t.array.length===n*channels?t.array:t.array.subarray(0,n*channels),n*16);
     if(planes){
-      const plane=new Float64Array(memory,wasm.instance_planes(),24);
+      const plane=batch.plane??=new Float64Array(memory,wasm.instance_planes(),24);
       for(let i=0;i<6;i++){
         const p=planes[i],j=i*4;
         plane[j]=p.normal.x;plane[j+1]=p.normal.y;plane[j+2]=p.normal.z;plane[j+3]=p.constant

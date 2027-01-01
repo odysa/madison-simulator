@@ -32,13 +32,25 @@ function placeFacades(node,eye){
   })
 }
 
+// Streamed terrain, partitions and stands bake positions in world space.
+// Only their material/vertex or instance data animate. Compose their local
+// matrices once. Three still updates world transforms if a parent moves.
+function fixedDistrict(root){
+  root.traverse(o=>{
+    if(!o.matrixAutoUpdate)return;
+    o.updateMatrix();
+    o.matrixAutoUpdate=false
+  });
+  return root
+}
+
 /** Ground, buildings and trees have independent chunk sizes. The nearest
  * detail is always built first. Subsequent changes are spread over frames. */
 export class WorldStream{
   constructor(scene,w,light,q=1,queue=null){
     this.queue=queue;
     this.scene=scene;this.w=w;this.light=light;this.quality=q;
-    this.apertures=new Map();
+    this.apertures=new Map();this.blockVersion=0;
     this.active=new Map();this.jobs=[];this.reach=1;
     this.walk=new WalkField();
     this.paintWalk=pavement();
@@ -59,7 +71,7 @@ export class WorldStream{
         });
         m.material=replacement
       });
-      scene.add(dome)
+      scene.add(fixedDistrict(dome))
     }
     for(const t of w.trees)this.stands.insert(t,t[0],t[1]);
     this.lastX=Infinity;this.lastZ=Infinity;
@@ -165,6 +177,7 @@ export class WorldStream{
       this.dirtyForests.add(entry.forest)
     }
     this.apertures.delete(id);
+    if(id[0]==='b')this.blockVersion++;
     this.active.delete(id)
   }
   queueCanopy(x,z,id,items){
@@ -194,7 +207,7 @@ export class WorldStream{
       if(forest.node&&forest.node!==g)release(forest.node);
       forest.node=g;
       g.name='Tree line '+forest.key;
-      this.scene.add(g)
+      this.scene.add(fixedDistrict(g))
     }
     this.dirtyForests.clear()
   }
@@ -211,7 +224,7 @@ export class WorldStream{
       if(blend&&kind==='t'&&prev.lod!==lod&&this.fades.pending.size<6){
         if(prev.forest){
           outgoing=stand(items,w,l,2);
-          this.scene.add(outgoing)
+          this.scene.add(fixedDistrict(outgoing))
         }else outgoing=prev.node
       }
       // Keep the tree budget independent. At most one extra near
@@ -242,7 +255,8 @@ export class WorldStream{
       bindShadowProxies(node,nativeKernels('shadows'));
       if(l.software&&this.eye)placeFacades(node,this.eye)
     }
-    if(node){node.name=id;this.scene.add(node)}
+    if(node){node.name=id;this.scene.add(fixedDistrict(node))}
+    if(kind==='b')this.blockVersion++;
     this.active.set(id,{node,lod});
     if(outgoing&&!node)release(outgoing);
     else if(outgoing&&kind!=='t'){
@@ -348,6 +362,7 @@ export class WorldStream{
     for(const {node} of this.active.values())if(node)release(node);
     for(const {node} of this.forests.values())if(node)release(node);
     this.forests.clear();this.dirtyForests.clear();
+    this.blockVersion++;
     this.apertures.clear();this.active.clear();this.jobs=[];this.lastX=Infinity;
     this.queue?.plan([],this.quality);this.queued=false
   }

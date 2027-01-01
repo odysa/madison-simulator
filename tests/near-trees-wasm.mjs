@@ -19,8 +19,10 @@ const sample=[
   ...cells.filter(a=>a.some(t=>t.shore)).slice(0,6)
 ];
 const full=process.argv.includes('--full'),groups=full?cells:sample;
-let calls=0,bark=0,trees=0,vertices=0,wood=0,tips=0,traps=0,barkTraps=0;
-const track=api=>({...api,spray_near(slope){
+let limbs=0,budTraps=0,calls=0,bark=0,trees=0,vertices=0,wood=0,tips=0,traps=0,barkTraps=0;
+const track=api=>({...api,bud_grow(count,seed){
+  limbs++;return api.bud_grow(count,seed)
+},spray_near(slope){
   const ptr=api.spray_near(slope);
   if(calls++===0)api.memory.grow(1);
   return ptr
@@ -53,6 +55,14 @@ for(const [i,items] of groups.entries())for(const q of full?[1]:[0,1]){
   const ref=run(items,q,null),test=run(items,q,apis[i%2]);
   compare(ref,test,[i,q,items[0][0],items[0][1]]);
   if(!full&&i<4){
+    // The third arm fails after two successful batches. Starting again
+    // from seed zero would reshuffle all the lower branches.
+    let branch=0;
+    const interrupted={...worker,bud_grow(count,seed){
+      if(++branch===3){budTraps++;worker.memory.grow(1);throw Error('interrupted limb')}
+      return worker.bud_grow(count,seed)
+    }};
+    compare(ref,run(items,q,interrupted),'bud trap'+i);
     const failed={...worker,spray_near(){traps++;worker.memory.grow(1);throw Error('trap')}};
     compare(ref,run(items,q,failed),'trap'+i);
     const broken={...worker,bark_mesh(){barkTraps++;worker.memory.grow(1);throw Error('trap')}};
@@ -68,5 +78,5 @@ for(const [i,items] of groups.entries())for(const q of full?[1]:[0,1]){
   }
   if(full&&i%500===0)console.log(i,groups.length,trees,vertices)
 }
-assert(calls>=groups.length);assert(bark>groups.length/2);assert(full||traps&&barkTraps);
-console.log({trees,vertices,wood,calls,bark,traps,barkTraps,tipDoubles:tips});
+assert(limbs>0);assert(full||budTraps>0);assert(calls>=groups.length);assert(bark>groups.length/2);assert(full||traps&&barkTraps);
+console.log({limbs,budTraps,trees,vertices,wood,calls,bark,traps,barkTraps,tipDoubles:tips});

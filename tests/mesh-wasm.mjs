@@ -55,9 +55,14 @@ verify(g);
 g.setAttribute('heightDelta',new T.BufferAttribute(Float32Array.from({length:n},(_,i)=>values[i%values.length]),1));
 verify(g);
 // Standard Three.js skin indices may use 16-bit IDs and float weights.
-// Let the JS eye pass pack those, without disabling the lean shadow path.
+// Exercise both layouts, pages larger than 8192, and a nonstandard fallback.
 g.setAttribute('skinIndex',new T.BufferAttribute(Uint16Array.from({length:n*4},(_,i)=>i%16),4));
 g.setAttribute('skinWeight',new T.BufferAttribute(new Float32Array(n*4).fill(.25),4));
+verify(g);
+g.setAttribute('skinIndex',new T.BufferAttribute(Float32Array.from({length:n*4},(_,i)=>(i*47)%16),4));
+g.setAttribute('skinWeight',new T.BufferAttribute(Float32Array.from({length:n*4},(_,i)=>((i*167)%256)/255),4));
+verify(g);
+g.setAttribute('skinIndex',new T.BufferAttribute(Uint16Array.from({length:n*4},(_,i)=>i%16),4,true));
 verify(g,'cut');
 verify(new T.BoxGeometry(),false);
 

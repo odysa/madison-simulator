@@ -176,6 +176,96 @@ export function synthesizeHorn(ctx){
   return buffer;
 }
 
+// Copyright-safe formant-synthesized campus NPC chorus (4.20 s seamless loop =
+// one 8-beat cycle of the hidden `jntm` dance). Uses the exact same 3-formant
+// procedural vocal tract resonator as `synthesizeHorn` (zero external audio).
+export function synthesizeNpcChorus(ctx){
+  const rate=24000,duration=4.20;
+  const total=Math.round(rate*duration);
+  const buffer=ctx.createBuffer(1,total,rate);
+  const data=buffer.getChannelData(0);
+
+  // 8-beat bouncy novelty vocal phrase (2 bars x 2.10 s, ~114 BPM).
+  // [startSec, durSec, f0a, f0m, f0b, F1a, F2a, F1b, F2b, F3, vibHz, vibDepth]
+  const phrase=[
+    // Bar 1 (0.00..2.10 s): crisp 4-syllable hook + playful cadence
+    [0.04, 0.20, 330, 370, 350,  310, 2280,  310, 2280, 3050, 5.2, 0.009], // i
+    [0.27, 0.20, 330, 294, 311,  320, 2220,  310, 2260, 3000, 5.2, 0.008], // i
+    [0.50, 0.26, 392, 440, 415,  740, 1280,  350, 2120, 2800, 5.8, 0.014], // ai
+    [0.79, 0.42, 440, 494, 440,  510, 1860,  360, 2220, 2860, 6.4, 0.022], // ei~
+    [1.30, 0.18, 392, 440, 392,  520,  940,  460,  860, 2500, 5.4, 0.012], // o
+    [1.52, 0.22, 370, 392, 350,  540, 1820,  380, 2180, 2820, 5.6, 0.014], // ei
+    [1.77, 0.26, 330, 311, 294,  310, 2260,  300, 2280, 3020, 5.8, 0.016], // i~
+    // Bar 2 (2.10..4.20 s): answer hook + upbeat shout finish
+    [2.14, 0.20, 330, 370, 350,  310, 2280,  310, 2280, 3050, 5.2, 0.009], // i
+    [2.37, 0.20, 330, 294, 311,  320, 2220,  310, 2260, 3000, 5.2, 0.008], // i
+    [2.60, 0.26, 392, 440, 440,  740, 1280,  350, 2120, 2800, 5.8, 0.014], // ai
+    [2.89, 0.44, 494, 523, 440,  510, 1860,  360, 2220, 2860, 6.6, 0.024], // ei~
+    [3.42, 0.24, 440, 494, 415,  740, 1320,  350, 2140, 2820, 6.2, 0.018], // ai~
+    [3.70, 0.40, 466, 370, 294,  500,  930,  450,  840, 2480, 6.0, 0.022], // o~
+  ];
+
+  // 3 choir voices (lead tenor, warm baritone, bright alto) with slight timing spread
+  const voices=[
+    {pitch:1.00,formant:1.00,delay:0.000,weight:0.52},
+    {pitch:0.75,formant:0.92,delay:0.014,weight:0.30},
+    {pitch:1.25,formant:1.10,delay:0.022,weight:0.26},
+  ];
+
+  const stepRes=(x,fc,bw,s1,s2)=>{
+    const r=exp(-PI*bw/rate);
+    const c=-2*r*cos(2*PI*fc/rate);
+    const g=(1-r*r)*sin(2*PI*fc/rate);
+    return [g*x-c*s1-(r*r)*s2,s1];
+  };
+
+  for(const v of voices){
+    for(const [t0,dur,f0a,f0m,f0b,F1a,F2a,F1b,F2b,F3,vibHz,vibDepth] of phrase){
+      const start=Math.floor((t0+v.delay)*rate);
+      const len=Math.floor((dur+.04)*rate);
+      let phase=0,a1=0,a2=0,b1=0,b2=0,c1=0,c2=0;
+      for(let i=0;i<len;i++){
+        const idx=start+i;
+        if(idx<0||idx>=total)continue;
+        const t=i/rate,u=clamp(t/dur);
+        const baseF0=(u<.5?f0a+(f0m-f0a)*(u*2):f0m+(f0b-f0m)*((u-.5)*2))*v.pitch;
+        const f0=baseF0*(1+vibDepth*sin(2*PI*vibHz*t));
+        phase=(phase+f0/rate)%1;
+        const glottal=(2*phase-1)+.32*sin(2*PI*phase)+.18*sin(4*PI*phase);
+        const env=(1-exp(-t*130))*(t<dur?1:exp(-(t-dur)*42))*(.84+.16*sin(PI*u));
+        const F1=(F1a+(F1b-F1a)*u)*v.formant;
+        const F2=(F2a+(F2b-F2a)*u)*v.formant;
+        const F3s=F3*v.formant;
+        let y1,y2,y3;
+        [y1,a2]=stepRes(glottal,F1,105,a1,a2);a1=y1;
+        [y2,b2]=stepRes(glottal,F2,145,b1,b2);b1=y2;
+        [y3,c2]=stepRes(glottal,F3s,210,c1,c2);c1=y3;
+        data[idx]+=v.weight*env*(.54*y1+.34*y2+.12*y3);
+      }
+    }
+  }
+
+  // Subtle basketball-bounce rhythmic kick on every half-beat (8 beats in 4.20 s)
+  const beatSec=duration/8;
+  for(let b=0;b<8;b++){
+    const start=Math.floor(b*beatSec*rate);
+    const len=Math.floor(.085*rate);
+    for(let i=0;i<len;i++){
+      const idx=start+i;
+      if(idx>=total)break;
+      const t=i/rate;
+      const f=118*exp(-t*22)+48;
+      data[idx]+=.16*(1-exp(-t*320))*exp(-t*26)*sin(2*PI*f*t);
+    }
+  }
+
+  let peak=1e-6;
+  for(let i=0;i<total;i++)peak=max(peak,Math.abs(data[i]));
+  const scale=.88/peak;
+  for(let i=0;i<total;i++)data[i]*=scale;
+  return buffer;
+}
+
 export class HotdogAudio{
   constructor(outdoors){
     this.outdoors=outdoors;
@@ -183,6 +273,10 @@ export class HotdogAudio{
     this.inCab=false;
     this.buffer=null;
     this.hornBuffer=null;
+    this.chorusBuffer=null;
+    this.chorusSource=null;
+    this.chorusGain=null;
+    this.chorusTimer=0;
     this.lastHonk=0;
     this.source=null;
     this.filter=null;
@@ -209,7 +303,43 @@ export class HotdogAudio{
     src.start();
     return true;
   }
+  stopChorus(){
+    if(this.chorusTimer){clearTimeout(this.chorusTimer);this.chorusTimer=0}
+    const src=this.chorusSource,amp=this.chorusGain;
+    this.chorusSource=this.chorusGain=null;
+    if(!src)return;
+    try{src.stop()}catch{}
+    try{src.disconnect();amp?.disconnect()}catch{}
+  }
+  singChorus(dancerCount=1,durationSec=8.4){
+    const o=this.outdoors,a=o.ctx;
+    if(!a||!o.enabled||o.zone!=='game'||!(dancerCount>0))return false;
+    this.stopChorus();
+    if(!this.chorusBuffer)this.chorusBuffer=synthesizeNpcChorus(a);
+    const src=this.chorusSource=a.createBufferSource();
+    const amp=this.chorusGain=a.createGain();
+    src.buffer=this.chorusBuffer;
+    src.loop=true;
+    // Scale chorus presence gently with nearby dancing crowd size.
+    const level=clamp(.20+Math.min(dancerCount-1,5)*.036,.20,.38);
+    const tStart=a.currentTime+1.18;
+    const tEnd=tStart+Math.max(2.0,durationSec);
+    amp.gain.setValueAtTime(0,a.currentTime);
+    amp.gain.setValueAtTime(0,tStart);
+    amp.gain.linearRampToValueAtTime(level,tStart+.18);
+    amp.gain.setValueAtTime(level,Math.max(tStart+.2,tEnd-.45));
+    amp.gain.linearRampToValueAtTime(0,tEnd);
+    src.connect(amp);amp.connect(o.mix);
+    src.onended=()=>{
+      if(this.chorusSource===src){this.chorusSource=this.chorusGain=null}
+      try{src.disconnect();amp.disconnect()}catch{}
+    };
+    src.start(tStart);
+    src.stop(tEnd+.05);
+    return true;
+  }
   stop(){
+    this.stopChorus();
     const a=this.outdoors.ctx;
     if(!this.source||!a)return;
     if(this.timer)return;

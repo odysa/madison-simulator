@@ -856,17 +856,30 @@ export class People{
       actor.props.visible=true
     }
   }
-  triggerDance(x,z,radius=50,duration=8.4,kind='jntm',applyPose=null){
-    this.danceEvent={x,z,radius,started:null,duration,kind,applyPose};
+  triggerDance(x,z,radius=50,duration=8.4,kind='jntm',applyPose=null,delay=1.18){
+    this.danceEvent={x,z,radius,started:null,delay,duration,kind,applyPose};
+    let count=0;
+    for(const [agent,actor] of this.active){
+      if(agent.ride||agent.seated||!actor.mesh?.visible)continue;
+      if(dist(actor.mesh.position.x,actor.mesh.position.z,x,z)<=radius)count++;
+    }
+    if(count===0&&this.routes){
+      for(const path of this.routes)for(const agent of path.agents){
+        if(agent.ride||agent.seated)continue;
+        if(agent.idle&&dist(agent.x,agent.z,x,z)<=radius)count++;
+      }
+    }
+    return count;
   }
   // moto is the visitor's motorcycle, if they ride it: place, heading, speed and how far a point is
   // from it. It is not where the camera is while its rider flies a drone.
   update(camera,time,dt,quality,moto,walker=camera.position){
-    const ev=this.danceEvent;
-    if(ev){
-      if(ev.started===null)ev.started=time;
-      if(time-ev.started>=ev.duration)this.danceEvent=null;
+    const rawEv=this.danceEvent;
+    if(rawEv){
+      if(rawEv.started===null)rawEv.started=time+(rawEv.delay||0);
+      if(time-rawEv.started>=rawEv.duration)this.danceEvent=null;
     }
+    const ev=this.danceEvent&&time>=this.danceEvent.started?this.danceEvent:null;
     const {x,z}=camera.position,{x:mx,z:mz}=moto??walker,w=this.w,yielding=moto?earshot(moto):6;
     const range=[67,96,108][quality]||96,max=[9,15,21][quality]||15;
     // A fast rider has to stop for people on the street a long way ahead, so those come first.
@@ -1018,7 +1031,7 @@ export class People{
       mesh.rotation.set(agent.ride?-Math.atan(grade):0,Math.atan2(dx,dz)-side,
         agent.ride?-entry.lean+side*.124:0,'YXZ');
       actor.u.alpha.value=fade;
-      const dance=this.danceEvent;
+      const dance=ev;
       const dancing=!!(dance&&dance.applyPose&&entry.dancing);
       // Plant feet in neutral standing posture before overlaying the horn dance.
       pose(dancing&&actor.walk?{...actor,idle:true,walk:null}:actor,entry,w,time);

@@ -771,7 +771,8 @@ function toggleHotdogDoor(){
 function honkHotdog(){
   audio.honk();
   const pose=game?.hotdog?.pose??state;
-  game?.life?.triggerHotdogDance(pose.x,pose.z,50,8.4);
+  const dancers=game?.life?.triggerHotdogDance(pose.x,pose.z,50,8.4)||0;
+  if(dancers>0)audio.hotdog?.singChorus(dancers,8.4);
 }
 
 function nearHotdog(){

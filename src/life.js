@@ -17,7 +17,7 @@ export class CampusLife {
     return changed
   }
   triggerHotdogDance(x,z,radius=50,duration=8.4){
-    this.people.triggerDance(x,z,radius,duration,'jntm',dancePose);
+    return this.people.triggerDance(x,z,radius,duration,'jntm',dancePose);
   }
   // What a motorcycle has to stop for. Cars fade in and out at the ends of their lanes.
   around(){

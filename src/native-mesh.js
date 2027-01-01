@@ -127,12 +127,13 @@ export class MeshCache{
     if(this.recording)this.retire.push(buffer);
     else{this.bytes-=buffer.size;buffer.destroy()}
   }
-  upload(buffer,data,usage=GPUBufferUsage.VERTEX,replace=false){
+  upload(buffer,data,usage=GPUBufferUsage.VERTEX,replace=false,capacity=0){
     const size=Math.ceil(data.byteLength/4)*4;
     if(!buffer||replace||buffer.size<size){
       if(buffer)this.discard(buffer);
-      this.bytes+=size;
-      buffer=this.device.createBuffer({size,usage:usage|GPUBufferUsage.COPY_DST})
+      const allocation=Math.max(capacity,size);
+      this.bytes+=allocation;
+      buffer=this.device.createBuffer({size:allocation,usage:usage|GPUBufferUsage.COPY_DST})
     }
     if(size===data.byteLength)this.device.queue.writeBuffer(buffer,0,data);
     else{
@@ -159,11 +160,15 @@ export class MeshCache{
     return r
   }
   indices(g,r){
-    if(g.index&&(r.ref!==g.index||r.rev!==g.index.version)){
-      const a=g.index.array;
+    if(g.index&&(r.ref!==g.index||r.rev!==g.index.version||r.filled<g.index.count)){
+      // Live tree cells can grow into spare capacity without replacing
+      // the index attribute. Its existing prefix never changes.
+      const prefix=g.userData.treeCapacity;
+      const a=prefix?g.index.array.subarray(0,g.index.count):g.index.array;
+      r.filled=a.length;
       r.ref=g.index;r.rev=g.index.version;
       r.format=a.BYTES_PER_ELEMENT===4?'uint32':'uint16';
-      r.index=this.upload(r.index,a.BYTES_PER_ELEMENT===1?new Uint16Array(a):a,GPUBufferUsage.INDEX,r.frame===this.clock)
+      r.index=this.upload(r.index,a.BYTES_PER_ELEMENT===1?new Uint16Array(a):a,GPUBufferUsage.INDEX,r.frame===this.clock,prefix?g.index.array.byteLength:0)
     }
   }
   mesh(g,depthOnly=false,cut=false){
@@ -176,7 +181,7 @@ export class MeshCache{
       this.indices(g,r);
       return {vertex:shared.vertex,depth:shared.depth,index:r.index,format:r.format}
     }
-    const positions=g.attributes.position;
+    const positions=g.attributes.position,reserve=(g.userData.treeCapacity||0)*4;
     const lean=depthOnly&&!r.vertex&&!positions.isInterleavedBufferAttribute&&
       positions.itemSize===3&&positions.array instanceof Float32Array;
     if(r.checked===this.clock&&(r.vertex||lean&&r.cut===cut))return r;
@@ -189,7 +194,8 @@ export class MeshCache{
     if(lean){
       if(dirty){
         if(r.depth&&cut!==r.cut){this.retire.push(r.depth);r.depth=null}
-        r.depth=this.upload(r.depth,cut?packVertices(g,true):positions.array,GPUBufferUsage.VERTEX,r.frame===this.clock);
+        const data=cut?packVertices(g,true):reserve?positions.array.subarray(0,positions.count*3):positions.array;
+        r.depth=this.upload(r.depth,data,GPUBufferUsage.VERTEX,r.frame===this.clock,reserve*(cut?20:12));
         r.cut=cut;
         r.attrs=Object.entries(cut?g.attributes:{position:positions}).map(([key,ref])=>({key,ref,rev:revision(ref)}))
       }
@@ -200,7 +206,7 @@ export class MeshCache{
       }
       r.attrs=Object.entries(g.attributes).map(([key,ref])=>({key,ref,rev:revision(ref)}));
       r.heightDelta=g.attributes.heightDelta;
-      r.vertex=this.upload(r.vertex,packVertices(g),GPUBufferUsage.VERTEX,r.frame===this.clock)
+      r.vertex=this.upload(r.vertex,packVertices(g),GPUBufferUsage.VERTEX,r.frame===this.clock,reserve*44)
     }
     this.indices(g,r);
     return r

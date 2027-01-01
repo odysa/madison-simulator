@@ -59,7 +59,7 @@ try{
       const wasm=key==='pr'?(await import('/src/walk-bridge.js')).nativeKernels():null;
       if(key==='pr'&&!wasm||g.native||g.districts)throw Error('Wrong backend or CPU configuration');
       window.GPUBufferUsage??={VERTEX:32,INDEX:16,COPY_DST:8};
-      let bytes=0,draws=0,instances=0;
+      let bytes=0,draws=0,instances=0,elements=0;
       const device={createBuffer:({size})=>({size,destroy(){}}),queue:{writeBuffer(b,off,v){bytes+=v.byteLength}}};
       const cache=new MeshCache(device),frustum=new T.Frustum(),matrix=new T.Matrix4();
       g.light.updateShadow=()=>{};
@@ -75,6 +75,9 @@ try{
             o.frustumCulled&&!frustum.intersectsObject(o))return;
           cache.mesh(o.geometry);
           if(o.isInstancedMesh){cache.instance(o);instances+=o.count}
+          const total=o.geometry.index?.count??o.geometry.attributes.position.count;
+          const {start,count}=o.geometry.drawRange;
+          elements+=Math.min(total-start,count)*(o.isInstancedMesh?o.count:1);
           draws++
         });
         cache.flush()
@@ -85,7 +88,7 @@ try{
         const id=task+'-'+place.id,times=[];
         const {x,z,yaw}=place;
         if(task==='turn'){g.relocate(place);g.render(0,{force:true})}
-        bytes=draws=instances=0;
+        bytes=draws=instances=elements=0;
         for(let i=0;i<(task==='stream'?steps:turns);i++){
           const suffix='/'+id+'/'+key+'/'+i;
           performance.mark('madverse/start'+suffix);
@@ -98,7 +101,7 @@ try{
           times.push(performance.now()-start);
           performance.mark('madverse/end'+suffix)
         }
-        scenarios.push({id,task,bytes,draws,instances,samples:{[key]:times}})
+        scenarios.push({id,task,bytes,draws,instances,elements,samples:{[key]:times}})
       }
       if(!scenarios.some(s=>s.draws&&s.bytes))throw Error('Missing draw submissions');
       return {scenarios,quality:g.q,linearBytes:wasm?.memory.buffer.byteLength}

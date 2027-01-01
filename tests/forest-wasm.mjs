@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import * as T from 'three';
 import {Campus} from '../src/geo.js';
+import {MeshCache,packVertices} from '../src/native-mesh.js';
 import {WorldStream} from '../src/stream.js';
 import {stand} from '../src/foliage.js';
 import {release} from '../src/mesh.js';
@@ -22,6 +23,14 @@ for(const [id,trees] of stream.stands.cells){
   if(!cells.has(key))cells.set(key,[]);
   cells.get(key).push({id,x,z,trees})
 }
+globalThis.GPUBufferUsage={VERTEX:1,COPY_DST:2,INDEX:4};
+const cache=new MeshCache({
+  createBuffer:({size})=>({size,data:new Uint8Array(size),destroy(){}}),
+  queue:{writeBuffer(b,off,v){
+    b.data.set(new Uint8Array(v.buffer,v.byteOffset,v.byteLength),off);
+    b.sent=v.byteLength
+  }}
+});
 function check(f){
   const trees=Array.from(f.tiles.values()).flat();
   const ref=stand(trees,w,light,2),a=ref.children[0].geometry;
@@ -31,11 +40,25 @@ function check(f){
   assert.deepEqual(b.index.array.subarray(0,b.index.count),a.index.array);
   for(const [key,attr] of Object.entries(a.attributes)){
     const next=b.attributes[key];
+    assert.equal(next.count,attr.count);
     assert.equal(next.normalized,attr.normalized);
     assert.equal(next.itemSize,attr.itemSize);
     assert.deepEqual(next.array.subarray(0,attr.array.length),attr.array,key)
   }
   assert.deepEqual(b.boundingSphere,a.boundingSphere);
+  const same=(buf,src)=>{
+    const bytes=new Uint8Array(src.buffer,src.byteOffset,src.byteLength);
+    assert.deepEqual(buf.data.subarray(0,bytes.length),bytes);
+    assert(buf.sent<=buf.size)
+  };
+  cache.begin();
+  const first=!cache.cache.has(b),{vertex,index}=cache.mesh(b);
+  same(vertex,packVertices(a,false,null));same(index,a.index.array);
+  if(first){
+    assert.equal(vertex.sent,a.attributes.position.count*44);
+    assert.equal(index.sent,a.index.array.byteLength)
+  }
+  cache.flush();
   release(ref)
 }
 const add=({id,x,z,trees})=>stream.queueCanopy(x,z,id,trees);
@@ -95,4 +118,5 @@ if(process.argv.includes('--bench')){
   console.log('20 dense cells, 20 warmed rounds, median ms',JSON.stringify({js:median(js),native:median(native)}))
 }
 stream.clear();
+cache.destroy();
 assert.equal(stream.forests.size,0);

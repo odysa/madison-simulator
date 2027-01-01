@@ -27,6 +27,9 @@ function allocate(capacity,light){
   g.setAttribute('span',new T.InterleavedBufferAttribute(shape,4,4,true));
   g.setIndex(new T.BufferAttribute(indices,1));
   g.boundingSphere=new T.Sphere();
+  // Keep Three's buffers stable but expose only populated rows to the
+  // packer. The index pattern and UVs are immutable across updates.
+  g.userData.treeCapacity=capacity;
   const group=new T.Group();
   group.add(new T.Mesh(g,light.crowns));
   return {group,g,capacity,blocks:[],buffers:[
@@ -72,6 +75,8 @@ export function refreshForest(forest,world,light){
     g.boundingSphere.center.fromArray(sphere);
     g.boundingSphere.radius=sphere[3];
     g.index.count=count*6;
+    g.attributes.uv.count=count*4;
+    for(const [attribute] of state.buffers)attribute.count=count*4;
     let at=src;
     if(first<count)for(const [attr,array,stride] of state.buffers){
       const len=stride*(count-first);

@@ -48,8 +48,9 @@ function compare(ref,group){
   }
   release(group)
 }
+let branches=0;
 function tracked(api){
-  return {...api,spray_mesh(slope){
+  return {...api,stem_mesh(n){branches++;return api.stem_mesh(n)},spray_mesh(slope){
     const layout=api.spray_mesh(slope);
     if(calls++===0)api.memory.grow(1);
     return layout
@@ -65,7 +66,17 @@ for(const [i,list] of check.entries()){
   release(ref)
 }
 assert.equal(calls,check.length);
+assert.equal(branches,check.length);
 assert.deepEqual(widths,new Set([2,4]));
+for(const list of samples){
+  const ref=stand(list,w,light,1);
+  let broken=0;
+  compare(ref,stand(list,w,light,1,null,{...client,stem_mesh(){
+    broken++;client.memory.grow(1);throw Error('branch trap')
+  }}));
+  assert.equal(broken,1);
+  release(ref)
+}
 
 // Match the worker's transferred bytes, even if a trap follows memory.grow.
 const terrain=terrainPacketBuilder(w,worker);
@@ -88,4 +99,4 @@ for(const api of [apis[1],broken,broken]){
 release(ref);
 assert.equal(traps,1);
 assert.equal(calls,check.length+1);
-console.log({cells:check.length,trees,vertices,traps})
+console.log({cells:check.length,trees,vertices,traps,branches})

@@ -27,6 +27,7 @@ function branch(b,p,q,ra,rb,n=5,tint=0xd6cbb6,skin=11){
 // spurs connect the visible ends to the same shoots as the close mesh.
 const stemWood=[.784,.726,.641];
 export function stem(b,p,q,r,s=.019){
+  if(b.stem)return b.stem(p,q,r,s);
   const U=unit(vec(p,q)),L=unit(cross(U,Math.abs(U[1])>.96?[1,0,0]:up));
   const V=cross(U,L);
   b.quad(plus(p,L,-r),plus(p,L,r),plus(q,L,s),plus(q,L,-s),stemWood,11,.53,1);
@@ -35,7 +36,8 @@ export function stem(b,p,q,r,s=.019){
 }
 // Continue from the broader of the two visible end chords. Sharing both
 // edge vertices leaves no gap, and costs just one extra vertex per twig.
-function extension(b,stem,p,q){
+export function extension(b,stem,p,q){
+  if(b.extension)return b.extension(stem,q);
   const {U,L,V,index}=stem;
   const x=q[0]-p[0],y=q[1]-p[1],z=q[2]-p[2];
   const dot=v=>x*v[0]+y*v[1]+z*v[2];

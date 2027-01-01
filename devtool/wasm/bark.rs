@@ -1,6 +1,8 @@
 // Parallel-transported bark rings from arbor.js. A command holds the two
 // cursors in the unexpanded mesh, the growth parameters, then the original
 // f64 profiles. Independent branches never share indices across a cursor.
+#[path = "branches.rs"]
+mod branches;
 use super::{add, cos, cross, dot, len3, scale, sin, unit, Mesh, STAND, V};
 use std::cell::RefCell;
 use std::f64::consts::TAU;
@@ -103,7 +105,12 @@ impl Bark {
         let base = (m.pos.len() - v) as u32;
         let triples = |k: usize| a[k * n + 3 * v..k * n + 3 * vp].as_chunks::<3>().0;
         m.pos.extend_from_slice(triples(0));
-        m.full_normal.extend_from_slice(triples(3));
+        if m.close {
+            m.full_normal.extend_from_slice(triples(3));
+        } else {
+            m.normal
+                .extend(triples(3).iter().map(|v| v.map(|x| x as i16)));
+        }
         m.tint.extend_from_slice(triples(6));
         m.uv.extend_from_slice(a[9 * n + 2 * v..9 * n + 2 * vp].as_chunks::<2>().0);
         m.layer.extend_from_slice(&a[11 * n + v..11 * n + vp]);

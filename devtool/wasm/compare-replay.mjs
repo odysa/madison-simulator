@@ -47,12 +47,13 @@ function read(file){
   console.log('n, mean/p50/p95/p99 in ms, percent change in mean');
   if(r.runs){
     let matched=0;
+    const mismatches=[];
     const runs=paired(r.runs,r,(a,b,id,i)=>{
       assert.deepEqual([a.width,a.height,a.draws,a.triangles],[b.width,b.height,b.draws,b.triangles],id);
       assert.equal(a.draws.length,r.frames);
+      assert(/^[a-z0-9_-]+$/i.test(a.id),'Invalid location');
       const [x,y]=keys.map(k=>readFileSync(join(dirname(file),[k,i,a.id].join('-')+'.png')));
-      assert(x.length>100&&x.equals(y),'PNG bytes differ at '+id+'. Inspect the decoded pixels before comparing.');
-      matched++
+      if(x.length>100&&x.equals(y))matched++;else mismatches.push(id)
     });
     console.log(r.renderer,'matched PNG pairs',matched);
     for(const [label,f] of [['submit CPU',cpu],['submit elapsed',wall],['fenced elapsed',g=>g.elapsed]]){
@@ -61,6 +62,7 @@ function read(file){
       if(label==='fenced elapsed')console.log('serial frames/s',...times.map(ts=>(1000/stats(ts).mean).toFixed(3)))
     }
     print('boot through timetable',...keys.map(k=>runs[k].map(s=>s.environment.load)));
+    assert(!mismatches.length,'PNG bytes differ at '+mismatches.join(', ')+'. Inspect the decoded pixels with pixel-replay.mjs.');
     return
   }
   if(r.packets){

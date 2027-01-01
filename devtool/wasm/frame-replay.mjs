@@ -6,6 +6,7 @@ import {writeFileSync,mkdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {ordered,stats} from './timing.mjs';
 import {addCpuTimes} from './trace.mjs';
+import {instrumentFrame,measureFrameStages} from './frame-stages.mjs';
 import {disableBaseWasm,places,serve,open} from './paired.mjs';
 
 const servers={},rounds=+(process.env.ROUNDS||2),frames=+(process.env.FRAMES||12);
@@ -15,7 +16,8 @@ const out=process.env.OUT;
 if(![rounds,frames,width,height].every(v=>Number.isSafeInteger(v)&&v>0)||
    !['balanced','high'].includes(quality)||!['webgpu','webgl2'].includes(renderer))throw Error('Invalid settings');
 if(out)mkdirSync(out,{recursive:true});
-const report={disableBaseWasm,renderer,quality,width,height,rounds,frames,places,cpu:cpus()[0].model,heads:{},runs:[],summary:{}};
+const diagnostic=process.env.STAGES==='1';
+const report={diagnostic,disableBaseWasm,renderer,quality,width,height,rounds,frames,places,cpu:cpus()[0].model,heads:{},runs:[],summary:{}};
 const save=()=>{if(out)writeFileSync(join(out,'frames.json'),JSON.stringify(report))};
 let browser;
 try{
@@ -42,7 +44,8 @@ try{
       throw Error('Wrong renderer or quality '+JSON.stringify(environment));
     console.log(key,round,environment);
     const scenarios=[];
-    await browser.startTracing(page,{categories:['blink.user_timing']});
+    const passes=diagnostic?await page.evaluate(instrumentFrame):null;
+    await browser.startTracing(page,{categories:diagnostic?['blink.user_timing','v8']:['blink.user_timing']});
     for(const place of coords){
       const {image,...sample}=await page.evaluate(async({place,frames,key})=>{
         const {game:g,state}=window.tour,gl=g.renderer.getContext?.();
@@ -63,11 +66,13 @@ try{
         for(let i=0;i<frames;i++){
           state.yaw=place.yaw+.65*(i+1);
           const suffix='/'+id+'/'+key+'/'+i;
+          if(window.frameDiagnostic)window.frameDiagnostic.suffix=suffix;
           performance.mark('madverse/start'+suffix);
           const a=performance.now();
           g.render(1/60);
           const b=performance.now();
           performance.mark('madverse/end'+suffix);
+          if(window.frameDiagnostic)window.frameDiagnostic.suffix=null;
           await fence();
           elapsed.push(performance.now()-a);submitted.push(b-a);
           draws.push(g.renderer.info.render.calls);
@@ -88,7 +93,9 @@ try{
       console.log(key,round,place.id,'serial ms',stats(sample.elapsed).p50.toFixed(1),'draws',sample.draws[0])
     }
     const run={round,key,environment,scenarios};
-    addCpuTimes(run,JSON.parse((await browser.stopTracing()).toString()));
+    const trace=JSON.parse((await browser.stopTracing()).toString());
+    addCpuTimes(run,trace);
+    if(passes)measureFrameStages(trace,run,passes);
     await page.close();
     if(errors.length)throw Error(errors.join('\n'));
     report.runs.push(run);

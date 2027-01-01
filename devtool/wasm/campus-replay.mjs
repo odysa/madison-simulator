@@ -10,9 +10,11 @@ import {places,serve,open} from './paired.mjs';
 
 const servers={};
 const rounds=+(process.env.ROUNDS||4),turns=+(process.env.TURNS||120),steps=+(process.env.STEPS||8);
-const quality=process.env.QUALITY||'high';
+const quality=process.env.QUALITY||'high',moves=Number(process.env.MOVES||0);
+const tasks=moves?['stream','turn','walk','bike']:['stream','turn'];
+if(!Number.isSafeInteger(moves)||moves<0)throw Error('Invalid move count');
 if(![rounds,turns,steps].every(x=>Number.isSafeInteger(x)&&x>0)||!['high','balanced'].includes(quality))throw Error('Invalid parameters');
-const report={rounds,turns,steps,quality,places,cpu:cpus()[0].model,heads:{},samples:[],summary:{}};
+const report={rounds,turns,steps,moves,quality,places,cpu:cpus()[0].model,heads:{},samples:[],summary:{}};
 let browser;
 try{
   await serve(servers,report.heads);
@@ -24,7 +26,7 @@ try{
     const errors=[];
     const coords=await open(page,servers[key],'webgl2',quality,errors);
     await browser.startTracing(page,{categories:['blink.user_timing']});
-    const sample=await page.evaluate(async({turns,steps,coords,key})=>{
+    const sample=await page.evaluate(async({turns,steps,moves,tasks,coords,key})=>{
       const {game:g,state}=window.tour;
       const {MeshCache}=await import('/src/native-mesh.js');
       const T=await import('/node_modules/three/build/three.module.js');
@@ -70,33 +72,50 @@ try{
       };
       for(const k of ['bike','recumbent','moto','snack','kayak','fishing'])if(g[k])g[k].render=()=>{};
       const scenarios=[];
-      for(const task of ['stream','turn'])for(const place of coords){
+      for(const task of tasks)for(const place of coords){
         const id=task+'-'+place.id,times=[];
         const {x,z,yaw}=place;
-        if(task==='turn'){g.relocate(place);g.render(0,{force:true})}
+        const moving=task==='walk'||task==='bike';
+        if(moving){
+          state.mode=task;g.player.keys.clear();
+          // The pier viewpoint looks across water. Follow its deck to shore.
+          g.relocate(place.id==='mendota'?{...place,yaw:195}:place);g.render(0,{force:true});
+          g.player.keys.add('KeyW');
+          if(task==='bike')g.player.keys.add('ShiftLeft')
+        }else if(task==='turn'){g.relocate(place);g.render(0,{force:true})}
+        const startX=state.x,startZ=state.z;
+        let distance=0;
         bytes=draws=instances=elements=0;
-        for(let i=0;i<(task==='stream'?steps:turns);i++){
+        for(let i=0;i<(moving?moves:task==='stream'?steps:turns);i++){
           const suffix='/'+id+'/'+key+'/'+i;
           performance.mark('madverse/start'+suffix);
           const start=performance.now();
           if(task==='stream'){
             g.relocate({...place,x:x+12*i,z:z+2*i});g.render(.033,{force:true})
+          }else if(moving){
+            // Actual input and collision logic. Finish eligible streaming
+            // jobs in this sample so both variants pay for the same cells.
+            distance+=g.player.tick(1/60);
+            g.render(1/60,{settle:true})
           }else{
             state.yaw=yaw+i*(360/turns);g.render(1/60)
           }
           times.push(performance.now()-start);
           performance.mark('madverse/end'+suffix)
         }
-        scenarios.push({id,task,bytes,draws,instances,elements,samples:{[key]:times}})
+        if(moving)g.player.keys.clear();
+        const travel=moving?{startX,startZ,x:state.x,z:state.z,distance}:undefined;
+        if(moving&&(!Number.isFinite(distance)||moves>=60&&distance<1||state.mode!==task))throw Error('Invalid movement '+id);
+        scenarios.push({id,task,bytes,draws,instances,elements,travel,samples:{[key]:times}})
       }
       if(!scenarios.some(s=>s.draws&&s.bytes))throw Error('Missing draw submissions');
       return {scenarios,quality:g.q,linearBytes:wasm?.memory.buffer.byteLength}
-    },{coords,steps,turns,key});
+    },{coords,steps,turns,moves,tasks,key});
     addCpuTimes(sample,JSON.parse((await browser.stopTracing()).toString()));
     await page.close();
     if(errors.length||sample.quality!==(quality==='high'?2:1))throw Error('Unexpected runtime '+JSON.stringify([sample.quality,errors]));
     const row={key,round,...sample};
-    for(const task of ['stream','turn']){
+    for(const task of tasks){
       const groups=sample.scenarios.filter(s=>s.task===task);
       const cpu=groups.flatMap(s=>s.threadCpu.samples[key]);
       const wall=groups.flatMap(s=>s.samples[key]);
@@ -107,7 +126,7 @@ try{
     report.samples.push(row);
     if(process.env.OUT)writeFileSync(process.env.OUT,JSON.stringify(report))
   }
-  for(const key of ['main','pr'])for(const task of ['stream','turn']){
+  for(const key of ['main','pr'])for(const task of tasks){
     const rows=report.samples.filter(s=>s.key===key);
     const groups=rows.flatMap(s=>s.scenarios.filter(g=>g.task===task));
     const wall=groups.flatMap(g=>g.samples[key]);

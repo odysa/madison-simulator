@@ -4,10 +4,12 @@ import {createServer} from 'vite';
 import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {resolve} from 'node:path';
+import {streetCenter} from '../../src/state-street.js';
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 if(!process.env.BASE)throw Error('Set BASE to a clean main checkout with npm dependencies installed');
 const roots={main:resolve(process.env.BASE),pr:root};
+export const mall={id:'state',x:640,z:streetCenter(640),yaw:270,pitch:0};
 export const places=(process.env.PLACES||'terrace,lakeshore,bascom,state,mendota,avenue').split(',');
 
 export async function serve(servers,heads){
@@ -51,6 +53,6 @@ export async function open(page,server,renderer,quality,errors){
     await fleet.open(fleet.clock.date);
     if(!fleet.net||!fleet.duties.length)throw Error('Missing local bus service')
   });
-  return page.evaluate(ids=>ids.map(id=>id==='state'?{x:640,z:260,yaw:270,pitch:0,id}:
-    window.tour.atlas.pins.find(p=>p.place.id===id).place),places)
+  return page.evaluate(({places,mall})=>places.map(id=>id==='state'?mall:
+    window.tour.atlas.pins.find(p=>p.place.id===id).place),{places,mall})
 }

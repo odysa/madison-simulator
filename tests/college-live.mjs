@@ -240,7 +240,10 @@ async function run(){
     });
     await page.goto('http://127.0.0.1:'+port+'/white-hall.html',{timeout:90000});
     const start=await page.evaluate(()=>window.ready);
-    assert.equal(start.staff,2);assert.equal(start.free,331);
+    // The live visit includes both floors even before the upstairs meshes load.
+    assert.equal(start.staff,3);
+    assert.equal(start.seats,526);
+    assert.equal(start.free,491);
     console.log({compact,afternoon,portrait,empty,history,motion,summer,target,...start});
     for(const id of names){
       const [name,seat,offset]=id.split(':');

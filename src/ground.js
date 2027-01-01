@@ -1,6 +1,7 @@
 import {nativeKernels} from './walk-bridge.js';
 import {enableFade} from './lod-fade.js';
 import {terrainGeometry,scales,steps,stitchTerrain} from './terrain-geometry.js';
+import {localTerrain} from './terrain-sample.js';
 import {terrainMorph} from './terrain-lod.js';
 import * as T from 'three';
 import {recTile} from './rec-courts.js';
@@ -465,6 +466,7 @@ export function terrainGeo(w,x,z,step,scale){
 
 export function buildGround(w,light,x,z,lod,walk,packet){
   const scale=scales[lod],step=steps[lod];
+  if(packet===undefined)packet=localTerrain(nativeKernels('terrain'),w,x,z,lod);
   const g=packet===undefined?terrainGeo(w,x,z,step,scale):terrainGeometry(packet);
   if(!g)return null;
   const t=splat(w,x,z,scale);

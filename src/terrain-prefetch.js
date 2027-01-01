@@ -2,7 +2,7 @@ import {specialTile} from './terrain-geometry.js';
 
 // Never queue a backlog behind the district worker. Predictions cover only
 // the next hop, so one small batch suffices. The biggest mesh (step=2)
-// uses <192 KiB, including skirts. Keep at most eight transferable tiles.
+// uses <192 KiB, including indices. Keep at most eight transferable tiles.
 const batchSize=8;
 const keyOf=({x,z,lod})=>x+':'+z+':'+lod;
 const eligible=(world,job)=>job.kind==='g'&&job.lod<2&&!specialTile(world,job.x,job.z);

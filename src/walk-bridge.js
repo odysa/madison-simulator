@@ -43,6 +43,7 @@ const enabled={
   path:all||options.get('pathWasm')==='on',
   lawn:all||options.get('lawnWasm')==='on',
   woodland:all||options.get('woodlandWasm')==='on',
+  terrain:options.get('terrainWasm')!=='off',
   mesh:options.get('meshWasm')!=='off',
   sprays:options.get('sprayWasm')!=='off',
   panels:options.get('panelWasm')!=='off',

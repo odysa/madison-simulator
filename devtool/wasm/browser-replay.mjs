@@ -127,11 +127,42 @@ try{
         }
       }
     }
-    if(include('ground')||include('grass')||include('sprays')||include('panels')||include('mesh')){
+    if(include('ground')||include('grass')||include('sprays')||include('panels')||include('mesh')||include('terrain')){
       const world=await readCampus();
       world.texturedShore=true;
       const light={u:{},plants:new T.MeshBasicMaterial(),solid:new T.MeshBasicMaterial()};
       const spots=['lakeshore','bascom','terrace','state','avenue','mendota'];
+      if(include('terrain')){
+        const {terrainGeo}=await import('/src/ground.js');
+        const {terrainGeometry,steps,scales}=await import('/src/terrain-geometry.js');
+        const {terrainMorph}=await import('/src/terrain-lod.js');
+        const {localTerrain}=await import('/src/terrain-sample.js');
+        const cells=[[256,256],[384,256],[640,384],[128,128],[-128,128],[-512,128],[-768,256],[-2048,256]];
+        const pairs=[];
+        for(const [lod,step] of steps.entries()){
+          const make=api=>cells.map(([x,z])=>{
+            if(!api)return terrainGeo(world,x,z,step,scales[lod]);
+            const packet=localTerrain(api,world,x,z,lod);
+            if(packet===undefined)throw Error('Terrain fallback '+[x,z,lod]);
+            return terrainGeometry(packet)
+          });
+          const a=make(null),b=make(wasm);
+          for(const [i,g] of a.entries()){
+            if(!g&&!b[i])continue;
+            for(const name of ['position','normal','uv'])equal(g.attributes[name].array,b[i].attributes[name].array,name);
+            equal(g.index.array,b[i].index.array,'triangles')
+          }
+          pairs.push(a);
+          run('terrain-'+lod,()=>make(null),()=>make(wasm),{tiles:cells.length})
+        }
+        const morph=api=>{
+          for(let k=0;k<3;k++)for(const [i,fine] of pairs[k].entries()){
+            const coarse=pairs[k+1][i];
+            if(fine&&coarse)terrainMorph(fine,coarse,true,api)
+          }
+        };
+        run('terrain-morph',()=>morph(null),()=>morph(wasm),{tiles:cells.length*3})
+      }
       if(include('panels')||include('mesh')){
         const {blocksFor}=await import('/src/arrival-blocks.js');
         const {blocks}=blocksFor(world);

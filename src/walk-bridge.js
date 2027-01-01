@@ -44,6 +44,7 @@ const enabled={
   lawn:all||options.get('lawnWasm')==='on',
   woodland:all||options.get('woodlandWasm')==='on',
   sprays:options.get('sprayWasm')!=='off',
+  panels:options.get('panelWasm')!=='off',
   bus:options.get('busWasm')!=='off',
   ground:options.get('groundWasm')!=='off',
   textures:options.get('textureWasm')!=='off'

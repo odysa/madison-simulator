@@ -1,6 +1,6 @@
 import {openDistrict,districtPacket,lakePacket} from './district-packets.js';
 import {terrainPacketBuilder,districtKernels,lakeMaps} from './terrain-kernel.js';
-let world,terrain,wasm,enabled,sprays;
+let world,terrain,wasm,enabled,sprays,panels;
 function kernels(){
   if(!enabled)return;
   try{return wasm??=districtKernels()}
@@ -9,7 +9,7 @@ function kernels(){
 self.onmessage=({data})=>{
   if(data.seed){
     world=openDistrict(data.seed);terrain=null;
-    enabled=data.wasm!==false;sprays=data.sprays!==false;
+    enabled=data.wasm!==false;sprays=data.sprays!==false;panels=data.panels!==false;
     return
   }
   const transfer=[];
@@ -40,11 +40,11 @@ self.onmessage=({data})=>{
   }
   let packet;
   try{
-    const native=data.kind==='b'&&data.lod===0||sprays&&data.kind==='t'&&data.lod===1;
+    const native=data.kind==='b'&&(data.lod===0||panels)||sprays&&data.kind==='t'&&data.lod===1;
     const api=native?kernels():undefined;
-    packet=districtPacket(data,world,transfer,api)
+    packet=districtPacket(data,world,transfer,api,panels)
   }finally{
-    // Subdivision or tree expansion may grow the same linear memory that owns the survey.
+    // Building or tree geometry may grow the same linear memory that owns the survey.
     terrain?.refresh()
   }
   const bytes=transfer.reduce((n,b)=>n+b.byteLength,0);

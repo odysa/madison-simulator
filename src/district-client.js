@@ -22,8 +22,9 @@ export class DistrictQueue {
       worker.onmessage=e=>this.receive(e.data);
       worker.onerror=e=>{e.preventDefault?.();this.fallback()};
       worker.onmessageerror=()=>this.fallback();
-      const sprays=new URLSearchParams(globalThis.location?.search).get('sprayWasm')!=='off';
-      worker.postMessage({seed:districtSeed(world),wasm:this.terrain.enabled,sprays})
+      const options=new URLSearchParams(globalThis.location?.search);
+      worker.postMessage({seed:districtSeed(world),wasm:this.terrain.enabled,
+        sprays:options.get('sprayWasm')!=='off',panels:options.get('panelWasm')!=='off'})
     }catch{this.fallback()}
   }
   // Run once before the first streaming plan. Errors take the normal

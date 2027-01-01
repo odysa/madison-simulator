@@ -9,7 +9,8 @@ import {loftsId} from './art-lofts-site.js';
 import {artLofts} from './district-art-lofts.js';
 import {educationId} from './education-site.js';
 import {educationalSciences} from './district-education.js';
-import {Batch,shade} from './mesh.js';
+import {shade} from './mesh.js';
+import {facadeBatch} from './panel-batch.js';
 import {facadeMesh,CUT_STONE,ENAMEL} from './landmark-surfaces.js';
 import {streetFrontages,streetWindows} from './building-reveals.js';
 import {academicDoors} from './directory-doors.js';
@@ -382,8 +383,9 @@ export function building(m,b,w,lod){
   if(id===37965212)lakeStone(m,start);
   m.at()
 }
-export function cityBlock(items,w,light,lod){
-  const b=new Batch();
-  for(const item of items)building(b,item,w,lod);
-  return facadeMesh(b,w,light,lod)
+export function blockBatch(items,w,lod,wasm){
+  return facadeBatch(items,w,lod,wasm,building)
+}
+export function cityBlock(items,w,light,lod,wasm){
+  return facadeMesh(blockBatch(items,w,lod,wasm),w,light,lod)
 }

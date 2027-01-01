@@ -26,7 +26,7 @@ try{
     const {ordered,mark,summarize}=await import('/devtool/wasm/timing.mjs');
     const {nativeKernels,pavement}=await import('/src/walk-bridge.js');
     const {districtKernels,lakeMaps}=await import('/src/terrain-kernel.js');
-    const {lakePacket}=await import('/src/district-packets.js');
+    const {lakePacket,districtPacket}=await import('/src/district-packets.js');
     const {network}=await import('/src/bus-net.js');
     const {getImage}=await import('/src/light.js');
     const {woodlandTexture}=await import('/src/woodland.js');
@@ -127,11 +127,33 @@ try{
         }
       }
     }
-    if(include('ground')||include('grass')||include('sprays')){
+    if(include('ground')||include('grass')||include('sprays')||include('panels')){
       const world=await readCampus();
       world.texturedShore=true;
       const light={u:{},plants:new T.MeshBasicMaterial(),solid:new T.MeshBasicMaterial()};
       const spots=['lakeshore','bascom','terrace','state','avenue','mendota'];
+      if(include('panels')){
+        const {blocksFor}=await import('/src/arrival-blocks.js');
+        const {blocks}=blocksFor(world);
+        // Include a hand-edited block as well as dense and ordinary blocks.
+        // Keep subdivision on the same path on both sides of this comparison.
+        const sample=[[0,0],[384,256],[640,384],[128,128],[-128,0],[-256,128],[-512,128]];
+        const groups=sample.map(([x,z])=>blocks.get(x,z)).filter(items=>items.length);
+        for(const lod of [0,1,2]){
+          const api=lod===2?wasm:district;
+          let pages=0;
+          const instrument={...api,panel_expand(n){pages++;return api.panel_expand(n)}};
+          const batch=(use,kernels=api)=>{
+            const buffers=[];
+            for(const items of groups)districtPacket({kind:'b',lod,items},world,buffers,kernels,use);
+            return buffers
+          };
+          const a=batch(false),b=batch(true,instrument);
+          if(!pages||a.length!==b.length)throw Error('Facade fallback or transfer mismatch');
+          for(const [i,bytes] of a.entries())equal(new Uint8Array(bytes),new Uint8Array(b[i]),'panel '+i);
+          run('panels-'+lod,()=>batch(false),()=>batch(true),{blocks:groups.length,pages})
+        }
+      }
       if(include('sprays')){
         const grid=new Grid(48);
         for(const t of world.trees)grid.insert(t,t[0],t[1]);

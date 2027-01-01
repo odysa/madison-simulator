@@ -198,7 +198,7 @@ export class WorldStream{
     if(kind==='g')node=buildGround(w,l,x,z,lod,this.walk,job.terrain);
     else if('packet' in job)node=drawDistrict(job,job.packet,w,l);
     else if(kind==='b'){
-      const block=cityBlock(items,w,l,lod);
+      const block=cityBlock(items,w,l,lod,nativeKernels('panels'));
       node=lod===0?subdivide(block,26):block
     }else{
       const chunks=standGroups(items,lod);

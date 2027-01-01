@@ -7,8 +7,7 @@ import {Campus,Grid} from './geo.js';
 import {porticoRings} from './portico-floor.js';
 import {stand} from './foliage.js';
 import {registerTree} from './near-canopy.js';
-import {Batch} from './mesh.js';
-import {building} from './architecture.js';
+import {blockBatch} from './architecture.js';
 import {facadeMesh,facadeDetail} from './landmark-surfaces.js';
 import {registerGlazing} from './building-glazing.js';
 import {subdivide} from './partitions.js';
@@ -87,9 +86,8 @@ export function unpackLake(packet){
   const {waves,bed,focus}=packet;
   return {waves,bed,focus,geometry:packet.indices&&geometry(attributes(packet.attributes),packet.indices)}
 }
-function packBlock(items,w,lod,transfer,wasm){
-  const batch=new Batch();
-  for(const b of items)building(batch,b,w,lod);
+function packBlock(items,w,lod,transfer,wasm,panels){
+  const batch=blockBatch(items,w,lod,panels?wasm:null);
   if(!batch.idx.length)return null;
   const mesh=batch.mesh(dummy);
   if(lod<2)registerGlazing(mesh);
@@ -198,8 +196,8 @@ function unpackStand(packet,l,lod){
   }
   return node
 }
-export function districtPacket({kind,lod,items,quality},w,transfer,wasm){
-  if(kind==='b')return packBlock(items,w,lod,transfer,wasm);
+export function districtPacket({kind,lod,items,quality},w,transfer,wasm,panels=true){
+  if(kind==='b')return packBlock(items,w,lod,transfer,wasm,panels);
   const groups=standGroups(items,lod);
   const sections=[];
   for(const list of groups||[items])sections.push(packTrees(list,w,lod,quality,transfer,wasm));

@@ -11,3 +11,4 @@ mod specimens;
 mod bus;
 mod shoots;
 mod sprays;
+mod panels;

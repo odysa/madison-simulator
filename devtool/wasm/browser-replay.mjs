@@ -125,6 +125,30 @@ try{
         run('props',()=>build(null),()=>build(wasm),{cells:groups.length})
       }
     }
+    if(include('meadow')){
+      const {grassPatch}=await import('/src/meadow.js');
+      const world=await readCampus(),material=new T.MeshBasicMaterial(),cells=[];
+      for(let i=0;i<world.trees.length;i+=197){
+        const [x,z]=world.trees[i];
+        cells.push([4*Math.floor(x/4),4*Math.floor(z/4)])
+      }
+      for(const quality of [1,2]){
+        const build=api=>cells.map(([x,z])=>{
+          const m=grassPatch(world,material,x,z,quality,api,null);
+          if(!m)return [];
+          m.dispose();
+          return [m.count,m.instanceMatrix.array,m.instanceColor.array]
+        });
+        let used=0;
+        const a=build(null),b=build({...wasm,meadow_build(...args){used++;return wasm.meadow_build(...args)}});
+        if(used<cells.length*.7)throw Error('Meadow fallback');
+        a.forEach(([n,roots,tint],i)=>{
+          if(b[i][0]!==n)throw Error('Meadow root count');
+          if(n){equal(roots,b[i][1],'meadow');equal(tint,b[i][2],'tint')}
+        });
+        run('meadow-'+quality,()=>build(null),()=>build(wasm),{cells:cells.length,used,roots:a.reduce((n,p)=>n+(p[0]||0),0)})
+      }
+    }
     if(include('litter')){
       const {leafSquare}=await import('/src/landscape.js');
       const world=await readCampus(),fall={blade:new T.MeshBasicMaterial(),shadow:new T.MeshBasicMaterial()};
@@ -262,6 +286,12 @@ try{
       if(include('textures')){
         const image=await getImage('woodland',compact);
         equal(original(image),woodlandTexture(image,null).image.data,'woodland stacking');
+        const {atlasKernel}=await import('/src/atlas-kernel.js');
+        const simd=atlasKernel();
+        if(!simd)throw Error('Woodland SIMD unavailable');
+        const wood=api=>woodlandTexture(image,api).image.data;
+        equal(wood(null),wood(simd),'woodland SIMD');
+        run('woodland-simd-'+size,()=>wood(null),()=>wood(simd),{pixels:image.width*image.height});
         const palette={image:{width:compact?256:512,data:(await loadSheets(compact,null,'colors')).pixels}};
         for(const [name,key,expected,build] of [
           ['woodland','leaf_alpha',8,api=>woodlandTexture(image,api)],

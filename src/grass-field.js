@@ -87,7 +87,7 @@ const ease=t=>t*t*(3-2*t);
 // Each quality tier shares one swatch. Bake this into its existing colour
 // attribute once so the near mesh needs no extra texture reads or lights.
 const shaded=new WeakSet(),cell=new Float32Array(8);
-function shadeShoots(geometry){
+export function shadeShoots(geometry){
   if(shaded.has(geometry))return;
   const {uv,tint}=geometry.attributes;
   for(let i=0;i<tint.count;i++){
@@ -100,6 +100,25 @@ function shadeShoots(geometry){
 }
 
 const patches=new WeakMap(),failed=new WeakSet();
+function prepareGrass(wasm,data){
+  let cache=patches.get(wasm.memory);
+  if(!cache||cache.map!==data){
+    const ptr=wasm.lawn_map();
+    new Uint8Array(wasm.memory.buffer,ptr,data.length).set(data);
+    patches.set(wasm.memory,cache={map:data})
+  }
+  return cache
+}
+
+export function reserveMeadow(wasm,capacity){
+  const cache=prepareGrass(wasm,grassField(wasm).image.data);
+  cache.roots=cache.tint=null;
+  return wasm.lawn_buffer(capacity)
+}
+export function shadeMeadow(wasm,n){
+  wasm.lawn_tint(a,b,c,d,n)
+}
+
 function tintPatch(wasm,roots,tint,count,data){
   // A live 4 m meadow contains at most 81, 144 or 196 roots. The
   // opt-in replay must also cover the partially populated edge cells.
@@ -108,12 +127,7 @@ function tintPatch(wasm,roots,tint,count,data){
   try{
     const capacity=roots.length/16;
     if(!Number.isInteger(capacity)||capacity<count||capacity>131072||capacity*3!==tint.length)return false;
-    let cache=patches.get(wasm.memory);
-    if(!cache||cache.map!==data){
-      const ptr=wasm.lawn_map();
-      new Uint8Array(wasm.memory.buffer,ptr,data.length).set(data);
-      patches.set(wasm.memory,cache={map:data})
-    }
+    const cache=prepareGrass(wasm,data);
     // Same matrix and tint capacities throughout a quality tier, even
     // for partially populated cells. Copy the unused tail back unchanged.
     if(cache.roots?.buffer!==wasm.memory.buffer||cache.roots.length!==roots.length){

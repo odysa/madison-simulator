@@ -6,6 +6,8 @@ import {isShore} from './waterfront.js';
 import {common,material} from './light.js';
 import {addFescue,fescueMap} from './fescue.js';
 import {sodHeight,lawnEdges} from './lawn-ground.js';
+import {colorGrass} from './grass-field.js';
+import {nativeMeadow} from './meadow-kernel.js';
 import {random,inPolygon,TAU,clamp} from './geo.js';
 import {Batch,unit,shade} from './mesh.js';
 
@@ -140,6 +142,15 @@ function swatch(q){
   g.userData.radius=radius;
   return prototypes[q]=g
 }
+export function grassPatch(w,material,x,z,q,wasm,tint){
+  const seed=6719*x+15373*z+1544;
+  if(wasm){
+    const field=nativeMeadow(wasm,w,material,x,z,[9,12,14][q],swatch(q),seed);
+    if(field!==undefined)return field
+  }
+  return colorGrass(meadow(w,material,x,z,4,q,random(seed)),tint)
+}
+
 const transform=new T.Matrix4(),tint=new T.Color();
 export function meadow(w,material,X,Z,size,q,r){
   const count=[9,12,14][q],stride=size/count;

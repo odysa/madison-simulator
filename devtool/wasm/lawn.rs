@@ -1,11 +1,11 @@
 // Fixed 128² RGBA grass field. Round interpolated bands to f32 as in JS.
 use std::cell::RefCell;
 #[derive(Default)]
-struct Lawn {
+pub(super) struct Lawn {
     map: Vec<u8>,
-    values: Vec<f32>,
+    pub(super) values: Vec<f32>,
 }
-thread_local! {static LAWN:RefCell<Lawn>=RefCell::default();}
+thread_local! {pub(super) static LAWN:RefCell<Lawn>=RefCell::default();}
 #[no_mangle]
 pub extern "C" fn lawn_map() -> *mut u8 {
     LAWN.with_borrow_mut(|s| {

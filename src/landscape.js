@@ -4,9 +4,8 @@ import {nearPoint,pointShrub} from './progress-point.js';
 import {Batch,shade,unit,release} from './mesh.js';
 import {random,bbox,contains,inPolygon,clamp,TAU} from './geo.js';
 import {isShore} from './waterfront.js';
-import {meadow,meadowMaterial} from './meadow.js';
+import {grassPatch,meadowMaterial} from './meadow.js';
 import {groundcover} from './near-groundcover.js';
-import {colorGrass} from './grass-field.js';
 import {LawnGround} from './lawn-ground.js';
 import {GroundView,patchView} from './ground-view.js';
 import {riverbank,pathLeaves} from './understory.js';
@@ -60,9 +59,8 @@ function bed(b,w,x,z,r,scale){
 }
 function square(w,light,x,z,size,layer,q,turf,fall,parent){
   if(layer===1||layer===3)return leafSquare(w,x,z,size,layer,q,fall,parent,nativeKernels('litter'));
-  const seed=6719*x+15373*z;
-  const r=random(seed+layer*772);
-  if(layer===2)return colorGrass(meadow(w,turf,x,z,size,q,r),nativeKernels('lawn'));
+  if(layer===2)return grassPatch(w,turf,x,z,q,nativeKernels('meadow'),nativeKernels('lawn'));
+  const seed=6719*x+15373*z,r=random(seed);
   const bush=new Batch();
   if(q===2)bush.roots=[];
   riverbank(w,bush,x,z);

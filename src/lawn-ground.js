@@ -127,6 +127,7 @@ export function lawnEdges(w,X,Z,size){
   // and canopy. A leaf-covered tree well supports less green growth.
   const fall=d=>d>=1?0:d<.36?1-d*(.35/.36):.65*(1-d)/.64;
   return {
+    edges,beds,trees,
     space(x,z,minimum=-Infinity){
       for(const p of beds)if(contains(p,x,z))return 0;
       let room=.6;

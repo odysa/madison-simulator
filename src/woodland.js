@@ -8,6 +8,7 @@ import {isShore} from './waterfront.js';
 import {material,common,getImage,cutoutMaterial} from './light.js';
 import {nativeKernels} from './walk-bridge.js';
 import {premultiply} from './specimen-kernel.js';
+import {atlasAlpha,atlasKernel} from './atlas-kernel.js';
 import {physicallyBased} from './surface.js';
 
 const vertex=`
@@ -103,7 +104,11 @@ export function woodlandTexture(image,wasm){
     ctx.clearRect(0,0,side,4*side);
     for(let x=0;x<4;x++)ctx.drawImage(image,x*side,y*side,side,side,0,x*side,side,side);
     const p=ctx.getImageData(0,0,side,4*side).data;
-    for(let x=0;x<4;x+=2)premultiply(p.subarray(x*bytes,(x+1)*bytes),wasm);
+    for(let x=0;x<4;x+=2){
+      const layer=p.subarray(x*bytes,(x+1)*bytes);
+      if(wasm?.page)atlasAlpha(layer,wasm);
+      else premultiply(layer,wasm)
+    }
     d.set(p,y*4*bytes)
   }
   const a=new T.DataArrayTexture(d,side,side,16);
@@ -136,7 +141,7 @@ export async function woodlandAssets(compact=false){
   const group=JSON.parse(new TextDecoder().decode(bin));
   const assets=group.concat([group[4]]).map((items,k)=>items.map(({lods,height})=>
     ({height,lods:lods.map(data=>template(data,k))})));
-  return {assets,texture:woodlandTexture(image,nativeKernels('woodland'))}
+  return {assets,texture:woodlandTexture(image,nativeKernels('woodland')&&atlasKernel())}
 }
 
 // Intersect the same pair of triangles as the playable DEM at the waterline.

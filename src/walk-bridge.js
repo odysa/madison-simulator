@@ -1,11 +1,12 @@
 import binary from './walk-binary.js';
+import {lawnSite} from './meadow-site.js';
 import {walkKernel} from './walk-kernel.js';
 import {writeWalk} from './walk-surface.js';
 
 let exportsReady;
 async function load(){
   const bytes=Uint8Array.from(atob(binary),c=>c.charCodeAt(0));
-  const {instance}=await WebAssembly.instantiate(bytes,{math:Math,vectors:{len3:Math.hypot}});
+  const {instance}=await WebAssembly.instantiate(bytes,{math:Math,vectors:{len3:Math.hypot},campus:{lawn:lawnSite}});
   const paint=walkKernel(instance.exports);
   exportsReady=instance.exports;
   return paint
@@ -41,6 +42,7 @@ export function pavement(){
 const all=options.get('wasm')==='all';
 const enabled={
   path:all||options.get('pathWasm')==='on',
+  meadow:options.get('meadowWasm')!=='off',
   lawn:all||options.get('lawnWasm')==='on',
   woodland:all||options.get('woodlandWasm')==='on',
   terrain:options.get('terrainWasm')!=='off',

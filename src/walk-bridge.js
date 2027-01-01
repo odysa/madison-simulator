@@ -44,6 +44,8 @@ const enabled={
   lawn:all||options.get('lawnWasm')==='on',
   woodland:all||options.get('woodlandWasm')==='on',
   terrain:options.get('terrainWasm')!=='off',
+  lighting:options.get('lightingWasm')!=='off',
+  reflections:options.get('reflectionsWasm')!=='off',
   mesh:options.get('meshWasm')!=='off',
   sprays:options.get('sprayWasm')!=='off',
   panels:options.get('panelWasm')!=='off',

@@ -125,6 +125,7 @@ export class Runtime{
     this.districts=null;this.lakeData=null
   }
   async initialize(inside){
+    nativeKernels(); // Overlap compilation with fetching the survey and light bake.
     // Keep WebKit and low-memory phones below their texture budget even
     // when deviceMemory is unavailable. Larger hardware uses full atlases.
     const ram=navigator.deviceMemory||4;

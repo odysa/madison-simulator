@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 
 #[inline]
-fn half(v: f32) -> u32 {
+pub(super) fn half(v: f32) -> u32 {
     let bits = v.to_bits();
     let sign = (bits >> 16) & 0x8000;
     let mag = bits & 0x7fff_ffff;

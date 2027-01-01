@@ -1,22 +1,26 @@
 import * as T from 'three';
+import {expandLighting} from './illumination-kernel.js';
+import {nativeKernels} from './walk-bridge.js';
 
 // Two diffuse probes per 4 m cell. See scripts/irradiance.mjs. The upper
 // and lower rows of the atlas are separated vertically, so even devices
 // with a small MAX_3D_TEXTURE_SIZE can use hardware bilinear filtering.
-export function loadLighting(world,buffer){
+export function loadLighting(world,buffer,wasm=nativeKernels('lighting')){
   if(!world||!buffer)return {field:{value:null},rect:{value:new T.Vector4(0,0,0,0)}};
   const [x,z,X,Z]=world.bounds,W=(X-x)/4,H=(Z-z)/4,size=W*H*2;
   const bytes=new Uint8Array(buffer);
   if(bytes.length!==size*4&&bytes.length!==size*3.5)throw new Error('The light grid and survey extents differ.');
-  for(let i=1;i<bytes.length;i++)if(i%W)bytes[i]+=bytes[i-1];
   const data=new Uint8ClampedArray(size*4);
-  const deltas=new Int8Array(bytes.buffer,bytes.byteOffset,bytes.length);
-  for(let i=0;i<size;i++){
-    const k=4*i,y=bytes[i];
-    data[k]=(y+deltas[i+size])*3;
-    data[k+1]=y*3;
-    data[k+2]=(y+deltas[i+size*2])*3;
-    data[k+3]=i<size/2?bytes[i+size*3]*2:(bytes[i+size*3]??15)*17
+  if(!expandLighting(wasm,bytes,data,W,size)){
+    for(let i=1;i<bytes.length;i++)if(i%W)bytes[i]+=bytes[i-1];
+    const deltas=new Int8Array(bytes.buffer,bytes.byteOffset,bytes.length);
+    for(let i=0;i<size;i++){
+      const k=4*i,y=bytes[i];
+      data[k]=(y+deltas[i+size])*3;
+      data[k+1]=y*3;
+      data[k+2]=(y+deltas[i+size*2])*3;
+      data[k+3]=i<size/2?bytes[i+size*3]*2:(bytes[i+size*3]??15)*17
+    }
   }
   const tex=new T.DataTexture(new Uint8Array(data.buffer),W,H*2);
   tex.minFilter=tex.magFilter=T.LinearFilter;tex.needsUpdate=true;

@@ -15,3 +15,4 @@ mod panels;
 mod mesh;
 mod terrain;
 mod terrain_lod;
+mod illumination;

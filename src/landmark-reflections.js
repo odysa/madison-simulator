@@ -1,4 +1,6 @@
 import * as T from 'three';
+import {reflectionPixels} from './illumination-kernel.js';
+import {nativeKernels} from './walk-bridge.js';
 import {hamelGlass} from './hamel-glass.js';
 
 // Align both textures with the original 6 m cells. The campus raster
@@ -9,7 +11,13 @@ const {W,H,S,ox,oz}=reflectionMap;
 // A sparse grid of the actual nearby tree positions keeps reflections fixed
 // to the landscape as the camera walks past the glass. Render targets and
 // mirrored scene draws are unnecessary. The leaf masks are already loaded.
-export function reflectionGrid(world){
+export function reflectionGrid(world,wasm=nativeKernels('reflections')){
+  const pixels=reflectionPixels(wasm,world,reflectionMap,true);
+  if(pixels){
+    const t=new T.DataTexture(pixels,W,H,T.RGBAFormat,T.HalfFloatType);
+    t.needsUpdate=true;
+    return t
+  }
   const data=new Uint16Array(W*H*4),score=new Float32Array(W*H).fill(1e7);
   const half=T.DataUtils.toHalfFloat;
   for(const [x,z,h,evergreen] of world.trees){
@@ -38,7 +46,13 @@ export function reflectionGrid(world){
 // visit cells close to each segment. Scanning whole building rectangles
 // repeatedly tested every edge of the stadium against its empty center.
 // Traffic shares these two textures with buildings (4.55 MiB total).
-export function facadeGrid(world){
+export function facadeGrid(world,wasm=nativeKernels('reflections')){
+  const pixels=reflectionPixels(wasm,world,reflectionMap,false);
+  if(pixels){
+    const t=new T.DataTexture(pixels,W,H);
+    t.needsUpdate=true;
+    return t
+  }
   const data=new Uint8Array(W*H*4),reach=Math.fround(5.6);
   // At a shared corner a tie belongs to the first segment. Rounding
   // squared distances to float32 can flip the wall normal by 90°.

@@ -90,6 +90,23 @@ try{
       }
       return d
     }
+    if(include('lighting')){
+      const {loadLighting}=await import('/src/irradiance.js');
+      const {reflectionGrid,facadeGrid}=await import('/src/landmark-reflections.js');
+      const world=await readCampus();
+      const light=await unpack('light');
+      const bake=api=>loadLighting(world,light.slice(0),api).field.value;
+      let calls=0;
+      const probe={...wasm};
+      for(const fn of ['reflect_output','light_expand'])probe[fn]=(...args)=>{calls++;return wasm[fn](...args)};
+      for(const [name,create] of [['lighting',bake],['tree-grid',a=>reflectionGrid(world,a)],['wall-grid',a=>facadeGrid(world,a)]]){
+        calls=0;
+        const a=create(null).image.data,b=create(probe).image.data;
+        if(!calls)throw Error(name+' fallback');
+        equal(a,b,name);
+        run(name,()=>create(null),()=>create(wasm),{bytes:a.byteLength})
+      }
+    }
     if(include('motion')){
       const {decodeVisitors}=await import('/src/visitor-library.js');
       const {motionRows,refitPeople,rigidModel}=await import('/src/ray-people.js');

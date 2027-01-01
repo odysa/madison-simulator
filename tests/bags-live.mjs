@@ -13,6 +13,18 @@ const press=async name=>{
   if(mobile)await el.tap();else await el.click()
 };
 try{
+  // Hold the first import through arrival so a preload failure and a failed
+  // launch cannot accidentally exercise two different requests.
+  if(process.env.BAGS_LOAD_FAILURE)await page.evaluate(async()=>{
+    const {activities}=await import('/src/activity-registry.js');
+    const load=activities.bags.load;
+    activities.bags.load=()=>new Promise((_,reject)=>{
+      window.failBags=()=>{
+        activities.bags.load=load;
+        reject(Error('Cornhole chunk unavailable'))
+      }
+    })
+  });
   if(mobile)await page.tap('#play');else await page.click('#play');
   const onCourt=()=>page.waitForFunction(()=>window.tour?.view()==='bags'&&tour.game.bags?.ready&&tour.game.bags.view.half>0);
   const outside=()=>page.waitForFunction(()=>tour.view()==='game'&&tour.game.bagsCourt.group&&
@@ -22,6 +34,14 @@ try{
     if(game.renderer.getContext().getError())throw Error('WebGL error');
     return [state.x,state.z,state.yaw,state.pitch,state.foot,document.querySelectorAll('canvas').length]
   });
+  if(process.env.BAGS_LOAD_FAILURE){
+    await page.waitForFunction(()=>window.failBags&&window.tour?.view()==='loading'&&
+      tour.game.bagsCourt.paused&&document.querySelector('#loading strong').textContent==='Cornhole');
+    await page.evaluate(()=>window.failBags());
+    await outside();
+    assert(await page.evaluate(()=>!tour.game.bagsCourt.paused&&document.querySelector('#loading').hidden));
+    await page.click('#bags-near')
+  }
   await onCourt();
   const began=await inspect();
   assert(await page.evaluate(()=>tour.game.bagsCourt.paused&&!tour.game.bagsCourt.group));

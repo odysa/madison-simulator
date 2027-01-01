@@ -435,6 +435,9 @@ function screen(to,{unavailable=false}={}){
     game?.cars?.reset();endFlight();race?.stop();flock?.stop();
     if(import.meta.env.DEV&&game)for(const id of registry.sessions.keys())game[id]=null;
     registry.clear();
+    // A pending import may never finish after returning to the title.
+    loading.hidden=true;loading.style.removeProperty('--progress');
+    game?.bagsCourt?.suspend(false);
     game?.bagsCourt?.clear();
     if(!unavailable)clearLaunchHints();
     counters?.servings.pack();game?.fishing?.stow();indoors?.leave();friends?.leave();
@@ -817,15 +820,19 @@ function nearbyGame(){
 }
 async function playLocal(id){
   if(view!=='game'||(id==='pool'?!indoors.nearTable():nearbyGame()!==id))return;
-  stop();view=id;
+  stop();view='loading';
+  loading.querySelector('strong').textContent=activityList.find(item=>item.id===id)?.name||'Campus game';
+  loading.hidden=false;
   try{
     const session=await registry.open(id,{game,audio,mute:()=>dispatch('sound'),
       reduce:()=>settings.reduce,leave:()=>screen('game')});
     if(!session)return;
+    view=id;loading.hidden=true;
     if(import.meta.env.DEV)game[id]=session;
     track('minigame_opened',{game:id})
   }catch(err){
-    if(view!==id)return;
+    if(view!=='loading')return;
+    loading.hidden=true;
     screen('game');
     console.warn('Game unavailable',id,err);
     toast('This game could not open. Try again.',3000)
@@ -850,7 +857,7 @@ async function startActivity(id,source='menu'){
   if(view!=='title'&&action.inside){
     if(await enter(findSite(action.inside,action.start))){
       flock.stop();
-      if(action.pool)playLocal('pool')
+      if(action.pool)await playLocal('pool')
     }
     return
   }
@@ -913,7 +920,7 @@ async function travel(destination=origin,to,activity){
       view='title';
       if(await enter(visit)){
         if(launch)track('game_entered',{mode:launchMode});
-        friends.welcome();if(table)playLocal('pool');return
+        friends.welcome();if(table)await playLocal('pool');return
       }
       view='loading';loading.hidden=false;
       loading.querySelector('strong').textContent=destination.name
@@ -939,7 +946,7 @@ async function travel(destination=origin,to,activity){
     friends.welcome();
     if(visit)toast('The room is unavailable. Try the door again.',3200,'DoorOpen');
     if(view==='game'){
-      if(openGame)playLocal(play);
+      if(openGame)await playLocal(play);
       else if(journal)popup('flock');
       else if(cast&&(state.mode==='walk'||state.mode==='kayak'))game.fishing.toggle(trip);
       else if(activity?.counter&&counters.here===destination)counters.show()

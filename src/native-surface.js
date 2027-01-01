@@ -1,5 +1,6 @@
 import {RepeatWrapping} from 'three';
 import {angle as fuguAngle,floor as fuguFloor,origin as fuguOrigin} from './fugu-plan.js';
+import {BOOKSTORE_AO_BOXES,BOOKSTORE_LIGHTS,angle as bookstoreAngle,floor as bookstoreFloor,origin as bookstoreOrigin} from './bookstore-plan.js';
 import {snackWGSL} from './native-snack.js';
 import {riderWGSL} from './native-rider.js';
 import {machineWGSL} from './native-machine.js';
@@ -107,8 +108,8 @@ export function classify(material,geometry,object){
   }else if(kind===9){
     const paint=u.bodyColor?.value;
     x=paint?.r??paint?.x??paint?.[0]??1;y=paint?.g??paint?.y??paint?.[1]??1;z=paint?.b??paint?.z??paint?.[2]??1
-  }else if((kind===0||kind===13)&&(material.isMeshStandardMaterial||material.isMeshBasicMaterial)){
-    const map=material.map||material.emissiveMap,basic=material.isMeshBasicMaterial?1:0;
+  }else if((kind===0||kind===13)&&(material.isMeshStandardMaterial||material.isMeshBasicMaterial||material.userData?.bookstore)){
+    const map=material.uniforms?.map?.value||material.map||material.emissiveMap,basic=material.isMeshBasicMaterial?1:0;
     const emMap=material.emissiveMap?1:0;
     const rx=map?Math.max(1,Math.min(15,Math.round(map.repeat.x))):1;
     const ry=map?Math.max(1,Math.min(15,Math.round(map.repeat.y))):1;
@@ -129,6 +130,17 @@ export function classify(material,geometry,object){
   return {kind,extra:[x,y,z,kind===11?0:fade],transparent:material.transparent}
 }
 
+
+const srgbChannel=c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4;
+const bookstoreLightPosWGSL=BOOKSTORE_LIGHTS.map(([x,y,z,,,range])=>`vec4f(${x},${y},${z},${range})`).join(',');
+const bookstoreLightColWGSL=BOOKSTORE_LIGHTS.map(([,,,hex,intensity])=>{
+  const r=(srgbChannel((hex>>16&255)/255)*intensity).toFixed(3);
+  const g=(srgbChannel((hex>>8&255)/255)*intensity).toFixed(3);
+  const b=(srgbChannel((hex&255)/255)*intensity).toFixed(3);
+  return `vec3f(${r},${g},${b})`;
+}).join(',');
+
+const bookstoreAoBoxWGSL=BOOKSTORE_AO_BOXES.map(([x,z,hw,hd])=>`vec4f(${x},${z},${hw},${hd})`).join(',');
 
 export const surfaceWGSL=`
 @group(1) @binding(0) var repeating:sampler;
@@ -748,6 +760,74 @@ fn fuguLit(point:vec3f,n:vec3f,view:vec3f,albedo:vec3f,rough:f32,metal:f32)->vec
   lit+=env*fresEnv*(metal*.75+(1.-r)*.28);
   return lit;
 }
+fn bookstoreAO(p:vec3f,ln:vec3f)->f32{
+  let edgeX=min(p.x+13.,13.-p.x);
+  let edgeZ=min(p.z,20.-p.z);
+  let edgeW=min(edgeX,edgeZ);
+  let wallCove=mix(.68,1.,smoothstep(0.,.72,edgeW));
+  let floorCove=mix(.74,1.,smoothstep(0.,.42,max(p.y,0.)));
+  let ceilCove=mix(.66,1.,smoothstep(0.,.65,max(4.35-p.y,0.)));
+  var ao=wallCove*mix(1.,floorCove,1.-abs(ln.y)*.45)*ceilCove;
+  if(p.y> -.15&&p.y<1.15){
+    let boxes=array<vec4f,${BOOKSTORE_AO_BOXES.length}>(${bookstoreAoBoxWGSL});
+    let hFade=exp(-max(p.y,0.)*2.4);
+    var fixShadow=1.;
+    for(var i=0;i<${BOOKSTORE_AO_BOXES.length};i++){
+      let q=abs(p.xz-boxes[i].xy)-boxes[i].zw;
+      let d=length(max(q,vec2f(0.)));
+      let insideFade=smoothstep(-.22,.48,max(q.x,q.y));
+      let s=mix(.42,1.,clamp(d/.58,0.,1.)*.65+insideFade*.35);
+      fixShadow=min(fixShadow,mix(1.,s,hFade));
+    }
+    ao*=fixShadow;
+  }
+  return ao;
+}
+fn bookstoreLit(point:vec3f,n:vec3f,view:vec3f,albedo:vec3f,rough:f32,metal:f32)->vec3f{
+  let c=${Math.cos(bookstoreAngle).toFixed(8)};
+  let s=${Math.sin(bookstoreAngle).toFixed(8)};
+  let d=point-vec3f(${bookstoreOrigin.x},${bookstoreFloor},${bookstoreOrigin.z});
+  let p=vec3f(d.x*c+d.z*s,d.y,d.z*c-d.x*s);
+  let ln=vec3f(n.x*c+n.z*s,n.y,n.z*c-n.x*s);
+  let lv=vec3f(view.x*c+view.z*s,view.y,view.z*c-view.x*s);
+  let diff=albedo*(1.-metal);
+  let ao=bookstoreAO(p,ln);
+  let daylight=smoothstep(7.5,.4,p.z)*smoothstep(-.5,.6,-ln.z*.45+.55);
+  let amb=vec3f(.27,.25,.23)+vec3f(.16,.19,.23)*daylight;
+  let hemi=mix(vec3f(.06,.05,.045),vec3f(.32,.30,.27),.5*ln.y+.5);
+  var lit=diff*(amb+hemi)*ao*.31831;
+  let r=max(.08,rough);
+  let a2=r*r*r*r;
+  let nv=max(.001,saturate(dot(ln,lv)));
+  let f0=mix(vec3f(.04),albedo,metal);
+  let pos=array<vec4f,${BOOKSTORE_LIGHTS.length}>(${bookstoreLightPosWGSL});
+  let col=array<vec3f,${BOOKSTORE_LIGHTS.length}>(${bookstoreLightColWGSL});
+  for(var idx=0;idx<${BOOKSTORE_LIGHTS.length};idx++){
+    let toL=pos[idx].xyz-p;
+    let dist=length(toL);
+    let range=pos[idx].w;
+    if(dist>=range){continue;}
+    let l=toL/max(.001,dist);
+    let nl=saturate(dot(ln,l));
+    if(nl<=0.){continue;}
+    let spot=mix(.24,1.,smoothstep(.12,.72,l.y));
+    let ratio=dist/range;
+    let fade=saturate(1.-ratio*ratio*ratio*ratio);
+    let atten=fade*fade/pow(max(dist,.28),1.55);
+    let irr=col[idx]*atten*nl*spot*mix(.55,1.,ao);
+    let h=normalize(lv+l);
+    let nh=saturate(dot(ln,h));
+    let denom=nh*nh*(a2-1.)+1.;
+    let spec=a2/(3.14159*denom*denom);
+    let fres=f0+(1.-f0)*pow(1.-saturate(dot(h,lv)),5.);
+    lit+=diff*irr*.31831+min(vec3f(2.8),spec*fres*irr/(.26+3.5*max(nl,nv)));
+  }
+  let refl=reflect(-lv,ln);
+  let env=mix(vec3f(.10,.09,.08),vec3f(.36,.33,.30),smoothstep(-.3,.8,refl.y));
+  let fresEnv=f0+(1.-f0)*pow(1.-nv,4.)*(1.-.65*r);
+  lit+=env*fresEnv*ao*(metal*.75+(1.-r)*.24);
+  return lit;
+}
 override surfaceKind:i32 = -1;
 fn grilleMask(id:i32,uv:vec2f)->f32{
   let x=abs(uv.x);
@@ -910,7 +990,9 @@ fn surface(i:Vary,front:bool)->vec4f {
       let emissive=emColor*select(vec3f(1.),texLin,hasEmMap);
       if(frame.counts.w==1.){
         if(isBasic){return vec4f(max(albedo+emissive,vec3f(0.)),opacity);}
-        let roomLit=fuguLit(point,n,view,albedo,rough,metal);
+        var roomLit:vec3f;
+        if(point.x<350.){roomLit=bookstoreLit(point,n,view,albedo,rough,metal);}
+        else{roomLit=fuguLit(point,n,view,albedo,rough,metal);}
         return vec4f(max(roomLit+emissive,vec3f(0.)),opacity);
       }
       if(isBasic){

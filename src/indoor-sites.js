@@ -5,6 +5,7 @@ import {ground,grounded,level,stepHeight,together} from './indoor-level.js';
 import {occupiedChair,besideChair} from './indoor-chair.js';
 import {inside as unionPoint,pose as unionPose} from './rathskeller-plan.js';
 import {pose as collegePose} from './college-plan.js';
+import {pose as bookstorePose} from './bookstore-plan.js';
 import {upper as quietFloor} from './college-upper-plan.js';
 function unionArea(x,z){
   const [u,v]=unionPoint(x,z);
@@ -57,7 +58,20 @@ export const INDOORS=[
     entries:[door('Fugu Asian Fusion',506.645,276.451,136.02,2)],
     tables:[[4,5,6,10],[6,7,14,17]],
     attendants:[13],
-    bounds:[503,274,530,302]}
+    bounds:[503,274,530,302]},
+  {id:5,slug:'bookstore',name:'University Book Store',floor:3.42,sound:'hall',useSpawn:true,
+    arrivals:[
+      {id:'apparel',...bookstorePose(4.6,9.8,308,-4)},
+      {id:'books',...bookstorePose(0.6,11.6,180,-14)}
+    ],
+    entries:[
+      door('University Book Store',159.4,239.4,181.08,2),
+      door('University Book Store',174.9,240.1,181.08,2),
+      door('University Book Store',200.68,240.56,181.04,2)
+    ],
+    tables:[[0,1,6,10]],
+    attendants:[13,7],
+    bounds:[155,240,183,263]}
 ];
 export function findSite(key,start){
   const site=INDOORS.find(site=>site.id===key||site.slug===key);

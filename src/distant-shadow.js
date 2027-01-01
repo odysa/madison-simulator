@@ -1,5 +1,6 @@
 import {ecbId,skywalkId,bridgeFloor,bridgeTop} from './ecb-site.js';
 import {ecbShadow} from './ecb-roof.js';
+import {warfId,warfShadow} from './warf-site.js';
 import * as T from 'three';
 import {loftsId} from './art-lofts-site.js';
 import {loftsShadow} from './art-lofts-roof.js';
@@ -153,6 +154,7 @@ export class DistantShadow{
       else if(b[0]===37804098)redGym(blocks);
       else if(b[0]===loftsId&&b[6][0].length===26)loftsShadow(blocks,b);
       else if(b[0]===ecbId&&b[6][0].length===40)ecbShadow(blocks,b,volume);
+      else if(b[0]===warfId&&b[6][0].length===36)warfShadow(blocks,b,volume);
       else if(b[0]===skywalkId&&b[6][0].length===8)volume(blocks,b[6],bridgeFloor,bridgeTop);
       else if(b[0]===484383229&&b[6][0].length===52)hamelShadow(blocks);
       else roofVolumes(b,(rings,lo,hi)=>volume(blocks,rings,lo,hi))

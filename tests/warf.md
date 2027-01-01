@@ -1,0 +1,16 @@
+# WARF Office Building (610 Walnut Street)
+
+[UW 487](https://map.wisc.edu/api/v1/map_objects/487.geojson) is the WARF Office Building at 610 Walnut Street (facility 0039, [OSM way 37256547](https://www.openstreetmap.org/way/37256547)). The existing south directory stop (`-2114.27, 107.44`) facing the [south entrance](https://www.openstreetmap.org/node/12971218840) is preserved.
+
+## Evidence and interpretation
+
+- The [UW photograph](https://cdn.wiscweb.wisc.edu/wp-content/uploads/sites/28/2024/05/DSC02244-scaled.jpg) and [UW campus map view](https://map.wisc.edu/api/v1/map_objects/487.geojson) establish the 14-storey mid-century precast concrete tower: massive chamfered corner piers, 7-bay vertically finned west and south facades (`4.50 m` pitch), dark bronze lower curtain walls, paired rows of upper windows inside the projecting top two stories, and the three vertical piers along the long northeast diagonal framing two deep ~9 m recessed 90-degree corners.
+- The [Panoramax north approach](https://panoramax.openstreetmap.fr/#focus=pic&pic=74ad2421-04b6-4e38-87c0-2a64bc3469b1) shows the sheltered northeast recessed corners at walking height, the precast piers rising to triangular overhanging soffits under the cantilevered two-storey crown, the north approach plaza, and the three flagpoles on the northeast terrace.
+- The [2026 Dane County orthophoto](https://dcimapapps.danecounty.gov/arcgisimg/rest/services/ColorOrtho3Inch2026Web/ImageServer) locates the broad paved north approach linking Walnut Street and Observatory Drive walks to the 8-riser north entrance stairs (`x = -2111.5..-2100.5, z = 59.8..63.8`), the secondary east plaza steps (`x = -2095.6..-2091.6, z = 74.5..84.5`), the flanking concrete planters, the square central plaza planter, the three flagpoles, and the three rooftop mechanical enclosures. The underground east service ramp south of `z = 91` remains separate from the north and east pedestrian approaches.
+- [USGS 3DEP](https://usgs-lidar-public.s3.amazonaws.com/WI_DaneCo_2017/ept.json) roof returns above the `5.38 m` building datum place the gravel main roof deck at `53.5 m` (`58.88 m`), the perimeter parapet at `55.1 m` (`60.48 m`), the twin northwest and southeast square shaft enclosures at `56.0 m` (`61.38 m`), the central rectangular mechanical/elevator penthouse at `57.7 m` (`63.08 m`), and the west rooftop HVAC rack near `54.4 m` (`59.78 m`).
+
+Fin depth, window mullion divisions, door hardware, planter curb dimensions, handrail spacing, and east stair tread count are estimates built on the packed footprint. No source photographs ship with the game.
+
+## Checks
+
+Run `node tests/warf.mjs` for the LOD budgets, 3DEP roof probe accuracy, drone flight clearance, distant shadow proxy, streaming worker parity, both ~9 m recessed corners at walking height, north and east stair profiles, separation from the east service ramp, south directory stop preservation, and walking/cycling/recumbent traversal. Run `node tests/district-geometry.mjs`, `node tests/building-budget.mjs`, and `node tests/directory.mjs` for regression checks. Regeneration commands: `node scripts/drone-roofs.mjs --write` and `node scripts/campus-buildings.mjs --write`.

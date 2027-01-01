@@ -1,4 +1,5 @@
 import {ecbFloor,ecbWall} from './ecb-site.js';
+import {warfFloor,warfWall} from './warf-site.js';
 import {loftsFloor} from './art-lofts-site.js';
 import {emergencyFloor} from './veterinary-site.js';
 // Local datums shared by campus landmarks and their approach stairs.
@@ -71,6 +72,7 @@ function societyWall(x,z,r){
 }
 export function unionFloor(x,z,ground){
   if(x> -1094&&x< -1084&&z>415&&z<426)return ecbFloor(x,z,ground);
+  if(x> -2113&&x< -2090&&z>58&&z<86)return warfFloor(x,z,ground);
   if(z>1094&&z<1098&&x> -685&&x< -649)return bowenFloor(x,z,ground);
   if(x>332&&x<352&&z>864&&z<885)return loftsFloor(x,z,ground);
   if(x> -1726&&x< -1723&&z>65&&z<87)return emergencyFloor(x,z,ground);
@@ -104,6 +106,7 @@ export function unionFloor(x,z,ground){
 
 export function unionWall(x,z,r=.26){
   if(x> -1120-r&&x< -1068+r&&z>414-r&&z<428+r)return ecbWall(x,z,r);
+  if(x> -2122-r&&x< -2090+r&&z>58-r&&z<92+r)return warfWall(x,z,r);
   if(x> -289&&x< -274&&z>422&&z<429)return lutherWall(x,z,r);
   if(x>69-r&&x<93+r&&z>98-r&&z<109+r&&welcomeBlocked(x,z,r))return true;
   if(x>110&&x<125&&z>169&&z<192)return libraryWall(x,z,r);

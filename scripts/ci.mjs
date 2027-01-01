@@ -31,7 +31,7 @@ const suites={
   layout:{node:'launch-touch bug-report',browser:'madverse launch-pad-dom indoor-layout vehicle-layout sailing-layout flamingo-layout two-tabs'},
   directory:{browser:'directory-ui'},
   entry:{node:'asset-recovery renderer-option',browser:'release-recovery madverse'},
-  campus:{node:'hagenah dayton-grade west-shore slope-windows stadium quay-west house-entries street-finishes arrival arrival-worker multipart roof-coverage horizon quay terrace-level terrace-botany terrace-sculpture landmarks landmark-banners stair-walk armory-exterior armory-shadow armory-ray ray-budget landmark-shadow jump drone building-morph district-buffers level-stream native-field-wire shadow-proxy terrain-lod terrain-transition window-programs parking-decks',
+  campus:{node:'hagenah dayton-grade west-shore slope-windows stadium quay-west house-entries street-finishes greek-row arrival arrival-worker multipart roof-coverage horizon quay terrace-level terrace-botany terrace-sculpture landmarks landmark-banners stair-walk armory-exterior armory-shadow armory-ray ray-budget landmark-shadow jump drone building-morph district-buffers level-stream native-field-wire shadow-proxy terrain-lod terrain-transition window-programs parking-decks',
     browser:'ray-shaders facade-fallback auto-quality native-windows native-trail'},
   point:{node:'progress-point'},
   alumni:{node:'alumni-steps alumni-park'},
@@ -175,7 +175,7 @@ const rules=[
   [/^src\/ray-(world|worker|bvh|kernel|binary|bridge|selection)\.js$/, 'campus foliage visitors optics rayCover'],
   [/^src\/(ray-|light-|optics|temporal|irradiance|penumbra|distant-shadow|local-light|aperture|weather|closeup)/, 'campus foliage visitors optics'],
   [/^src\/(ground-view|stamp|wildlife)/, 'foliage'],
-  [/^src\/(architect|armory-|arrival-|building-|landmark|hall-steps|dead-end|terrace|quay|library-|portico-|horizon|porter-|union-|street-|monuments|shop-windows)/, 'campus'],
+  [/^src\/(architect|armory-|arrival-|building-|greek-row|landmark|hall-steps|dead-end|terrace|quay|library-|portico-|horizon|porter-|union-|street-|monuments|shop-windows)/, 'campus'],
   [/^src\/(bandstand|temin-bridge|mall-furniture|enamel|frances|scenery-build|ashman|white-site|state-street|partitions)/, 'campus'],
   [/^src\/(bug-report|highlights|photo-session|pocket|[^/]+\.css$)/, 'layout'],
   [/^(survey\.html|src\/survey\.js)$/, 'travel rides campus']

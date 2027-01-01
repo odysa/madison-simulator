@@ -249,6 +249,7 @@ void main(){
   vec3 bounce=mix(vec3(.039),vec3(.0289,.0337,.0418),late);
   vec3 irradiance=ambient*.94+direct*(bounce+.987*sh);
   vec3 color=base*mix(sqrt(irradiance),vec3(1.),glass*.52);
+  if(id==-7.)color+=vec3(.38,.29,.15);
   gl_FragColor=vec4(fogged(color,vP),1.);
 }`;
 

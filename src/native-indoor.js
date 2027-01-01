@@ -1,6 +1,7 @@
 import * as gym from './redgym-plan.js';
 import * as union from './rathskeller-plan.js';
 import * as college from './college-plan.js';
+import {storey,ceiling} from './college-upper-plan.js';
 
 const roomAxes=({angle,origin,floor})=>
   'vec4f('+[origin.x,floor,origin.z,angle].map(n=>n.toFixed(8)).join(',')+')';
@@ -46,8 +47,22 @@ fn roomBox(room:i32,p:vec3f)->RoomBox{
   if(p.z>23.){return RoomBox(vec3f(.183,1.594,20.30),vec3f(-4.75,0.,17.54),vec3f(4.75,3.181,32.46),vec2f(0.));}
   return RoomBox(vec3f(.183,1.594,20.30),vec3f(-14.04,0.,9.64),vec3f(15.04,3.181,22.94),vec2f(0.));
 }
+// The second floor of College Library has one large room, two bays and a lobby.
+// Its heights count from its own floor.
+fn upperBox(p:vec3f)->RoomBox{
+  let top=${ceiling.toFixed(3)};
+  if(p.x> -24.25&&p.z>16.43){return RoomBox(vec3f(-20.4,1.6,18.6),vec3f(-24.25,0.,16.43),vec3f(-14.04,top,20.56),vec2f(2.,1.));}
+  if(p.x< -42.42){
+    if(p.z<12.2){return RoomBox(vec3f(-44.6,1.6,6.4),vec3f(-46.2,0.,4.51),vec3f(-42.42,top,12.2),vec2f(1.));}
+    return RoomBox(vec3f(-44.6,1.6,31.9),vec3f(-46.2,0.,23.35),vec3f(-42.42,top,40.52),vec2f(0.,1.));
+  }
+  if(p.z>34.){return RoomBox(vec3f(-32.4,1.6,42.6),vec3f(-42.42,0.,.39),vec3f(-24.25,top,51.66),vec2f(2.,0.));}
+  if(p.z>19.){return RoomBox(vec3f(-33.5,1.6,26.1),vec3f(-42.42,0.,.39),vec3f(-24.25,top,51.66),vec2f(1.,0.));}
+  return RoomBox(vec3f(-33.5,1.6,12.4),vec3f(-42.42,0.,.39),vec3f(-19.65,top,51.66),vec2f(0.));
+}
 fn roomReflection(room:i32,p:vec3f,r:vec3f,lod:f32)->vec3f{
-  let box=roomBox(room,p);
+  var box:RoomBox;
+  if(room==3){box=upperBox(p);}else{box=roomBox(room,p);}
   let margin=select(p-box.lo,box.hi-p,r>=vec3f(0.));
   let t=max(vec3f(.055),margin)/max(abs(r),vec3f(.0001));
   let d=normalize(p+min(t.x,min(t.y,t.z))*r-box.origin);
@@ -118,6 +133,99 @@ fn gymBoards(q:vec2f,c:vec3f)->vec3f{
       dpdx(q)*scale*atlasScale,dpdy(q)*scale*atlasScale).r*1.69-1.;
   return c*vec3f(.983,1.12,1.297)*(1.+1.132*grain)*(1.-.417*line+(seed-.5)*.124+(part-.5)*.148);
 }
+// What only the second floor of College Library has, as in college-material.js.
+fn upperNoise(p:vec2f)->f32{
+  var v=fract(p.xyx*vec3f(.1031,.1499,.0731));
+  v+=dot(v,v.yzx+33.33);
+  return fract((v.x+v.y)*v.z)-.5;
+}
+fn upperSwatch(q:vec2f,cell:vec2f)->vec3f{return specimen(q,cell)-.59216;}
+fn upperSpan(w:vec2f)->f32{return clamp(.55*max(w.x,w.y),.00045,.14);}
+// Concrete block, four inches high. Each course shifts by a third.
+fn upperMasonry(q:vec2f,c:vec3f)->vec3f{
+  let size=vec2f(.3048,.1016);
+  var t=q/size;
+  let span=fwidth(t);
+  t.x+=fract(floor(t.y)/3.);
+  let sand=.46*upperSwatch(q*1.841,vec2f(1.,0.))+.62*upperSwatch(q*2.73+.37,vec2f(3.,0.));
+  let joint=roomJoint(t,vec2f(.0041)/size,span);
+  return mix(c*(1.009+.054*upperNoise(floor(t))+.61*sand),vec3f(.88,.835,.742)*(1.+.219*sand),.74*joint);
+}
+// Carpet planks of a quarter by one metre with worn streaks and pale teal in
+// some of them. One dark teal band crosses the room.
+fn upperCarpet(q:vec2f)->vec3f{
+  let size=vec2f(1.,.25);
+  var t=q/size;
+  let aa=upperSpan(fwidth(q));
+  t.x+=.5*fract(floor(t.y)*.5)*2.;
+  let id=floor(t);
+  let f=fract(t);
+  let a=upperNoise(id);
+  let b=upperNoise(id+17.3);
+  let fine=upperSwatch(vec2f(q.x*.43-b*5.,q.y*.83+a),vec2f(1.)).r;
+  let pile=upperSwatch(q*2.86,vec2f(2.,0.));
+  let broad=upperSwatch(vec2f(q.x*.12+a*7.,q.y*.137+b*3.),vec2f(1.)).r+.3*fine+.24*pile.r;
+  let soft=min(.11,.02+5.*aa);
+  let worn=smoothstep(-soft,soft,broad+.09*a);
+  var c=mix(mix(vec3f(.652,.64,.63),vec3f(.672,.673,.685),b+.5),vec3f(.525,.508,.515),worn);
+  let along=select(1.-f.x,f.x,a<0.);
+  let teal=smoothstep(-soft,soft,mix(-.16,.03,along)-broad)*step(.03,b);
+  c=mix(c,vec3f(.55,.675,.71),.82*teal);
+  c=mix(c,mix(vec3f(.30,.44,.49),vec3f(.22,.35,.40),worn),step(abs(q.y-45.),.99)*step(-.36,b));
+  let edge=(.5-abs(f-.5))*size;
+  let seam=(1.-smoothstep(.0016-aa,.0016+aa,min(edge.x,edge.y)))*min(1.,.0016/aa);
+  return c*(1.01+.6*fine+.95*pile)*(1.-.1*seam);
+}
+// A moulded chair back: round holes above a plain lower band. They close up at a
+// distance, where they would only shimmer. Negative w marks a hole.
+fn upperMesh(uv:vec2f)->vec2f{
+  let tall=step(1.5,uv.x);
+  let s=uv-vec2f(2.*tall,0.);
+  let size=mix(vec2f(.47,.4),vec2f(.45,.545),tall);
+  let u=(s-.5)*size;
+  var q=u/vec2f(.0196,.017);
+  let w=fwidth(q);
+  let far=smoothstep(.34,.72,max(w.x,w.y));
+  let low=mix(.2,.47,tall);
+  let frame=length(max(abs(u)-.5*size+.045,vec2f(0.)))-.045;
+  q.x+=fract(floor(q.y)*.5);
+  let hole=frame>0.||(s.y>low&&frame< -.016&&length((fract(q)-.5)*vec2f(1.,.87))<.315*(1.-far));
+  return vec2f(1.+.22*far*step(low,s.y),select(1.,-1.,hole));
+}
+// Plain triangles in five muted colours on the soft seats.
+fn upperKites(uv:vec2f)->vec3f{
+  let side=.098;
+  var q=uv/vec2f(side,side*.866);
+  q.x+=.5*q.y;
+  let w=fwidth(q);
+  let aa=max(w.x,w.y);
+  let id=floor(q);
+  var f=fract(q);
+  let over=step(1.,f.x+f.y);
+  f=mix(f,1.-f.yx,over);
+  let n=upperNoise(id+over*7.1)+.5;
+  var c=vec3f(.86,.82,.74);
+  if(n<.17){c=vec3f(.69,.36,.24);}else if(n<.33){c=vec3f(.86,.62,.52);}else if(n<.49){c=vec3f(.53,.69,.75);}
+  else if(n<.62){c=vec3f(.23,.42,.45);}else if(n<.75){c=vec3f(.53,.52,.33);}
+  let soft=.012+.55*aa;
+  let seam=(1.-smoothstep(.025-soft,.025+soft,min(min(f.x,f.y),1.-f.x-f.y)))*min(1.,.05/max(aa,.0001));
+  c=mix(mix(c,vec3f(.93,.9,.84),seam),vec3f(.655,.597,.53),smoothstep(.35,.95,aa));
+  return c*(1.+.6*upperSwatch(uv*2.57,vec2f(2.,0.)));
+}
+// Lettering, blinds and reeded glass let a part of the view through.
+fn upperSheer(i:Vary,k:i32)->f32{
+  if(k==46){return textureSampleBias(pondMirror,clamped,i.uv,-.6).r;}
+  if(k==47){
+    let rib=.5+.5*cos(i.uv.x*6.28318530718/.0127);
+    return .8+.1*(1.-smoothstep(.2,.7,fwidth(i.uv.x/.0127)))*rib;
+  }
+  let v=normalize(frame.eyeTime.xyz-i.world);
+  let cover=saturate(.13+.98*abs(v.y)/max(.05,abs(dot(v,normalize(i.normal)))));
+  let x=(i.world.y-${(college.floor+storey).toFixed(4)})/.0215;
+  let aa=fwidth(x);
+  let slat=1.-smoothstep(.5*cover-aa,.5*cover+aa,abs(fract(x)-.5));
+  return mix(slat,cover,smoothstep(.25,.6,aa));
+}
 // The three additive flame cards overlap. Fade their edges and vary the
 // flame height in world space so no flat white rectangles cover the logs.
 fn roomFlame(i:Vary)->vec4f{
@@ -134,6 +242,8 @@ fn roomFlame(i:Vary)->vec4f{
 fn interiorOpacity(i:Vary)->f32{
   if(obj.extra.z==3.){return roomFlame(i).a;}
   if(obj.extra.z!=1.){return 1.;}
+  let k=i32(round(i.tile*255.));
+  if(obj.extra.y>1.5&&k>=45){return upperSheer(i,k);}
   let v=normalize(frame.eyeTime.xyz-i.world);
   let grazing=pow(1.-clamp(abs(dot(v,normalize(i.normal))),0.,1.),4.);
   if(obj.extra.x==0. && i.tint.r<.246){return .714+.184*grazing;}
@@ -142,10 +252,12 @@ fn interiorOpacity(i:Vary)->f32{
 fn interior(i:Vary)->vec3f{
   if(obj.extra.z==3.){return roomFlame(i).rgb;}
   let room=i32(obj.extra.x);
-  let late=obj.extra.y;
+  let upper=obj.extra.y>1.5;
+  let late=obj.extra.y-select(0.,2.,upper);
+  let probe=select(room,3,upper);
   let axes=select(select(${roomAxes(gym)},${roomAxes(union)},room==1),${roomAxes(college)},room==2);
   let rot=mat2x2f(cos(axes.w),-sin(axes.w),sin(axes.w),cos(axes.w));
-  let offset=i.world-axes.xyz;
+  let offset=i.world-axes.xyz-vec3f(0.,select(0.,${storey.toFixed(4)},upper),0.);
   let xz=rot*offset.xz;
   let p=vec3f(xz.x,offset.y,xz.y);
   let n=normalize(i.normal);
@@ -154,11 +266,12 @@ fn interior(i:Vary)->vec3f{
   let ray=rot*r.xz;
   let reflection=vec3f(ray.x,r.y,ray.y);
   let grazing=pow(1.-clamp(abs(dot(v,n)),0.,1.),4.);
-  if(obj.extra.z==1.){
-    if(room==0 && i.tint.r<.246){return i.tint*i.tint*.37;}
-    return roomReflection(room,p,reflection,1.15)*mix(vec3f(1.),i.tint,.23)+vec3f(.011,.015,.018);
-  }
   let k=i32(round(i.tile*255.));
+  let sheer=upper&&obj.extra.z==1.&&k>=45;
+  if(obj.extra.z==1.&&!sheer){
+    if(room==0 && i.tint.r<.246){return i.tint*i.tint*.37;}
+    return roomReflection(probe,p,reflection,1.15)*mix(vec3f(1.),i.tint,.23)+vec3f(.011,.015,.018);
+  }
   let uv=i.uv;
   var pigment=i.tint;
   let emissive=k>=23 && k<=27;
@@ -181,7 +294,19 @@ fn interior(i:Vary)->vec3f{
   let wall=select(select(p.xy,p.xz,abs(n.y)>abs(axis.y)),p.zy,abs(axis.x)>.666);
   var polish=select(select(.009,.05,wood || k==17),.315,metal);
   var rough=select(select(.82,.41,wood || k==17),.23,metal);
-  if((room==0 && (k==4 || k==5 || k==38)) || (room==1 && k==38) || (room==2 && k==6)){
+  if(upper && k==6){
+    pigment=upperMasonry(wall,pigment);
+  }else if(upper && k==42){
+    pigment=upperCarpet(p.xz);polish=.005;rough=.972;
+  }else if(upper && k==43){
+    let back=upperMesh(uv);
+    if(back.y<0.){discard;}
+    pigment*=back.x;polish=.02;rough=.58;
+  }else if(upper && k==44){
+    pigment=upperKites(uv);polish=.01;rough=.95;
+  }else if(sheer){
+    // Plain paint. upperSheer() decides how much of it covers the view.
+  }else if((room==0 && (k==4 || k==5 || k==38)) || (room==1 && k==38) || (room==2 && k==6)){
     pigment=roomMasonry(wall,pigment,room,k);
   }else if(room==0 && k==19 && n.y>.921){
     pigment=gymBoards(select(p.xz,p.zx,p.z< -7.781),pigment);
@@ -299,16 +424,17 @@ fn interior(i:Vary)->vec3f{
     if(k==11){
       let brightness=dot(energy,vec3f(.23,.71,.06));
       energy=mix(energy,vec3f(brightness),.514)+vec3f(.114,.134,.149)*(1.-.713*smoothstep(.42,.911,brightness));
-    }else if(k==0 && p.y>3.171){energy=mix(energy,vec3f(.79,.768,.719),.467);}
+    }else if(k==0 && p.y>select(3.171,2.769,upper)){energy=mix(energy,vec3f(.79,.768,.719),.467);}
   }
   var color=pigment*pigment*mix(vec3f(1.),pigment,.143)*max(energy,vec3f(.011))*select(1.,.516,metal);
 
-  if(polish>.015 || grazing>.33){
+  if(!sheer && (polish>.015 || grazing>.33)){
     let lod=clamp(.34+6.72*rough,1.,4.);
-    let sheen=roomReflection(room,p,reflection,lod)*mix(vec3f(1.),pigment,select(0.,.82,metal));
+    let sheen=roomReflection(probe,p,reflection,lod)*mix(vec3f(1.),pigment,select(0.,.82,metal));
     let lit=smoothstep(.055,1.24,dot(energy,vec3f(.23,.71,.06)));
     color+=sheen*(polish+grazing*(1.-rough)*.331)*(.26+.74*lit);
   }
+  if(sheer){return color*select(1.,1.4,k==46);}
   return color;
 }
 `;

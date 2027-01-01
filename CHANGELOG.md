@@ -18,6 +18,9 @@ Add new entries under **[Unreleased]** as part of your pull request.
 ### Changed
 - **Live Madison clock default:** Time of day now defaults to live Madison time (`Auto`) so visitors immediately experience current campus daylight or night fireworks.
 
+### Fixed
+- **Motorcycles, figures and the library on WebGPU:** The five motorcycles have their stripes, lettering and lamps again, riders and walkers no longer tear apart away from the middle of the map, and the second floor of College Library has its room signs, carpet, pierced chair backs and clear glass back.
+
 ## 2027-01-01
 
 ### Added

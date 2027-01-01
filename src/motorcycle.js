@@ -19,7 +19,7 @@ export class Motorcycle{
     this.moves=Array.from({length:Object.keys(joints).length},()=>new T.Matrix4());
     const {front,rear}=shop.bike.wheels;
     // The stripe is painted like the enamel, as its number says.
-    this.uniforms={stop:{value:0},moves:{value:this.moves},axles:{value:new T.Vector4(front.y,front.z,rear.y,rear.z)},dye:{value:new T.Color(shop.bike.helmet.color)},stripe:{value:new T.Color().setHex(shop.bike.helmet.stripe,T.LinearSRGBColorSpace)}};
+    this.uniforms={bike:{value:shop.bike.id},stop:{value:0},moves:{value:this.moves},axles:{value:new T.Vector4(front.y,front.z,rear.y,rear.z)},dye:{value:new T.Color(shop.bike.helmet.color)},stripe:{value:new T.Color().setHex(shop.bike.helmet.stripe,T.LinearSRGBColorSpace)}};
     this.finish=machineFinish(shop.light,this.uniforms,shop.model);
     this.root=new T.Group();this.root.name='Motorcycle';
     this.solid=new T.Mesh(undefined,this.finish[0]);

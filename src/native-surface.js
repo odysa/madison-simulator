@@ -89,7 +89,8 @@ export function classify(material,geometry,object){
     if(u.bayMap.value.image?.width)z=u.bayPlate.value
   }else if(kind===11){
     x=u.illumination?2:u.wool?0:1;
-    y=u.late?.value||0;
+    // The second floor of College Library adds two to the hour of the light.
+    y=(u.late?.value||0)+(u.letters?2:0);
     z=object.name==='Hearths'?3:material.transparent?1:0
   }else if(kind===28){
     const phases=u.campusSignals.value

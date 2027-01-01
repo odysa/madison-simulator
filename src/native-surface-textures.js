@@ -123,7 +123,9 @@ export async function createSurface(device,game,pond={view:null}){
       upload((room.glazing??room.sunlight).value,false,true),map(room.paintings??room.prints),
       map(room.probes),map(room.wool??room.bindings)]:
       [sheet(image),sheet(grass),sheet(shoulders),...(windows||[neutral,neutral,neutral])];
-    const bindings=windows&&pond.view?defaults.slice(0,-1).concat({binding:12,resource:pond.view}):defaults;
+    // No pond is seen from a room, so the lettering upstairs takes its place.
+    const extra=room?.letters?map(room.letters):windows&&pond.view;
+    const bindings=extra?defaults.slice(0,-1).concat({binding:12,resource:extra}):defaults;
     const result=device.createBindGroup({layout,entries:[...bindings,
       ...views.map((resource,i)=>({binding:i+5,resource}))]});
     if(!windows)cache.set(image,result);

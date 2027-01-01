@@ -39,7 +39,7 @@ const suites={
   climate:{node:'climate night-lights night-crowd fireworks',browser:'native-climate'},
   shaders:{node:'shader-warmup native-lawn native-shadow native-timing shadow-proxy',browser:'ray-shaders webgpu-precipitation'},
   native:{node:'building-morph district-buffers level-stream native-field-wire native-garden native-lawn native-machine native-recovery native-shadow native-shore-packets native-snack-pose native-timing native-traffic renderer-option shadow-proxy window-programs',
-    browser:'webgpu-precipitation native-windows native-climate native-lens native-needles native-ray-kernel native-ray-receivers native-trail'},
+    browser:'webgpu-precipitation native-windows native-climate native-lens native-needles native-ray-kernel native-ray-receivers native-trail native-livery'},
   optics:{browser:'optics native-lens'},
   indoors:{node:'dining-doors indoor indoor-stairs college-upper running snack-life bake-flags redgym rathskeller rathskeller-visit college-access snack-fit native-snack-pose',browser:'indoor-layout'},
   foliage:{node:'tree-view tree-swap street-canopy leaf-fall near-groundcover native-garden',browser:'leaf-lighting lod-fade ray-shaders native-needles'},
@@ -99,6 +99,7 @@ const rules=[
   [/^src\/native-(lawn|pond|details)\.js$/, 'native foliage shaders'],
   [/^src\/native-(windows|architecture)\.js$/, 'native campus shaders'],
   [/^src\/native-visitors\.js$/, 'native visitors'],
+  [/^src\/(native-livery|motorcycle-decals)\.js$/, 'native visitors'],
   [/^src\/native-/, 'native shaders'],
   [/^src\/(cascades|shadow-proxy)\.js$/, 'native shaders campus'],
   [/^src\/cluster-light\.js$/, 'native shaders optics'],
@@ -219,7 +220,7 @@ export function testJobs({node,browser,portable}){
     const ui=lane('Campus UI'),road=lane('Road and rendering'),lake=lane('Lake and controls');
     for(const test of tests){
       const group=['voice-rtc','recumbent','ray-shaders','facade-fallback','optics','leaf-lighting','visitor-grip','ray-cover','flamingo-layout','indoor-layout','motorcycle-livery'].includes(test)?road:
-        ['vehicle-layout','regatta-map','sailing-layout','launch-pad-dom','directory-ui','two-tabs','webgpu-precipitation','native-windows','native-climate','native-lens','native-needles','native-ray-kernel','native-ray-receivers','native-trail'].includes(test)?lake:ui;
+        ['vehicle-layout','regatta-map','sailing-layout','launch-pad-dom','directory-ui','two-tabs','webgpu-precipitation','native-windows','native-climate','native-lens','native-needles','native-ray-kernel','native-ray-receivers','native-trail','native-livery'].includes(test)?lake:ui;
       group.browser+=(group.browser?' ':'')+test
     }
   }

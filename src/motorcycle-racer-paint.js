@@ -3,6 +3,7 @@
 // The two sides differ. Light blue, navy and red run back on the left, red,
 // navy and blue on the right, and only the left half of the nose is black.
 import {seam} from './motorcycle-racer-fairing.js';
+import {racer} from './motorcycle-decals.js';
 const v2=([a,b])=>`vec2(${a.toFixed(4)},${b.toFixed(4)})`;
 // Distance in metres to the edge of an outline, negative inside.
 const shape=(name,points)=>`float ${name}(vec2 q){
@@ -10,16 +11,6 @@ const shape=(name,points)=>`float ${name}(vec2 q){
   ${points.map((p,i)=>`ownEdge(q,${v2(p)},${v2(points[(i+points.length-1)%points.length])},d,s);`).join('\n  ')}
   return s*sqrt(d);
 }`;
-// Seen from the front as [x,y], from the side as [z,y], from above as [x,z].
-const field=[[.046,.730],[.0605,.800],[.0650,.872],[.0800,.900],[.1160,.938],[.1200,.958],[.1714,.9890],[.1860,.9750],[.2400,.910],[.2540,.880],[.2620,.852],[.2360,.8375],[.1930,.8185],[.1460,.8130],[.1050,.7830],[.0725,.7510]];
-const flash=[[.697,.7285],[.672,.765],[.600,.7800],[.545,.7365]];
-const wedge=[[.100,.814],[.150,.735],[.206,.655],[.2115,.640],[.2240,.605],[.2420,.536],[.2100,.536],[.120,.720],[.060,.810]];
-const top=[[.098,.812],[.150,.782],[.2845,.697],[.2790,.6915],[.206,.659],[.150,.735]];
-const root=[[.050,.858],[.075,.850],[.155,.789],[.150,.782],[.098,.812],[.080,.815]];
-const band=[[.6055,.7035],[.548,.7300],[.500,.7235],[.428,.7225],[.399,.7155],[.419,.694],[.480,.661],[.490,.641],[.529,.635]];
-const stripe=[[.490,.641],[.480,.661],[.419,.694],[.399,.7155],[.203,.6755],[.162,.6345],[.192,.6345],[.213,.6530],[.328,.6625],[.388,.6500],[.425,.6510]];
-const tail=[[-.624,.950],[-.691,.9735],[-.691,.955],[-.624,.926]];
-const tank=[[.079,.2370],[.077,.2750],[.063,.3130],[.040,.3440],[-.040,.3440],[-.063,.3130],[-.077,.2750],[-.079,.2370],[-.058,.2350],[-.031,.2430],[.031,.2430],[.058,.2350]];
 
 export const paint=`
 void ownEdge(vec2 q,vec2 a,vec2 b,inout float d,inout float s){
@@ -28,7 +19,7 @@ void ownEdge(vec2 q,vec2 a,vec2 b,inout float d,inout float s){
   bvec3 c=bvec3(q.y>=a.y,q.y<b.y,e.x*w.y>e.y*w.x);
   if(all(c)||!any(c))s=-s;
 }
-${Object.entries({ownField:field,ownFlash:flash,ownWedge:wedge,ownTop:top,ownRoot:root,ownBand:band,ownStripe:stripe,ownTail:tail,ownTank:tank,ownSeam:seam}).map(([n,p])=>shape(n,p)).join('\n')}
+${Object.entries({ownField:racer.field,ownFlash:racer.flash,ownWedge:racer.wedge,ownTop:racer.top,ownRoot:racer.root,ownBand:racer.band,ownStripe:racer.stripe,ownTail:racer.tail,ownTank:racer.tank,ownSeam:seam}).map(([n,p])=>shape(n,p)).join('\n')}
 float ownBox(vec2 q,vec2 a,vec2 b){vec2 d=abs(q-(a+b)*.5)-(b-a)*.5;return max(d.x,d.y);}
 // A plain broad R, one unit high and .98 wide.
 float ownR(vec2 q){

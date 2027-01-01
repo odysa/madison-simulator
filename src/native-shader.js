@@ -243,7 +243,8 @@ fn sceneVertex(v:Vertex)->Vary{
     let w=vec4f(tint,v.hinge.z);
     let rig=poses[index+pair.x%16u]*w.x+poses[index+pair.x/16u]*w.y+
             poses[index+pair.y%16u]*w.z+poses[index+pair.y/16u]*w.w;
-    m=m*rig;
+    // The same rounding as in visitorVertex: keep the joint affine.
+    m=m*mat4x4f(rig[0],rig[1],rig[2],rig[3]/rig[3].w);
     tint=vec3f(1.);
   }
   var p=deform(v.p,v.n.xyz,v.coat.w,v.uv,v.hinge.xyz);

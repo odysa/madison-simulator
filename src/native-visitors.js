@@ -137,6 +137,9 @@ fn visitorVertex(v:Vertex,model:mat4x4f)->Vary{
     p.x*=1.+.009*breath;
   }
   var posed=rig*vec4f(p,1.);
+  // Half-precision weights add up to a little less than one. Left in w, the
+  // rest would pull each vertex toward the map's origin, far more than its share.
+  posed/=posed.w;
   let cup=fitting[2].xyz;
   if(cup.y>0.&&joint==13u){
     let d=posed.xz-cup.xz;

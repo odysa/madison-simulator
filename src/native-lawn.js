@@ -1,7 +1,10 @@
+import {nativeKernels} from './walk-bridge.js';
+import {instanceKernel} from './mesh-kernel.js';
+
 // A swatch can contain dozens of blades. Reject the entire instance before
 // vertex fetch, retaining the original order and the GPU's per-blade fade.
 // Only short turf uses this range. Tall beds live out to 59 m.
-export function packLawn(o,eye,quality,planes,out,start){
+export function packLawn(o,eye,quality,planes,out,start,wasm=nativeKernels('turf')){
   const a=o.instanceMatrix.array,t=o.instanceColor;
   // Longest strip, without the shader's random shortening. The final
   // smoothstep drops below .063 at .90 of reach. Leave extra margin.
@@ -11,6 +14,11 @@ export function packLawn(o,eye,quality,planes,out,start){
   const sphere=o.geometry.boundingSphere;
   const extent=short?0:sphere.radius+sphere.center.length();
   const radius=o.geometry.userData.radius;
+  const packed=wasm&&instanceKernel(wasm,o,t,3,planes,eye,r2,short?radius:extent);
+  if(packed){
+    out.set(packed,start);
+    return start+packed.length
+  }
   let j=start;
   outer:for(let i=0;i<o.count;i++){
     const k=i*16,x=a[k+12],y=a[k+13],z=a[k+14];

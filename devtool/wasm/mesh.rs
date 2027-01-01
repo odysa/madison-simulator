@@ -181,3 +181,68 @@ pub extern "C" fn mesh_pack(
         s.packed.as_ptr()
     })
 }
+
+// The WebGPU instance ABI is four matrix columns and one float4.
+// Reuse both vertex workspaces: writeBuffer snapshots the previous draw
+// before any instance packing starts.
+thread_local! {static CLIP:RefCell<[[f64;4];6]>=const {RefCell::new([[0.;4];6])};}
+#[no_mangle]
+pub extern "C" fn instance_planes() -> *mut [f64; 4] {
+    CLIP.with_borrow_mut(|p| p.as_mut_ptr())
+}
+#[no_mangle]
+pub extern "C" fn instance_stream() -> *const u32 {
+    MESH.with_borrow(|s| s.packed.as_ptr())
+}
+#[no_mangle]
+pub extern "C" fn instance_pack(
+    n: usize,
+    channels: usize,
+    mode: usize,
+    x: f64,
+    y: f64,
+    z: f64,
+    r2: f64,
+    extent: f64,
+) -> usize {
+    MESH.with_borrow_mut(|s| {
+        CLIP.with_borrow(|planes| {
+            let (matrix, color) = s.data.split_at(16 * n);
+            let mut used = 0;
+            'each: for (i, m) in matrix.chunks_exact(16).enumerate() {
+                if mode != 0 {
+                    let (a, b, c) = (m[12] as f64, m[13] as f64, m[14] as f64);
+                    if (a - x) * (a - x) + (b - y) * (b - y) + (c - z) * (c - z) > r2 {
+                        continue;
+                    }
+                    let square = |i: usize| {
+                        let f = m[i] as f64;
+                        f * f
+                    };
+                    let scale = square(0) + square(2);
+                    let pad = if mode == 1 {
+                        extent * scale.sqrt() + 0.14
+                    } else {
+                        extent * (2. * scale + square(1) + square(5) + square(9)).sqrt() + 0.25
+                    };
+                    for &[u, v, w, d] in planes {
+                        let guard = if mode == 1 { 2.5 * v.abs() } else { 0. };
+                        if a * u + b * v + c * w + d < -pad - guard {
+                            continue 'each;
+                        }
+                    }
+                }
+                let dst = &mut s.packed[used..used + 20];
+                for (word, &f) in dst[..16].iter_mut().zip(m) {
+                    *word = f.to_bits()
+                }
+                dst[16..].fill(1f32.to_bits());
+                for k in 0..channels {
+                    dst[16 + k] = color[i * channels + k].to_bits()
+                }
+                used += 20;
+            }
+            used
+        })
+    })
+}

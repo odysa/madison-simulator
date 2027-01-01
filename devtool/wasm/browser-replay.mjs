@@ -125,6 +125,37 @@ try{
         run('props',()=>build(null),()=>build(wasm),{cells:groups.length})
       }
     }
+    if(include('instances')){
+      const {packInstances}=await import('/src/native-mesh.js');
+      const {packLawn}=await import('/src/native-lawn.js');
+      const {grassPatch}=await import('/src/meadow.js');
+      const world=await readCampus(),material=new T.MeshBasicMaterial(),cells=[];
+      for(let x=-736;x<=-656;x+=4)for(let z=-128;z<=-64;z+=4){
+        const m=grassPatch(world,material,x,z,2,null,null);
+        if(m&&m.count>=64)cells.push(m)
+      }
+      if(cells.length<20)throw Error('Insufficient instance cells');
+      const frustum=new T.Frustum(),camera=new T.PerspectiveCamera(68,1.7,.1,200);
+      camera.position.set(-695,world.altitude(-695,-101)+1.64,-101);
+      camera.updateMatrixWorld();
+      const planes=frustum.setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)).planes;
+      const out=new Float32Array(196*20);
+      const turf=(m,api)=>packLawn(m,camera.position,2,planes,out,0,api);
+      let calls=0;
+      const check={...wasm,instance_pack(...a){calls++;return wasm.instance_pack(...a)}};
+      for(const m of cells){
+        const expected=packInstances(m,null),packed=packInstances(m,check);
+        if(packed.buffer!==wasm.memory.buffer)throw Error('Instance fallback');
+        equal(expected,packed,'instances');
+        const visible=out.slice(0,turf(m,null));
+        equal(visible,out.slice(0,turf(m,check)),'turf')
+      }
+      if(calls!==cells.length*2)throw Error('Culling fallback');
+      for(const [id,select] of [['instances',packInstances],['turf',turf]]){
+        const build=api=>{for(let i=0;i<6;i++)for(const m of cells)select(m,api)};
+        run(id,()=>build(null),()=>build(wasm),{repetitions:6,cells:cells.length,roots:cells.reduce((n,m)=>n+m.count,0)})
+      }
+    }
     if(include('meadow')){
       const {grassPatch}=await import('/src/meadow.js');
       const world=await readCampus(),material=new T.MeshBasicMaterial(),cells=[];

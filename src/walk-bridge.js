@@ -52,6 +52,8 @@ const enabled={
   litter:options.get('litterWasm')!=='off',
   roads:options.get('roadWasm')!=='off',
   props:options.get('propWasm')!=='off',
+  instances:options.get('instanceWasm')!=='off',
+  turf:all||options.get('turfWasm')==='on',
   mesh:options.get('meshWasm')!=='off',
   sprays:options.get('sprayWasm')!=='off',
   panels:options.get('panelWasm')!=='off',

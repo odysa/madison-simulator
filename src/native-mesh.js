@@ -1,5 +1,5 @@
 import {nativeKernels} from './walk-bridge.js';
-import {meshKernel} from './mesh-kernel.js';
+import {meshKernel,instanceKernel} from './mesh-kernel.js';
 import {DataUtils} from 'three';
 import {districtStream} from './shadow-proxy.js';
 
@@ -102,6 +102,17 @@ function pack(g){
 export function packVertices(g,cut=false,wasm=nativeKernels('mesh')){
   return (wasm&&meshKernel(wasm,g.attributes,cut))||(cut?packCutout(g):pack(g))
 }
+export function packInstances(o,wasm=nativeKernels('instances')){
+  const m=o.instanceMatrix,motion=o.geometry?.attributes?.motion,t=motion||o.instanceColor;
+  const packed=wasm&&instanceKernel(wasm,o,t,motion?4:t?3:0);
+  if(packed)return packed;
+  const data=new Float32Array(o.count*20);
+  for(let i=0,j=0;i<o.count;i++,j+=20){
+    for(let k=0;k<16;k++)data[j+k]=m.array[i*16+k];
+    data[j+16]=t?.getX(i)??1;data[j+17]=t?.getY(i)??1;data[j+18]=t?.getZ(i)??1;data[j+19]=motion?.getW(i)??1
+  }
+  return data
+}
 const revision=a=>a.isInterleavedBufferAttribute?a.data.version:a.version;
 export class MeshCache{
   constructor(device){
@@ -198,11 +209,7 @@ export class MeshCache{
     if(!o.isInstancedMesh)return this.identity;
     const r=this.entry(o),m=o.instanceMatrix,motion=o.geometry?.attributes?.motion,t=motion||o.instanceColor;
     if(r.matrix!==m||r.mv!==m.version||r.tint!==t||r.tv!==t?.version||o.count>r.count){
-      const data=new Float32Array(o.count*20);
-      for(let i=0,j=0;i<o.count;i++,j+=20){
-        for(let k=0;k<16;k++)data[j+k]=m.array[i*16+k];
-        data[j+16]=t?.getX(i)??1;data[j+17]=t?.getY(i)??1;data[j+18]=t?.getZ(i)??1;data[j+19]=motion?.getW(i)??1
-      }
+      const data=packInstances(o);
       r.instances=this.upload(r.instances,data,GPUBufferUsage.VERTEX,r.frame===this.clock);
       r.mv=m.version;r.matrix=m;r.tint=t;r.tv=t?.version;r.count=o.count
     }

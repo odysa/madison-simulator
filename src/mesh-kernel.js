@@ -73,3 +73,31 @@ export function meshKernel(wasm,a,cut){
     return new Float32Array(buffer,result,words)
   }catch{/* Repack entirely from the untouched Three attributes. */}
 }
+
+// Rigid bodies and the visible lawn share the same 80-byte record. Limit
+// the typed input to one upload only. Unsupported attribute layouts go
+// through Three's own getters, including normalized and interleaved tints.
+export function instanceKernel(wasm,o,t,channels,planes,eye,reach,extent){
+  const n=o.count,m=o.instanceMatrix;
+  if(n<64||n>65536||!(m?.array instanceof Float32Array)||m.array.length<n*16||
+    (t&&(!(t.array instanceof Float32Array)||t.itemSize!==channels||t.isInterleavedBufferAttribute||
+      t.count<n||t.normalized))||planes&&planes.length!==6)return;
+  try{
+    const data=wasm.mesh_input(n,n*20),memory=wasm.memory.buffer;
+    const input=new Float32Array(memory,data,n*20);
+    const copy=(src,size,at)=>input.set(src.length===size?src:src.subarray(0,size),at);
+    copy(m.array,n*16,0);
+    if(t)copy(t.array,n*channels,n*16);
+    if(planes){
+      const plane=new Float64Array(memory,wasm.instance_planes(),24);
+      for(let i=0;i<6;i++){
+        const p=planes[i],j=i*4;
+        plane[j]=p.normal.x;plane[j+1]=p.normal.y;plane[j+2]=p.normal.z;plane[j+3]=p.constant
+      }
+    }
+    const mode=planes?(o.name==='Lawn'?1:2):0;
+    const end=wasm.instance_pack(n,channels,mode,eye?.x,eye?.y,eye?.z,reach,extent);
+    if(end>n*20||end%20||!planes&&end!==n*20)return;
+    return new Float32Array(memory,wasm.instance_stream(),end)
+  }catch{/* No data has reached the destination yet. */}
+}

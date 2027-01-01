@@ -118,7 +118,17 @@ assert(truck.interior&&truck.interior.visible,'Interior must render in first-per
 assert.equal(player.toggleHotdogView(),'third');
 truck.update(player,.016,false);
 assert.equal(truck.driver.visible,true,'Driver silhouette must show in third-person view');
-assert.equal(truck.interior.visible,false,'Interior must cull when outside with door closed');
+assert.equal(truck.interior.visible,true,'Interior must stay visible while occupied nearby so riders do not float');
+
+// Parked/unoccupied truck with door closed culls interior; distant occupied truck (>26 m) also culls.
+const walkerState={x:HOTDOG_SPAWN.x+2,z:HOTDOG_SPAWN.z,yaw:0,pitch:0,foot:spawnY,mode:'walk',speed:0};
+const walker=new Player(world,walkerState,{step(){}},()=>{});
+truck.update(walker,.016,false,[],[0,Math.round(HOTDOG_SPAWN.x*100),Math.round(HOTDOG_SPAWN.z*100),Math.round(spawnY*100),Math.round(HOTDOG_SPAWN.yaw*10)]);
+assert.equal(truck.interior.visible,false,'Interior must cull when parked with door closed');
+walkerState.x=HOTDOG_SPAWN.x+40;
+truck.update(walker,.016,false,[{id:'peer-2',mode:'hotdog',x:HOTDOG_SPAWN.x,y:spawnY,z:HOTDOG_SPAWN.z,yaw:HOTDOG_SPAWN.yaw,interior:0}],null);
+assert.equal(truck.interior.visible,false,'Interior must cull when occupied truck is far away (>26 m)');
+truck.update(player,.016,false);
 
 // Driving forward while pressing Space (horn) still accelerates smoothly.
 player.keys.add('KeyW');

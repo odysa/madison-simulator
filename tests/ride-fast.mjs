@@ -98,7 +98,8 @@ function road(start,way,length){
       Object.assign(s,{x:a,z:b,yaw:(bearing(line.slice(1))+360)%360,foot:w.floor(a,b)});notes.length=0;
       let v=p.forward=Math.min(performance.top*mph,Math.sqrt(12*(Math.hypot(a-x,b-z)-20))),hit=0,t=0;fastest=Math.max(fastest,v);
       for(;t<40&&(v>.65||t<1);t+=dt){steer(p,line,run,dt,'KeyW ShiftLeft');if(v-p.forward>18*dt&&Math.hypot(s.x-x,s.z-z)<40)hit=Math.max(hit,v);v=p.forward}
-      p.pad=[0,0];hold(p,'KeyW ShiftLeft',5);
+      // The last few meters at walking pace.
+      p.pad=[0,0];hold(p,'KeyW ShiftLeft',9);
       const gap=Math.hypot(s.x-x,s.z-z),what=`${id} at the end of ${last.name}`;
       assert.ok(gap<last.half+4&&s.speed<.65,`${what} stops ${gap} m away`);
       assert.ok(hit<3.2,`${what} hits it at ${hit} m/s`);assert.ok(notes.length,what+' is not explained');
@@ -269,7 +270,7 @@ function road(start,way,length){
     const {name,performance:{hp,sixty,top}}=b;
     assert.ok(hp>=50&&hp<250&&hp%1===0&&top%1===0&&top>100&&top<=200&&Math.abs(sixty*10-Math.round(sixty*10))<1e-9,name);
     assert.equal(figures(b).replaceAll('\u00a0',' '),`${hp} hp · 0–60 in ${sixty.toFixed(1)} s · ${top} mph`);
-    assert.ok(readme.includes(`| ${name} | ${hp} hp | ${sixty.toFixed(1)} s`)&&new RegExp(`\\| ${name} .*\\| ${top} mph( \\(estimate\\))? \\|`).test(readme),name+' in the README')
+    assert.ok(readme.includes(`| ${name} | ${hp} hp | ${sixty.toFixed(1)} s`)&&new RegExp(`\\| ${name} .*\\| ${top} mph(\\\\\\*)? \\|`).test(readme),name+' in the README')
   }
 }
 // ---- On every dash the speed stands clear of the sign, border and all, and the scale ends beyond the top speed.

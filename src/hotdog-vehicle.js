@@ -7,6 +7,8 @@ import {Batch,unit,cross,plus,rgb} from './mesh.js';
 import {finish} from './life-enamel.js';
 import {clamp,mix,dist} from './geo.js';
 import {HOTDOG_SPAWN} from './hotdog-audio.js';
+import {HotdogRider} from './hotdog-riders.js';
+import {defaultCharacter} from './characters.js';
 
 export const HOTDOG_IDLE_RETURN_MS=5*60*1000;
 
@@ -27,7 +29,7 @@ const sausage=0xd23a18,collar=0xf7ca36,stripe=0x8a1c12;
 const bunGold=0xf4b91e,bunLight=0xfad04c;
 const ketchup=0x9e1b18,mustardSeat=0xf5c328,skyBlue=0x7ab4e2,cloud=0xf2f4f7;
 const steel=0xc8cece,bright=0xe8eae6,iron=0x565a59,dark=0x1e2022,tire=0x1b1c1f;
-const glass=0x1c2c38,skin=0xd8a07a,capWhite=0xf4f1e8,redAccent=0xb8241c;
+const glass=0x1c2c38;
 const coat=-2,metal=-3,rubber=-4,glow=-5,pane=-1,sides=[-1,1];
 
 function wheelMesh(mat){
@@ -78,10 +80,10 @@ function captainsChair(m,sx,yBase,sz){
   for(const j of sides){
     m.tube([sx+j*.19,yBase+.18,sz+.21],[sx+j*.17,yBase+.60,sz+.21],.042,.038,mustardSeat,8,0,0,true);
   }
-  m.cyl(sx,yBase+.64,sz+.24,.15,.10,mustardSeat,12,.11);
-  // Folding yellow armrests with rounded tips
+  m.box(sx,yBase+.68,sz+.27,.22,.12,.06,mustardSeat);
+  // Folding yellow armrests with rounded tips (lowered & widened clear of seated forearms)
   for(const j of sides){
-    m.tube([sx+j*.22,yBase+.27,sz-.05],[sx+j*.22,yBase+.27,sz+.20],.036,.036,mustardSeat,8,0,0,true);
+    m.tube([sx+j*.235,yBase+.19,sz-.05],[sx+j*.235,yBase+.19,sz+.20],.026,.026,mustardSeat,8,0,0,true);
   }
   // Diagonal black seatbelt strap + brushed metal buckle
   m.tube([sx+.12,yBase+.60,sz+.18],[sx-.14,yBase+.16,sz+.16],.017,.017,dark,5);
@@ -413,24 +415,10 @@ function buildInterior(mat){
   return m.mesh(mat,true);
 }
 
-function buildRider(mat,sx,sz,isDriver=false){
-  const m=new Batch();
-  m.box(sx,1.40,sz,.34,.42,.22,isDriver?redAccent:0x2b5a8a,coat);
-  m.box(sx,1.38,sz-.12,.26,.32,.04,capWhite);
-  m.cyl(sx,1.74,sz-.02,.115,.20,skin,10,.105);
-  m.cyl(sx,1.86,sz-.02,.125,.065,isDriver?redAccent:collar,10,.115,coat);
-  if(isDriver){
-    m.box(sx,1.82,sz-.13,.19,.024,.11,collar,coat);
-    for(const j of sides){
-      m.tube([sx+j*.17,1.52,sz-.02],[sx+j*.15,1.42,sz-.38],.042,.036,capWhite,7);
-    }
-  }
-  return m.mesh(mat,true);
-}
-
 export class HotdogVehicle{
   constructor(scene,world,light){
     this.world=world;
+    this.light=light;
     this.mat=finish(light);
     this.group=new T.Group();
     this.group.name='Hotdog mobile';
@@ -449,12 +437,11 @@ export class HotdogVehicle{
     this.interior=null;
     this.steerWheel=null;
 
-    this.riders=HOTDOG_SEATS.map(([sx,,sz],i)=>{
-      const r=buildRider(this.mat,sx,sz,i===0);
-      r.visible=false;
-      this.group.add(r);
-      return r;
-    });
+    this.localCharacter=defaultCharacter(0);
+    this.driverCharacter=null;
+    this.passengerCharacters=[];
+    this.time=0;
+    this.riders=HOTDOG_SEATS.map((seatPos,i)=>new HotdogRider(this.group,light,seatPos,i===0));
     this.driver=this.riders[0];
 
     this.doorPivot=new T.Group();
@@ -497,6 +484,9 @@ export class HotdogVehicle{
     this.group.position.set(this.pose.x,this.pose.y,this.pose.z);
     this.group.rotation.set(0,-this.pose.yaw*RAD,0);
     scene.add(this.group);
+  }
+  wear(character){
+    this.localCharacter=character||defaultCharacter(0);
   }
   ensureInterior(){
     if(this.interior)return;
@@ -543,7 +533,9 @@ export class HotdogVehicle{
   }
   syncRemote(peers,serverState,at=performance.now()){
     this.occupiedBy=null;
+    this.driverCharacter=null;
     this.passengerIds=[];
+    this.passengerCharacters=[];
     const hasServerPose=Array.isArray(serverState)&&serverState.length===5;
     if(hasServerPose){
       const [driverId,cx,cz,cy,cyaw]=serverState;
@@ -558,10 +550,12 @@ export class HotdogVehicle{
         const p=peer?.motion?.samples?.at(-1)??peer;
         if(!p||p.interior||p.mode!=='hotdog')continue;
         const pid=String(peer.id??peer.peer??peer.seat??'remote');
+        const ch=p.character??peer.character??defaultCharacter(peer.seat);
         // A parked server vehicle must not follow a passenger's last packet.
         const isDriver=hasServerPose?this.occupiedBy===pid:!this.occupiedBy;
         if(isDriver){
           this.occupiedBy=pid;
+          this.driverCharacter=ch;
           // Keep seat assignment current, but interpolate motion between packets.
           const pose=peer.motion?.read?.(at)??p;
           const y=Number.isFinite(pose.y)?pose.y:(this.world?this.world.floor(pose.x,pose.z):this.pose.y);
@@ -569,6 +563,7 @@ export class HotdogVehicle{
           this.idleSince=null;
         }else if(this.passengerIds.length<HOTDOG_SEATS.length-1){
           this.passengerIds.push(pid);
+          this.passengerCharacters.push(ch);
         }
       }
     }
@@ -594,14 +589,17 @@ export class HotdogVehicle{
 
     if(driving){
       this.occupiedBy='local';
+      this.driverCharacter=this.localCharacter;
       this.idleSince=null;
       this.pose={x:s.x,y:s.foot,z:s.z,yaw:s.yaw};
       this.passengerIds=[];
+      this.passengerCharacters=[];
       if(peers){
         for(const peer of peers){
           const p=peer?.motion?.samples?.at(-1)??peer;
           if(p&&!p.interior&&p.mode==='hotdog'&&this.passengerIds.length<HOTDOG_SEATS.length-1){
             this.passengerIds.push(String(peer.id??peer.peer??'p'));
+            this.passengerCharacters.push(p.character??peer.character??defaultCharacter(peer.seat));
           }
         }
       }
@@ -628,30 +626,45 @@ export class HotdogVehicle{
     this.doorAngle=mix(this.doorAngle,targetDoor,1-Math.exp(-dt*9));
     this.doorPivot.rotation.z=this.doorAngle;
 
-    // Performance optimization: only build & render cabin interior when riding
-    // inside the vehicle (1st-person) or when the gullwing door is swung open!
-    const showInterior=(inHotdog&&player.hotdogView==='first')||this.doorOpen||this.doorAngle>.04;
+    // Performance optimization: lazy-build & render cabin interior when riding
+    // inside (1st-person), when the gullwing door is open, or while occupied nearby
+    // so riders visible through the translucent windshield sit in real seats / hold the wheel.
+    const far=!inHotdog&&dist(s.x,s.z,this.pose.x,this.pose.z)>26;
+    const showInterior=(inHotdog&&player.hotdogView==='first')||this.doorOpen||this.doorAngle>.04||(!!this.occupiedBy&&!far);
     if(showInterior)this.ensureInterior();
     if(this.interior)this.interior.visible=showInterior;
 
-    const localSeat=inHotdog?(player.hotdogSeat||0):-1;
-    const firstPerson=inHotdog&&player.hotdogView==='first';
-    this.riders[0].visible=!!this.occupiedBy&&!(firstPerson&&localSeat===0);
-    for(let i=1;i<this.riders.length;i++){
-      const hasRemote=i<=this.passengerIds.length;
-      const isLocal=localSeat===i;
-      this.riders[i].visible=(hasRemote||isLocal)&&!(firstPerson&&isLocal);
-    }
-
+    this.time+=Math.min(.25,Math.max(0,dt||0));
     const targetSteer=driving?-player.turn*.42:0;
     this.steerAngle=mix(this.steerAngle,targetSteer,1-Math.exp(-dt*10));
     if(this.steerWheel)this.steerWheel.rotation.z=this.steerAngle*2.4;
     for(const p of this.frontPivots)p.rotation.y=this.steerAngle;
 
+    const localSeat=inHotdog?(player.hotdogSeat||0):-1;
+    const firstPerson=inHotdog&&player.hotdogView==='first';
+    const driverVisible=!!this.occupiedBy&&!(firstPerson&&localSeat===0);
+    const driverChar=localSeat===0?this.localCharacter:(this.driverCharacter??defaultCharacter(0));
+    this.riders[0].update(driverVisible,driverChar,this.time,this.steerAngle,far);
+    let remoteIdx=0;
+    for(let i=1;i<this.riders.length;i++){
+      const isLocal=localSeat===i;
+      if(isLocal){
+        this.riders[i].update(!firstPerson,this.localCharacter,this.time,0,far);
+      }else{
+        const hasRemote=remoteIdx<this.passengerIds.length;
+        const ch=hasRemote?(this.passengerCharacters[remoteIdx]??defaultCharacter(i)):defaultCharacter(i);
+        if(hasRemote)remoteIdx++;
+        this.riders[i].update(hasRemote,ch,this.time,0,far);
+      }
+    }
+
     if(driving){
       this.spinAngle=-(player.hotdogTravel||0)/.38;
     }
     for(const w of this.wheels)w.rotation.x=this.spinAngle;
+  }
+  dispose(){
+    for(const r of this.riders)r.dispose();
   }
   sourcePosition(){
     return this.pose;

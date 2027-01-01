@@ -1,25 +1,31 @@
 import './ride.css';
 import {icon} from './interface.js';
 
-// What the rider of the motorcycle sees and reads: the limit beside the speed (in a car too), the horn, the street
-// when getting on, the controls the first time and the way to other motorcycles the second time. ride.js moves the motorcycle.
+// What the rider of the motorcycle sees and reads: the limit beside the speed (in a car too), the horn,
+// and for a moment when getting on, the street and how to ride. ride.js moves the motorcycle.
+const kbd=(...keys)=>keys.map(k=>`<kbd>${k}</kbd>`).join('');
 const controls={
-  keys:'W to ride at the limit · Shift for full throttle · Space to brake',
-  touch:'Stick up to ride · Further for full throttle · Down to brake'
+  keys:[[kbd('W'),'Throttle'],[kbd('S'),'Brake'],[kbd('Space'),'Brake hard'],[kbd('A','D'),'Steer'],[kbd('C'),'Outside view'],[kbd('7'),'Other bikes']],
+  touch:[['Stick up','Throttle'],['Halfway','Speed limit'],['Down','Brake'],['Sideways','Steer']]
 };
-const others={keys:'C to see it from outside · 7 again for another motorcycle',touch:'Tap the standing person to see it from outside · Moto again for another motorcycle'};
+// How long they stay, in ms on screen. One picture counts for no more than a quarter of a second, so a
+// motorcycle that takes long to appear does not use them up.
+const reading=3000,longest=250;
 const driving={
   keys:'W to drive at the limit · Shift to go faster · Space to brake',
   touch:'Stick up to drive at the limit · Further for faster'
 };
 export class RidePanel{
   constructor({hud,player,toast,view,mode,touch}){
-    Object.assign(this,{hud,player,toast,view,mode,touch,free:0,limit:0,taught:0});
+    Object.assign(this,{hud,player,toast,view,mode,touch,free:0,limit:0,left:0,last:0});
     this.horn=hud.querySelector('#speed button');
     const sign=this.sign=document.createElement('span');
     sign.id='limit';sign.setAttribute('role','img');
     sign.innerHTML='<small>Limit</small><strong>25</strong>';
     this.horn.before(sign);
+    const help=this.help=document.createElement('div');
+    help.id='ride-help';help.className='glass';help.setAttribute('role','status');
+    hud.append(help);
     this.show(player.state.mode==='moto')
   }
   show(on,car=this.player.state.mode==='car'){
@@ -32,8 +38,21 @@ export class RidePanel{
   }
   leave(){
     const {ride}=this.player;
-    ride.leave();this.free=0;
+    ride.leave();this.free=0;this.teach(0);
     if(this.on)document.querySelector('#toast').classList.remove('visible')
+  }
+  // Shows how to ride for so many milliseconds, or takes it away.
+  teach(time){
+    const {help}=this;
+    // New text each time, because that is what a screen reader reads out.
+    if(time)help.innerHTML=controls[this.touch?'touch':'keys'].map(([how,what])=>`<span><b>${how}</b> ${what}</span>`).join('');
+    help.classList.toggle('visible',time>0);this.left=time;this.last=performance.now();
+    if(time)this.settle()
+  }
+  // Right below the message, which takes two lines on a small screen.
+  settle(){
+    const tall=document.querySelector('#toast').offsetHeight;
+    if(this.tall!==tall)this.help.style.setProperty('--message',(this.tall=tall)+'px')
   }
   // The street comes first. Whatever else there is to say waits until it has been read.
   after(say){
@@ -55,16 +74,20 @@ export class RidePanel{
       this.drove=true;
       toast(driving[this.touch?'touch':'keys'],5200,'CarFront')
     }
+    if(this.left>0){
+      const now=performance.now();
+      this.left-=Math.min(longest,now-this.last);this.last=now;
+      if(this.left>0)this.settle();else this.teach(0)
+    }
     if(start||!ride.news)return;
     const {spot}=ride;
-    ride.news=false;
+    ride.news=false;this.teach(0);
     if(!spot)return toast('No clear street within 200 m for the motorcycle'+(state.mode==='walk'?' · You’re on foot':''),4200,'Footprints');
     toast('Motorcycle · '+(spot.street.name||(spot.name==='alley'?'An alley':'A ramp'))+
       (spot.distance<10?'':', '+Math.round(spot.distance)+' m away'),3600,'Motorbike');
-    this.free=performance.now()+2800;
-    if(ride.beer)this.hint(()=>toast('You’ve had a beer · Maybe walk this time?',3600,'Footprints'));
-    else if(this.taught<2)this.hint(()=>toast((this.taught++?others:controls)[this.touch?'touch':'keys'],5200,'Motorbike'));
-    else return;
+    this.teach(reading);this.free=performance.now()+2800;
+    if(!ride.beer)return;
+    this.hint(()=>toast('You’ve had a beer · Maybe walk this time?',3600,'Footprints'));
     this.free+=2800
   }
 }

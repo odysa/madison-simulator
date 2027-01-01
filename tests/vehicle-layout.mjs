@@ -42,7 +42,8 @@ try{
         hud.classList.add('bike');
         // The motorcycle has the widest speed readout. It shows the posted limit as well.
         const {RidePanel}=await import('/src/ride-panel.js');
-        if(!document.querySelector('#limit'))new RidePanel({hud,player:{state:{mode:'moto'}}});
+        const phone=matchMedia('(pointer:coarse)').matches;
+        if(!document.querySelector('#limit'))window.rides=new RidePanel({hud,player:{state:{mode:'moto'}},touch:phone});
         document.body.classList.toggle('playing',play);
         document.querySelector('#speed').hidden=false;
         const bounds=s=>document.querySelector(s)?.getBoundingClientRect();
@@ -115,6 +116,14 @@ try{
           toast.textContent='Follow can’t ride the motorcycle yet · The arrow shows the way';
           toast.style.transition='none';toast.classList.add('visible');
           for(const k of ['#nav','#map-thumb','.modes'])if(overlap(bounds('#toast'),bounds('#hud '+k)))problems.push('message over '+k);
+          // How to ride stands right below them, clear of everything a thumb needs. It comes with a street.
+          toast.textContent='Motorcycle · West Washington Avenue, 199 m away';
+          const help=document.querySelector('#ride-help');rides.teach(1);help.style.transition='none';
+          const parts=[...help.children].filter(q=>q.offsetWidth),row=bounds('#ride-help');check(row,'how to ride');if(!row.width||getComputedStyle(help).opacity!=='1')problems.push('nothing on how to ride');
+          if(parts.some(q=>{const r=q.getBoundingClientRect();return r.left<row.left||r.right>row.right||r.bottom>row.bottom}))problems.push('how to ride spills');
+          for(const k of ['#nav','#map-thumb','.modes','#stick','#speed','#tools','.shortcuts','#view-button'])if(overlap(row,bounds('#hud '+k)))problems.push('how to ride over '+k);
+          if(overlap(row,bounds('#toast')))problems.push('how to ride over the message');
+          rides.teach(0);if(help.classList.contains('visible'))problems.push('how to ride stays');
           toast.classList.remove('visible');
           nav.hidden=true;area.textContent='Memorial Union Terrace';
         }else{
@@ -135,6 +144,28 @@ try{
         await target.screenshot({path:out+'/'+name+'.jpg',quality:95})
       }
     }
+    await target.close()
+  }
+  // How to ride stays for three seconds on screen, whenever someone gets on. A picture that takes long
+  // counts for little, a pause does not count, and it goes at once with the rider. A drone hides it.
+  {
+    const target=await context.newPage();await target.goto(url);await target.waitForSelector('#where svg');
+    const seen=await target.evaluate(async()=>{
+      const {RidePanel}=await import('/src/ride-panel.js'),hud=document.querySelector('#hud'),real=performance.now;let now=1000;
+      const state={mode:'moto'},ride={limit:25,leave(){}},player={state,ride,driving:{}},panel=new RidePanel({hud,player,toast(){},view:()=>'game',mode(){}});
+      const on=()=>panel.help.classList.contains('visible'),mount=()=>{ride.news=true;ride.spot={street:{name:'Test'},distance:1};panel.update(false)};
+      const stay=step=>{mount();let t=0;while(on()&&t<60000){now+=step;t+=step;panel.update(false)}return t};
+      performance.now=()=>now;
+      try{
+        const times=[stay(20),stay(20),stay(1000)];
+        mount();now+=60000;panel.update(false);const paused=on();
+        panel.leave();const left=on();
+        hud.hidden=false;hud.classList.add('moto');mount();const shown=!!panel.help.offsetWidth;hud.classList.add('flying');const flying=!!panel.help.offsetWidth;hud.classList.remove('flying');
+        ride.spot=null;ride.news=true;panel.update(false);
+        return {times,paused,left,shown,flying,nowhere:on()}
+      }finally{performance.now=real}
+    });
+    assert.deepEqual(seen,{times:[3000,3000,12000],paused:true,left:false,shown:true,flying:false,nowhere:false});
     await target.close()
   }
   // Moto twice opens the list of motorcycles. It stays inside the window, and every row can be

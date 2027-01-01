@@ -22,8 +22,9 @@ const RED_GYM_ID=3;
 const RED_GYM_GAP=4.54;
 const RAD=Math.PI/180;
 const EAR_HEIGHT=1.65;
-const SPEAK_RMS_THRESHOLD=0.015;
-const SPEAK_HOLD_MS=280;
+const SPEAK_RMS_THRESHOLD=0.007;
+const SPEAK_HOLD_MS=450;
+const PROBE_SAMPLES=1024;
 
 const heightOf=p=>Number.isFinite(p?.y)?p.y:Number.isFinite(p?.foot)?p.foot:0;
 
@@ -175,7 +176,7 @@ export class SpatialVoiceMixer{
     this.muted=false;
     this.deafened=false;
     this.volume=clamp(Number.isFinite(volume)?volume:1,0,VOICE_MAX_VOLUME);
-    this.probe=new Float32Array(256);
+    this.probe=new Float32Array(PROBE_SAMPLES);
   }
   get active(){
     return !this.muted&&!this.deafened
@@ -311,7 +312,7 @@ export class SpatialVoiceMixer{
     try{
       const source=ctx.createMediaStreamSource(stream);
       const analyser=ctx.createAnalyser();
-      analyser.fftSize=256;
+      analyser.fftSize=PROBE_SAMPLES;
       source.connect(analyser);
       analyser.connect(entry.input);
       entry.source=source;

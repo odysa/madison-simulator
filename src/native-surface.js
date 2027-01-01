@@ -16,6 +16,7 @@ import {architectureWGSL,streetWGSL} from './native-architecture.js';
 import {outlookKinds} from './native-surface-textures.js';
 import {indoorWGSL} from './native-indoor.js';
 import {BLEACHERS} from './landmark-bleachers.js';
+import {PANEL as BANNER_PANEL} from './landmark-banners.js';
 import {side as trailSide,pixels as trailPixels} from './trail.js';
 import {hagenah} from './hagenah-site.js';
 import {roomStride} from './window-programs.js';
@@ -65,7 +66,7 @@ export function classify(material,geometry,object){
     object.name==='Limestone coping and mulched beds'?26:
     object.name==='Granite seating steps and level promenades'?27:u.campusSignals?28:a.spot?15:object.name==='Terrace table and foot contacts'?16:
     object.name==='Soft interior contacts'?17:object.name==='Madison curbs and streetwork'?19:a.footprint?18:u.groundMap?1:u.tufts?2:u.nature?20:u.florets?21:u.trees?3:u.crowns?4:u.woods?5:
-    u.rider?7:u.wardrobe?8:u.ride?9:u.signs||u.plates?10:a.coat?11:u.letterMask?12:
+    u.rider?7:u.wardrobe?8:u.ride?9:u.signs||u.plates?10:a.coat?11:u.letterMask?12:u.banners?31:
     u.board||u.map||material.map||material.emissiveMap?13:a.joint?14:0;
   const fade=object.userData?.treePhase?.value||u.levelCoverage?.value||0;
   let x=u.wallBlend?.value||0,y=0,z=0;
@@ -141,6 +142,21 @@ ${contactWGSL}
 ${machineWGSL}
 ${terraceWGSL}
 override coverEdges:bool=false;
+fn bannerDrape(s:vec2f,panel:f32,t:f32)->f32{
+  let loose=sin(3.14159*s.x)*sin(3.14159*s.y);
+  let crease=sin(s.x*31.+panel*2.1+s.y*2.4)*.011*(.35+s.y*s.y)
+    +sin(s.x*13.+s.y*5.-panel)*.012;
+  return crease+loose*(.055*sin(t*.9+panel*1.3+s.y*3.)+.018*sin(t*2.3-s.x*5.+panel));
+}
+fn bannerPoint(source:vec3f,normal:vec3f,s:vec2f,panel:f32,t:f32)->Arm{
+  let size=vec2f(${BANNER_PANEL.width},${(BANNER_PANEL.top-BANNER_PANEL.bottom).toFixed(3)});
+  let right=cross(vec3f(0.,1.,0.),normal);
+  let d=bannerDrape(s,panel,t);
+  let e=.01;
+  let across=(bannerDrape(s+vec2f(e,0.),panel,t)-d)/(e*size.x);
+  let up=(bannerDrape(s+vec2f(0.,e),panel,t)-d)/(e*size.y);
+  return Arm(source+normal*d,normalize(normal-right*across-vec3f(0.,up,0.)));
+}
 fn deform(p:vec3f,n:vec3f,tile:f32,uv:vec2f,hinge:vec3f)->vec3f {
   let k=select(i32(obj.params.x),surfaceKind,surfaceKind>=0);
   let t=frame.eyeTime.w;
@@ -1050,6 +1066,11 @@ fn surface(i:Vary,front:bool)->vec4f {
     let relief=visitorSurface(i,n,dist);
     n=relief.xyz;rough=relief.w;
     if(obj.coach.w>.5){return vec4f(portrait(i,color,n,view,rough),1.);}
+  }else if(k==31){
+    if(i.tile> -.5){
+      color=textureSample(detailSheet,clamped,uv).rgb;
+      rough=.88;
+    }
   }else if(k==13||(k==10&&id>0)){
     let texel=textureSample(detailSheet,clamped,uv);
     if(texel.a<.4&&(k!=8||id==2)){discard;return vec4f(0.);}
@@ -1460,7 +1481,8 @@ fn surface(i:Vary,front:bool)->vec4f {
     }
   }
   var sh=1.;
-  if(frame.sun.w>0.){sh=visibility(point+select(vec3f(0.),.027*n,id== -30),n);}
+  let shOffset=select(select(vec3f(0.),.027*n,id== -30),.11*n,k==31);
+  if(frame.sun.w>0.){sh=visibility(point+shOffset,n);}
   if(k==8&&obj.extra.w>.5){sh=sliceShadow(0u,point,n);}
   if(map>=0&&dist<74.){
     let rel=microNormal(i,n,uv,map,.71*(1.-smoothstep(13.,74.,dist)));
@@ -1490,6 +1512,13 @@ fn surface(i:Vary,front:bool)->vec4f {
   // vertical walls rather than raising exposure on the illuminated windows.
   let skyBounce=vec3f(.0021,.0034,.0061)*night*(1.-.76*up);
   var lit=lin*(fill*indirect(point,n)+direct+localLights(point,n))+skyBounce;
+  if(k==31&&i.tile> -.5){
+    let backSh=select(1.,visibility(point-.11*n,-n),frame.sun.w>0.);
+    let backFill=mix(vec3f(.277,.317,.388)*overcast,vec3f(.009,.017,.043),night)*(.72+.33*saturate(-n.y)-.11*towards);
+    let backDirect=keyRadiance()*vec3f(1.083,.962,.834)*backSh*pow(saturate(-towards),.74);
+    let backLit=lin*(backFill*indirect(point,-n)+backDirect+localLights(point,-n))+skyBounce;
+    lit=mix(lit,backLit,.22);
+  }
   if(blade){
     lit+=lin*key*vec3f(.61,.49,.24)*saturate(-towards);
   }

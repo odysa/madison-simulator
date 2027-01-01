@@ -45,8 +45,8 @@ function studentServices(m,{len:a,level,foot}){
   const g=level(a/2),near=!m.buildingLod,back=near?-1.381:0;
   const l=.998,r=a-.997,c=a*.5;
   face(m,0,a,foot,g,slate,GRANITE);
-  blade(m,l*.5,l,g,platform,.119,cream,10,back);
-  blade(m,r+l*.5,l,g,platform,.119,cream,10,back);
+  blade(m,l*.5,l,g,platform,.119,cream,10,0,back);
+  blade(m,r+l*.5,l,g,platform,.119,cream,10,back,0);
   glazing(m,l,r,g,g+4.265,back,6,3,0xdde2da,PAINTED_SASH);
   glazing(m,l,r,g+4.265,platform,back,6,2,glass,PAINTED_SASH);
   doors(m,c,g-.035,back,2,steel);
@@ -57,8 +57,9 @@ function studentServices(m,{len:a,level,foot}){
   bladeFlag(m,l*.607);
   address(m,l*.5,g+2.685,.183,.39,red);
   address(m,c,g+2.872,back+.16,.278,cream);
-  for(const x of [.501,a-.501]){
-    blade(m,x,1.064,foot,g+.478,.155,steel,GRANITE,back);
+  for(const [k,x] of [.501,a-.501].entries()){
+    const w=1.033,px=k?a-w*.5:w*.5;
+    blade(m,px,w,foot,g+.478,.155,steel,GRANITE,k?back:0,k?0:back);
     for(let y=1.345;y<11.7;y+=1.564)face(m,x-.478,x+.478,y,y+.037,slate,0,.136)
   }
 }
@@ -107,13 +108,17 @@ function arcade(m,i,{len:a,level,foot}){
   }
   glazing(m,0,a,4.23,platform,back,n*5,4,glass,PAINTED_SASH);
   for(let k=0;k<=n;k++){
+    const leftBack=k===0?0:back,rightBack=k===n?0:back;
     const x=k===0?.268:k===n?a-.268:k*dx;
-    blade(m,x,.536,foot,platform,.09,steel,10,back);
-    if(near)blade(m,x,.609,foot,level(x)+.504,.138,0x928b7d,GRANITE,back)
+    blade(m,x,.536,foot,platform,.09,steel,10,leftBack,rightBack);
+    if(near){
+      const w=k===0||k===n?.5725:.609,px=k===0?w*.5:k===n?a-w*.5:x;
+      blade(m,px,w,foot,level(x)+.504,.138,0x928b7d,GRANITE,leftBack,rightBack)
+    }
   }
   belt(m,0,a,8.438,8.782,.218,slate,ENAMEL,back);
   if(near){
-    canopy(m,0,a,4.187,back,1.794,copper,0xd89e79,.467);
+    canopy(m,.004,a-.004,4.187,back,1.794,copper,0xd89e79,.467);
     if(i===7||i===26||i===1){
       const name=i===7?'FRESH MADISON MARKET':'UNIVERSITY SQUARE';
       sign(m,name,(entryIndex+.5)*dx,4.516,1.751,Math.min(a,8.726),i===7?0x364632:0x473c35,0xf6f0dd,.336)

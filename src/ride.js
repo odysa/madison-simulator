@@ -1,5 +1,5 @@
 import {RAD,clamp,dist,mix,wrap} from './geo.js';
-import {bridgeBlocked,bridgeFloor} from './park-bridge.js';
+import {bridgeBlocked,bridgeDeck,bridgeFloor} from './park-bridge.js';
 import {Engine} from './motorcycle-engine.js';
 import {density,gravity,rider} from './motorcycle-frame.js';
 import {bikeOf} from './motorcycle-garage.js';
@@ -27,10 +27,15 @@ const walkBack=.6;
 // Round with the bars at the lock: with the feet near the road and no other key, and with W, once the
 // turn goes on for longer than a street corner takes. In m/s.
 const paddle=1.6,about=2.8;
+// A turn that begins below this speed is a street corner, and W eases off for it. A faster one is a bend,
+// and the rider chooses the speed. In m/s.
+const town=13.4;
 // Without room to roll, in degrees a second.
 const shuffle=20;
-// What a rider asks for in town, m/s2: pulling away, easing off, easing off in a corner, braking.
-const easy=4.2,ease=3,corner=4.5,soft=5;
+// What a rider asks for in town, m/s2: pulling away, easing off, easing off in a corner.
+const easy=4.2,ease=3,corner=4.5;
+// S squeezes the brakes: this share of all they can do at once, and all of it a second later or so.
+const touch=.35,squeeze=.8;
 // Friends see a bicycle, at the motorcycle's true place and heading. A message holds no speed above
 // 35 m/s. Whoever gets it works out a higher one from the places, see room-motion.js.
 export const forFriends=input=>{
@@ -63,9 +68,9 @@ export class Ride{
   // A pause or a photo keeps the side from which the rider looks at the motorcycle.
   reset(){
     this.street=null;this.nearby=nobody;
-    this.aim=this.pace=this.held=this.side=this.press=this.stuck=this.loose=0;this.stop=null;this.reverse=this.back=this.scraped=this.round=this.wedged=false;
+    this.aim=this.pace=this.held=this.into=this.side=this.press=this.stuck=this.loose=0;this.stop=null;this.reverse=this.back=this.scraped=this.round=this.wedged=false;
     this.bars=this.still=0;this.way=1;
-    this.lean=this.brake=this.wish=this.grab=this.tuck=this.grade=this.scrub=0;this.most=30;
+    this.lean=this.brake=this.lever=this.wish=this.grab=this.tuck=this.grade=this.scrub=0;this.most=30;
     this.motor?.reset()
   }
   // Friends count like everyone else. One who rides is as solid as a narrow car.
@@ -78,11 +83,19 @@ export class Ride{
     }
     return all
   }
-  // Who is about on this level. Nobody on a bridge above or a street below is in the way. All of them
-  // count on the street ahead, and those that are returned close by.
+  // Who is about on this level. Nobody on a bridge above or a street below is in the way. Whoever stands
+  // on the ground further up or down a hill is. All of them count on the street ahead, and those that are
+  // returned close by.
   lookout(){
-    const {state:{x,z,foot},forward}=this.player,{cars,people}=this.scan(),close=80+Math.abs(forward);
-    const level=({x:a,z:b,y=foot})=>Math.abs(y-foot)<2.5+.05*Math.hypot(a-x,b-z),here=({x:a,z:b})=>Math.hypot(a-x,b-z)<close;
+    const {state:{x,z,foot},forward,world}=this.player,{cars,people}=this.scan(),close=80+Math.abs(forward);
+    const level=({x:a,z:b,y=foot})=>{
+      const d=Math.hypot(a-x,b-z),up=Math.abs(y-foot),deck=bridgeDeck(a,b);
+      if(deck===null)return up<2.5+.05*d||d>20&&up<.15*d&&Math.abs(y-world.floor(a,b))<1.5;
+      // At a bridge, whoever is on the level that the way of the rider takes there.
+      const over=this.ahead.over(a,b);
+      return over===null?up<2.5:over===Math.abs(y-deck)<Math.abs(y-world.floor(a,b))
+    },here=({x:a,z:b})=>Math.hypot(a-x,b-z)<close;
+    this.ahead.look();
     const all={cars:cars.filter(level),people:people.filter(level)};
     this.ahead.survey(all.cars,all.people);
     return {cars:all.cars.filter(here),people:all.people.filter(here)}
@@ -209,21 +222,28 @@ export class Ride{
     else if(!this.back)this.reverse=p.speed<.1&&Math.abs(v)<1;
     this.back=back;
     this.held=Math.abs(turn)>.6&&Math.sign(turn)===this.side?this.held+dt:0;
+    // The speed at which the turn began, or at which the throttle came back in it.
+    if(!this.held||front<=.05||boost)this.into=Math.abs(v);
     this.side=Math.sign(turn);
-    // aim is the speed to hold, or null for a shut throttle. stop is what S or Space ask of the brakes.
+    // How far the brakes are pulled, 0 to 1. A stick may ask for less than all of it.
+    this.lever=hard?1:back?Math.min(clamp(-front*1.5-.2),Math.max(touch,this.lever+dt*(1-touch)/squeeze)):0;
+    // aim is the speed to hold, or null for a shut throttle. stop is what S or Space ask of the brakes, m/s2.
     let aim=null;
     this.pace=this.glance=0;this.stop=null;this.slow=ease;
     if(this.reverse)aim=-walkBack;
     else if(hard){this.stop=braking*2;this.pace=-1}
-    else if(back)this.stop=soft;
+    else if(back)this.stop=this.lever*braking;
     else if(front>.05){
-      // A thumb rarely pushes the stick straight to its rim.
-      const pull=Math.min(1,front/.62);
-      if(boost&&pull===1){aim=Infinity;this.pace=1}
+      // W opens the throttle, and so does a stick pushed all the way up. Halfway holds the posted limit,
+      // and less than that a part of it. In a fast bend the stick may point aside, as long as it is at its
+      // rim. Shift, or a stick past its rim, keeps the throttle open in a street corner too.
+      const pull=Math.min(1,front*2),bend=this.into>=town,eases=this.held>.35&&!bend;
+      const open=front>.9||bend&&Math.hypot(front,turn)>.9;
+      if(pull===1&&(boost||open&&!eases)){aim=Infinity;this.pace=1}
       else{
         aim=this.street?this.net.cruise(this.street,s.x,s.z,s.yaw):unposted*mph;
-        // Ease off through a held turn. At 25 mph no motorcycle gets round a street corner. To turn
-        // round, it slows down further, until it is on the smallest circle it has.
+        // At 25 mph no motorcycle gets round a street corner. To turn round, it slows down further,
+        // until it is on the smallest circle it has.
         if(this.held>.35)aim=Math.min(aim,this.held>2.5?about:cornering);
         aim*=pull;
         // Keep up with an aim that falls toward a sign or the end of the street.
@@ -239,7 +259,7 @@ export class Ride{
     this.aim=aim;
     // A tire that brakes hard has less left for the bend. Nobody drags a knee round a street corner.
     const full=Math.min(lean[1],44+.5*Math.abs(p.forward));
-    this.most=(lean[0]+(full-lean[0])*clamp((this.held-.6)*2))*(hard?.7:1);
+    this.most=(lean[0]+(full-lean[0])*clamp((this.held-.6)*2))*(1-.3*clamp(2*this.lever-1));
     this.brake=mix(this.brake,clamp(this.grab/braking),1-Math.exp(-dt*20))
   }
   // The speed after a moment. Backward and out of it the rider pushes with the feet.
@@ -259,18 +279,22 @@ export class Ride{
     for(let i=0;i<n;i++)v=this.step(v,this.safe,delta/n);
     return v
   }
+  // What a bend leaves of the grip, 0 to 1.
+  get left(){return Math.sqrt(Math.max(.2,1-(Math.tan(this.lean*RAD)/this.bike.side)**2))}
   // One small step: what the rider wants, what engine, tires and brakes give, what air and hill take.
   step(v,safe,dt){
-    const {engine,bike:{braking,side,ride:b}}=this,heavy=b.mass+rider,weight=heavy*gravity,down=(b.down??0)*v*v;
+    const {engine,left,bike:{braking,ride:b}}=this,heavy=b.mass+rider,weight=heavy*gravity,down=(b.down??0)*v*v;
     // Held by its own electronics at the top, it goes up through the gears and rolls on.
     this.topped=b.cap&&(v>b.cap-.3||this.topped&&v>b.cap-3);
-    engine.turn(v,this.topped?0:this.pace,dt);
+    // The gears follow the brakes, but not when they only help to roll off. Right behind a car nobody
+    // rides at high revs.
+    const slows=this.grab/braking;
+    engine.turn(v,slows>(this.stop?.1:.3)?-slows:this.stop||this.topped||safe<v+1.5?0:this.pace,dt);
     // Behind the screen with an open throttle, upright otherwise.
     this.tuck=mix(this.tuck,this.pace>0?1:0,1-Math.exp(-dt*4));
     const against=.5*density*mix(b.air[1],b.air[0],this.tuck)*v*v+weight*(b.roll[0]+b.roll[1]*v*v+this.grade);
     const mass=heavy+b.wheels+engine.inertia;
     // The rear tire pushes until it slides or the front wheel lifts. A bend takes its share of the grip.
-    const left=Math.sqrt(Math.max(.2,1-(Math.tan(this.lean*RAD)/side)**2));
     const lift=b.lift*(weight*b.front+.6*down)*b.base/b.height;
     const hold=b.grip*left*(weight*(1-b.front)+.4*down)/(1-b.grip*b.height/b.base);
     // want is for the throttle, firm for the brakes, both in m/s2. With no key the rider only shuts the
@@ -278,8 +302,7 @@ export class Ride{
     // Whatever is ahead comes first.
     const room=Math.min((safe-v)*12,safe<.6?-1.5:99);
     let want=-99,firm=99;
-    if(this.stop)firm=-this.stop;
-    else if(this.aim===null)firm=v<4?-1.2:99;
+    if(this.aim===null)firm=v<4&&!this.stop?-1.2:99;
     else if(this.pace>0)want=b.cap?(b.cap-v)*2:99;
     else{
       const to=clamp((this.aim-v)*6,-this.slow,easy)-this.wish;
@@ -290,9 +313,9 @@ export class Ride{
     if(this.pace||this.aim===null)this.wish=0;
     want=Math.min(want,room);firm=Math.min(firm,room);
     const push=Math.min(engine.push(mass*want+against),lift,hold),free=(push-against)/mass;
-    // At speed the air alone takes more than S asks for. The brakes still add to it.
-    if(this.stop===soft)firm=Math.min(firm,free-soft/2);
-    const grab=clamp(free-firm,0,Math.max(0,braking*left+Math.min(0,push)/heavy));
+    // The brakes add to what air, engine and hill take.
+    if(this.stop)firm=Math.min(firm,free-this.stop);
+    const grab=clamp(free-firm,0,Math.max(0,braking*left+Math.min(0,push)/mass));
     this.grab+=clamp(grab-this.grab,-braking*dt*8,braking*dt/b.brake[1]);
     return Math.max(0,v+(free-this.grab)*dt)
   }

@@ -67,5 +67,5 @@ export const racer=motorcycle({
   },
   // 0 to 60 mph and brakes from Cycle World's test of the 2020 US bike [m].
   ride:{mass:198,front:.504,height:.68,radius:.318,wheels:10.4,air:[.37,.45],roll:[.014,3e-6],
-    down:.0326,grip:1.1,side:1.43,lift:.82,brake:[.875,.15],lean:55,tip:[45,90]}
+    down:.0326,grip:1.1,side:1.43,lift:.82,brake:[.862,.15],lean:55,tip:[45,90]}
 });

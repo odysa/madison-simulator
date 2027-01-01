@@ -253,6 +253,10 @@ fn sceneVertex(v:Vertex)->Vary{
     let rider=riderPoint(v.p,n,v.coat.w,v.hinge.x);
     p=rider.p;n=rider.n;
   }
+  if(kind==31.&&v.coat.w> -.5){
+    let cloth=bannerPoint(p,n,v.coat.xy,v.coat.w,frame.eyeTime.w);
+    p=cloth.p;n=cloth.n;
+  }
   let coach=kind==9.&&obj.coach.y>0.;
   let axle=v.hinge.x+v.hinge.y;
   if(coach){p=coachPoint(p,axle,v.n.xyz,false);}

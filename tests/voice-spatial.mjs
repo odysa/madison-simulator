@@ -259,4 +259,275 @@ const approx=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<=eps,`expected ${a} ≈ ${b
   voice.dispose()
 }
 
-console.log('Spatial voice attenuation, stereo pan, floor/interior isolation, mu-law SNR, packet framing, volume mix and audio SDP checks passed.');
+// 8. Low-volume adaptive VAD, 650 ms pause hold, 2-frame pre-roll buffer,
+//    Friend Room continuous rtcGate + 1024-sample probe, and receiver soft-speech indicator.
+{
+  const realNow=performance.now.bind(performance);
+  let now=1000;
+  performance.now=()=>now;
+  const frameOf=(rms,len=VOICE_FRAME_SAMPLES)=>{
+    const f=new Float32Array(len);
+    f.fill(rms);
+    return f
+  };
+  const makePublicVoice=()=>{
+    const sent=[];
+    const voice=new VoiceController();
+    const room={
+      public:true,closed:false,voiceSupported:true,
+      setVoiceListen(){},
+      sendVoice(pkt){sent.push(unpackClientVoiceFrame(pkt))}
+    };
+    voice.attach(room);
+    voice.mode='open';
+    voice.micTrack={enabled:true,stop(){}};
+    return {voice,room,sent}
+  };
+
+  try{
+    // (a) Soft speech (rms = 0.008, previously dropped by VAD_ON = 0.018) triggers and transmits cleanly.
+    {
+      const {voice,sent}=makePublicVoice();
+      now=1000;
+      voice.onCapturedFrame(frameOf(0.008));
+      assert.equal(voice.speaking,true,'soft 0.008 RMS speech should open VAD');
+      assert.equal(sent.length,1);
+      assert.equal(sent[0].seq,1);
+      voice.dispose()
+    }
+
+    // (b) Natural 500 ms inter-word pause stays continuously open (650 ms hold), then closes after hold expires.
+    {
+      const {voice,sent}=makePublicVoice();
+      now=2000;
+      voice.onCapturedFrame(frameOf(0.012));
+      assert.equal(voice.speaking,true);
+      // 500 ms of quiet room silence between words (12 x 40 ms = 480 ms, plus frame at +520 ms)
+      for(let i=1;i<=13;i++){
+        now=2000+i*40;
+        voice.onCapturedFrame(frameOf(0.001));
+        assert.equal(voice.speaking,true,`must stay open across ${i*40} ms pause`);
+      }
+      assert.equal(sent.length,14,'all pause frames should stay continuous without cutting off');
+      // Next soft word at +560 ms refreshes hold cleanly.
+      now=2560;
+      voice.onCapturedFrame(frameOf(0.008));
+      assert.equal(voice.speaking,true);
+      assert.equal(sent.length,15);
+      // Silence past 650 ms hold closes cleanly.
+      now=2560+680;
+      voice.onCapturedFrame(frameOf(0.001));
+      assert.equal(voice.speaking,false,'VAD should close once silence exceeds 650 ms hold');
+      assert.equal(sent.length,15);
+      voice.dispose()
+    }
+
+    // (c) 2-frame pre-roll buffer flushes prior 2 frames in seq order (3 packets on onset),
+    //     isolates reused input buffers, and clears on mute/stop/deafen/detach.
+    {
+      const {voice,sent}=makePublicVoice();
+      const reused=new Float32Array(VOICE_FRAME_SAMPLES);
+      // Feed 4 quiet frames with distinct low amplitudes (reusing the same typed array as ScriptProcessor does).
+      for(const [idx,amp] of [0.0005,0.001,0.0015,0.0025].entries()){
+        now=3000+idx*40;
+        reused.fill(amp);
+        voice.onCapturedFrame(reused);
+      }
+      assert.equal(voice.speaking,false);
+      assert.equal(sent.length,0);
+      // Onset frame flushes the last 2 quiet frames (0.0015, 0.0025) + onset frame (0.02).
+      now=3160;
+      reused.fill(0.02);
+      voice.onCapturedFrame(reused);
+      assert.equal(voice.speaking,true);
+      assert.equal(sent.length,3,'onset should flush 2 pre-roll frames + current frame');
+      assert.deepEqual(sent.map(p=>p.seq),[1,2,3]);
+      const means=sent.map(p=>{
+        const pcm=decodeUlaw(p.payload);
+        return pcm.reduce((a,b)=>a+b,0)/pcm.length
+      });
+      assert.ok(means[0]<means[1]&&means[1]<means[2],
+        `pre-roll frames must arrive in chronological order, got ${means.map(v=>v.toFixed(4))}`);
+
+      // Pre-roll clears on switch to listen (mute) so stale audio never leaks on reopen.
+      now=4000;
+      voice.onCapturedFrame(frameOf(0.001));
+      voice.onCapturedFrame(frameOf(0.0015));
+      assert.equal(voice.preRoll.length,2);
+      await voice.setMode('listen');
+      assert.equal(voice.preRoll.length,0,'mute must clear pre-roll buffer');
+      await voice.setMode('open');
+      const beforeReopen=sent.length;
+      now=4200;
+      voice.onCapturedFrame(frameOf(0.02));
+      assert.equal(sent.length,beforeReopen+1,'reopening mic must not flush stale pre-mute frames');
+
+      // Pre-roll clears on deafen, stopMic, and detach.
+      now=5000;
+      voice.onCapturedFrame(frameOf(0.001));
+      assert.equal(voice.preRoll.length,1);
+      voice.setDeafened(true);
+      assert.equal(voice.preRoll.length,0,'deafen must clear pre-roll buffer');
+      voice.setDeafened(false);
+      now=5100;
+      voice.onCapturedFrame(frameOf(0.001));
+      assert.equal(voice.preRoll.length,1);
+      voice.stopMic();
+      assert.equal(voice.preRoll.length,0,'stopMic must clear pre-roll buffer');
+      voice.dispose()
+    }
+
+    // (d) Adaptive noise floor rejects steady background hum (0.008) while speech > 2.4x floor still opens,
+    //     and loud speech does not inflate noiseFloor.
+    {
+      const {voice,sent}=makePublicVoice();
+      now=6000;
+      // Feed 80 frames (3.2 s) of steady 0.008 fan hum.
+      for(let i=0;i<80;i++){
+        now=6000+i*40;
+        voice.onCapturedFrame(frameOf(0.008));
+      }
+      assert.equal(voice.speaking,false,'steady 0.008 fan hum should adapt floor upward and close');
+      assert.ok(voice.noiseFloor>0.006&&voice.noiseFloor<=0.012,
+        `expected adapted floor in (0.006, 0.012], got ${voice.noiseFloor}`);
+      const countAtQuiet=sent.length;
+      now+=40;
+      voice.onCapturedFrame(frameOf(0.008));
+      assert.equal(sent.length,countAtQuiet,'steady hum must not keep transmitting after adaptation');
+      // Speech above 2.4x adapted floor (~0.019) opens cleanly and does not push floor up.
+      const floorBeforeSpeech=voice.noiseFloor;
+      now+=40;
+      voice.onCapturedFrame(frameOf(0.025));
+      assert.equal(voice.speaking,true,'speech above 2.4x adapted floor should open cleanly');
+      assert.equal(sent.length,countAtQuiet+3,'speech after hum silence should flush 2 pre-roll + onset');
+      assert.equal(voice.noiseFloor,floorBeforeSpeech,'loud speech must not inflate ambient noise floor');
+      voice.dispose()
+    }
+
+    // (e) Friend Room rtcGate stays open while micOpen (even during quiet speech/silence),
+    //     uses 1024-sample probe/analyser for speaking indicator, and closes on mute/deafen/soundOff/hidden.
+    {
+      const realNav=Object.getOwnPropertyDescriptor(globalThis,'navigator');
+      const realDoc=Object.getOwnPropertyDescriptor(globalThis,'document');
+      let probeRms=0;
+      const gains=[];
+      const track={enabled:true,stopped:false,stop(){this.stopped=true}};
+      const destTrack={enabled:true,stopped:false,stop(){this.stopped=true}};
+      let analyserNode=null;
+      const fakeCtx={
+        state:'running',currentTime:12,destination:{},
+        createGain(){
+          const gain={value:1,target:null,tc:null,setTargetAtTime(v,_t,tc){this.value=v;this.target=v;this.tc=tc}};
+          const node={gain,connect(){},disconnect(){}};
+          gains.push(node);
+          return node
+        },
+        createMediaStreamSource(){return {connect(){},disconnect(){}}},
+        createAnalyser(){
+          analyserNode={
+            fftSize:0,
+            getFloatTimeDomainData(buf){buf.fill(probeRms)},
+            disconnect(){}
+          };
+          return analyserNode
+        },
+        createMediaStreamDestination(){
+          return {stream:{getTracks:()=>[destTrack],getAudioTracks:()=>[destTrack]}}
+        }
+      };
+      Object.defineProperty(globalThis,'navigator',{configurable:true,value:{
+        mediaDevices:{getUserMedia:async()=>({getTracks:()=>[track],getAudioTracks:()=>[track]})}
+      }});
+      const fakeDoc={hidden:false};
+      Object.defineProperty(globalThis,'document',{configurable:true,value:fakeDoc});
+      try{
+        const audio={enabled:true,ctx:fakeCtx,setVoiceDuck(){}};
+        const voice=new VoiceController({audio});
+        const room={public:false,closed:false,setLocalAudioTrack(t){this.track=t},enableDirect(){}};
+        voice.attach(room);
+        now=10000;
+        assert.equal(await voice.setMode('open'),true);
+        assert.ok(voice.rtcGate&&gains.includes(voice.rtcGate),'Friend Room should install rtcGate');
+        const gate=voice.rtcGate.gain;
+        assert.equal(voice.probe.length,1024,'Friend Room VAD probe should be 1024 samples');
+        assert.equal(analyserNode.fftSize,1024,'micAnalyser.fftSize should match 1024-sample probe');
+        assert.equal(gate.target,1,'rtcGate must stay open while micOpen even before speech');
+        assert.equal(gate.tc,0.015);
+        assert.equal(voice.speaking,false);
+
+        // Soft speech lights speaking indicator while rtcGate remains continuously open.
+        probeRms=0.008;
+        now=10040;
+        voice.update({x:0,y:0,z:0,yaw:0,interior:0},null,null);
+        assert.equal(voice.speaking,true,'soft 0.008 speech should light Friend Room speaking indicator');
+        assert.equal(gate.target,1);
+
+        // Silence drops speaking indicator after hold without closing rtcGate.
+        probeRms=0.0005;
+        now=10800;
+        voice.update({x:0,y:0,z:0,yaw:0,interior:0},null,null);
+        assert.equal(voice.speaking,false);
+        assert.equal(gate.target,1,'rtcGate must remain open during open-mic silence to prevent cutoffs');
+
+        // Closing mic (listen), deafening, turning master sound off, or hiding tab all close rtcGate cleanly.
+        await voice.setMode('listen');
+        assert.equal(gate.target,0,'listen mode must close rtcGate');
+        await voice.setMode('open');
+        assert.equal(gate.target,1);
+        voice.setDeafened(true);
+        assert.equal(gate.target,0,'deafening must close rtcGate');
+        voice.setDeafened(false);
+        assert.equal(gate.target,1);
+        audio.enabled=false;
+        voice.syncAudioState();
+        assert.equal(gate.target,0,'disabling master sound must close rtcGate');
+        audio.enabled=true;
+        voice.syncAudioState();
+        assert.equal(gate.target,1);
+        fakeDoc.hidden=true;
+        voice.syncAudioState();
+        assert.equal(gate.target,0,'hiding tab must close rtcGate');
+        fakeDoc.hidden=false;
+        voice.syncAudioState();
+        assert.equal(gate.target,1);
+
+        voice.dispose()
+      }finally{
+        if(realNav)Object.defineProperty(globalThis,'navigator',realNav);
+        else delete globalThis.navigator;
+        if(realDoc)Object.defineProperty(globalThis,'document',realDoc);
+        else delete globalThis.document
+      }
+    }
+
+    // (f) Receiver-side SpatialVoiceMixer speaking indicator detects soft 0.008 RMS speech and holds 450 ms.
+    {
+      const mockCtx={
+        state:'running',currentTime:1,destination:{},listener:{},
+        createGain(){return {gain:{value:1,setTargetAtTime(v){this.value=v}},connect(){},disconnect(){}}},
+        createBuffer(_ch,len,rate){return {duration:len/rate,copyToChannel(){}}},
+        createBufferSource(){return {connect(){},disconnect(){},start(){}}}
+      };
+      const mixer=new SpatialVoiceMixer({ctx:mockCtx,enabled:true});
+      await mixer.ensureContext();
+      assert.equal(mixer.probe.length,1024);
+      const listener={x:0,y:0,z:0,yaw:0,interior:0};
+      const speaker={x:3,y:0,z:0,interior:0};
+      now=20000;
+      mixer.pushPacket('peer1',1,encodeUlaw(frameOf(0.008)));
+      assert.equal(mixer.updatePeer('peer1',listener,speaker).speaking,true,
+        'receiver indicator should trigger on soft 0.008 RMS speech');
+      now=20400;
+      assert.equal(mixer.updatePeer('peer1',listener,speaker).speaking,true,
+        'receiver indicator should hold through 400 ms pause');
+      now=20500;
+      assert.equal(mixer.updatePeer('peer1',listener,speaker).speaking,false,
+        'receiver indicator should release after 450 ms hold');
+      mixer.dispose()
+    }
+  }finally{
+    performance.now=realNow
+  }
+}
+
+console.log('Spatial voice attenuation, stereo pan, floor/interior isolation, mu-law SNR, packet framing, volume mix, adaptive VAD and audio SDP checks passed.');

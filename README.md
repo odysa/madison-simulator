@@ -84,29 +84,31 @@ These are original courses for Madverse, inspired by [fleet racing on Lake Mendo
 
 ## Ride a motorcycle
 
-[Start on University Avenue](https://odysa.github.io/madverse/?start=avenue&mode=moto) or choose **Moto** wherever you are. You get on in the nearest clear lane within 200 m, and the game names the street. Hold **W** to ride at the posted limit, or **W** and **Shift** for full throttle, close to the top speed of the real motorcycle where the street is long enough. Regent Street, eastward from its west end, is. **S** brakes and **Space** brakes hard. Once you have stopped, hold **S** again to back up. Steer with **A** and **D**. Dragging the view only looks around. The sign beside your speed shows the limit.
+[Start on University Avenue](https://odysa.github.io/madverse/?start=avenue&mode=moto) or choose **Moto** wherever you are. You get on in the nearest clear lane within 200 m.
 
-The motorcycle keeps to about 51 miles of public streets and alleys. State Street, Library Mall, paths, service drives and parking lots are closed to it. It brakes by itself for cars and people in its way, at dead ends and at the edge of the map. It does not slow down for a bend with an open throttle. That is up to you. On the map it gets an arrow for now, without a route or **Follow**. After a beer in the game you read a friendly hint to walk instead, and you can still ride.
+- Hold **W** for full throttle. No speed limit holds you back, and the gears change by themselves. Regent Street, eastward from its west end, is long enough to get close to top speed.
+- **S** brakes, gently at first and fully after about a second. **Space** brakes hard at once. After a stop, hold **S** again to back up.
+- Steer with **A** and **D**. In a street corner that you enter below 30 mph, **W** eases off to get you round, unless you hold **Shift** too.
+- Press **C**, or tap the standing person, to see the motorcycle and its rider from outside.
+- Press **7** or tap **Moto** once more to choose another one. That page also lists all controls. The main ones show for three seconds whenever you get on.
 
-There are five motorcycles: a lime green sport bike with two cylinders, a candy red touring machine with cases, a tall screen and six cylinders, a red sport bike with four cylinders in a V, a white, blue and red sport bike with four in a row, and a dark red cruiser with a lot of chrome and a big twin. Each has its own shape, handlebars, dash, sound and way of riding. They have the power, gears, brakes and top speed of the real ones, as far as makers and road tests tell:
+They pull, brake and turn like the real ones, as far as makers and road tests tell:
 
-| Motorcycle | Power at the crank | 0–60 mph | Top speed | Turning circle |
-| --- | --- | --- | --- | --- |
-| Kawasaki Ninja 650 KRT | 67 hp | 3.5 s | 120 mph | 5.6 m |
-| Honda Gold Wing Tour | 125 hp | 4.2 s (estimate) | 112 mph | 6.8 m |
-| Ducati Panigale V4 R | 206 hp | 3.1 s (estimate) | 186 mph (estimate) | 7.3 m (estimate) |
-| BMW S 1000 RR | 205 hp | 3.2 s | 188 mph | 6.9 m (estimate) |
-| Harley-Davidson Fat Boy | 103 hp | 3.9 s (estimate) | 118 mph | 6.2 m |
+| Motorcycle | Power | 0–60 mph | Top speed | 60–0 mph | Turning circle |
+| --- | --- | --- | --- | --- | --- |
+| Kawasaki Ninja 650 KRT | 67 hp | 3.5 s\* | 120 mph | 132 ft\* | 5.6 m |
+| Honda Gold Wing Tour | 125 hp | 4.2 s\* | 112 mph | 127 ft\* | 6.8 m |
+| Ducati Panigale V4 R | 206 hp | 3.1 s\* | 186 mph\* | 129 ft\* | 7.3 m\* |
+| BMW S 1000 RR | 205 hp | 3.2 s | 188 mph | 125 ft | 6.9 m\* |
+| Harley-Davidson Fat Boy | 103 hp | 3.9 s\* | 118 mph | 130 ft\* | 6.2 m |
 
-Ducati writes the power of its American version as 208.4 hp, in metric horsepower. The 197 mph it is known for belong to the European version, which has about 10 hp more. The 4.2 s of the Gold Wing are those of the one with an automatic. Nobody has timed the manual one you ride here. All times count from the first foot on, as on a drag strip.
+\* Estimate, or the road test of a sister model. Power is at the crank. Times count from the first foot on, stops from fully applied brakes.
 
-Every dash shows your speed, the gear, the revs, the limit and the time, and the gears change by themselves. The mirrors show the street behind you, with the cars on it. People who walk there are missing unless you have just passed them. On **Performance** and on slow computers the mirrors show an imagined street. The engine follows the sound switch, and **Reduce motion** keeps the motorcycle upright and the view steady.
+The motorcycles keep to about 51 miles of public streets and alleys. State Street, Library Mall, paths, service drives and parking lots are closed to them. They brake by themselves for cars and people in their way, at dead ends and at the edge of the map. In a fast bend or right after one, that can come too late. None of them turns on the spot: hold **A** or **D** at a stop to go round. On the map you get an arrow for now, without a route or **Follow**.
 
-Press **C**, or tap the standing person on a phone, to see the motorcycle and its rider from outside. Drag to look at it from every side, also from low beside the engine. The mouse wheel brings you closer or further away. The rider leans into bends, looks where the bend goes, puts the left foot down at a stop and lies down behind the screen with an open throttle. The bars turn, and the brake light comes on.
+The dash shows your speed, gear, revs, the limit and the time. The mirrors show the street behind you, and an imagined one on **Performance** and on slow computers. **Reduce motion** keeps the motorcycle upright and the view steady.
 
-No motorcycle turns on the spot. Hold **A** or **D** at a stop and the rider goes round at walking pace on the smallest circle of the real one. Where the street is too narrow, they back up and go on, until you let go. The circles are those of the front wheel. Kawasaki and Honda publish theirs. The Fat Boy's is the width it needed in a road test, the Panigale's follows from the steering angle in its manual, and the BMW's from a road test of the first version.
-
-Press **7** or tap **Moto** once more to choose a motorcycle, also on the title screen. While you ride, the pause menu names the one you are on and opens the same list. All of them follow the same rules. Your choice stays in this browser. A link can name one too, like `?start=avenue&mode=moto&bike=tourer`. The others are `sport`, `vfour`, `racer` and `cruiser`.
+Your choice stays in this browser. A link can name one too, like `?start=avenue&mode=moto&bike=tourer`. The others are `sport`, `vfour`, `racer` and `cruiser`.
 
 ## Go fishing
 
@@ -274,6 +276,8 @@ A landmark card on the map has a link button. It copies a public starting locati
 
 Choose **Settings → Season**, **Weather** and **Time of day** to change the scene without leaving the current view. Each has fixed choices and **Auto (Madison now)**. Auto time follows the clock and the calculated sun position in Madison. Auto weather and season use the calendar and live conditions from [Open-Meteo](https://open-meteo.com/), and fall back to a clear sky if the report can’t be loaded. The downloaded file never asks for the report. The clock under the place name always shows Madison time. New visits start with all three on Auto. After dark, street lamps stand where the [City of Madison’s open data](https://data-cityofmadison.opendata.arcgis.com/) records them. Their heights, the lit windows and the light around buildings are estimates.
 
+The three banners between Bascom Hall’s columns change every day at midnight in Madison, so three days show all three designs. They are redrawn from photographs: the giant W, the badger’s face ([2014 photo](https://www.politifact.com/factchecks/2023/dec/05/jodi-emerson/is-erasing-others-chalk-messages-forbidden-on-univ/)) and All Ways Forward ([2016](https://news.wisc.edu/rise-and-shine/)). The real banners stay up for weeks at a time. The daily change is a game choice, and the exact hanging height is an estimate.
+
 Links accept `light=` (`sunrise`, `morning`, `noon`, `afternoon`, `sunset`, `night` or `auto`), `season=` (`spring`, `summer`, `fall`, `winter` or `auto`) and `weather=` (`clear`, `cloudy`, `rain`, `snow`, `fog` or `auto`). For example, `?start=lakeshore&mode=bike&light=afternoon` shares the ride under the lower western sun. Season dates, leaf color and snow cover are estimates. The two baked sets of light, tree and sky data load on demand, and the one closest to the sun’s direction is used.
 
 The single file includes the scenery, map, sounds, fonts and game code. Gameplay works offline. The external reference links in **About** require a connection. **About** also has offline downloads for the credits, seven processed files of the campus, and the bus routes and times.
@@ -314,7 +318,7 @@ The regular bike cruises at 16 mph and reaches 23 mph with Shift. The recumbent 
 | Selective focus | In photo mode, click a subject or use L to focus at the center. L again restores full depth of field. |
 | Pause / controls / fullscreen | Esc / H / F |
 
-On a touch screen, drag the left stick to move or steer. Drag past the stick to go faster. Tap **Run** to switch between walking and running, indoors or outside. Swipe the scene to look around or tap the ground to move. The minimap opens the larger map. Tap any travel icon to switch modes. Tap the double arrow to jump. Tap the drone to launch it, then fly with the stick and the up and down buttons. In a car, push the stick up to drive at the posted limit and past its rim to go faster. On the motorcycle, push the stick up to ride at the posted limit and pull it down to brake. Push it past its rim for full throttle, or pull it past its rim to brake hard.
+On a touch screen, drag the left stick to move or steer. Drag past the stick to go faster. Tap **Run** to switch between walking and running, indoors or outside. Swipe the scene to look around or tap the ground to move. The minimap opens the larger map. Tap any travel icon to switch modes. Tap the double arrow to jump. Tap the drone to launch it, then fly with the stick and the up and down buttons. In a car, push the stick up to drive at the posted limit and past its rim to go faster. On the motorcycle, push the stick all the way up for full throttle or halfway to ride at the posted limit, and pull it down to brake. Pull it past its rim to brake hard.
 
 ### Choose your character
 

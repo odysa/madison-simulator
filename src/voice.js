@@ -9,9 +9,18 @@ import {
   packVoiceFrame
 } from './voice-spatial.js';
 
-const VAD_ON=0.018;
-const VAD_OFF=0.011;
-const VAD_HOLD_MS=320;
+const VAD_FLOOR_INIT=0.0025;
+const VAD_FLOOR_MIN=0.0008;
+const VAD_FLOOR_MAX=0.012;
+const VAD_FLOOR_DOWN=0.12;
+const VAD_FLOOR_UP=0.025;
+const VAD_ON_MIN=0.0055;
+const VAD_ON_RATIO=2.4;
+const VAD_OFF_MIN=0.0032;
+const VAD_OFF_RATIO=1.6;
+const VAD_HOLD_MS=650;
+const PREROLL_FRAMES=2;
+const PROBE_SAMPLES=1024;
 const MIC_ON_TOAST='Mic on · Only people nearby (within 35 m) can hear you';
 
 const WORKLET_NAME='madverse-voice-capture';
@@ -83,6 +92,8 @@ export class VoiceController{
     this.deafened=false;
     this.speaking=false;
     this.vadUntil=0;
+    this.noiseFloor=VAD_FLOOR_INIT;
+    this.preRoll=[];
     this.seq=0;
     this.stream=null;
     this.micTrack=null;
@@ -93,7 +104,7 @@ export class VoiceController{
     this.micAnalyser=null;
     this.captureNode=null;
     this.silentSink=null;
-    this.probe=new Float32Array(256);
+    this.probe=new Float32Array(PROBE_SAMPLES);
     this.mutedPeers=new Set();
     this.speakingPeers=new Set();
     this.pendingStreams=new Map();
@@ -136,6 +147,8 @@ export class VoiceController{
     this.stopMic();
     this.speaking=false;
     this.vadUntil=0;
+    this.noiseFloor=VAD_FLOOR_INIT;
+    this.preRoll.length=0;
     this.mode='off';
     this.deafened=false;
     this.mutedPeers.clear();
@@ -175,12 +188,13 @@ export class VoiceController{
       this.room.setVoiceListen?.(!receiveMuted);
     }
     const open=this.canTransmit();
+    if(!open)this.preRoll.length=0;
     const nextSpeaking=this.computeLocalSpeaking(performance.now());
     if(this.micTrack){
       this.micTrack.enabled=open;
     }
     if(this.rtcGate&&this.mixer.ctx){
-      this.rtcGate.gain.setTargetAtTime(nextSpeaking?1:0,this.mixer.ctx.currentTime,0.01)
+      this.rtcGate.gain.setTargetAtTime(open?1:0,this.mixer.ctx.currentTime,0.015)
     }
     if(nextSpeaking!==this.speaking){
       this.speaking=nextSpeaking;
@@ -189,6 +203,23 @@ export class VoiceController{
   }
   computeLocalSpeaking(now){
     return this.canTransmit()&&now<this.vadUntil
+  }
+  updateVad(rms,now){
+    const vadOn=Math.max(VAD_ON_MIN,this.noiseFloor*VAD_ON_RATIO);
+    const vadOff=Math.max(VAD_OFF_MIN,this.noiseFloor*VAD_OFF_RATIO);
+    const active=now<this.vadUntil;
+    const triggered=rms>=vadOn||(rms>=vadOff&&active);
+    if(triggered){
+      this.vadUntil=now+VAD_HOLD_MS;
+    }
+    if(rms<this.noiseFloor){
+      this.noiseFloor+=(rms-this.noiseFloor)*VAD_FLOOR_DOWN;
+    }else if(!triggered||rms<=VAD_FLOOR_MAX){
+      this.noiseFloor+=(Math.min(rms,VAD_FLOOR_MAX)-this.noiseFloor)*VAD_FLOOR_UP;
+    }
+    if(this.noiseFloor<VAD_FLOOR_MIN)this.noiseFloor=VAD_FLOOR_MIN;
+    else if(this.noiseFloor>VAD_FLOOR_MAX)this.noiseFloor=VAD_FLOOR_MAX;
+    return this.computeLocalSpeaking(now)
   }
   async setMode(next){
     if(!this.active)return false;
@@ -219,7 +250,8 @@ export class VoiceController{
       this.deafened=false;
       if(next==='listen'){
         this.speaking=false;
-        this.vadUntil=0
+        this.vadUntil=0;
+        this.preRoll.length=0
       }
       this.syncAudioState();
       if(next==='open'&&!wasOpen)this.toast(MIC_ON_TOAST,2800,'Mic');
@@ -296,6 +328,7 @@ export class VoiceController{
     if(next){
       this.speaking=false;
       this.vadUntil=0;
+      this.preRoll.length=0;
       this.speakingPeers.clear();
     }
     this.syncAudioState();
@@ -345,7 +378,7 @@ export class VoiceController{
       this.micTrack=track;
       this.micSource=ctx.createMediaStreamSource(stream);
       this.micAnalyser=ctx.createAnalyser();
-      this.micAnalyser.fftSize=256;
+      this.micAnalyser.fftSize=PROBE_SAMPLES;
       this.micSource.connect(this.micAnalyser);
       if(!targetRoom.public&&typeof ctx.createMediaStreamDestination==='function'){
         const gate=ctx.createGain();
@@ -428,18 +461,29 @@ export class VoiceController{
     }
   }
   onCapturedFrame(samples){
-    if(!this.room?.public||!this.canTransmit())return;
-    const now=performance.now();
-    const rms=rmsOf(samples);
-    if(rms>=VAD_ON||(rms>=VAD_OFF&&now<this.vadUntil)){
-      this.vadUntil=now+VAD_HOLD_MS;
+    if(!this.room?.public||!this.canTransmit()){
+      this.preRoll.length=0;
+      return
     }
-    const tx=this.computeLocalSpeaking(now);
+    const now=performance.now();
+    const wasTx=this.speaking;
+    const tx=this.updateVad(rmsOf(samples),now);
     if(tx!==this.speaking){
       this.speaking=tx;
       this.notify()
     }
-    if(!tx)return;
+    if(!tx){
+      this.preRoll.push(new Float32Array(samples));
+      if(this.preRoll.length>PREROLL_FRAMES)this.preRoll.shift();
+      return
+    }
+    if(!wasTx&&this.preRoll.length){
+      const buffered=this.preRoll.splice(0);
+      for(const frame of buffered)this.sendCapturedFrame(frame);
+    }
+    this.sendCapturedFrame(samples)
+  }
+  sendCapturedFrame(samples){
     this.seq=(this.seq+1)&0xffff;
     const packet=packVoiceFrame(this.seq,encodeUlaw(samples));
     if(packet)this.room.sendVoice(packet)
@@ -475,7 +519,9 @@ export class VoiceController{
       }
       this.stream=null
     }
-    this.micTrack=null
+    this.micTrack=null;
+    this.preRoll.length=0;
+    this.noiseFloor=VAD_FLOOR_INIT
   }
   update(listenerPose,peerPoses,roomObj=null){
     if(!this.active)return;
@@ -483,10 +529,7 @@ export class VoiceController{
     // In Friend Rooms, run Open Mic VAD from the mic AnalyserNode each frame.
     if(!this.room.public&&this.mode==='open'&&this.micAnalyser&&this.canTransmit()){
       this.micAnalyser.getFloatTimeDomainData(this.probe);
-      const rms=rmsOf(this.probe);
-      if(rms>=VAD_ON||(rms>=VAD_OFF&&now<this.vadUntil)){
-        this.vadUntil=now+VAD_HOLD_MS;
-      }
+      this.updateVad(rmsOf(this.probe),now);
     }
     this.syncAudioState();
     if(this.mode==='off'){

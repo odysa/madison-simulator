@@ -43,6 +43,9 @@
 .choices button[aria-pressed=true] i{color:#fffdf8;background:var(--wine)}
 .choices.bikes button i{color:#fffdf8;background:var(--paint)}
 .choices small{display:block;margin-top:2px;font-size:13px;font-weight:500;color:#6d6356}
+/* How to ride, in two columns where there is room for them. */
+#panel[data-name=bikes] h3{margin:22px 0 6px;font:535 22px/1.1 var(--serif);letter-spacing:-.03em}
+#panel[data-name=bikes] .control-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:26px}
 #panel[data-name=help]{width:min(487px,calc(100% - 32px))}
 .tabs{display:flex;background:#eee7d9;border-radius:11px;padding:4px;gap:4px;margin-bottom:13px}
 .tabs button{flex:1;min-height:38px;font-size:15px;border-radius:8px}
@@ -95,7 +98,7 @@
   .panel-inner{padding:19px}
   .panel-inner header{margin-bottom:17px}
   .panel-inner h2{font-size:28px}
-  .choices{grid-template-columns:1fr}
+  .choices,#panel[data-name=bikes] .control-list{grid-template-columns:1fr}
   .choices button{min-height:42px}
   .choices i{width:31px;height:31px}
   .choices i svg{width:18px;height:18px}

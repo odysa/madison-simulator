@@ -68,11 +68,14 @@ function sailingHelp(touch){
     <p class="note">In shallow water the centerboard lifts and the boat slows. The depth reading is an estimate based on a 1981 chart. Dock appears near a safe landing.</p>
   </details>`
 }
-function ridingHelp(touch){
-  const keys=touch?`
-    ${line('Ride at the posted limit','Push the stick up')}
-    ${line('Open the throttle all the way','Drag past the stick')}
-    ${line('Brake','Pull the stick down, further to brake hard')}
+// The same list stands under Controls and on the page where visitors choose a motorcycle.
+function ridingKeys(touch){
+  return `<div class="control-list">${touch?`
+    ${line('Open the throttle','Push the stick all the way up')}
+    ${line('Ride at the posted limit','Push it halfway up')}
+    ${line('Full throttle in a corner','Drag past the stick')}
+    ${line('Change gears','They change by themselves')}
+    ${line('Brake','Pull the stick down, past it to brake hard')}
     ${line('Back up','Stop, then pull down again')}
     ${line('Steer','Move the stick sideways')}
     ${line('Look around','Swipe the view')}
@@ -80,22 +83,25 @@ function ridingHelp(touch){
     ${line('See it from outside','Tap the standing person')}
     ${line('Sound the horn','Tap the horn')}
     ${line('Choose another motorcycle','Tap Moto again')}`:`
-    ${line('Ride at the posted limit',key('W'))}
-    ${line('Open the throttle all the way','Hold '+key('W','Shift'))}
+    ${line('Open the throttle',key('W'))}
+    ${line('Full throttle in a corner','Hold '+key('W','Shift'))}
+    ${line('Change gears','They change by themselves')}
     ${line('Brake / brake hard',key('S')+' / '+key('Space'))}
     ${line('Back up','Stop, then hold '+key('S'))}
     ${line('Steer',key('A','D')+' or '+key('Q','E'))}
     ${line('Look around','Drag the view')}
     ${line('Turn round','Stop, then hold '+key('A')+' or '+key('D'))}
     ${line('See it from outside',key('C'))}
-    ${line('Closer or further away','Mouse wheel, from outside')}
+    ${line('Zoom from outside','Mouse wheel')}
     ${line('Sound the horn',key('R'))}
-    ${line('Choose another motorcycle',key('7')+' again')}`;
+    ${line('Choose another motorcycle',key('7')+' again')}`}</div>`
+}
+function ridingHelp(touch){
   return `<details class="sailing-help" ${$('#hud')?.classList.contains('moto')?'open':''}>
     <summary>Riding the motorcycle</summary>
     <p>The motorcycle stays on public streets and public alleys. State Street, Library Mall, paths, service drives and parking lots are closed to it. You start in the nearest clear lane within 200 m.</p>
-    <div class="control-list">${keys}</div>
-    <p class="note">The sign beside your speed shows the posted limit. Routes and Follow for the motorcycle come later. Friends see you on a bicycle for now.</p>
+    ${ridingKeys(touch)}
+    <p class="note">The sign beside your speed shows the posted limit. It does not hold you back. Routes and Follow for the motorcycle come later. Friends see you on a bicycle for now.</p>
   </details>`
 }
 function droneHelp(touch){
@@ -227,7 +233,8 @@ export function page(key,{origin,settings,audio,touch,area,character,race,flock,
       <button data-start="${p.id}" aria-pressed="${p===origin}"><i>${icon(p.icon,21)}</i>${p.name}${p===origin?icon('Check',18,2.5):''}</button>`).join('')}</div>`];
     case 'bikes':return ['Motorcycles',`<div class="choices bikes">${BIKES.map(b=>`
       <button data-bike="${b.id}" aria-pressed="${b.id===settings.bike}"><i style="--paint:${b.color}">${icon('Motorbike',21)}</i><span>${b.name}<small>${b.note.replace(/(\d) /,'$1&nbsp;')}</small><small>${figures(b)}</small></span>${b.id===settings.bike?icon('Check',18,2.5):''}</button>`).join('')}</div>
-      <p class="note">Figures of the real ones, power at the crank, some estimated. All of them stay on public streets.</p>`];
+      <p class="note">Figures of the real ones, power at the crank, some estimated. All of them stay on public streets.</p>
+      <h3>How to ride</h3>${ridingKeys(touch)}`];
     case 'help':return ['Controls',controls(touch)];
     case 'options':return ['Settings',`
       <label class="quality">Graphics

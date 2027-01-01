@@ -198,7 +198,7 @@ var<private> labCloud:f32;`);
     case 'native-water.js':
       before('  var env=ambient;','  var labPlanar=0.;');
       after('    env=mix(env,rgb,usable*lake.state.w*mirror.a);','    labPlanar=usable*lake.state.w*mirror.a;');
-      before('  return vec4f(color*color,1.);',`  if(labMode()!=0){
+      before('  return vec4f(color*color,',`  if(labMode()!=0){
     let fog=far*(1.-.75*night);
     let haze=1.-exp(-max(0.,d-85.)*.00057);
     let refl=env*fres*(.74+.26*wet);

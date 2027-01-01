@@ -1,5 +1,6 @@
-// Draws the match on the campus renderer and hands it back unchanged. Reads
-// the simulation and never writes to it.
+// Draws the match on the campus WebGL renderer and hands it back unchanged, or
+// on a canvas of its own when the campus runs on WebGPU. Reads the simulation
+// and never writes to it.
 import * as T from 'three';
 import {SERVES,classify,target,clamp,mix} from './badminton-flight.js';
 import {SWING} from './badminton-reach.js';
@@ -17,11 +18,25 @@ const matrix=new T.Matrix4(),shot=new T.Vector3();
 // Bones, racket and body of one player in a recorded frame.
 const FIELDS=17*16,CLOCK=FIELDS*2+7;
 
+// The WebGPU activity surface has no skinned players, soft shadows or smoothed
+// edges. Lay a WebGL canvas over the paused campus for as long as the game is open.
+function overlay(world){
+  const canvas=document.createElement('canvas');
+  const context=canvas.getContext('webgl2',{antialias:false,alpha:false,powerPreference:'high-performance'});
+  if(!context)throw Error('Badminton needs WebGL 2');
+  const renderer=new T.WebGLRenderer({canvas,context});
+  renderer.info.autoReset=false;
+  canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
+  canvas.setAttribute('aria-hidden','true');
+  world.after(canvas);
+  return renderer
+}
+
 export class BadmintonView{
   constructor(game,reduce=()=>false){
     this.game=game;this.reduce=reduce;
-    const r=this.renderer=game.renderer;
-    this.original={size:r.getSize(new T.Vector2()),viewport:r.getViewport(new T.Vector4()),
+    const r=this.renderer=game.native?overlay(game.native.domElement):game.renderer;
+    this.original=game.native?null:{size:r.getSize(new T.Vector2()),viewport:r.getViewport(new T.Vector4()),
       clip:r.getScissor(new T.Vector4()),scissor:r.getScissorTest(),target:r.getRenderTarget()};
     const lite=this.lite=!!(game.compact||game.software);
     setDetail(lite?.5:1);restart();
@@ -369,9 +384,13 @@ export class BadmintonView{
     this.key?.dispose();this.probe?.dispose();
     this.floor?.light.value.dispose();this.floor?.mirror.dispose();
     this.copy.geometry.dispose();this.copy.material.dispose();this.target.dispose();
-    r.setSize(old.size.x,old.size.y,false);
-    r.setViewport(old.viewport);r.setScissor(old.clip);r.setScissorTest(old.scissor);
-    r.setRenderTarget(old.target);
+    if(old){
+      r.setSize(old.size.x,old.size.y,false);
+      r.setViewport(old.viewport);r.setScissor(old.clip);r.setScissorTest(old.scissor);
+      r.setRenderTarget(old.target)
+    }else{
+      r.dispose();r.forceContextLoss();r.domElement.remove()
+    }
     this.game.optics?.temporal?.reset();this.game.optics?.rays?.reset();
     this.game.force=true
   }

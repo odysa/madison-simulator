@@ -624,7 +624,7 @@ The State Street pedestrian mall connects the shops with broad concrete sidewalk
 
 ## Graphics and testing
 
-The game defaults to WebGPU. Use `?renderer=webgl2` to select WebGL 2, or `?renderer=webgpu` to request WebGPU explicitly. If WebGPU is unavailable or initialization fails, the game falls back to WebGL 2. Losing a live device reloads the page in WebGL 2. Each visit uses one graphics API for the world, motorcycle cockpit, mirrors and games.
+The game defaults to WebGPU. Use `?renderer=webgl2` to select WebGL 2, or `?renderer=webgpu` to request WebGPU explicitly. If WebGPU is unavailable or initialization fails, the game falls back to WebGL 2. Losing a live device reloads the page in WebGL 2. Each visit uses one graphics API for the world, motorcycle cockpit, mirrors and games, except badminton, which opens a WebGL 2 canvas while you play.
 
 A link can add `&quality=high` after the starting point to try the highest setting without changing the browser’s saved preference. Links also accept `balanced`, `performance` and `auto`. **Auto** adapts the pixel budget. **Performance** is intended for lower-power devices. **Balanced** enables water reflections and additional close-up lighting detail. **High** adds longer draw distances, more foliage and higher shadow resolution. Both renderers use temporal antialiasing on Balanced and High, including indoors. On full hardware profiles, High adds 4× multisampling on WebGPU and 2× or 4× on WebGL 2. Foliage uses sample coverage to soften cutout edges. Software rendering is much slower than hardware acceleration. On constrained phones, the compact texture set is chosen at startup across all settings.
 

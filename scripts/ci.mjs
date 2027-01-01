@@ -14,7 +14,7 @@ const suites={
   fieldgoal:{node:'field-goal-sim field-goal-camera',browser:'field-goal-layout'},
   bowling:{node:'bowling-sim',browser:'bowling-layout'},
   badminton:{node:'badminton-score badminton-flight badminton-sim badminton-opponent badminton-entry',
-    browser:'badminton-layout'},
+    browser:'badminton-layout badminton-canvas'},
   bags:{node:'bags-sim bags-court bags-walk',browser:'bags-layout'},
   pool:{node:'pool-sim pool-opponent',browser:'pool-view'},
   flock:{node:'flamingo-hunt flamingo-flock flamingo-map flamingo-trail',browser:'flamingo-layout'},

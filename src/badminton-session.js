@@ -95,9 +95,10 @@ export class BadmintonSession{
       if(document.hidden)this.hold();
       else this.request()
     },{signal});
-    this.game.canvas?.addEventListener('webglcontextlost',()=>this.close(false),{signal});
     document.body.append(root);root.showModal();
     const view=this.view=new BadmintonView(this.game,this.reduce);
+    // Losing the campus canvas ends the visit. Losing our own only ends the game.
+    view.renderer?.domElement.addEventListener('webglcontextlost',()=>this.close(!!this.game.native),{signal});
     view.onStep=(i,speed)=>this.fx.step(this.pan(this.match.players[i]),speed,i===1);
     view.onNeighbor=(d,side)=>this.fx.hit(d.speed*.8,{x:side*.75,far:true,soft:true,volume:.34});
     view.onReplayHit=d=>this.fx.hit(d.speed*.7);

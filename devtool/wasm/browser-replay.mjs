@@ -336,6 +336,39 @@ try{
         run('canopy-sheet-'+size,()=>pack[0].copy(image,4),()=>pack[1].copy(image,4),{pixels:pixels.length/4})
       }
     }
+    if(include('riding')){
+      const {People,lanePoint}=await import('/src/people.js');
+      const {RidingCourse}=await import('/src/life-riding.js');
+      const world=await readCampus(),scene=new T.Scene(),cam=new T.PerspectiveCamera(65,1.65,.073,10000);
+      const light={solid:new T.ShaderMaterial(),sun:new T.Vector3(.595,.686,.452).normalize(),u:{}};
+      const people=new People(scene,world,light),routes=new Map();
+      for(const [code,,,,p] of world.roads){
+        if(code!==4||p.length<4)continue;
+        const [x,z]=p;
+        cam.position.set(x,world.floor(x,z)+1.62,z);
+        people.update(cam,0,.02,1);
+        for(const path of people.routes)if(path.circuit)routes.set(path,path.agents.find(a=>a.ride))
+      }
+      const build=api=>{
+        const result=[];
+        for(const [path,rider] of routes)result.push(new RidingCourse(path,rider,lanePoint,api));
+        return result
+      };
+      let used=0;
+      const a=build(null),b=build({...wasm,riding_path(...args){used++;return wasm.riding_path(...args)}});
+      if(!used||used!==routes.size)throw Error('Missing bike courses');
+      let points=0;
+      for(let i=0;i<a.length;i++){
+        const left=a[i].path,right=b[i].path;
+        if(a[i].duration!==b[i].duration||a[i].length!==b[i].length||left.length!==right.length)
+          throw Error('Course length mismatch '+i);
+        for(let j=0;j<left.length;j++)for(const k of Object.keys(left[j])){
+          if(!Object.is(left[j][k],right[j][k]))throw Error('Course mismatch '+[i,j,k])
+        }
+        points+=left.length
+      }
+      run('riding-courses',()=>build(null),()=>build(wasm),{routes:routes.size,points})
+    }
     if(include('emitters')){
       const {ClusterLight}=await import('/src/cluster-light.js');
       const {campusHeads,NightLights}=await import('/src/night-lights.js');
@@ -564,6 +597,29 @@ try{
       fit((...args)=>{if(!kernel(...args))throw Error('Pose fallback');return true});
       equal(data,ref,'motion');
       run('motion',()=>fit(null),()=>fit(kernel),{frames:8,actors:actors.length,rigid:extras.length})
+    }
+    if(include('bus-drive')){
+      const {readPlan,drive}=await import('/src/bus-plan.js');
+      const json=async n=>JSON.parse(new TextDecoder().decode(await unpack(n)));
+      const net=network(await json('bus-lines'),await json('bus-times'));
+      const {duties}=readPlan(await unpack('bus-class'),net);
+      const inputs=[];
+      let moving=0,used=0;
+      for(const duty of duties)for(const {line,from,to,t,s,v} of duty.legs){
+        for(let i=from;i<to-1;i++){
+          if(s[i]===s[i+1]||++moving%181)continue;
+          inputs.push([line,s[i],v[i],s[i+1],v[i+1],t[i+1]-t[i]])
+        }
+      }
+      for(const [line] of inputs)line.open(null);
+      const solve=api=>inputs.map(args=>drive(...args,api));
+      const a=solve(null),b=solve({...wasm,drive_profile(...args){used++;return wasm.drive_profile(...args)}});
+      if(!used||used!==inputs.length)throw Error('Missing bus drive profiles');
+      for(const [i,profile] of a.entries()){
+        for(const name of ['T','V'])equal(profile[name],b[i][name],'bus '+name);
+        if(profile.f!==b[i].f)throw Error('Bus segment timing')
+      }
+      run('bus-drive',()=>solve(null),()=>solve(wasm),{profiles:a.length,points:a.reduce((n,d)=>n+d.n+1,0)})
     }
     if(include('bus')){
       const lines=JSON.parse(new TextDecoder().decode(await unpack('bus-lines')));

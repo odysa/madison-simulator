@@ -67,6 +67,7 @@ const enabled={
   sprays:options.get('sprayWasm')!=='off',
   panels:options.get('panelWasm')!=='off',
   bus:options.get('busWasm')!=='off',
+  riding:options.get('ridingWasm')!=='off',
   ground:options.get('groundWasm')!=='off',
   textures:options.get('textureWasm')!=='off'
 };

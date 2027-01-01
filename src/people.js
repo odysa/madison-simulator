@@ -8,6 +8,7 @@ import {manner,attend} from './life-attention.js';
 import {Promenade,terraceRoute,laneWidth,guests} from './life-promenade.js';
 import {bicycle} from './street.js';
 import {RidingCourse} from './life-riding.js';
+import {nativeKernels} from './walk-bridge.js';
 import * as tailor from './life-tailor.js';
 import {portrait as faceModel,longHair,faceAnchors} from './life-portrait.js';
 import {skinVertex,skinFragment} from './life-surface.js';
@@ -646,7 +647,7 @@ function route([code,width,,name,p],seed,side=0){
   if(!shore&&!plaza)routeWardrobe(agents);
   const path={line,length,agents,shore,plaza,lakeside:name==='Howard Temin Lakeshore Path'};
   for(const a of agents)if(a.ride){
-    if(!path.circuit)path.circuit=new RidingCourse(path,a,lanePoint);
+    if(!path.circuit)path.circuit=new RidingCourse(path,a,lanePoint,nativeKernels('riding'));
     a.begin=path.circuit.startTime(a.start)
   }
   return path

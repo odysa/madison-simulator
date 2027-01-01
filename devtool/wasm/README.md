@@ -114,7 +114,8 @@ Start the game with the regular Vite server or a preview build. Omit the query t
 | `?atlasWasm=off`, `?textureWasm=off`, `?woodlandWasm=off` | Texture sheet conversion, leaf relief and shoot data, woodland alpha |
 | `?panelWasm=off`, `?indoorWasm=off` | Client and worker facade expansion, Workshop room construction |
 | `?curbWasm=off`, `?propWasm=off` | Roadside generation and furniture batches |
-| `?roadWasm=off`, `?footprintWasm=off`, `?busWasm=off` | Static street lookup, footprint tests and transit path expansion |
+| `?roadWasm=off`, `?footprintWasm=off`, `?busWasm=off` | Static street lookup, footprint tests, transit path expansion and bus velocity profiles |
+| `?ridingWasm=off` | NPC cycling course construction including corner and braking speeds |
 | `?districtViewWasm=off`, `?shadowWasm=off` | Building rejection during the eye pass and static shadow proxies |
 | `?lightingWasm=off`, `?lampWasm=off`, `?emitterWasm=off` | Irradiance decode, lamp field and candidate light selection |
 | `?reflectionsWasm=off`, `?motionWasm=off` | Landmark reflection masks and moving reflection mesh refits |
@@ -140,7 +141,7 @@ ONLY=indoor,instances,meadow,curbs,path,textures ROUNDS=31 OUT=/tmp/subset.json 
 node devtool/wasm/compare-replay.mjs /tmp/kernels.json
 ```
 
-Use `ONLY` to filter the named groups in [browser-replay.mjs](browser-replay.mjs). The script compares operation outputs, warms each variant three times, alternates the order and records elapsed and Chromium thread CPU milliseconds. Some groups isolate only one operation. For example, `transpose-*` uses a separate SIMD alpha pass as the reference, `canopy-sheet-*` measures complete sheet packing and `woodland-simd-*` includes Canvas readback. `ONLY=curbs,trace-only` additionally isolates curb tracing. The bus test expands all 36 routes in one batch. Gameplay opens them on demand. Kernel measurements cannot predict FPS.
+Use `ONLY` to filter the named groups in [browser-replay.mjs](browser-replay.mjs). The script compares operation outputs, warms each variant three times, alternates the order and records elapsed and Chromium thread CPU milliseconds. Some groups isolate only one operation. For example, `transpose-*` uses a separate SIMD alpha pass as the reference, `canopy-sheet-*` measures complete sheet packing and `woodland-simd-*` includes Canvas readback. `ONLY=curbs,trace-only` additionally isolates curb tracing. The bus test expands all 36 routes in one batch. `ONLY=riding,bus-drive` tests cycling paths and stored drive profiles with both input and output conversion. Run `node tests/bus-drive-wasm.mjs --full` for every moving segment of all eight stored days. Gameplay opens them on demand. Kernel measurements cannot predict FPS.
 
 ### Paired game replays
 

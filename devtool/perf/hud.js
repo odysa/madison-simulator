@@ -194,6 +194,7 @@ export class PerfHUD{
     const q=k=>el.querySelector(`[data-k="${k}"]`);
     this.root=el;
     this.els={
+      body:el.querySelector('.ph-body'),
       gpu:q('gpu'),meta:q('meta'),fps:q('fps'),ms:q('ms'),p95:q('p95'),
       badge:q('badge'),
       mGpu:q('mGpu'),bGpu:q('bGpu'),mCpu:q('mCpu'),bCpu:q('bCpu'),
@@ -467,7 +468,7 @@ export class PerfHUD{
           </div>
           <div class="ph-track ph-track-sm"><i style="width:${g.sharePct}%;background:#38bdf8"></i></div>
         </div>`).join('');
-    this.root.scrollTop=this.root.scrollHeight;
+    if(this.els.body)this.els.body.scrollTop=this.els.body.scrollHeight;
   }
 
   toggleDetails(){
@@ -476,7 +477,7 @@ export class PerfHUD{
     this.els.details.hidden=!this.detailsOpen;
     if(this.detailsOpen){
       this.updateText(performance.now());
-      this.root.scrollTop=this.root.scrollHeight;
+      if(this.els.body)this.els.body.scrollTop=this.els.body.scrollHeight;
     }
   }
 

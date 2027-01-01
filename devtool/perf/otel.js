@@ -291,6 +291,7 @@ export class PerfOtel{
         logs:this.logs.length,
         exported:this.exportedCount,
         failed:this.failedCount,
+        circuitOpen:this.circuitOpen,
         lastError:this.lastError,
       },
       resourceSpans:[{resource,scopeSpans:[{scope,spans:this.spans.slice()}]}],

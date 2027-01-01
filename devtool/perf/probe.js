@@ -1209,10 +1209,13 @@ export class PerfProbe{
       compileMs:round2(rec.compileMs),newProgs:rec.newProgs,tag:rec.tag,
     });
     if(c.frames.length>MAX_CAPTURE_FRAMES)c.frames.shift();
-    if(spike)c.spikes.push({
-      t:round2(now-c.startedAt),dtMs:round2(spike.dt),
-      tag:spike.tag,title:spike.title,detail:spike.detail,pos:spike.pos
-    });
+    if(spike){
+      c.spikes.push({
+        t:round2(now-c.startedAt),dtMs:round2(spike.dt),
+        tag:spike.tag,title:spike.title,detail:spike.detail,pos:spike.pos
+      });
+      if(c.spikes.length>300)c.spikes.shift();
+    }
   }
   stopCapture({includeFrames=false,inspect=true}={}){
     const c=this.capture;

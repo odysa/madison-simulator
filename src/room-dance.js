@@ -11,6 +11,8 @@ export const DANCES=[
   {kind:'twist',name:'Twist'},
   {kind:'groove',name:'Hands up'}
 ];
+// Hidden easter-egg dances (not listed in the public Gestures menu).
+export const HIDDEN_DANCES=['jntm'];
 export {DANCE_MS};
 
 // One token per gesture. Ignore any last interpolated walking samples
@@ -20,7 +22,7 @@ const playing=new WeakMap();
 export function danceBeat(dance,standing,moving,now=performance.now(),software=false){
   const elapsed=now-dance.started;
   if(!(elapsed>=0&&elapsed<DANCE_MS)||playing.get(dance)===false||
-      !DANCES.some(d=>d.kind===dance.kind))return 0;
+      (!DANCES.some(d=>d.kind===dance.kind)&&!HIDDEN_DANCES.includes(dance.kind)))return 0;
   if(!standing||moving){
     if(!standing||elapsed>320||playing.has(dance))playing.set(dance,false);
     return 0
@@ -82,9 +84,9 @@ export function dancePose(actor,entry,floor,kind,beat,reduce){
   const {matrices:m,style,euler}=actor,breath=actor.u.motion.value.y;
   const duration=reduce?1.46:.74;
   const amount=ease(beat/duration)*ease((8-beat)/duration);
-  const stepping=kind==='step',twist=kind==='twist',groove=kind==='groove';
+  const stepping=kind==='step',twist=kind==='twist',groove=kind==='groove',jntm=kind==='jntm';
   // Reduced motion holds one distinctive pose with a slow entry and exit.
-  const b=reduce?(stepping?.51:twist?1.39:3):beat;
+  const b=reduce?(stepping?.51:twist?1.39:jntm?2.2:3):beat;
   const dir=b<4?1:-1,t=b%4,phase=b*PI,half=phase*.5;
   ankles[0].setFromMatrixPosition(m.lshoe);ankles[1].setFromMatrixPosition(m.rshoe);
   const space=stepping&&!reduce&&stepSpace(dir,entry,floor);
@@ -92,12 +94,14 @@ export function dancePose(actor,entry,floor,kind,beat,reduce){
   const weight=ease((t-.48)/1.06)*ease((3.52-t)/1.06);
   const lateral=dir*((space?.244:.062)*weight-.065*(sin(PI*clamp(t))**2+sin(PI*clamp(t-3))**2));
   const pulse=sin(phase-.29),sweep=dir*sin(t*PI)*cos(t*PI*.25);
-  const sway=stepping?lateral:twist?.066*sin(phase-.92):.062*sin(half-.41);
-  const pelvis=pace*amount*(twist?-.34*pulse:stepping?-.19*sweep:.127*sin(half));
-  const roll=pace*amount*(stepping?.098*sweep:twist?.071*sin(phase):.057*cos(half));
+  // Hidden "jntm" choreography: energetic basketball crossover bounce + rapid shoulder shimmy + wing swagger.
+  const shimmy=sin(2*phase),crossBeat=sin(phase);
+  const sway=stepping?lateral:jntm?.105*crossBeat:twist?.066*sin(phase-.92):.062*sin(half-.41);
+  const pelvis=pace*amount*(jntm?-.28*crossBeat:twist?-.34*pulse:stepping?-.19*sweep:.127*sin(half));
+  const roll=pace*amount*(jntm?.135*shimmy:stepping?.098*sweep:twist?.071*sin(phase):.057*cos(half));
   center.setFromMatrixPosition(m.body);
   center.x=mix(center.x,sway*pace,amount);
-  center.y-=amount*(.011+pace*(.045*dip+(twist?.023:0)));
+  center.y-=amount*(.011+pace*((jntm?.088:.045)*dip+(twist?.023:jntm?.035:0)));
   center.z-=pace*amount*(.016+.019*dip);
 
   for(let i=0;i<2;i++){
@@ -117,21 +121,35 @@ export function dancePose(actor,entry,floor,kind,beat,reduce){
     const reach=.904**2-(hip.x-ankle.x)**2-(hip.z-ankle.z)**2;
     center.y=Math.min(center.y,ankle.y+Math.sqrt(Math.max(0,reach))-hip.y)
   }
-  const yaw=stepping?.222*sweep:twist?.465*pulse:.197*sin(half-.37);
-  const lean=stepping?-.115*dir*weight:twist?.083*cos(phase):-.089*sin(half);
-  orient(m.body,euler,center,.058+pace*(.032*dip-(groove?.065:0)),yaw,lean*pace,amount);
-  const look=stepping?.21*dir*sin(t*PI/2):twist?.13*sin(phase+.36):.24*sin(half+.49);
+  const yaw=jntm?.34*crossBeat:stepping?.222*sweep:twist?.465*pulse:.197*sin(half-.37);
+  const lean=jntm?.12*shimmy:stepping?-.115*dir*weight:twist?.083*cos(phase):-.089*sin(half);
+  orient(m.body,euler,center,(jntm?.13:.058)+pace*(.032*dip-(groove?.065:0)),yaw,lean*pace,amount);
+  const look=jntm?.26*crossBeat:stepping?.21*dir*sin(t*PI/2):twist?.13*sin(phase+.36):.24*sin(half+.49);
   const neck=shoulderPoint(actor,0,style,breath);
-  orient(m.head,euler,neck,(groove?-.058:.04)+pace*.071*cos(2*phase-.94),look,.48*lean,amount*.86);
+  orient(m.head,euler,neck,(groove?-.058:jntm?.09:.04)+pace*.071*cos(2*phase-.94),look,.48*lean,amount*.86);
   turn.makeRotationY(yaw*amount);
   for(let i=0;i<2;i++){
     const [s,side]=sides[i],hip=hips[i];hip.y+=center.y;
-    const swivel=-amount*pace*(side*.187+(twist?.435*pulse:stepping?.29*sweep:.128*sin(half)));
+    const swivel=-amount*pace*(side*.187+(jntm?.42*crossBeat:twist?.435*pulse:stepping?.29*sweep:.128*sin(half)));
     reachTarget(m[s+'thigh'],m[s+'shin'],hip,ankles[i],.459,.447,1,swivel);
     const arm=m[s+'arm'],fore=m[s+'fore'],hand=m[side<0?'front':'rear'];
     const shoulder=shoulderPoint(actor,side,style,breath);
     let up,out,bend,across,palm;
-    if(stepping){
+    if(jntm){
+      // Counts 0..4: low basketball crossover dribble + shoulder pop;
+      // Counts 4..8: wide rhythmic wing-swing & double-shoulder shimmy!
+      if(b<4){
+        const dribble=.5+.5*sin(2*phase+side*PI);
+        up=.22+.36*dribble;out=.42+.24*dribble;
+        bend=1.45+.55*dribble;across=-.38+.26*side*crossBeat;
+        palm=.65+.35*dribble;
+      }else{
+        const flap=.5+.5*sin(2*phase);
+        up=.68+.95*flap;out=.92+.42*flap;
+        bend=1.15+.65*(1-flap);across=-.18+.22*side*shimmy;
+        palm=.42+.48*flap;
+      }
+    }else if(stepping){
       const drive=-side*sweep;
       up=.166+.41*drive;out=.24-.066*drive;
       bend=1.46+.65*drive;across=-.29+.174*side*dir*sin(t*PI/2);

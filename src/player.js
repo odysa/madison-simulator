@@ -55,6 +55,7 @@ export class Player {
     this.hotdogPose=null;
     this.hotdogBack=null;
     this.hotdogDt=0;
+    this.hotdogDoorOpen=false;
     this.forward=this.side=this.stuck=0;this.pad=[0,0];this.stickBoost=false;
     this.goal=null;this.warnings={};this.touchDown();
     this.sail=new Sailing(this);this.ride=new Ride(this);this.driving=new Driving(this);
@@ -305,7 +306,9 @@ export class Player {
     }
     if(steerMode&&!hotdog&&keys.has('Space'))front=0;
     const boost=held('ShiftLeft','ShiftRight')||this.stickBoost||(walker&&runOnFoot);
-    const top=this.inside?(boost?3.45:1.95):travelSpeed(s.mode,boost);
+    const rawTop=this.inside?(boost?3.45:1.95):travelSpeed(s.mode,boost);
+    // Driving with the gullwing door open is capped to a slow crawl (~8 mph).
+    const top=hotdog&&this.hotdogDoorOpen?Math.min(rawTop,3.6):rawTop;
     // Keep eye height close to the floor profile while running up stairs.
     const eyeResponse=this.inside?.upper&&boost?14.5:12;
     const mag=Math.max(1,Math.hypot(front,side));

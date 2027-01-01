@@ -1,6 +1,7 @@
 import {Street} from './street.js';
 import {People} from './people.js';
 import {Traffic} from './life-traffic.js';
+import {dancePose} from './room-dance.js';
 
 export class CampusLife {
   constructor(scene,world,light){
@@ -14,6 +15,9 @@ export class CampusLife {
     this.people.update(camera,timeSeconds,deltaSeconds,quality,moto,walker);
     this.traffic.update(camera,timeSeconds,deltaSeconds,quality,this.people.active,walker,moto);
     return changed
+  }
+  triggerHotdogDance(x,z,radius=50,duration=6.5){
+    this.people.triggerDance(x,z,radius,duration,'jntm',dancePose);
   }
   // What a motorcycle has to stop for. Cars fade in and out at the ends of their lanes.
   around(){

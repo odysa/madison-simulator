@@ -855,9 +855,17 @@ export class People{
       actor.props.visible=true
     }
   }
+  triggerDance(x,z,radius=50,duration=6.5,kind='jntm',applyPose=null){
+    this.danceEvent={x,z,radius,started:null,duration,kind,applyPose};
+  }
   // moto is the visitor's motorcycle, if they ride it: place, heading, speed and how far a point is
   // from it. It is not where the camera is while its rider flies a drone.
   update(camera,time,dt,quality,moto,walker=camera.position){
+    const ev=this.danceEvent;
+    if(ev){
+      if(ev.started===null)ev.started=time;
+      if(time-ev.started>=ev.duration)this.danceEvent=null;
+    }
     const {x,z}=camera.position,{x:mx,z:mz}=moto??walker,w=this.w,yielding=moto?earshot(moto):6;
     const range=[67,96,108][quality]||96,max=[9,15,21][quality]||15;
     // A fast rider has to stop for people on the street a long way ahead, so those come first.
@@ -989,6 +997,11 @@ export class People{
         agent.ride?-entry.lean+side*.124:0,'YXZ');
       actor.u.alpha.value=fade;
       pose(actor,entry,w,time);
+      const dance=this.danceEvent;
+      if(dance&&dance.applyPose&&!agent.ride&&!agent.seated&&dist(X,Z,dance.x,dance.z)<=dance.radius){
+        const beat=((time-dance.started)*(8/4.2))%8;
+        dance.applyPose(actor,entry,w,dance.kind,beat,false);
+      }
       actor.visitor?.update(actor,grade);
       this.shadows.place(w,entry,actor);
       actor.lastSeen=time;actor.seen=true;current.push(entry)

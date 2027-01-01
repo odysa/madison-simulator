@@ -22,30 +22,45 @@ export const HOTDOG_SEATS=Object.freeze([
 ]);
 
 const RAD=Math.PI/180,TAU=Math.PI*2;
-// Copyright-safe warm roasted-crimson sausage + buttery golden bun palette.
-const sausage=0xd23a18,collar=0xf7ca36,stripe=0x8a1c12;
-const bunGold=0xf4b91e,bunLight=0xfad04c;
+// Copyright-safe warm roasted-crimson sausage + toasted golden bun palette.
+const sausage=0xd23a18,sausageDark=0xb62b10,collar=0xf7ca36,stripe=0x8a1c12;
+const bunGold=0xf4b91e,bunLight=0xfad45a,bunToast=0xd89216;
 const ketchup=0x9e1b18,mustardSeat=0xf5c328,skyBlue=0x7ab4e2,cloud=0xf2f4f7;
 const steel=0xc8cece,bright=0xe8eae6,iron=0x565a59,dark=0x1e2022,tire=0x1b1c1f;
-const glass=0x1c2c38,skin=0xd8a07a,capWhite=0xf4f1e8,redAccent=0xb8241c;
+const glass=0x1c2c38,amber=0xff9914,skin=0xd8a07a,capWhite=0xf4f1e8,redAccent=0xb8241c;
 const coat=-2,metal=-3,rubber=-4,glow=-5,pane=-1,sides=[-1,1];
+// Shared doorway Z-window so sausage & bun cutouts and gullwing door match to 0 mm.
+const DOOR_Z0=.72,DOOR_Z1=1.38;
 
 function wheelMesh(mat){
   const m=new Batch();
-  const r=.38,w=.135;
-  // Rounded tire tread + sidewall shoulder bevels
-  m.tube([-w,0,0],[w,0,0],r,r,tire,24,rubber,0,true);
-  m.tube([-w-.008,0,0],[w+.008,0,0],r*.88,r*.88,0x25262a,20,rubber,0,true);
-  // Deep-dished chrome wheel rim + inner hub barrel
-  m.tube([-w-.012,0,0],[w+.012,0,0],r*.62,r*.62,bright,20,metal,0,true);
-  m.tube([-w-.016,0,0],[w+.016,0,0],r*.46,r*.46,steel,16,metal,0,true);
-  m.tube([-w-.022,0,0],[w+.022,0,0],r*.19,r*.19,bright,12,metal,0,true);
-  // 6 chrome lug nuts + center dust cap
-  for(let k=0;k<6;k++){
-    const a=k*TAU/6;
-    const uy=Math.cos(a)*r*.30,uz=Math.sin(a)*r*.30;
-    m.cyl(w+.022,uy,uz,.016,.024,iron,6,.014,metal);
-    m.cyl(-w-.022,uy,uz,.016,.024,iron,6,.014,metal);
+  const r=.38,w=.14;
+  // Rounded tire tread + shoulder bevels + subtle tread rib bands
+  m.tube([-w+.015,0,0],[w-.015,0,0],r,r,tire,28,rubber,0,true);
+  m.tube([-w-.006,0,0],[w+.006,0,0],r*.90,r*.90,0x24252a,24,rubber,0,true);
+  for(const tx of [-.06,0,.06]){
+    m.tube([tx-.010,0,0],[tx+.010,0,0],r+.003,r+.003,0x16171a,24,rubber,0,false);
+  }
+  // Deep-dished polished chrome rim lip + inner barrel + brake rotor & caliper
+  m.tube([-w-.012,0,0],[w+.012,0,0],r*.64,r*.64,bright,24,metal,0,true);
+  m.tube([-w-.015,0,0],[w+.015,0,0],r*.55,r*.55,0x2b2e33,20,metal,0,true);
+  m.tube([-.04,0,0],[.04,0,0],r*.45,r*.45,steel,18,metal,0,true);
+  m.box(0,.12,-.12,.09,.11,.08,ketchup,coat);
+  // 5 sculpted chrome spokes + center hub barrel on both wheel faces
+  for(const side of sides){
+    const fx=side*(w+.012);
+    m.tube([side*(w-.01),0,0],[side*(w+.024),0,0],r*.20,r*.18,bright,14,metal,0,true);
+    m.cyl(side*(w+.026),0,0,.042,.010,collar,12,.042,coat);
+    for(let k=0;k<5;k++){
+      const a=k*TAU/5;
+      const y0=Math.cos(a)*r*.16,z0=Math.sin(a)*r*.16;
+      const y1=Math.cos(a)*r*.57,z1=Math.sin(a)*r*.57;
+      m.tube([fx,y0,z0],[fx-side*.010,y1,z1],.028,.020,bright,6,metal,0,true);
+    }
+    for(let k=0;k<6;k++){
+      const a=k*TAU/6;
+      m.cyl(side*(w+.022),Math.cos(a)*r*.12,Math.sin(a)*r*.12,.013,.018,iron,6,.012,metal);
+    }
   }
   return m.mesh(mat,true);
 }
@@ -88,36 +103,135 @@ function captainsChair(m,sx,yBase,sz){
   m.box(sx-.15,yBase+.17,sz+.15,.038,.052,.022,bright,metal);
 }
 
-// Animated upward-swinging gullwing door on the right (+X) side (hinged at roof edge).
-function buildGullwingDoor(mat){
+function shiftPt(p,pivot){
+  return [p[0]-pivot[0],p[1]-pivot[1],p[2]-pivot[2]];
+}
+function insetPt(p,n,d,pivot){
+  return [p[0]-n[0]*d-pivot[0],p[1]-n[1]*d-pivot[1],p[2]-n[2]*d-pivot[2]];
+}
+function emitDoorPatch(m,ringData,cells,pivot,innerCol,thickness=.036){
+  if(!cells.length)return;
+  const set=new Set(cells.map(c=>`${c.i},${c.j}`));
+  const cIn=rgb(innerCol);
+  const cEdge=rgb(dark);
+  const emitQuad=(p0,p1,p2,p3,n0,n1,n2,n3,col,matId)=>{
+    const base=m.tile.length;
+    m.v(p0,n0,col,0,0,matId);
+    m.v(p1,n1,col,1,0,matId);
+    m.v(p2,n2,col,1,1,matId);
+    m.v(p3,n3,col,0,1,matId);
+    m.idx.push(base,base+1,base+2,base,base+2,base+3);
+  };
+  const emitEdgeWall=(pa,pb,na,nb)=>{
+    const oa=shiftPt(pa,pivot),ob=shiftPt(pb,pivot);
+    const ia=insetPt(pa,na,thickness,pivot),ib=insetPt(pb,nb,thickness,pivot);
+    const en=unit(cross([ob[0]-oa[0],ob[1]-oa[1],ob[2]-oa[2]],[ia[0]-oa[0],ia[1]-oa[1],ia[2]-oa[2]]));
+    emitQuad(oa,ob,ib,ia,en,en,en,en,cEdge,rubber);
+    // Sleek perimeter rubber weatherstrip bead along the outer shut-line
+    m.tube(oa,ob,.013,.013,dark,6,rubber);
+  };
+  for(const {i,j,col,matId} of cells){
+    const r0=ringData[i],r1=ringData[i+1];
+    const p0=r0.pts[j],p1=r0.pts[j+1],p2=r1.pts[j+1],p3=r1.pts[j];
+    const n0=r0.norms[j],n1=r0.norms[j+1],n2=r1.norms[j+1],n3=r1.norms[j];
+    // Outer skin (exact shared loft vertices -> 0.000 mm gap when closed!)
+    emitQuad(
+      shiftPt(p0,pivot),shiftPt(p1,pivot),shiftPt(p2,pivot),shiftPt(p3,pivot),
+      n0,n1,n2,n3,rgb(col),matId
+    );
+    // Inner upholstered door card (reversed winding, inset by thickness)
+    const inv=n=>[-n[0],-n[1],-n[2]];
+    emitQuad(
+      insetPt(p3,n3,thickness,pivot),insetPt(p2,n2,thickness,pivot),
+      insetPt(p1,n1,thickness,pivot),insetPt(p0,n0,thickness,pivot),
+      inv(n3),inv(n2),inv(n1),inv(n0),cIn,0
+    );
+    // Close all 4 exposed perimeter edges with solid thickness walls + weatherstrip
+    if(!set.has(`${i-1},${j}`))emitEdgeWall(p1,p0,n1,n0);
+    if(!set.has(`${i+1},${j}`))emitEdgeWall(p3,p2,n3,n2);
+    if(!set.has(`${i},${j-1}`))emitEdgeWall(p0,p3,n0,n3);
+    if(!set.has(`${i},${j+1}`))emitEdgeWall(p2,p1,n2,n1);
+  }
+}
+
+// Compute exact hinge pivot along the upper edge of the sausage doorway cutout.
+function computeDoorPivot(sausageLoft){
+  const {ringData,rings,segs}=sausageLoft;
+  let sx=0,sy=0,sz=0,count=0;
+  let minJ=Infinity;
+  const topCells=[];
+  for(let i=0;i<rings;i++){
+    const r0=ringData[i],r1=ringData[i+1];
+    const tMid=(r0.t+r1.t)*.5,zMid=(r0.p[2]+r1.p[2])*.5;
+    for(let j=0;j<segs;j++){
+      const aMid=((j+.5)/segs)*TAU;
+      if(classifySausageCell(tMid,aMid,zMid)!=='doorway')continue;
+      if(j<minJ){minJ=j;topCells.length=0}
+      if(j===minJ)topCells.push(i);
+    }
+  }
+  for(const i of topCells){
+    const p0=ringData[i].pts[minJ],p1=ringData[i+1].pts[minJ];
+    sx+=(p0[0]+p1[0])*.5;sy+=(p0[1]+p1[1])*.5;sz+=(p0[2]+p1[2])*.5;count++;
+  }
+  if(!count)return [.56,2.02,1.05];
+  return [sx/count,sy/count,sz/count];
+}
+
+// Animated upward-swinging gullwing door on the right (+X) side, lofted from
+// the exact shared sausage & bun cutout vertices for a watertight 0 mm shut-line.
+function buildGullwingDoor(mat,sausageLoft,bunLoft,pivot){
   const m=new Batch();
-  const steps=12,len=.68;
-  for(let k=0;k<steps;k++){
-    const a0=(k/steps)*1.18,a1=((k+1)/steps)*1.18;
-    const x0=Math.sin(a0)*.24,y0=-k*(.88/steps);
-    const x1=Math.sin(a1)*.24,y1=-(k+1)*(.88/steps);
-    const col=k<8?collar:bunGold;
-    m.quad([x0,y0,-len/2],[x0,y0,len/2],[x1,y1,len/2],[x1,y1,-len/2],col,coat);
-    m.quad([x1-.03,y1,-len/2],[x1-.03,y1,len/2],[x0-.03,y0,len/2],[x0-.03,y0,-len/2],mustardSeat);
+  const sCells=[],bCells=[];
+  {
+    const {ringData,rings,segs}=sausageLoft;
+    for(let i=0;i<rings;i++){
+      const r0=ringData[i],r1=ringData[i+1];
+      const tMid=(r0.t+r1.t)*.5,zMid=(r0.p[2]+r1.p[2])*.5;
+      for(let j=0;j<segs;j++){
+        const aMid=((j+.5)/segs)*TAU;
+        if(classifySausageCell(tMid,aMid,zMid)!=='doorway')continue;
+        // Preserve seamless yellow collar & crimson stripe across the closed door!
+        const col=tMid>=.70&&tMid<=.81?collar:(tMid>=.68&&tMid<.70)||(tMid>.81&&tMid<=.83)?stripe:sausage;
+        sCells.push({i,j,col,matId:coat});
+      }
+    }
   }
-  // Sculpted perimeter rubber seal & lower contoured bun door lip
-  for(const j of sides){
-    m.tube([0,0,j*len/2],[.24,-.88,j*len/2],.014,.014,dark,6,rubber);
+  {
+    const {ringData,rings,segs}=bunLoft;
+    for(let i=0;i<rings;i++){
+      const r0=ringData[i],r1=ringData[i+1];
+      const zMid=(r0.z+r1.z)*.5;
+      for(let j=0;j<segs;j++){
+        const aMid=((j+.5)/segs)*TAU;
+        if(!isBunDoorCell(zMid,aMid))continue;
+        bCells.push({i,j,col:bunGold,matId:coat});
+      }
+    }
   }
-  m.box(.24,-.98,0,.09,.36,len,bunGold,coat);
-  m.box(.30,-.86,0,.04,.07,.16,dark);
-  m.box(.32,-.86,0,.02,.03,.10,bright,metal);
-  // Twin hydraulic gas-strut arms
+  emitDoorPatch(m,sausageLoft.ringData,sCells,pivot,mustardSeat,.038);
+  emitDoorPatch(m,bunLoft.ringData,bCells,pivot,dark,.042);
+
+  // Recessed chrome exterior pull handle on the lower bun flank
+  const hx=.98-pivot[0],hy=.92-pivot[1],hz=1.05-pivot[2];
+  m.box(hx,hy,hz,.04,.075,.19,dark,rubber);
+  m.box(hx+.022,hy,hz,.022,.028,.13,bright,metal);
+  // Interior armrest pull bar + twin hydraulic gas-strut arms
+  m.box(hx-.07,hy+.26,hz,.04,.045,.26,ketchup);
   for(const j of sides){
-    m.tube([-.02,-.06,j*.28],[.16,-.44,j*.28],.012,.012,iron,6,metal);
+    m.tube([.02,-.06,j*.27],[.26,-.52,j*.27],.012,.012,iron,6,metal);
+    m.tube([.14,-.29,j*.27],[.26,-.52,j*.27],.008,.008,bright,6,metal);
   }
   return m.mesh(mat,true);
 }
 
-// High-resolution lofted aerodynamic golden-yellow bun lower hull.
-function addBunHull(m){
-  const rings=40,segs=32;
-  const pts=[],norms=[],cols=[],tiles=[];
+function isBunDoorCell(zMid,aMid){
+  return zMid>=DOOR_Z0&&zMid<=DOOR_Z1&&aMid>=.48&&aMid<=2.25;
+}
+
+// Compute high-resolution golden-yellow bun loft rings shared by hull & gullwing door.
+function computeBunRings(rings=52,segs=36){
+  const ringData=[];
   for(let i=0;i<=rings;i++){
     const t=i/rings;
     const z=mix(-2.62,2.58,t);
@@ -127,68 +241,113 @@ function addBunHull(m){
     const rx=.98*taper+.018;
     const ry=.37*taper+.018;
     const cy=.78+(t<.15?(.15-t)*.28:0)-(t>.88?(t-.88)*.12:0);
-    const ringPts=[],ringNorms=[];
+    const pts=[],norms=[];
     for(let j=0;j<=segs;j++){
       const a=j*TAU/segs;
       const ca=Math.cos(a),sa=Math.sin(a);
       const yScale=ca<0?.78:1.05;
-      ringPts.push([sa*rx,cy+ca*ry*yScale,z]);
-      ringNorms.push(unit([sa/(rx+.05),ca/(ry*yScale+.05),t<.12?-.55:t>.88?.55:0]));
+      pts.push([sa*rx,cy+ca*ry*yScale,z]);
+      norms.push(unit([sa/(rx+.05),ca/(ry*yScale+.05),t<.12?-.55:t>.88?.55:0]));
     }
-    pts.push(ringPts);norms.push(ringNorms);
-    cols.push(rgb(t<.14?bunLight:bunGold));
-    tiles.push(coat);
+    ringData.push({t,z,rx,ry,cy,pts,norms});
   }
-  const base=m.tile.length;
-  for(let i=0;i<=rings;i++){
-    for(let j=0;j<=segs;j++){
-      m.v(pts[i][j],norms[i][j],cols[i],j/segs,i/rings,tiles[i]);
-    }
-  }
-  const stride=segs+1;
+  return {ringData,rings,segs};
+}
+
+// High-resolution lofted aerodynamic golden-yellow bun lower hull + bumpers, lights, arches & exhaust.
+function addBunHull(m,{ringData,rings,segs}){
   for(let i=0;i<rings;i++){
-    const tMid=(i+.5)/rings;
+    const r0=ringData[i],r1=ringData[i+1];
+    const tMid=(r0.t+r1.t)*.5,zMid=(r0.z+r1.z)*.5;
     for(let j=0;j<segs;j++){
       const aMid=((j+.5)/segs)*TAU;
-      // Right-side stepwell recess for gullwing door
-      if(tMid>=.64&&tMid<=.77&&aMid>=.55&&aMid<=2.15)continue;
-      const a=base+i*stride+j,b=a+1,c=a+stride,d=c+1;
-      m.idx.push(a,b,d,a,d,c);
+      if(isBunDoorCell(zMid,aMid))continue;
+      // Subtle toasted-bun top crease shading & bright brioche nose highlight
+      const ca=Math.cos(aMid);
+      const hex=tMid<.14?bunLight:ca>.65?bunToast:bunGold;
+      const c=rgb(hex);
+      const base=m.tile.length;
+      m.v(r0.pts[j],r0.norms[j],c,j/segs,r0.t,coat);
+      m.v(r0.pts[j+1],r0.norms[j+1],c,(j+1)/segs,r0.t,coat);
+      m.v(r1.pts[j+1],r1.norms[j+1],c,(j+1)/segs,r1.t,coat);
+      m.v(r1.pts[j],r1.norms[j],c,j/segs,r1.t,coat);
+      m.idx.push(base,base+1,base+2,base,base+2,base+3);
     }
   }
 
-  // Diamond-plate aluminum stepwell & dark jamb frame inside doorway (+X)
-  m.box(.68,.64,1.08,.52,.06,.66,bright,metal);
-  m.box(.54,.84,1.08,.36,.06,.66,ketchup);
-  for(const j of sides){
-    m.box(.74,1.16,1.08+j*.34,.06,1.05,.05,dark);
+  // Diamond-plate aluminum stepwell, ribbed rubber tread & sealed dark door jamb (+X)
+  m.box(.68,.62,1.05,.54,.06,.66,bright,metal);
+  for(let k=0;k<4;k++){
+    m.box(.74+k*.05,.655,1.05,.022,.012,.58,dark,rubber);
+  }
+  m.box(.54,.84,1.05,.38,.06,.66,ketchup);
+  for(const dz of [DOOR_Z0,DOOR_Z1]){
+    m.box(.72,1.22,dz,.10,1.28,.045,dark,rubber);
   }
 
-  // Smiling recessed front grille with chrome slats, chin spoiler & swept headlights
-  m.box(0,.56,-2.42,.74,.14,.14,dark);
-  for(const gy of [.52,.56,.60]){
-    m.box(0,gy,-2.48,.66,.016,.04,bright,metal);
+  // Sculpted chrome front bumper with black rubber overriders & chin valance
+  m.tube([-.66,.47,-2.48],[.66,.47,-2.48],.042,.042,bright,10,metal,0,true);
+  m.tube([-.66,.47,-2.48],[-.82,.49,-2.22],.038,.032,bright,8,metal,0,true);
+  m.tube([ .66,.47,-2.48],[ .82,.49,-2.22],.038,.032,bright,8,metal,0,true);
+  for(const j of sides){
+    m.box(j*.34,.48,-2.52,.06,.11,.05,dark,rubber);
+  }
+  m.box(0,.42,-2.44,.54,.07,.06,dark,rubber);
+  // Blank front license-plate frame (no real plate numbers)
+  m.box(0,.48,-2.525,.28,.13,.02,bright,metal);
+  m.box(0,.48,-2.536,.24,.10,.01,0xf3efe4);
+
+  // Smiling recessed front grille with 5 horizontal chrome slats & swept projector headlights
+  m.box(0,.60,-2.42,.76,.16,.14,dark);
+  for(const gy of [.54,.57,.60,.63,.66]){
+    m.box(0,gy,-2.485,.68,.013,.035,bright,metal);
   }
   for(const j of sides){
-    // Multi-element swept headlights (dark bezel + bright lens)
-    m.tube([j*.56,.74,-2.35],[j*.79,.73,-2.10],.082,.072,dark,10,rubber,0,true);
-    m.tube([j*.58,.74,-2.36],[j*.77,.73,-2.13],.065,.056,0xfff6d4,12,glow,0,true);
-    m.box(j*.66,.61,-2.36,.16,.042,.08,0xff9914,glow);
-    m.box(j*.96,.68,-1.68,.035,.038,.14,0xff9914,glow);
-    // Rear glowing crimson taillights & chrome trim bezel
-    m.box(j*.56,.78,2.45,.26,.11,.08,dark);
-    m.box(j*.56,.78,2.47,.22,.08,.06,0xff241c,glow);
-    m.box(j*.56,.67,2.46,.18,.055,.07,0xffa018,glow);
+    // Multi-element swept headlights (dark housing + chrome bezel + bright projector lens)
+    m.tube([j*.56,.75,-2.35],[j*.80,.74,-2.09],.085,.074,dark,12,rubber,0,true);
+    m.tube([j*.57,.75,-2.36],[j*.78,.74,-2.12],.072,.062,bright,12,metal,0,true);
+    m.tube([j*.58,.75,-2.37],[j*.77,.74,-2.13],.060,.052,0xfff6d4,12,glow,0,true);
+    m.box(j*.66,.61,-2.36,.17,.044,.08,amber,glow);
+    m.box(j*.96,.68,-1.68,.035,.038,.15,amber,glow);
+    m.box(j*.96,.68,1.76,.035,.038,.15,0xff241c,glow);
+    // Rear glowing multi-element taillight pods (crimson brake + amber turn + white reverse)
+    m.box(j*.56,.78,2.45,.28,.12,.08,dark);
+    m.box(j*.56,.78,2.465,.26,.105,.05,bright,metal);
+    m.box(j*.58,.79,2.48,.19,.075,.04,0xff241c,glow);
+    m.box(j*.45,.79,2.48,.055,.075,.04,0xf4f8ff,glow);
+    m.box(j*.56,.67,2.46,.20,.052,.07,amber,glow);
   }
-  // Underbody chassis rail & sculpted wheel-arch wells
+  // Sculpted rear chrome bumper + twin stainless-steel exhaust tips
+  m.tube([-.66,.49,2.46],[.66,.49,2.46],.042,.042,bright,10,metal,0,true);
+  m.tube([-.66,.49,2.46],[-.82,.51,2.20],.038,.032,bright,8,metal,0,true);
+  m.tube([ .66,.49,2.46],[ .82,.51,2.20],.038,.032,bright,8,metal,0,true);
+  for(const j of [-.24,.24]){
+    m.tube([j,.34,2.10],[j,.34,2.46],.034,.038,bright,10,metal,0,false);
+    m.tube([j,.34,2.43],[j,.34,2.47],.026,.026,dark,8);
+  }
+  // Chrome beltline molding along the flanks + subtle fuel-filler cap
+  m.tube([-.95,.96,-1.85],[-.95,.96,1.85],.014,.014,bright,6,metal,0,true);
+  m.tube([ .95,.96,-1.85],[ .95,.96,DOOR_Z0-.02],.014,.014,bright,6,metal,0,true);
+  m.tube([ .95,.96,DOOR_Z1+.02],[ .95,.96,1.85],.014,.014,bright,6,metal,0,true);
+  m.cyl(-.96,.84,.46,.055,.018,bright,12,.055,metal);
+
+  // Underbody chassis rail & sculpted rubber + chrome wheel-arch fender flares
   m.box(0,.42,0,1.28,.16,3.4,dark);
   for(const j of sides)for(const wz of [-1.22,1.28]){
     m.box(j*.78,.56,wz,.22,.42,.92,dark);
+    const archSegs=12,archR=.47;
+    for(let k=0;k<archSegs;k++){
+      const a0=Math.PI*(k/archSegs),a1=Math.PI*((k+1)/archSegs);
+      const y0=.38+Math.sin(a0)*archR,z0=wz-Math.cos(a0)*archR;
+      const y1=.38+Math.sin(a1)*archR,z1=wz-Math.cos(a1)*archR;
+      m.tube([j*.95,y0,z0],[j*.95,y1,z1],.028,.028,dark,6,rubber);
+      m.tube([j*.97,y0,z0],[j*.97,y1,z1],.011,.011,bright,6,metal);
+    }
   }
 }
 
-// Compute high-resolution sausage loft rings shared by shell & windshield glass.
-function computeSausageRings(rings=52,segs=38){
+// Compute high-resolution sausage loft rings shared by shell, windshield & gullwing door.
+function computeSausageRings(rings=64,segs=44){
   function spine(t){
     const z=mix(-2.18,3.05,t);
     const frontLift=Math.max(0,.34-t)/.34;
@@ -231,17 +390,17 @@ function computeSausageRings(rings=52,segs=38){
   return {ringData,rings,segs};
 }
 
-function classifySausageCell(tMid,aMid){
+function classifySausageCell(tMid,aMid,zMid=mix(-2.18,3.05,tMid)){
   let ang=aMid;
   if(ang>Math.PI)ang-=TAU;
   const absA=Math.abs(ang);
   if(tMid<=.24&&absA<=1.42)return 'windshield';
-  if(tMid>=.57&&tMid<=.69&&ang>=.38&&ang<=2.15)return 'doorway';
+  if(zMid>=DOOR_Z0&&zMid<=DOOR_Z1&&ang>=.36&&ang<=2.18)return 'doorway';
   if(absA>=.48&&absA<=1.36){
-    if((tMid>=.26&&tMid<=.36)||(tMid>=.385&&tMid<=.48)||(tMid>=.505&&tMid<=.565)){
+    if((tMid>=.26&&tMid<=.36)||(tMid>=.385&&tMid<=.48)||(tMid>=.505&&tMid<=.55)){
       return 'window';
     }
-    if(tMid>=.245&&tMid<=.575&&absA>=.42&&absA<=1.42)return 'trim';
+    if(tMid>=.245&&tMid<=.565&&absA>=.42&&absA<=1.42)return 'trim';
   }
   if(tMid>=.70&&tMid<=.81)return 'collar';
   if((tMid>=.68&&tMid<.70)||(tMid>.81&&tMid<=.83))return 'stripe';
@@ -252,12 +411,13 @@ function classifySausageCell(tMid,aMid){
 function addSausageExterior(m,{ringData,rings,segs}){
   for(let i=0;i<rings;i++){
     const r0=ringData[i],r1=ringData[i+1];
-    const tMid=(r0.t+r1.t)*.5;
+    const tMid=(r0.t+r1.t)*.5,zMid=(r0.p[2]+r1.p[2])*.5;
     for(let j=0;j<segs;j++){
       const aMid=((j+.5)/segs)*TAU;
-      const kind=classifySausageCell(tMid,aMid);
+      const kind=classifySausageCell(tMid,aMid,zMid);
       if(kind==='windshield'||kind==='doorway')continue;
-      let col=sausage,matId=coat;
+      const ca=Math.cos(aMid);
+      let col=ca<-.45?sausageDark:sausage,matId=coat;
       if(kind==='window'){col=glass;matId=pane}
       else if(kind==='trim'){col=dark;matId=rubber}
       else if(kind==='collar'){col=collar;matId=coat}
@@ -287,21 +447,30 @@ function addSausageExterior(m,{ringData,rings,segs}){
       m.tube(ringData[i].pts[jIdx],ringData[i+1].pts[jIdx],.020,.020,dark,6,rubber);
     }
   }
-  // Sculpted twin wiper arms & rubber blades resting on the curved glass
+  // Sculpted twin wiper arms, pivot hubs & rubber blades resting on the curved glass
   for(const j of [-.32,.20]){
+    m.cyl(j,1.40,-2.09,.018,.022,dark,8,.018,rubber);
     m.tube([j,1.40,-2.10],[j+.06,1.48,-2.12],.010,.010,dark,6);
     m.tube([j+.04,1.46,-2.12],[j+.28,1.66,-2.06],.011,.011,dark,6,rubber);
   }
-  // Aerodynamic tall side wing mirrors with reflective mirror glass
+  // Aerodynamic dual-arm side wing mirrors with reflective mirror glass & amber turn strips
   for(const j of sides){
-    m.tube([j*.77,1.44,-1.18],[j*.96,1.47,-1.24],.016,.016,dark,6);
-    m.box(j*.98,1.60,-1.25,.05,.29,.14,dark);
-    m.box(j*.98,1.60,-1.18,.04,.24,.02,0x89a9bf,pane);
+    m.tube([j*.77,1.44,-1.18],[j*.96,1.48,-1.24],.015,.015,dark,6);
+    m.tube([j*.76,1.64,-1.16],[j*.96,1.68,-1.24],.013,.013,dark,6);
+    m.box(j*.98,1.59,-1.25,.055,.30,.14,dark,coat);
+    m.box(j*1.01,1.59,-1.26,.014,.04,.10,amber,glow);
+    m.box(j*.98,1.59,-1.175,.042,.25,.02,0x89a9bf,pane);
   }
-  // Subtle dual chrome horn trumpets tucked at the upper windshield brow
+  // Twin chrome roof-brow air horns + 5 amber cab clearance marker lights
   for(const j of sides){
-    m.tube([j*.16,2.10,-.92],[j*.20,2.12,-1.14],.025,.065,bright,10,metal,0,false);
+    m.tube([j*.16,2.11,-.92],[j*.20,2.13,-1.14],.024,.065,bright,10,metal,0,false);
   }
+  for(const mx of [-.34,-.17,0,.17,.34]){
+    m.box(mx,2.15,-.98,.055,.022,.038,amber,glow);
+  }
+  // High-mount third brake light on the upper rear sausage tail
+  m.box(0,2.34,2.62,.28,.052,.05,dark);
+  m.box(0,2.34,2.64,.24,.034,.025,0xff241c,glow);
 }
 
 // Translucent curved panoramic bubble windshield glass with subtle blue upper sun-strip!
@@ -437,8 +606,9 @@ export class HotdogVehicle{
     this.group.visible=true;
 
     const loft=computeSausageRings();
+    const bunLoft=computeBunRings();
     const extBatch=new Batch();
-    addBunHull(extBatch);
+    addBunHull(extBatch,bunLoft);
     addSausageExterior(extBatch,loft);
     this.body=extBatch.mesh(this.mat,true);
     this.windshield=buildWindshield(loft);
@@ -457,9 +627,10 @@ export class HotdogVehicle{
     });
     this.driver=this.riders[0];
 
+    const doorPivotPos=computeDoorPivot(loft);
     this.doorPivot=new T.Group();
-    this.doorPivot.position.set(.56,2.02,1.08);
-    this.doorPivot.add(buildGullwingDoor(this.mat));
+    this.doorPivot.position.set(...doorPivotPos);
+    this.doorPivot.add(buildGullwingDoor(this.mat,loft,bunLoft,doorPivotPos));
     this.group.add(this.doorPivot);
     this.doorOpen=false;
     this.doorAngle=0;
@@ -583,6 +754,9 @@ export class HotdogVehicle{
   near(state,radius=4.8){
     return this.nearRole(state,radius)==='driver';
   }
+  canBoard(state,radius=4.8){
+    return this.doorOpen?this.nearRole(state,radius):null;
+  }
   nextPassengerSeat(){
     return Math.min(HOTDOG_SEATS.length-1,1+this.passengerIds.length);
   }
@@ -591,6 +765,7 @@ export class HotdogVehicle{
     const inHotdog=s.mode==='hotdog';
     const driving=inHotdog&&(player.hotdogSeat||0)===0;
     const riding=inHotdog&&(player.hotdogSeat||0)>0;
+    player.hotdogDoorOpen=!!this.doorOpen;
 
     if(driving){
       this.occupiedBy='local';

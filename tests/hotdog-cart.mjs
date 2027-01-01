@@ -7,6 +7,7 @@ import {Campus} from '../src/geo.js';
 import {FriendMotion} from '../src/room-motion.js';
 import {Player} from '../src/player.js';
 import {HotdogVehicle,HOTDOG_IDLE_RETURN_MS,HOTDOG_SEATS} from '../src/hotdog-vehicle.js';
+import {DANCES,HIDDEN_DANCES,danceBeat,dancePose} from '../src/room-dance.js';
 import {HOTDOG_AUDIO_RANGE,HOTDOG_SPAWN,hotdogMix,synthesizeJingle,synthesizeHorn} from '../src/hotdog-audio.js';
 import {origin as fuguOrigin} from '../src/fugu-plan.js';
 import {MODES,WIRE_MODES,sample,validSample,pose} from '../src/room-wire.js';
@@ -80,9 +81,11 @@ assert.equal(truck.nearRole({x:510,z:280,mode:'walk'}),'passenger','Walkers near
 assert.equal(truck.pose.x,510);
 assert.equal(HOTDOG_SEATS.length,6,'Expected 6 captain chairs (driver + 5 passengers)');
 
-// Gullwing door toggles open/closed via Z key.
+// Gullwing door toggles open/closed via Z key and gates boarding.
 assert.equal(truck.doorOpen,false);
+assert.equal(truck.canBoard({x:510,z:280,mode:'walk'}),null,'Cannot board while gullwing door is closed');
 assert.equal(truck.toggleDoor(),true);
+assert.equal(truck.canBoard({x:510,z:280,mode:'walk'}),'passenger','Can board once gullwing door is open');
 assert.equal(truck.toggleDoor(),false);
 
 // When remote driver exits, truck remains parked at server coordinates and becomes boardable.
@@ -125,6 +128,28 @@ player.keys.add('KeyW');
 player.keys.add('Space');
 for(let i=0;i<20;i++)player.tick(.05);
 assert(player.hotdogTravel>1,'Expected hot dog truck to drive forward smoothly');
+
+// Driving with gullwing door open is capped to slow crawl speed (~3.6 m/s).
+{
+  const sOpen={x:HOTDOG_SPAWN.x,z:HOTDOG_SPAWN.z,yaw:HOTDOG_SPAWN.yaw,pitch:-6,foot:spawnY,mode:'hotdog',speed:0};
+  const pOpen=new Player(world,sOpen,{step(){}},()=>{});
+  truck.doorOpen=true;
+  truck.update(pOpen,.016,false);
+  assert.equal(pOpen.hotdogDoorOpen,true,'HotdogVehicle syncs open door state to player');
+  pOpen.keys.add('KeyW');
+  pOpen.keys.add('ShiftLeft');
+  for(let i=0;i<40;i++)pOpen.tick(.05);
+  assert(pOpen.forward<=3.65,'Open-door driving speed must stay capped to slow crawl, got '+pOpen.forward);
+  truck.doorOpen=false;
+  truck.update(pOpen,.016,false);
+  assert.equal(pOpen.hotdogDoorOpen,false);
+}
+
+// Hidden "jntm" dance gesture is hidden from public DANCES menu but accepted by danceBeat.
+assert(!DANCES.some(d=>d.kind==='jntm'),'jntm dance must remain hidden from public Gestures menu');
+assert(HIDDEN_DANCES.includes('jntm'),'jntm registered in HIDDEN_DANCES');
+assert(danceBeat({kind:'jntm',started:100},true,false,600,false)>0,'danceBeat accepts hidden jntm dance');
+assert.equal(typeof dancePose,'function');
 
 // Chase camera pulls in immediately at walls and eases back out without >2.5 m snaps.
 {

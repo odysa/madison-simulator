@@ -9,6 +9,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 
 ### Added
 - `CHANGELOG.md` and coding-agent self-update instructions in `AGENTS.md`.
+- **Hot Dog Mobile refinement & hidden horn dance:** Sealed the gullwing door seam with shared-loft geometry, upgraded exterior detail (chrome bumpers, 5-spoke rims with brake rotors/calipers, wheel-arch flares, dual exhaust, clearance lights), gated boarding on the gullwing door being open with a slow open-door driving speed cap, added a context-sensitive Door button for mobile & desktop, and added a hidden `jntm` dance gesture triggered on campus NPCs within 50 m when honking the Hot Dog Mobile horn.
 
 ## 2027-01-01
 

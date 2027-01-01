@@ -6,11 +6,13 @@ import {Batch,rgb} from './mesh.js';
 // Keep at most 3.5 MiB of idle pages, independent of the largest block.
 const stride=28,page=1024,pool=[];
 const failed=new WeakSet();
+export function staticBatch(wasm){
+  return wasm?.panel_input&&!failed.has(wasm)?new Panels(wasm):new Batch()
+}
 export function facadeBatch(items,world,lod,wasm,building){
-  const use=wasm?.panel_input&&!failed.has(wasm);
-  const batch=use?new Panels(wasm):new Batch();
+  const batch=staticBatch(wasm);
   for(const b of items)building(batch,b,world,lod);
-  return use?batch.finish():batch
+  return batch.finish?.()??batch
 }
 
 // Some landmarks edit existing vertices (flags, roofs, glazing). Switch to
@@ -36,12 +38,14 @@ class Panels extends Batch{
   tagWindows(attributes){
     for(const [fn,end] of this.windows??[])fn(attributes,end)
   }
-  begin(n,c,u,v){
-    if(this.used===stride*page){
+  begin(n,c,u,v,vertices=4){
+    if(this.used===stride*page||this.vertices+vertices>page*4){
+      if(this.data)this.data.used=this.used;
       this.data=pool.pop()??new Float64Array(page*stride);
       this.pages.push(this.data);
-      this.used=0
+      this.used=0;this.vertices=0
     }
+    this.vertices+=vertices;
     const i=this.used;
     const d=this.data;
     d[i]=this.x;d[i+1]=this.y;d[i+2]=this.z;d[i+3]=this.cos;d[i+4]=this.sin;
@@ -52,7 +56,7 @@ class Panels extends Batch{
     return i
   }
   v(p,n,k,u,v,tile){
-    const i=this.begin(n,k,u,v),d=this.data;
+    const i=this.begin(n,k,u,v,1),d=this.data;
     d[i+5]=1;
     d[i+16]=p[0];d[i+17]=p[1];d[i+18]=p[2];
     this.tile.push(tile)
@@ -70,6 +74,62 @@ class Panels extends Batch{
     this.idx.push(j,j+1,j+2,j,j+2,j+3);
     return this
   }
+  // Keep the editable material and index arrays. The trigonometry,
+  // silhouette, normal and transformed position streams are expanded in Rust.
+  tube(a,b,r,s,color,segments=7,tile=0,len=0,caps=false){
+    const amount=2*(segments+1)+(caps?segments*((r>0)+(s>0)):0);
+    if(!Number.isSafeInteger(segments)||segments<1||amount>page*4)
+      return super.tube(a,b,r,s,color,segments,tile,len,caps);
+    const i=this.begin(null,rgb(color),segments,len||1,amount),d=this.data;
+    d[i+5]=5;d[i+16]=a[0];d[i+17]=a[1];d[i+18]=a[2];
+    d[i+19]=b[0];d[i+20]=b[1];d[i+21]=b[2];d[i+22]=r;d[i+23]=s;d[i+24]=caps?1:0;
+    const start=this.tile.length;
+    for(let i=0;i<=segments;i++){
+      this.tile.push(tile,tile);
+      if(i){
+        const j=start+2*i;
+        this.idx.push(j-2,j,j+1,j-2,j+1,j-1)
+      }
+    }
+    if(caps)for(let top=0;top<2;top++){
+      if((top?s:r)<=0)continue;
+      const base=this.tile.length;
+      for(let k=0;k<segments;k++){
+        this.tile.push(tile);
+        if(k>1)this.idx.push(base,top?base+k-1:base+k,top?base+k:base+k-1)
+      }
+    }
+    return this
+  }
+  grid(sides,steps,tile){
+    const start=this.tile.length;
+    for(let j=0;j<=steps;j++)for(let i=0;i<=sides;i++){
+      this.tile.push(tile);
+      if(i&&j){
+        const k=start+j*(sides+1)+i;
+        this.idx.push(k-sides-2,k-1,k,k-sides-2,k,k-sides-1)
+      }
+    }
+    return this
+  }
+  oval(x,y,z,a,b,r,color,sides=10,rings=6,mat=0,portion=1){
+    const count=(sides+1)*(rings+1);
+    if(!Number.isInteger(rings)||!Number.isInteger(sides)||sides<1||rings<1||count>page*4||!a||!b||!r)
+      return super.oval(x,y,z,a,b,r,color,sides,rings,mat,portion);
+    const i=this.begin(null,rgb(color),sides,rings,count),d=this.data;
+    d[i+5]=6;d[i+16]=x;d[i+17]=y;d[i+18]=z;
+    d[i+19]=a;d[i+20]=b;d[i+21]=r;d[i+22]=portion;
+    return this.grid(sides,rings,mat)
+  }
+  ring(x,y,z,r,thick,color,steps=22,sides=5,plane='xy',a=0,b=Math.PI*2){
+    const count=(sides+1)*(steps+1);
+    if(!Number.isInteger(steps)||!Number.isInteger(sides)||sides<1||steps<1||count>page*4)
+      return super.ring(x,y,z,r,thick,color,steps,sides,plane,a,b);
+    const i=this.begin(null,rgb(color),sides,steps,count),d=this.data;
+    d[i+5]=7;d[i+16]=x;d[i+17]=y;d[i+18]=z;
+    d[i+19]=r;d[i+20]=thick;d[i+21]=a;d[i+22]=b;d[i+23]=plane==='xy'?0:plane==='zy'?1:2;
+    return this.grid(sides,steps,0)
+  }
   expand(wasm){
     const {pages,used,tile,idx,wallTargets}=this;
     const ptrWalls=wasm.panel_walls(wallTargets?.length??0);
@@ -84,7 +144,7 @@ class Panels extends Batch{
     const uv=new Float32Array(tile.length*2),col=new Float32Array(pos.length);
     let n=0;
     for(const d of pages){
-      const end=d===this.data?used:d.length;
+      const end=d===this.data?used:d.used;
       scratch.set(d.subarray(0,end));
       const layout=wasm.panel_expand(end/stride);
       const [k,p,t,u,c,w]=new Uint32Array(memory,layout,6);
@@ -118,12 +178,15 @@ class Panels extends Batch{
   restore(){
     const m=new Batch();
     for(const d of this.pages){
-      const end=d===this.data?this.used:d.length;
+      const end=d===this.data?this.used:d.used;
       const vec=i=>[d[i],d[i+1],d[i+2]];
       for(let i=0;i<end;i+=stride){
         m.x=d[i];m.y=d[i+1];m.z=d[i+2];m.cos=d[i+3];m.sin=d[i+4];
         const mode=d[i+5],c=vec(i+6),n=mode?vec(i+9):null;
         if(mode===1)m.v(vec(i+16),n,c,d[i+12],d[i+13],0);
+        else if(mode===5)m.tube(vec(i+16),vec(i+19),d[i+22],d[i+23],c,d[i+12],0,d[i+13],d[i+24]);
+        else if(mode===6)m.oval(...vec(i+16),...vec(i+19),c,d[i+12],d[i+13],0,d[i+22]);
+        else if(mode===7)m.ring(...vec(i+16),d[i+19],d[i+20],c,d[i+13],d[i+12],['xy','zy','xz'][d[i+23]],d[i+21],d[i+22]);
         else m.quad(vec(i+16),vec(i+19),vec(i+22),vec(i+25),
           c,0,d[i+14],d[i+15],d[i+12],d[i+13],n)
       }
@@ -133,7 +196,7 @@ class Panels extends Batch{
       delete this[key];
       this[key]=m[key]
     }
-    this.v=m.v;this.quad=m.quad;this.wasm=null;
+    this.v=m.v;this.quad=m.quad;this.tube=m.tube;this.oval=m.oval;this.ring=m.ring;this.wasm=null;
     this.deferWindows=null;
     this.tagWindows(this)
   }

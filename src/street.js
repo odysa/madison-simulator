@@ -1,3 +1,5 @@
+import {staticBatch} from './panel-batch.js';
+import {nativeKernels} from './walk-bridge.js';
 import * as T from 'three';
 import {musicSeats,musicSeat} from './hamel-seats.js';
 import {courtArt,courtProps} from './union-court-art.js';
@@ -325,8 +327,8 @@ function lots(w,tiles){
     }
   }
 }
-function renderProps(group,surface,lod,world,small){
-  const m=new Batch();
+export function renderProps(group,surface,lod,world,small,wasm=nativeKernels('props')){
+  const m=staticBatch(wasm);
   let glass,panes,wire;
   for(const o of group){
     m.at(o.x,o.y,o.z,o.a);
@@ -369,7 +371,7 @@ function renderProps(group,surface,lod,world,small){
     }
   }
   if(!m.idx.length)return null;
-  const obj=m.mesh(surface,lod<2);
+  const obj=(m.finish?.()??m).mesh(surface,lod<2);
   if(glass)attachPane(obj,glass);
   if(wire)attachPane(obj,fieldWire(wire));
   if(panes){

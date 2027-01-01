@@ -1,0 +1,54 @@
+import {readFileSync} from 'node:fs';
+import {gunzipSync} from 'node:zlib';
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import {Campus} from '../src/geo.js';
+import {Street,renderProps} from '../src/street.js';
+import {staticBatch} from '../src/panel-batch.js';
+import {pavement,nativeKernels} from '../src/walk-bridge.js';
+const read=id=>gunzipSync(readFileSync(new URL('../public/world/'+id+'.gz',import.meta.url)));
+const h=read('height'),world=new Campus(JSON.parse(read('campus')),new Int16Array(h.buffer,h.byteOffset,h.length/2));
+assert(await pavement().ready);
+const api=nativeKernels('props');
+let calls=0,vertices=0,meshes=0;
+const wasm={...api,panel_expand(n){calls++;return api.panel_expand(n)}};
+function same(a,b,label){
+  assert.equal(!!a,!!b,label);
+  if(!a)return;
+  const attrs=g=>[g.index,...Object.values(g.attributes)];
+  assert.deepEqual(a.boundingSphere,b.boundingSphere,label);
+  for(const [j,x] of attrs(a).entries()){
+    const y=attrs(b)[j],bytes=v=>Buffer.from(v.buffer,v.byteOffset,v.byteLength);
+    assert.equal(x.array.constructor,y.array.constructor);
+    if(!bytes(x.array).equals(bytes(y.array)))throw Error(label+' stream '+j);
+  }
+  meshes++;vertices+=a.attributes.position.count
+}
+function shapes(api,edit){
+  const m=staticBatch(api);
+  for(let i=0;i<100;i++){
+    m.at(i,-1,4,-i*.125);
+    m.tube([1,2,-3],[2,4,6],1,i%3?0:1,0x776633,7,11,1.7,true);
+    m.cyl(0,2,4,.12,7,0x067728);
+    m.ring(1,2,0,.4,.025,0xff7744,22,5,['xy','xz','zy'][i%3],-1,2.7);
+    m.oval(.1,2,.32,.8,.9,.27,0xffffff,10,5,21,.725);
+    if(edit&&i===51)m.pos[3]+=.05;
+  }
+  return (m.finish?.()??m).geometry()
+}
+for(const edit of [false,true]){
+  const ref=shapes(null,edit);
+  same(ref,shapes(wasm,edit),'solids');
+  same(ref,shapes({...api,panel_expand(){throw Error('trap')}},edit),'replay')
+}
+const street=new Street(new T.Scene(),world,{u:{time:{value:35}}});
+const cells=[...street.tiles.cells.values()];
+const groups=process.argv.includes('--full')?cells:cells.filter((_,i)=>i%23===0);
+for(const lod of [0,1,2])for(const items of groups){
+  const build=api=>renderProps(items,street.surface,lod,world,true,api);
+  const a=build(null),b=build(wasm);
+  same(a?.geometry,b?.geometry,items[0].kind+' '+lod);
+  a?.geometry.dispose();b?.geometry.dispose()
+}
+assert(calls>groups.length/2);
+console.log({cells:groups.length,calls,meshes,vertices});

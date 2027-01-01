@@ -348,6 +348,36 @@ try{
         run(name,()=>create(null),()=>create(wasm),{bytes:a.byteLength})
       }
     }
+    if(include('curbs')){
+      const {buildRoadside,Roadside}=await import('/src/roadside.js');
+      const light={solid:new T.MeshBasicMaterial(),u:{}},world=await readCampus();
+      const roads=new Roadside(new T.Scene(),world,light);
+      const cells=[[-1056,-128],[-1024,-96],[-320,512],[192,192],[0,448]];
+      for(const z of [224,256,480,512,544]){
+        for(let x=-192;x<=128;x+=32)cells.push([x,z]);
+        for(let x=512;x<=768;x+=32)cells.push([x,z]);
+      }
+      for(const fine of [false,true]){
+        const build=(x,z,api)=>buildRoadside(world,light,x,z,fine,roads.bars,roads.street,api);
+        let traces=0,vertices=0;
+        const check={...wasm,curb_trace(...args){traces++;return wasm.curb_trace(...args)}};
+        for(const [x,z] of cells){
+          const a=build(x,z,null),b=build(x,z,check);
+          if(!a&&!b)continue;
+          if(!a||!b||a.children.length!==b.children.length)throw Error('Curb mesh count mismatch');
+          for(const [i,m] of [a,...a.children].entries()){
+            const g=m.geometry,h=[b,...b.children][i].geometry;
+            vertices+=g.attributes.position.count;
+            equal(g.index.array,h.index.array,'curb index');
+            for(const [name,attr] of Object.entries(g.attributes))equal(attr.array,h.attributes[name].array,'curb '+name);
+          }
+          release(a);release(b)
+        }
+        if(!traces)throw Error('Curb kernel unavailable');
+        const batch=api=>{for(const [x,z] of cells){const mesh=build(x,z,api);if(mesh)release(mesh)}};
+        run(fine?'curbs-near':'curbs-far',()=>batch(null),()=>batch(wasm),{cells:cells.length,traces,vertices})
+      }
+    }
     if(include('indoor')){
       const {indoorBatch}=await import('/src/indoor-kernel.js');
       const {Workshop}=await import('/src/rathskeller-frame.js');

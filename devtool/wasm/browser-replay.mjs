@@ -137,7 +137,7 @@ try{
         const {terrainGeometry,steps,scales}=await import('/src/terrain-geometry.js');
         const {terrainMorph}=await import('/src/terrain-lod.js');
         const {localTerrain}=await import('/src/terrain-sample.js');
-        const cells=[[256,256],[384,256],[640,384],[128,128],[-128,128],[-512,128],[-768,256],[-2048,256]];
+        const cells=[[256,256],[384,256],[512,384],[128,128],[-128,128],[-512,128],[-768,256],[-2048,256]];
         const pairs=[];
         for(const [lod,step] of steps.entries()){
           const make=api=>cells.map(([x,z])=>{

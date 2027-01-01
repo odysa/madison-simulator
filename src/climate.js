@@ -3,7 +3,7 @@ import {madisonDate,madisonParts,sunAt,sunTimes,later} from './madison-time.js';
 import {SEASONS,seasonOf,snowCover} from './seasons.js';
 
 export const ENABLE_SEASON_WEATHER=false;
-export const DEFAULT_CLIMATE={season:'fall',weather:'clear',time:'morning'};
+export const DEFAULT_CLIMATE={season:'fall',weather:'clear',time:'auto'};
 export const WEATHERS={
   clear:{label:'Clear',cloud:0,fog:0,wet:0,wind:1},
   cloudy:{label:'Cloudy',cloud:.92,fog:.0002,wet:0,wind:.91},

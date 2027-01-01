@@ -1,0 +1,257 @@
+/* The dialog is transparent. BadmintonView draws the hall on the campus canvas
+   behind it. */
+body:has(#badminton[open]) :is(#hud,#tools,#toast){visibility:hidden}
+#badminton{
+  --ivory:#fff9eb;--gold:#ffcd80;--panel:#26231de8;--fine:#fff2cb30;
+  --edge:clamp(12px,2.4vw,36px);
+  --left:calc(var(--edge) + env(safe-area-inset-left));--right:calc(var(--edge) + env(safe-area-inset-right));
+  --top:max(16px,env(safe-area-inset-top));--bottom:calc(max(16px,2.6vh) + env(safe-area-inset-bottom));
+  --row:44px;
+  position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;
+  padding:0;margin:0;border:0;overflow:hidden;background:transparent;color:var(--ivory);
+  font:inherit;font-size:15px;line-height:1.4;font-variant-numeric:tabular-nums;color-scheme:dark;
+  user-select:none;-webkit-user-select:none;-webkit-touch-callout:none
+}
+#badminton[open]{display:block}
+#badminton::backdrop{background:transparent}
+#badminton button{line-height:1.15;touch-action:manipulation}
+#badminton button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+#badminton :is(p,h2){margin:0}
+#badminton [hidden]{display:none}
+#badminton .bd-field{position:absolute;inset:0;outline:0;touch-action:none}
+#badminton .bd-hud{
+  position:absolute;inset:0;pointer-events:none;text-shadow:none;
+  background:linear-gradient(#1b160e70,transparent 17%,transparent 74%,#1b120a52)
+}
+#badminton .bd-hud button{pointer-events:auto}
+#badminton[data-menu=menu] .bd-hud>*{visibility:hidden}
+
+#badminton .bd-score{
+  position:absolute;left:var(--left);top:var(--top);min-width:154px;padding:4px;
+  background:var(--panel);border:1px solid var(--fine);border-radius:15px;box-shadow:0 6px 20px #22140738
+}
+#badminton .bd-score>div{display:flex;align-items:center;gap:10px;height:calc(var(--row) - 4px);padding:0 11px 0 9px;border-radius:11px}
+#badminton .bd-score i{width:4px;height:20px;border-radius:2px;background:#ed4b58}
+#badminton .bd-score [data-side="1"] i{background:#5b94d0}
+#badminton .bd-score span{flex:1;font-weight:620;white-space:nowrap}
+#badminton .bd-score span::after{
+  content:'';display:inline-block;width:7px;height:7px;margin-left:8px;border-radius:50%;
+  background:var(--gold);vertical-align:2px;opacity:0
+}
+#badminton .bd-score .bd-serving span::after{opacity:1}
+#badminton .bd-score strong{min-width:1.2em;font:620 26px/1 var(--serif);text-align:right}
+#badminton :is(.bd-tip,.bd-rally,.bd-timing){
+  position:absolute;padding:7px 13px;border-radius:12px;background:var(--panel);font-weight:620
+}
+#badminton .bd-tip{left:var(--left);top:calc(var(--top) + 2 * var(--row) + 12px);text-wrap:balance}
+#badminton .bd-rally{left:var(--left);top:calc(var(--top) + 2 * var(--row) + 12px);white-space:nowrap}
+#badminton .bd-rally:not([hidden])+.bd-tip:not([hidden]){margin-top:44px}
+#badminton nav{position:absolute;right:var(--right);top:var(--top);display:flex;gap:8px}
+#badminton nav button{
+  width:44px;height:44px;padding:0;border-radius:50%;color:var(--ivory);
+  background:var(--panel);border:1px solid var(--fine)
+}
+#badminton nav button:hover{background:#4f422f}
+#badminton .bd-call{
+  position:absolute;left:50%;top:var(--top);translate:-50% 0;padding:11px 23px;border-radius:16px;
+  text-align:center;white-space:nowrap;background:var(--panel)
+}
+#badminton .bd-call strong{display:block;font-size:clamp(20px,3.3vh,32px);line-height:1.2;font-weight:720}
+#badminton .bd-call span:not(:empty){display:block;margin-top:3px;font-weight:570}
+#badminton .bd-call.bd-strong strong{color:var(--gold)}
+#badminton .bd-speed{
+  position:absolute;right:var(--right);top:calc(var(--top) + 56px);padding:9px 14px;border-radius:14px;
+  text-align:right;background:var(--panel)
+}
+#badminton .bd-speed b{display:block;font:640 clamp(32px,6vh,56px)/.94 var(--serif);letter-spacing:-.03em}
+#badminton .bd-speed span{font-size:15px;font-weight:660;color:var(--gold)}
+#badminton .bd-timing{right:var(--right);bottom:calc(var(--bottom) + 162px);font-size:19px;white-space:nowrap}
+#badminton .bd-timing.bd-clean{color:var(--gold)}
+#badminton.bd-pair .bd-timing{bottom:calc(var(--bottom) + 58px)}
+#badminton.bd-pair .bd-timing[data-side="0"]{left:var(--left);right:auto}
+
+#badminton .bd-keys{position:absolute;right:var(--right);bottom:var(--bottom)}
+#badminton .bd-keys>div{display:flex;flex-direction:column;gap:8px}
+#badminton .bd-keys>div>div{
+  position:relative;overflow:hidden;display:flex;align-items:center;gap:9px;height:44px;min-width:122px;
+  padding:0 11px 0 8px;border-radius:14px;background:var(--panel);border:1px solid var(--fine);font-weight:620
+}
+#badminton :is(.bd-keys,.bd-pad) i{
+  position:absolute;inset:0;background:#ffcd8059;transform:scaleX(var(--power,0));transform-origin:left
+}
+#badminton .bd-keys :is(kbd,span){position:relative}
+#badminton .bd-keys kbd,#badminton .bd-how kbd{
+  display:inline-grid;place-items:center;min-width:28px;height:28px;margin:0;padding:0 6px;border:0;border-radius:7px;
+  background:var(--ivory);color:#28241c;font:720 14px/1 'DM Sans Variable',sans-serif;box-shadow:0 2px 0 #b9ad94
+}
+#badminton .bd-keys .bd-on{border-color:var(--gold)}
+#badminton .bd-keys .bd-on kbd{background:var(--gold);box-shadow:none}
+#badminton.bd-pair .bd-keys{left:var(--left);display:flex;justify-content:space-between}
+#badminton.bd-pair .bd-keys>div{flex-direction:row}
+#badminton.bd-pair .bd-keys>div>div{min-width:106px}
+#badminton.bd-touch .bd-keys,#badminton :is(.bd-stick,.bd-pad){display:none}
+#badminton :is(.bd-pad button,.bd-stick,.bd-keys>div,.bd-tip){transition:opacity .12s ease-out}
+#badminton .bd-faint{opacity:.22}
+
+#badminton.bd-touch:not(.bd-pair) :is(.bd-stick,.bd-pad[data-pad="0"]),#badminton.bd-touch.bd-pair .bd-pad{display:block}
+#badminton .bd-stick{
+  position:absolute;left:var(--left);bottom:var(--bottom);width:120px;height:120px;border-radius:50%;
+  pointer-events:auto;touch-action:none;background:#26231d8a;border:1px solid #fff2cb4a
+}
+#badminton .bd-stick i{
+  position:absolute;left:28%;top:28%;width:44%;height:44%;border-radius:50%;
+  background:#fff9ebd9;box-shadow:0 4px 14px #0006;pointer-events:none
+}
+#badminton .bd-pad{position:absolute;right:var(--right);bottom:var(--bottom);width:182px;height:164px}
+#badminton.bd-pair .bd-pad[data-pad="0"]{left:var(--left);right:auto}
+#badminton .bd-pad button{
+  position:absolute;display:grid;place-content:center;justify-items:center;overflow:hidden;
+  width:76px;height:76px;padding:0;border-radius:50%;touch-action:none;color:var(--ivory);
+  background:#26231de0;border:1.5px solid #fff2cb5c
+}
+#badminton .bd-pad i{transform:scaleY(var(--power,0));transform-origin:bottom}
+#badminton .bd-pad b{position:relative;font-size:18px;font-weight:740;line-height:1.1}
+#badminton .bd-pad span{position:relative;height:13px;font-size:11.5px;font-weight:620;color:#ece4d6;white-space:nowrap}
+#badminton .bd-pad .bd-on{border-color:var(--gold);scale:.95}
+#badminton .bd-pad [data-kind=high]{right:50px;top:0}
+#badminton .bd-pad [data-kind=soft]{left:0;bottom:0}
+#badminton .bd-pad [data-kind=hard]{right:0;bottom:0;width:86px;height:86px}
+#badminton.bd-touch:not(.bd-pair) .bd-timing{left:var(--left);right:auto;bottom:calc(var(--bottom) + 130px)}
+#badminton.bd-touch.bd-pair .bd-timing{bottom:calc(var(--bottom) + 174px)}
+
+#badminton .bd-skip{
+  position:absolute;left:50%;bottom:calc(7vh + 18px);translate:-50% 0;min-height:44px;padding:0 20px;gap:10px;
+  border-radius:22px;background:var(--panel);border:1px solid var(--fine);color:var(--ivory);font-weight:640
+}
+#badminton .bd-skip em{font-style:normal;color:var(--gold)}
+#badminton.bd-replaying .bd-hud>:not(.bd-skip){visibility:hidden}
+#badminton.bd-replaying .bd-hud{
+  background:linear-gradient(#0c0a08 7vh,transparent 7vh,transparent 93vh,#0c0a08 93vh)
+}
+#badminton .bd-dark{position:absolute;inset:0;background:#14100c;opacity:0;pointer-events:none;transition:opacity .22s}
+#badminton.bd-changing .bd-dark{opacity:1}
+#badminton.bd-changing .bd-call{z-index:1}
+
+#badminton .bd-shade{
+  position:absolute;inset:0;z-index:2;display:flex;align-items:flex-start;overflow:auto;overscroll-behavior:contain;
+  padding:max(12px,3vh,env(safe-area-inset-top)) 12px;background:#1d160f70
+}
+#badminton[data-menu=menu] .bd-shade{background:linear-gradient(90deg,#1d160fa6,#1d160f1c 72%)}
+#badminton .bd-shade section{
+  position:relative;margin:auto;padding:24px;width:408px;max-width:100%;border-radius:25px;
+  background:#fff9ed;color:#33251c;box-shadow:0 16px 56px #160c1055;color-scheme:light
+}
+#badminton[data-menu=menu] .bd-shade section{margin-inline:max(0px,min(4.8vw,60px)) auto}
+#badminton .bd-shade [data-bd=back]:not(.bd-main){
+  position:absolute;top:15px;right:15px;width:38px;height:38px;padding:0;border-radius:50%;
+  border:1px solid #33242332;color:#33251c
+}
+#badminton small{display:block;color:#a12335;font-size:11px;letter-spacing:.1em;text-transform:uppercase;font-weight:750}
+#badminton h2{outline:0;margin:4px 0 16px;font:620 32px/1.12 var(--serif);letter-spacing:-.03em}
+#badminton .bd-copy{display:grid;grid-template-columns:minmax(0,1fr);gap:9px}
+#badminton .bd-copy p{font-size:15px;line-height:1.5;color:#5f4b40}
+#badminton .bd-row{display:grid;grid-template-columns:76px 1fr;align-items:center;gap:8px}
+#badminton .bd-row>span{font-weight:640;font-size:14px;color:#6d5648}
+#badminton .bd-row>div{display:flex;gap:3px;padding:3px;border-radius:14px;background:#e9decd}
+#badminton .bd-row button{
+  flex:1;min-width:0;min-height:42px;padding:0 5px;border-radius:11px;font-size:14px;font-weight:640;color:#5d4639;white-space:nowrap
+}
+#badminton .bd-row [aria-pressed=true]{background:#fffaf0;color:#2b1d15;box-shadow:0 1px 3px #27150c2e}
+#badminton .bd-copy .bd-how{padding:0 2px;font-size:14px}
+#badminton .bd-how b{margin-right:7px;color:#33251c}
+#badminton .bd-how:not(:has(kbd)) b{margin-right:0}
+#badminton .bd-how kbd{min-width:22px;height:22px;margin-right:3px;padding:0 5px;font-size:12px;background:#33251c;color:#fff9ed;box-shadow:none}
+#badminton .bd-main{
+  width:100%;min-height:50px;margin-top:3px;gap:9px;border-radius:25px;font-size:17px;font-weight:750;color:#fffaf2;
+  background:linear-gradient(130deg,#d9283a,#b5132f);box-shadow:0 2px 0 #6e1526
+}
+#badminton .bd-main:hover{filter:brightness(1.09)}
+#badminton .bd-options{display:flex;gap:6px}
+#badminton .bd-options button{flex:1;min-height:44px;padding:0 4px;border-radius:13px;font-size:14px;font-weight:640;color:#6d4e43;white-space:nowrap}
+#badminton .bd-options button:hover,#badminton .bd-switch:hover,#badminton .bd-shade [data-bd=back]:not(.bd-main):hover{background:#eee2cf}
+#badminton .bd-switch{
+  justify-content:space-between;width:100%;min-height:44px;padding:0 6px 0 8px;border-radius:13px;font-size:15px;font-weight:620;color:#3f2d22;text-align:left
+}
+#badminton .bd-switch i{position:relative;flex:none;width:42px;height:25px;border-radius:13px;background:#c8b8a4}
+#badminton .bd-switch i::after{content:'';position:absolute;left:3px;top:3px;width:19px;height:19px;border-radius:50%;background:#fff}
+#badminton .bd-switch[aria-checked=true] i{background:#b5132f}
+#badminton .bd-switch[aria-checked=true] i::after{left:20px}
+#badminton .bd-copy .bd-final{font:620 54px/1 var(--serif);letter-spacing:-.02em;color:#a01a2f}
+#badminton table{width:100%;border-collapse:collapse;white-space:nowrap}
+#badminton :is(th,td){padding:6px 0;text-align:left;font-size:15px;font-weight:580;color:#5f4b40}
+#badminton tbody tr{border-top:1px solid #33251c1f}
+#badminton :is(td,thead th){text-align:right}
+#badminton td{font-weight:720;color:#33251c}
+#badminton .bd-live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+@media(prefers-reduced-motion:no-preference){
+  #badminton :is(.bd-call,.bd-speed){animation:bd-rise .18s ease-out}
+  #badminton .bd-timing{animation:bd-pop .75s both}
+  #badminton .bd-bump{animation:bd-bump .5s}
+  @keyframes bd-rise{from{opacity:0;transform:translateY(6px)}}
+  @keyframes bd-pop{0%{opacity:0;transform:translateY(5px)}16%,76%{opacity:1;transform:none}100%{opacity:0}}
+  @keyframes bd-bump{25%{background:#ffcd803d}}
+}
+body.still #badminton *{animation:none;transition:none}
+
+@media(max-width:960px),(max-height:560px){
+  #badminton{--row:38px}
+  #badminton .bd-score{min-width:138px}
+  #badminton .bd-score strong{font-size:22px}
+  #badminton .bd-keys>div{gap:5px}
+  #badminton .bd-keys>div>div,#badminton.bd-pair .bd-keys>div>div{min-width:100px;height:40px;gap:7px;font-size:14px}
+  #badminton .bd-tip{max-width:176px;font-size:14px}
+}
+@media(max-width:760px){
+  #badminton.bd-pair .bd-keys>div{flex-direction:column}
+  #badminton.bd-pair:not(.bd-touch) .bd-timing{bottom:calc(var(--bottom) + 142px)}
+}
+@media(max-width:640px) and (orientation:portrait),(max-width:560px){
+  #badminton .bd-call{top:calc(var(--top) + 2 * var(--row) + 14px);padding:8px 17px}
+  #badminton .bd-tip{max-width:158px}
+  #badminton .bd-hud:has(.bd-call:not([hidden])) .bd-tip{
+    top:calc(var(--top) + 2 * var(--row) + 84px);left:50%;translate:-50% 0;max-width:none;white-space:nowrap
+  }
+  #badminton .bd-hud:has(.bd-call:not([hidden])) .bd-rally{visibility:hidden}
+}
+@media(max-width:640px) and (orientation:portrait){
+  #badminton .bd-speed b{font-size:32px}
+  #badminton .bd-stick{width:min(29vw,116px);height:min(29vw,116px)}
+  #badminton .bd-pad{width:min(47vw,176px);height:148px}
+  #badminton .bd-pad button{width:68px;height:68px}
+  #badminton .bd-pad [data-kind=high]{right:40px}
+  #badminton .bd-pad [data-kind=hard]{width:76px;height:76px}
+  #badminton[data-menu=menu] .bd-shade section{margin:auto auto 0}
+  #badminton .bd-shade section{padding:20px 16px}
+}
+@media(max-height:540px) and (orientation:landscape),(max-height:420px){
+  #badminton{--top:max(10px,env(safe-area-inset-top));--bottom:max(10px,env(safe-area-inset-bottom));--edge:14px;--row:34px}
+  #badminton .bd-score{min-width:128px;border-radius:13px;padding:3px}
+  #badminton .bd-score strong{font-size:20px}
+  #badminton .bd-stick{width:102px;height:102px}
+  #badminton .bd-pad{width:146px;height:132px}
+  #badminton .bd-pad button{width:61px;height:61px}
+  #badminton .bd-pad b{font-size:16px}
+  #badminton .bd-pad span{font-size:10px;height:11px}
+  #badminton .bd-pad [data-kind=high]{right:26px}
+  #badminton .bd-pad [data-kind=hard]{width:70px;height:70px}
+  #badminton .bd-tip{max-width:150px;padding:5px 10px}
+  #badminton .bd-call{padding:8px 16px}
+  #badminton .bd-timing{font-size:16px;padding:5px 10px;bottom:calc(var(--bottom) + 140px)}
+  #badminton.bd-touch:not(.bd-pair) .bd-timing{bottom:calc(var(--bottom) + 110px)}
+  #badminton .bd-shade section{padding:16px 18px;border-radius:20px}
+  #badminton h2{font-size:25px;margin-bottom:10px}
+}
+@media(max-height:540px) and (min-width:680px){
+  #badminton .bd-shade section{width:620px}
+  #badminton .bd-copy:has(.bd-row,.bd-switch){grid-template-columns:1fr 1fr;gap:7px 16px}
+  #badminton .bd-copy:has(.bd-row,.bd-switch)>:is(.bd-main,.bd-options,.bd-how){grid-column:1/-1}
+  #badminton .bd-row{grid-template-columns:62px 1fr}
+}
+@media(max-width:360px){
+  /* Pause has its own Leave button. */
+  #badminton nav [data-bd=leave]{display:none}
+  #badminton .bd-score{min-width:122px}
+  #badminton .bd-row{grid-template-columns:62px 1fr;gap:4px}
+  #badminton .bd-row button{font-size:13px;padding:0 2px}
+}

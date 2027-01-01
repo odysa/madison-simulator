@@ -24,7 +24,16 @@ export class Runtime{
   render(dt){if(this.snack?.active&&!this.snack.rig.tick(dt,false))this.snack.clear()}
 }`;
 const view=name=>'export class '+name+'{resize(){} dispose(){} render(){this.reticle={x:.5,y:.3}}}';
-const mocks=new Map([['runtime',runtime],['bowling-view',view('BowlingView')],['field-goal-view',view('FieldGoalView')]]);
+const court=`export class BadmintonView{
+  constructor(){this.replay=null}
+  project(){return [0,0]}
+  start(){return false}
+  skip(){return false}
+}
+for(const name of ['resize','setMode','setEnds','reset','score','ripple','hit','render','dispose'])
+  BadmintonView.prototype[name]=()=>{};`;
+const mocks=new Map([['runtime',runtime],['bowling-view',view('BowlingView')],['field-goal-view',view('FieldGoalView')],
+  ['badminton-view',court]]);
 const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',
   args:['--no-sandbox','--disable-gpu','--disable-webgl','--disable-software-rasterizer','--disable-dev-shm-usage']});
 const errors=[],sizes=[[1366,768],[1024,768],[844,390],[740,360],[667,375],[568,320],[493,304],[428,313],
@@ -122,6 +131,14 @@ async function check(touch){
   if(touch)await hit('#fieldgoal-near');else await press('Enter');
   await wait('#field-goal[open]');await hidden('#hud');
   await hit('[data-fg=leave]');await wait('#fieldgoal-near');
+  await at(83.2,682,'#badminton-near');await hidden('#fieldgoal-near');
+  await at(94,683.3,'#badminton-near');
+  await fit('#badminton-near');
+  if(touch)await hit('#badminton-near');else await press('Enter');
+  await wait('#badminton[open]');await hidden('#hud');
+  await hit('[data-bd=start]');await page.waitForFunction(()=>tour.game.badminton.live);
+  await press('Escape');await wait('#badminton[data-menu=pause]');
+  await hit('.bd-options [data-bd=leave]');await wait('#badminton-near');
   console.log('Both doors,',sizes.length,'viewports, touch',touch);await page.close()
 }
 try{await check(true);await check(false);assert.deepEqual(errors,[])}

@@ -27,10 +27,10 @@ for (const p of PLACES) assert.equal(resolveDestination(p.id),p);
 const games=new DirectoryIndex([{id:'stiftskeller',name:'Der Stiftskeller',category:'food',x:1,z:62}]);
 for (const [query,id] of Object.entries({
   bowling:'union',tenpin:'union',football:'stadium','field goals':'stadium',billiards:'stiftskeller',
-  cornhole:'alumni-park','Lakefront Green':'alumni-park',regatta:'terrace',
+  badminton:'nick',shuttlecock:'nick',cornhole:'alumni-park','Lakefront Green':'alumni-park',regatta:'terrace',
   'West Reach':'terrace',fishing:'mendota',flamingos:'bascom'
 })) assert.equal(games.search(query)[0].place.id,id,query);
-assert.equal(games.search('games').length,7);
+assert.equal(games.search('games').length,8);
 assert.equal(resolveDestination('alumni-park').category,'game');
 
 const classrooms=TEACHING.filter(p=>p.code);

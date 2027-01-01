@@ -2,6 +2,7 @@ import {indexRoadways} from './roadway-kernel.js';
 import {rendererOption} from './renderer-option.js';
 import * as T from 'three';
 import {createSpray} from './hagenah-water.js';
+import {createFireworks} from './fireworks.js';
 import {BusRide} from './bus-ride.js';
 import {BusRiders} from './bus-riders.js';
 import {SolidTraffic} from './solid-traffic.js';
@@ -164,6 +165,7 @@ export class Runtime{
     const light=this.light=new Light(this.renderer,null,this.q,world,bounce,{compact:this.compact,afternoon});
     light.software=this.software;
     this.spray=createSpray(this.scene,light);
+    this.fireworks=createFireworks(this.scene,light,this.audio);
     plantMaterials(light);
     this.rays=new RayWorld(this);
     this.optics=this.native?.optics??new Optics(this.renderer,light.sun,this.software,this.compact,light);
@@ -434,6 +436,7 @@ export class Runtime{
     this.pilot.update(camera,this.time,dt,q);
     this.bagsCourt?.update();
     if(this.interior){
+      this.fireworks?.update(camera,this.time,0,this.canvas.height,this.settings.reduce,false,this.canvas.width);
       this.interior.tick?.(this.time,dt,camera);
       this.interior.people?.tick(this.time,dt,camera,q,walker);
       light.u.time.value=this.time;
@@ -454,6 +457,7 @@ export class Runtime{
     const settling=target>meter.value?1.304:2.897;
     meter.value+=((force&&!save)?1:1-Math.exp(-dt*settling))*(target-meter.value);
     this.spray.update(camera,this.time,this.canvas.height,this.settings.reduce);
+    this.fireworks?.update(camera,this.time,dt,this.canvas.height,this.settings.reduce,true,this.canvas.width);
     this.leaves.update(x,z,this.settings.reduce||light.u.foliageYear.value.w>0);
     if(this.native){
       this.precipitation.update(null,q);

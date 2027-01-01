@@ -6,7 +6,7 @@
 
 Explore the University of Wisconsin–Madison on a sunny October day. Walk up Bascom Hill, ride along the lakeshore, cast a lure from the Terrace, or sail past the Memorial Union. Pick any of 17 landmarks, including Picnic Point and Camp Randall Stadium, or search for a building or classroom.
 
-Pick a **Quick play** card to start bowling, cornhole, five field goals at Camp Randall or the Bascom Hill flamingo hunt. The **Games** button or **6** opens the full list from the title screen or while exploring. In an online visit, choose a game from the same menu to stay connected. Bowling, cornhole, field goals and pool support local play on one device.
+Pick a **Quick play** card to start bowling, cornhole, five field goals at Camp Randall or the Bascom Hill flamingo hunt. The **Games** button or **6** opens the full list from the title screen or while exploring. In an online visit, choose a game from the same menu to stay connected. Bowling, cornhole, field goals, badminton and pool support local play on one device.
 
 On the **Campus map**, choose **Games** to see the venues, or search for a game by name. Pick the game on the location card to start playing. **Set route** keeps you on campus and shows the way there. For cornhole, follow it to [Lakefront Green in Alumni Park](https://odysa.github.io/madverse/?start=alumni-park&mode=walk).
 
@@ -168,6 +168,14 @@ Each side throws four bags. A bag on the board scores one, a bag through the hol
 
 The [Wisconsin Union’s Backyard Games](https://union.wisc.edu/events-and-activities/event-calendar/event/backyard-games) include cornhole at the Terrace. The lawn and teal finish follow [UW’s October 2022 Family Weekend photo](https://news.wisc.edu/family-weekend-a-time-to-share-campus-fun/familyweekend_terrace22_5818/). Board dimensions, the casual 15-foot spacing and cancellation scoring draw on the [American Cornhole Association’s rules](https://www.playcornhole.org/pages/rules). The lane position, throws, wind and one-inning format are game estimates. The campus backdrop stays still during a round.
 
+## Play badminton at the Nick
+
+[Start a match](https://odysa.github.io/madverse/?start=nick&mode=walk&badminton=1) or walk to the Dayton Street doors of the Nicholas Recreation Center and press **Enter**. Hold **J**, **K** or **L** for a high, soft or hard shot and let go as the two rings meet. Use the arrow keys or **WASD** to aim. Your player runs to the shuttle unless you choose **You run**. On a phone, use the stick and three round buttons, or swipe the court.
+
+Play the computer at three levels, practice against a feeder or share a keyboard or tablet with a friend. A game goes to 11, 15 or 21 under the [Laws of Badminton](https://extranet.bwf.sport/docs/document-system/81/1466/1470/Section%204.1%20-%20Laws%20of%20Badminton%20-%2004%20January%202027%20V6.0.pdf) in force from January 2027. **Esc** pauses. You can leave and finish the match later in this visit.
+
+RecWell put open badminton on [Courts 7 and 8](https://recwell.wisc.edu/2022/10/19/temp-nick-closures/) for a week in October 2022. The game opens a court in that hall on Level 3. The rest of the building stays closed. The hall follows the [floor maps](https://recwell.wisc.edu/wp-content/uploads/sites/659/2021/06/Nick-Floor-Maps.pdf) and [published photos](https://onwisconsin.uwalumni.com/welcome-to-the-nick/), without the names and team marks on its walls. The ceiling height, the lamps and three badminton courts across each basketball court are estimates. The shuttle follows [measured flights](https://orbi.uliege.be/bitstream/2268/182286/1/1367-2630_17_6_063001.pdf) to about half a meter. Player speed, reach and the three computer levels are tuned for the game.
+
 ## Take a seat on the Terrace
 
 [Start at a lakeside table](https://odysa.github.io/madverse/?start=terrace&sit=1). On foot, walk up behind a free sunburst chair and look towards its seat. Press **X** or tap **Sit down**. Look around, unpack a snack with **I** or wave to friends with **Y**. Press **X** again or start walking to stand up.
@@ -312,6 +320,7 @@ The regular bike cruises at 16 mph and reaches 23 mph with Shift. The recumbent 
 | Go inside or step out / sit down or stand up | Enter / X |
 | Hunt clue / collect a nearby flamingo | C during the hunt, on foot or on a cycle |
 | Play pool / aim / power / shoot | U by a table / ← → / ↑ ↓ / Space |
+| Badminton: high, soft, hard / aim / pause | Hold and release J, K, L / WASD or arrow keys / Esc |
 | Fish / tackle & log / cast, reel or strike | J / L / Space |
 | Launch or land a drone | U. Fly with W / A / S / D, turn with ← / →, tilt with Page Up / Page Down, go up or down with E / Q and hold Shift to go faster. |
 | Photo mode | P, then use the wheel or 1–8× zoom slider. Enter saves a PNG. |
@@ -540,6 +549,8 @@ Run `URL=http://127.0.0.1:5174/ node tests/activities.mjs` with Vite to check th
 
 Run `node tests/flamingo-hunt.mjs`, `node tests/flamingo-flock.mjs`, `node tests/flamingo-map.mjs` and `node tests/flamingo-trail.mjs` for progress, rendering, map markers and the seven approaches. With Vite running, use `node tests/flamingo-layout.mjs`, `node tests/flamingo-live.mjs` and `MOBILE=1 node tests/flamingo-live.mjs` for the journal and full trail. The live test advances the guide between frames.
 
+Run `node tests/badminton-score.mjs`, `node tests/badminton-flight.mjs`, `node tests/badminton-sim.mjs`, `node tests/badminton-opponent.mjs` and `node tests/badminton-entry.mjs` for scoring, shuttle flight, calls, the computer levels and the way to the doors. With Vite running, `node tests/badminton-layout.mjs` checks 27 screen sizes and plays whole games with keys and touch.
+
 Run `node --test tests/pool-sim.mjs tests/pool-opponent.mjs` for billiards physics, shot planning and rules. With the same Vite server, use `node tests/pool-view.mjs` for rendering, `node tests/pool-layout.mjs` for controls, and `node tests/pool-live.mjs` for the indoor visit, practice rack, opponent, fouls, two-player turns and exit. Use `MOBILE=1` for touch input. After packaging, run `POOL=1 npm run test:portable` to play a shot offline.
 
 ## Record your own campus tour
@@ -617,7 +628,7 @@ The State Street pedestrian mall connects the shops with broad concrete sidewalk
 
 ## Graphics and testing
 
-The game defaults to WebGPU. Use `?renderer=webgl2` to select WebGL 2, or `?renderer=webgpu` to request WebGPU explicitly. If WebGPU is unavailable or initialization fails, the game falls back to WebGL 2. Losing a live device reloads the page in WebGL 2. Each visit uses one graphics API for the world, motorcycle cockpit, mirrors and games.
+The game defaults to WebGPU. Use `?renderer=webgl2` to select WebGL 2, or `?renderer=webgpu` to request WebGPU explicitly. If WebGPU is unavailable or initialization fails, the game falls back to WebGL 2. Losing a live device reloads the page in WebGL 2. Each visit uses one graphics API for the world, motorcycle cockpit, mirrors and games, except badminton, which opens a WebGL 2 canvas while you play.
 
 A link can add `&quality=high` after the starting point to try the highest setting without changing the browser’s saved preference. Links also accept `balanced`, `performance` and `auto`. **Auto** adapts the pixel budget. **Performance** is intended for lower-power devices. **Balanced** enables water reflections and additional close-up lighting detail. **High** adds longer draw distances, more foliage and higher shadow resolution. Both renderers use temporal antialiasing on Balanced and High, including indoors. On full hardware profiles, High adds 4× multisampling on WebGPU and 2× or 4× on WebGL 2. Foliage uses sample coverage to soften cutout edges. Software rendering is much slower than hardware acceleration. On constrained phones, the compact texture set is chosen at startup across all settings.
 

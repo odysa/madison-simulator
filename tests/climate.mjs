@@ -135,9 +135,9 @@ test('the downloaded edition never asks for the weather',async()=>{
 });
 
 test('unknown choices fall back, defaults stay clean and controls keep auto first',()=>{
-  assert.deepEqual(DEFAULT_CLIMATE,{season:'fall',weather:'clear',time:'morning'});
+  assert.deepEqual(DEFAULT_CLIMATE,{season:'fall',weather:'clear',time:'auto'});
   assert.deepEqual([choice(TIMES,'noon','morning'),choice(TIMES,'auto','morning'),choice(TIMES,'toString','morning'),choice(TIMES,null,'morning')],['noon','auto','morning','morning']);
-  assert.deepEqual(sceneryLink(DEFAULT_CLIMATE),{light:'morning'});
+  assert.deepEqual(sceneryLink(DEFAULT_CLIMATE),{light:'auto'});
   assert.deepEqual(sceneryLink(auto),{light:'auto',season:'auto',weather:'auto'});
   assert.deepEqual(sceneryLink({season:'winter',weather:'snow',time:'night'}),{light:'night',season:'winter',weather:'snow'});
   assert.deepEqual(sceneryLink({season:'fall',weather:'rain',time:'sunset'}),{light:'sunset',weather:'rain'});
@@ -146,11 +146,12 @@ test('unknown choices fall back, defaults stay clean and controls keep auto firs
   assert.match(optionsHtml,/id="sunlight"><option value="auto"/);
   const popHtml=climatePopover(DEFAULT_CLIMATE);
   assert.doesNotMatch(popHtml,/data-climate-field="(season|weather)"/);
-  assert.match(popHtml,/data-climate-field="time" data-climate-value="morning" aria-pressed="true"/);
+  assert.match(popHtml,/data-climate-field="time" data-climate-value="auto" aria-pressed="true"/);
   for(const time of ['sunrise','morning','noon','afternoon','sunset'])
     assert.equal(clockIcon({settings:{...usual,time}}),'sun',time+' shows sun');
   assert.equal(clockIcon({settings:{...usual,time:'night'}}),'moon','night shows moon');
-  assert.equal(clockIcon({settings:DEFAULT_CLIMATE},madisonDate(2026,12,31,2)),'sun','default stays sunny overnight');
+  assert.equal(clockIcon({settings:DEFAULT_CLIMATE},madisonDate(2026,12,31,2)),'moon','default follows Madison night');
+  assert.equal(clockIcon({settings:DEFAULT_CLIMATE},madisonDate(2026,12,31,13)),'sun','default follows Madison daytime');
   assert.equal(clockIcon({settings:auto},madisonDate(2026,12,31,13)),'sun','daytime auto shows sun');
   assert.equal(clockIcon({settings:auto},madisonDate(2026,12,31,2)),'moon','nighttime auto shows moon')
 });

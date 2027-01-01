@@ -11,6 +11,7 @@ import {createSurface,surfaceWGSL} from './native-surface.js';
 import {createSky,skyWGSL,createPost} from './native-sky.js';
 import {createOutlook} from './native-outlook.js';
 import {createSpray} from './native-spray.js';
+import {createNativeFireworks} from './native-fireworks.js';
 import {createWeather} from './webgpu-weather.js';
 import {clusterWGSL,maxEmitters} from './webgpu-clusters.js';
 
@@ -74,12 +75,12 @@ export async function pipelines(d,game,format){
         .then(program=>{glass[surfaceKind]=program}))
     }
     variants.push(createOutlook(d,main,alpha,count).then(views=>Object.assign(specialized,views)));
-    const [skyPass,spray,details,waterfront]=await Promise.all([
+    const [skyPass,spray,fireworks,details,waterfront]=await Promise.all([
       d.createRenderPipelineAsync({label:'Sky',layout:make(sky.layout),multisample:{count},
         vertex:{module:skyModule,entryPoint:'triangle'},
         depthStencil:{format:'depth24plus',depthWriteEnabled:false,depthCompare:'less-equal'},
         fragment:{module:skyModule,entryPoint:'atmosphere',targets:[{format:'rgba16float'}]}}),
-      createSpray(d,count),createDetails(d,game,surface,layout,lighting,module,count),
+      createSpray(d,count),createNativeFireworks(d,count),createDetails(d,game,surface,layout,lighting,module,count),
       createWaterfront(d,main,alpha,count),...variants
     ]);
     function getPipeline(kind,transparent){
@@ -94,7 +95,7 @@ export async function pipelines(d,game,format){
       }
       return program
     }
-    return {opaque:specialized[0],transparent:glass[0],skyPass,spray,details,waterfront,specialized,glass,getPipeline}
+    return {opaque:specialized[0],transparent:glass[0],skyPass,spray,fireworks,details,waterfront,specialized,glass,getPipeline}
   }
   const wantHigh=wantsCoverage(game);
   let high,pending;
@@ -144,7 +145,7 @@ export async function pipelines(d,game,format){
   return {layout,fields,snackDepth,contact,lake,rayReceiver,clear,shadow,lean,leaves,cutLean,sky,surface,post,weather,cluster,receivers,
     ...base,get high(){return high},prepareHigh,
     destroy(){
-      for(const r of [contact,lake,base.details,base.spray,fields,lights,bins,view,sky,surface,post,weather,
-        high?.coverage,high?.details,high?.spray])r?.destroy()
+      for(const r of [contact,lake,base.details,base.spray,base.fireworks,fields,lights,bins,view,sky,surface,post,weather,
+        high?.coverage,high?.details,high?.spray,high?.fireworks])r?.destroy()
     }}
 }

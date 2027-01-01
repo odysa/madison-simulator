@@ -6,7 +6,7 @@ import {
   createElement,
 } from 'lucide';
 import {
-  DirectoryIndex, TEACHING, green, destinationGroup, resolveDestination, roomDestination,
+  DirectoryIndex, TEACHING, green, nick, destinationGroup, resolveDestination, roomDestination,
 } from './destinations.js';
 
 import { campusGames, gamesAt } from './activities.js';
@@ -135,7 +135,7 @@ export class AtlasDirectory {
     this.atlas.action('group-food').hidden=!extras.length;
     if (!extras.length&&this.group==='food') this.group='places';
     this.atlas.action('group-games').hidden=!this.atlas.onGame;
-    this.sites=[...TEACHING,green,...extras];
+    this.sites=[...TEACHING,green,nick,...extras];
     this.show();
   }
 
@@ -298,7 +298,7 @@ export class AtlasDirectory {
     } else if (group==='places') {
       sub=match||'Landmark';
     } else if (group==='games') {
-      sub=match||'Lakefront Green';
+      sub=match||p.area;
     } else {
       sub=match||p.address||(p.category==='shop'?'Shop':'Food & drink');
     }

@@ -323,7 +323,7 @@ class NativeRenderer{
     scene.traverseVisible(o=>{
       // Visiting anglers submit a non-indexed continuous line strip.
       const line=!shadow&&o.isLine&&o.material?.isLineBasicMaterial&&!o.isLineSegments&&!o.isLineLoop;
-      if((!o.isMesh&&!line)||!cam.layers.test(o.layers)||o===g.weather?.sky||o===g.weather?.water||o===particles?.rain||o===particles?.points)return;
+      if((!o.isMesh&&!line)||!cam.layers.test(o.layers)||o===g.weather?.sky||o===g.weather?.water||o===g.fireworks?.mesh||o===particles?.rain||o===particles?.points)return;
       const geo=o.geometry;
       if(!geo.attributes.position?.count||!geo.drawRange.count)return;
       const instances=o.isInstancedMesh?o.count:1;
@@ -378,6 +378,7 @@ class NativeRenderer{
     this.draw(pass,alpha.sort(backToFront),scene,cam,view,false,null,eye);
     if(outside&&glows.length)eye.details.drawGlow?.(pass,g,glows,view);
     if(outside)eye.spray.draw(pass,g);
+    if(outside)eye.fireworks.draw(pass,g);
     pass.end();
     if(ms)eye.coverage.resolve(encoder,this.z);
     if(outside)p.contact.render(this,view);

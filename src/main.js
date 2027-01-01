@@ -28,6 +28,7 @@ import {atBags} from './bags-sim.js';
 import {BagsCourt} from './bags-court.js';
 import {BowlingSession} from './bowling-session.js';
 import {FieldGoalSession} from './field-goal-session.js';
+import {BadmintonSession} from './badminton-session.js';
 import {Indoors} from './indoors.js';
 import {findSite} from './indoor-sites.js';
 import {Counters} from './counters.js';
@@ -151,11 +152,11 @@ let initialSeat=!initialVisit&&!initialCast&&origin.id==='terrace'&&link.get('si
 let initialRace=!invited&&!initialVisit&&!initialSeat&&!initialCast&&COURSES.find(c=>c.id===link.get('race'));
 let initialFlock=!invited&&!initialRace&&!initialVisit&&!initialCast&&!initialSeat&&link.get('hunt')==='flamingos';
 let initialTrip=!invited&&!initialVisit&&!initialSeat&&!initialCast&&!initialRace&&!initialFlock&&tripStop(link.get('trip'));
-const venues={bags:'terrace',bowling:'union',fieldgoal:'stadium'};
+const venues={bags:'terrace',bowling:'union',fieldgoal:'stadium',badminton:'nick'};
 const gameIds=Object.keys(venues);
 let initialGame=!invited&&!initialVisit&&!initialSeat&&!initialCast&&!initialRace&&!initialFlock&&!initialTrip&&
   gameIds.find(id=>link.get(id)==='1');
-if(initialGame)origin=place(venues[initialGame]);
+if(initialGame)origin=resolveDestination(venues[initialGame]);
 if(initialTrip)origin=place(initialTrip.pin);
 if(initialRace)origin=place('terrace');
 if(initialFlock)origin=place('bascom');
@@ -216,13 +217,14 @@ let game,player,atlas,guide,friends,helm,pilot,counters,indoors,banners,booting,
 let pool,race,flock,runOnFoot=false;
 let rides;
 const localGames={};
-const sessions={bags:BagsSession,bowling:BowlingSession,fieldgoal:FieldGoalSession};
+const sessions={bags:BagsSession,bowling:BowlingSession,fieldgoal:FieldGoalSession,badminton:BadmintonSession};
 // The campus pins are viewpoints across the street. Follow the approach
-// to The Sett and the west arcade on Breese Terrace as visitors walk in.
+// to The Sett, the west arcade on Breese Terrace and the north doors of the
+// Nick as visitors walk in.
 const sett=VENUE_BY_ID.get('sett-pub');
-const approaches={bowling:[sett.x,sett.z],fieldgoal:[-1125,799,-1123,817,-1128,833]};
+const approaches={bowling:[sett.x,sett.z],fieldgoal:[-1125,799,-1123,817,-1128,833],badminton:[83.2,683]};
 const invitations=gameIds.map(id=>{
-  const {x,z}=place(venues[id]);
+  const {x,z}=resolveDestination(venues[id]);
   return {id,button:$('#'+id+'-near'),path:[x,z,...(approaches[id]||[x,z])]}
 });
 let lastDraw=0,lastTick=0,lastInfo=0,queued=0,toastTimer,hintTimer,touch=isTouch;
@@ -1535,7 +1537,7 @@ function dispatch(what){
       }
       break;
     case 'door':doorway();break;
-    case 'bags':case 'bowling':case 'fieldgoal':playLocal(what);break;
+    case 'bags':case 'bowling':case 'fieldgoal':case 'badminton':playLocal(what);break;
     case 'pool':playPool();break;
     case 'flock':
       if(!flock?.hunt)break;

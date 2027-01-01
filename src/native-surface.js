@@ -1574,6 +1574,15 @@ fn surface(i:Vary,front:bool)->vec4f {
       map=21;
     }
   }else if(k==0||k==12||k==19){
+    if((k==0||k==12)&&id== -42){
+      var shBay=1.;
+      if(frame.sun.w>0.){shBay=visibility(point,n);}
+      let bay=parkingBay(n,view,uv,i.tint,dist,sunDir,cloud,night,shBay);
+      let weatherHaze=frame.weather.z;
+      let bayHaze=1.-exp(-max(0.,dist-7.)*(.00114+weatherHaze));
+      let foggedBay=mix(max(bay,vec3f(0.)),skyTint,bayHaze);
+      return vec4f(foggedBay*foggedBay,opacity);
+    }
     let glass=windowGlass(id)||id== -15;
     let wall=vec2f(dot(point.xz,vec2f(n.z,-n.x)),point.y);
     if(id== -12&&k==12){
@@ -1661,6 +1670,17 @@ fn surface(i:Vary,front:bool)->vec4f {
       if(pane.a>=0.){window=pane.a;color=pane.rgb;map=-1;}
     }
     if(id== -11||id== -5){metal=.68;rough=.37;}
+    if(id== -32){
+      let pitch=vec2f(wall.x*.851,wall.y*12.2);
+      let sharp=1.-smoothstep(.09,.611,fwidth(pitch.y));
+      let slat=.663+.65*fract(pitch.y);
+      color*=mix(.828,slat,sharp)*(1.-.37*smoothstep(.479,.494,abs(fract(pitch.x)-.5)));
+      rough=.54;metal=.24;
+    }
+    if(id<= -43&&id>= -45){
+      color=parkingSpandrel(id,wall,uv,color);
+      rough=select(select(.84,.80,id== -44),.72,id== -45);
+    }
     if(id== -54||id== -51){
       let brick=wall/vec2f(.2032,.0677);
       let q=brick+vec2f(.5*(floor(brick.y)%2.),0.);
@@ -1733,6 +1753,10 @@ fn surface(i:Vary,front:bool)->vec4f {
       n=normalize(n+axis*(curve*resolve));
       rough=select(.633,.481,seam)+.071*tileGrain.x;
       color*=.96-.117*lap;
+    }
+    if(id== -7){
+      let milkLin=color*color;
+      glow=milkLin*(.14+.92*night);
     }
     if((k!=19&&(id==0||id== -2))||(k==12&&id== -3)){
       let peak=max(color.r,max(color.g,color.b));

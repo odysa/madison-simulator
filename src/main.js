@@ -18,6 +18,7 @@ import {isLivePanel,toggleMicKey} from './voice-keys.js';
 import {worldAvailable,worldEndpoint} from './world.js';
 import {invitation,invitedPiers} from './room-meet.js';
 import {standUp} from './indoor-chair.js';
+import {eblingDirectApproach} from './picnic-point-site.js';
 import {COURSES} from './regatta.js';
 import {RegattaSession} from './regatta-session.js';
 import {FlockSession} from './flamingo-session.js';
@@ -150,7 +151,7 @@ const isWheeled=m=>m==='bike'||m==='recumbent';
 let initialVisit=findSite(link.get('inside'),invited?null:link.get('start'));
 if(initialVisit?.arrival?.stop)origin=resolveDestination(initialVisit.arrival.stop,VENUES);
 let initialCast=!initialVisit&&link.get('fish')==='1';
-let initialSeat=!initialVisit&&!initialCast&&origin.id==='terrace'&&link.get('sit')==='1';
+let initialSeat=!initialVisit&&!initialCast&&(origin.id==='terrace'||origin.id==='picnic')&&link.get('sit')==='1';
 let initialRace=!invited&&!initialVisit&&!initialSeat&&!initialCast&&COURSES.find(c=>c.id===link.get('race'));
 let initialFlock=!invited&&!initialRace&&!initialVisit&&!initialCast&&!initialSeat&&link.get('hunt')==='flamingos';
 let initialTrip=!invited&&!initialVisit&&!initialSeat&&!initialCast&&!initialRace&&!initialFlock&&tripStop(link.get('trip'));
@@ -940,8 +941,9 @@ async function travel(destination=origin,to,activity){
       view='loading';loading.hidden=false;
       loading.querySelector('strong').textContent=destination.name
     }
-    // A clear aisle behind a green sunburst chair on the lower deck.
-    const atLake=seating?{...destination,x:28.79,z:3.62,yaw:346.73,pitch:-14}:destination;
+    // A clear aisle behind a green sunburst chair on the lower deck,
+    // or inside Ebling Circle facing the northwest curved stone wall.
+    const atLake=seating?(destination.id==='picnic'?{...destination,...eblingDirectApproach(game.world)}:{...destination,x:28.79,z:3.62,yaw:346.73,pitch:-14}):destination;
     // A direct start paints the active court itself. Don't build and
     // immediately discard the walk-up display during the loading screen.
     if(openGame&&play==='bags')game.bagsCourt.suspend(true);
@@ -1257,7 +1259,7 @@ function telemetry(start=false){
   }
   if(indoors.action.hidden)indoors.actions.classList.toggle('joint',nearby==='bowling'&&counters.near===sett);
   refreshBus();refreshCar();syncWaterModes(start);
-  const name=counters?.near?.name||room||(player.chair&&!game.bus?.riding?'Memorial Union Terrace':areaName(nearest,best));
+  const name=counters?.near?.name||room||(player.chair&&!game.bus?.riding?(player.chair.at.place||'Memorial Union Terrace'):areaName(nearest,best));
   if(area!==name||start){area=name;$('#area').textContent=name}
   $('#visited').textContent=room?'Campus map':visited.size+' / '+PLACES.length+' visited';
   const bearing=state.mode==='sail'?player.sail.viewYaw:state.mode==='car'?player.driving.viewYaw:state.mode==='moto'?player.ride.viewYaw:state.yaw;

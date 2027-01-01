@@ -71,6 +71,228 @@ fn aperture(style:i32,uv:vec2f)->vec4f{
   let field=smoothstep(flange-aa,flange+aa,rim)*mix(bars,.922,smoothstep(6.,24.,pixel));
   return vec4f(mix(vec3f(.095),trim,smoothstep(2.,4.+aa*.46,rim)),field);
 }
+fn parkingSpandrel(id:i32,p:vec2f,uv:vec2f,tint:vec3f)->vec3f{
+  let px=max(abs(dpdx(p))+abs(dpdy(p)),vec2f(.0002));
+  let speckle=paletteAt(31,p*vec2f(.532,.177)).rgb;
+  let grain=paletteAt(37,p*vec2f(1.08,1.18)).rgb;
+  let weather=paletteAt(31,p*vec2f(.38,.055)+speckle.gb*.025).rgb-.5;
+  let streak=smoothstep(-.06,.24,weather.b);
+  var c=tint*(.82+.24*grain.g+.09*speckle.b);
+  if(id== -43){
+    let pitch=.26;
+    let ph=fract(p.y/pitch);
+    let res=1.-smoothstep(.16,.62,px.y/pitch);
+    let groove=1.-smoothstep(.04,.25,ph);
+    let lip=smoothstep(.74,.88,ph)*(1.-smoothstep(.88,.98,ph));
+    let seam=1.-smoothstep(.008,.024+px.x*.6,abs(fract(p.x/3.95+.5)-.5)*3.95);
+    let panelVar=(campusHash(vec2f(floor(p.x/3.95),floor(p.y/3.1)))-.5)*.065;
+    c*=1.+res*(-.32*groove+.085*lip)+panelVar-.20*seam*(1.-smoothstep(.06,.28,px.x));
+    c*=1.-.10*streak+.05*weather.g;
+  }else if(id== -44){
+    let bayW=2.65;
+    let jDist=abs(fract(p.x/bayW+.5)-.5)*bayW;
+    let joint=1.-smoothstep(.010,.026+px.x*.6,jDist);
+    let fineRes=1.-smoothstep(.14,.52,px.x/.33);
+    let flute=.5+.5*cos(p.x*(6.2831853/.33));
+    let panelVar=(campusHash(vec2f(floor(p.x/bayW),floor(p.y/3.2)))-.5)*.085;
+    let botLip=1.-smoothstep(.02,.13,uv.y);
+    let topLip=smoothstep(.87,.96,uv.y);
+    c*=1.+panelVar+fineRes*(.048*flute-.024)-.24*joint*(1.-smoothstep(.08,.36,px.x));
+    c*=1.-.13*botLip+.05*topLip-.065*streak;
+  }else{
+    let bayW=3.95;
+    let jDist=abs(fract(p.x/bayW+.5)-.5)*bayW;
+    let joint=1.-smoothstep(.008,.022+px.x*.6,jDist);
+    let rev1=1.-smoothstep(.012,.038,abs(uv.y-.16));
+    let rev2=1.-smoothstep(.010,.032,abs(uv.y-.86));
+    let panelVar=(campusHash(vec2f(floor(p.x/bayW),floor(p.y/3.1)))-.5)*.042;
+    c*=1.+panelVar-.16*joint*(1.-smoothstep(.08,.36,px.x))-.13*max(rev1,rev2*.8);
+    c*=1.-.045*streak+.03*weather.r;
+  }
+  return c;
+}
+fn parkingBay(n:vec3f,view:vec3f,uv:vec2f,params:vec3f,dist:f32,sunDir:vec3f,cloud:f32,night:f32,sh:f32)->vec3f{
+  let openFrac=clamp(params.r,.45,.75);
+  let warmth=clamp(params.g,0.,1.);
+  let style=clamp(params.b,0.,1.);
+  let H=1.32/max(.25,1.-openFrac);
+  let sillH=1.02;
+  let ceilH=H-.30;
+  var f=fract(uv.y);
+  var level=floor(uv.y);
+  if(f>openFrac+.08){f=0.;level+=1.;}
+  f=clamp(f,0.,openFrac);
+  let upperLevel=smoothstep(.25,.75,level);
+  let y0=sillH+f*H;
+  let u0=uv.x;
+
+  let tAxis=normalize(vec3f(n.z,0.,-n.x)+vec3f(1e-5,0.,0.));
+  let intoZ=max(.12,abs(dot(view,n)));
+  let slopeU=-dot(view,tAxis)/intoZ;
+  let slopeY=-view.y/intoZ;
+
+  let deckDepth=15.5;
+  let zCeil=select(1e4,(ceilH-y0)/slopeY,slopeY>.002);
+  let zFloor=select(1e4,(0.-y0)/slopeY,slopeY< -.002);
+  let zSlab=min(deckDepth,min(zCeil,zFloor));
+  let hitCeil=zCeil<deckDepth&&zCeil<=zFloor;
+  let hitFloor=zFloor<deckDepth&&zFloor<zCeil;
+
+  let late=1.-smoothstep(.275637,.601815,sunDir.y);
+  let sunFront=max(0.,dot(n,sunDir));
+  let sunBack=max(0.,dot(-n,sunDir));
+  let frontLight=(.38+.62*sh*sunFront)*mix(1.,1.14,cloud);
+  let sunTint=mix(vec3f(1.,.96,.90),vec3f(1.08,.82,.56),late);
+  let skyFill=mix(vec3f(.66,.76,.88),vec3f(.78,.80,.82),cloud);
+  let lampCol=mix(vec3f(.86,.94,1.),vec3f(1.,.82,.54),warmth);
+  let brightDeck=smoothstep(.55,.80,style);
+
+  let uHit=u0+slopeU*zSlab;
+  let yHit=y0+slopeY*zSlab;
+  let aa=clamp(.0022*(dist+zSlab)*(1.+abs(slopeU)),.008,.24);
+  let bayPitch=7.85;
+
+  var dayCol=vec3f(.07);
+  var nightBase=vec3f(.022,.024,.029);
+  var nightEmit=vec3f(0.);
+
+  let luHit=abs((fract((uHit+.5*bayPitch)/bayPitch)-.5)*bayPitch);
+  let lzHit=min(abs(zSlab-2.9),abs(zSlab-9.2));
+  let lampPool=exp(-(luHit*luHit*.16+lzHit*lzHit*.26));
+
+  if(hitCeil){
+    let ribPitch=1.65;
+    let ribPh=fract(uHit/ribPitch);
+    let ribRes=1.-smoothstep(.16,.62,aa/ribPitch);
+    let stem=1.-smoothstep(.06,.11,abs(ribPh-.5));
+    let groove=smoothstep(.09,.15,abs(ribPh-.5))*(1.-smoothstep(.15,.25,abs(ribPh-.5)));
+    var soffit=mix(vec3f(.56,.54,.50),vec3f(.70,.68,.63),brightDeck);
+    soffit*=1.+ribRes*(.10*stem-.24*groove);
+    let frontBounce=exp(-zSlab*.26)*(.34+.52*frontLight);
+    let farBounce=exp(-(deckDepth-zSlab)*.25)*(.20+.26*sunBack)*(.45+.55*upperLevel);
+    let amb=.12+.06*brightDeck;
+    let litDay=soffit*(amb*skyFill+frontBounce*mix(skyFill,sunTint,.55*sunFront)+farBounce*mix(skyFill,sunTint,.45*sunBack));
+    let lampBar=(1.-smoothstep(.88-aa,.94+aa,luHit))*(1.-smoothstep(.10-aa*.4,.17+aa*.4,lzHit));
+    let dayLamp=.26+.30*smoothstep(1.4,5.2,zSlab);
+    dayCol=litDay+lampCol*(.14*lampPool+dayLamp*lampBar);
+    nightBase=soffit*.045;
+    nightEmit=lampCol*(.68*lampPool*soffit+1.42*lampBar+.16*soffit);
+  }else if(hitFloor){
+    var deck=mix(vec3f(.34,.33,.31),vec3f(.42,.41,.38),brightDeck);
+    let stallZone=smoothstep(1.0,1.5,zSlab)*(1.-smoothstep(5.2,5.8,zSlab));
+    let stripe=1.-smoothstep(.04,.07+aa*.6,abs((fract(uHit/2.75+.5)-.5)*2.75));
+    let stripeRes=1.-smoothstep(.14,.55,aa/2.75);
+    deck=mix(deck,vec3f(.74,.72,.64),stallZone*stripe*stripeRes*.42);
+    let frontWash=exp(-zSlab*.32)*(.26+.48*frontLight)*smoothstep(0.,.85,zSlab);
+    let farWash=exp(-(deckDepth-zSlab)*.28)*(.16+.22*sunBack)*(.4+.6*upperLevel);
+    dayCol=deck*(.09*skyFill+frontWash*mix(skyFill,sunTint,.5*sunFront)+farWash*skyFill)+lampCol*.08*lampPool;
+    nightBase=deck*.035;
+    nightEmit=lampCol*(.46*lampPool*deck+.09*deck);
+  }else{
+    let farPier=1.-smoothstep(.36,.42+aa*.5,abs((fract(uHit/bayPitch+.5)-.5)*bayPitch));
+    if(yHit>sillH&&farPier<.5){
+      let gapMask=smoothstep(sillH,sillH+.14,yHit)*smoothstep(ceilH,ceilH-.12,yHit);
+      let elev=saturate((yHit-sillH)/max(.3,ceilH-sillH));
+      var horizonSky=mix(vec3f(.62,.69,.76),vec3f(.50,.66,.86),smoothstep(.25,1.,elev));
+      horizonSky=mix(horizonSky,vec3f(.74,.76,.78),cloud*.75);
+      horizonSky=mix(horizonSky,vec3f(1.,.78,.54),late*(.38+.35*sunBack));
+      let distContext=mix(vec3f(.24,.26,.24),vec3f(.34,.36,.35),brightDeck)*(.7+.3*sunBack);
+      let upperGap=mix(distContext,horizonSky*(.74+.24*sunBack),smoothstep(.12,.52,elev));
+      let groundBack=mix(vec3f(.11,.11,.11),vec3f(.28,.29,.29)*(.75+.35*sunBack),smoothstep(.32,.92,elev));
+      let backLight=mix(groundBack,upperGap,upperLevel);
+      dayCol=mix(vec3f(.12,.12,.11),backLight,gapMask*(.62+.22*brightDeck))+lampCol*.05*lampPool;
+      nightBase=mix(vec3f(.02,.022,.026),vec3f(.042,.054,.088),gapMask*upperLevel);
+      nightEmit=lampCol*(.22*lampPool*(1.-.45*upperLevel*gapMask)+.07);
+    }else{
+      let wall=mix(vec3f(.21,.20,.19),vec3f(.29,.28,.26),brightDeck);
+      dayCol=wall*(.14*skyFill+.16*exp(-abs(yHit-sillH)*2.5)*skyFill)+lampCol*.04*lampPool;
+      nightBase=wall*.03;
+      nightEmit=lampCol*(.24*lampPool*wall+.06*wall);
+    }
+  }
+
+  var zBest=zSlab;
+  for(var row=0;row<2;row++){
+    let zRow=select(4.7,10.4,row==0);
+    let uOff=select(2.05,5.75,row==0);
+    let zFront=zRow-.28;
+    let zBack=zRow+.28;
+    if(zFront>=zBest){continue;}
+
+    let yBeam=y0+slopeY*zFront;
+    if(yBeam>ceilH-.44&&yBeam<=ceilH+.02){
+      let beamLight=exp(-zFront*.25)*(.20+.35*frontLight);
+      let beamTint=mix(vec3f(.38,.37,.35),vec3f(.48,.46,.43),brightDeck);
+      let beamPool=exp(-pow(abs(zFront-2.9),2.)*.32);
+      dayCol=beamTint*(.14*skyFill+beamLight*mix(skyFill,sunTint,.4*sunFront))+lampCol*.06*beamPool;
+      nightBase=beamTint*.035;
+      nightEmit=lampCol*(.38*beamPool*beamTint+.09*beamTint);
+    }
+
+    let uMid=u0+slopeU*zRow+uOff;
+    let cU=floor(uMid/bayPitch+.5)*bayPitch;
+    let du0=u0+uOff-cU;
+    let hw=.31;
+    let invS=select(1e5,1./slopeU,abs(slopeU)>.001);
+    let t1=(-hw-du0)*invS;
+    let t2=( hw-du0)*invS;
+    let zUmin=min(t1,t2);
+    let zUmax=max(t1,t2);
+    let zEnter=max(zFront,zUmin);
+    let zExit=min(zBack,zUmax);
+    if(zEnter<zExit&&zEnter>0.&&zEnter<zBest){
+      let yCol=y0+slopeY*zEnter;
+      if(yCol>=0.&&yCol<=ceilH){
+        let sideFace=zUmin>zFront;
+        let colAO=.76+.24*smoothstep(0.,.65,yCol)*smoothstep(ceilH,ceilH-.55,yCol);
+        var colMat=mix(vec3f(.44,.43,.40),vec3f(.54,.52,.48),brightDeck)*colAO;
+        if(yCol<.92&&yCol>.58){colMat=mix(colMat,vec3f(.58,.46,.22),.35);}
+        let cFront=exp(-zEnter*.26)*(.22+.44*frontLight);
+        let cBack=exp(-(deckDepth-zEnter)*.24)*(.22+.26*sunBack);
+        let sideShade=select(1.,.62+.38*smoothstep(zFront,zBack,zEnter),sideFace);
+        let colLamp=exp(-pow(abs(zEnter-2.9),2.)*.24);
+        let cDir=select(cFront,.45*cFront+.75*cBack,sideFace);
+        let colDay=colMat*(.11*skyFill+cDir*mix(skyFill,sunTint,.45*sunFront))*sideShade+lampCol*.05*colLamp;
+        let colNight=colMat*.032;
+        let colEmit=lampCol*(.38*colLamp*colMat+.08*colMat)*sideShade;
+        let edgeCov=smoothstep(0.,clamp(.0022*(dist+zEnter),.008,.07),zExit-zEnter);
+        dayCol=mix(dayCol,colDay,edgeCov);
+        nightBase=mix(nightBase,colNight,edgeCov);
+        nightEmit=mix(nightEmit,colEmit,edgeCov);
+        if(edgeCov>.92){zBest=zEnter;}
+      }
+    }
+  }
+
+  let rimAO=.72+.28*smoothstep(0.,.14,y0-sillH)*smoothstep(0.,.18,ceilH-y0);
+  dayCol*=rimAO;
+  nightEmit*=mix(.65,1.,rimAO);
+
+  let py=max(fwidth(y0),.001);
+  let pxU=max(fwidth(u0),.001);
+  if(style<.65){
+    let cablePitch=.24;
+    let cableZone=step(sillH+.06,y0)*step(y0,sillH+.82);
+    let cDist=abs(fract((y0-sillH)/cablePitch)-.5)*cablePitch;
+    let cable=(1.-smoothstep(.007,.014+py*.7,cDist))*(1.-smoothstep(.018,.075,py))*cableZone;
+    let wireDay=vec3f(.52,.53,.54)*(.55+.45*frontLight);
+    dayCol=mix(dayCol,wireDay,cable*.55);
+    nightBase=mix(nightBase,vec3f(.04),cable*.45);
+    nightEmit*=1.-cable*.4;
+  }else if(style>.85){
+    let screenZone=smoothstep(ceilH-.58,ceilH-.50,y0);
+    let slat=1.-smoothstep(.032,.048+pxU*.6,abs(fract(u0/.18)-.5)*.18);
+    let slatCov=mix(.36,slat,1.-smoothstep(.04,.16,pxU))*screenZone;
+    let slatDay=vec3f(.32,.30,.27)*(.55+.55*frontLight);
+    dayCol=mix(dayCol,slatDay,slatCov*.78);
+    nightBase=mix(nightBase,vec3f(.03),slatCov*.7);
+    nightEmit*=1.-slatCov*.65;
+  }
+
+  let dayTone=mix(vec3f(1.),vec3f(1.16,1.18,1.20),cloud);
+  let nightFinal=nightBase*.5+nightEmit;
+  return mix(dayCol*dayTone,nightFinal,night);
+}
 `;
 
 export const streetWGSL=`

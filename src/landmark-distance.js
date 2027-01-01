@@ -9,6 +9,7 @@ import {hagenah} from './hagenah-site.js';
 import {poolShader} from './hagenah-water.js';
 import {benchShader} from './landmark-bleachers.js';
 import {picketShader} from './landmark-pickets.js';
+import {parkingShader} from './landmark-parking.js';
 
 // Most distant city blocks have no cutouts at all. In that case remove
 // every discard at compile time so buildings hidden by the hill, foliage
@@ -22,6 +23,7 @@ varying float vTile;
 uniform sampler2D letterMask;
 ${letterShader}
 ${poolShader}
+${parkingShader}
 #endif
 
 ${wallField}
@@ -135,6 +137,20 @@ void main(){
   else if(id==-12.){
     gl_FragColor=inscription(vUv,base,n,normalize(cameraPosition-vP),vP);
     return;
+  }else if(id==-42.){
+    vec3 view=cameraPosition-vP;
+    float dCam=length(view);
+    float shBay=(shadeOn>.5?outsideShadow(vP,n):1.)*directPower();
+    vec3 emit;
+    vec3 bay=parkingBay(vP,n,view/max(.001,dCam),vUv,base,dCam,shBay,emit);
+    nightGlow=emit;
+    gl_FragColor=vec4(fogged(bay,vP),1.);
+    return;
+  }else if(id<=-43.&&id>=-45.){
+    vec2 p=vec2(dot(vP.xz,vec2(n.z,-n.x)),vP.y);
+    vec3 sp=tex(31.,p*vec2(.532,.177)).rgb;
+    float spBump;
+    base=parkingSpandrel(id,p,vUv,base,sp,spBump);
   }else if(id==${hagenah.tile}.){
     gl_FragColor=vec4(fogged(hagenahPool(normalize(cameraPosition-vP)),vP),1.);
     return;

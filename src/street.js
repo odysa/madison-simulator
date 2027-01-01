@@ -11,7 +11,7 @@ import {courtFurniture} from './white-site.js';
 import {selleryPosts,selleryHoop,selleryGlass} from './district-sellery.js';
 import {Batch,shade,fixedLocal} from './mesh.js';
 import {PI, TAU, RAD, bbox, clamp, closest, dist, Grid, inPolygon, random, wayTo} from './geo.js';
-import {lamp as mallLamp,planter as mallPlanter,furnishMall,shelter} from './mall-furniture.js';
+import {lamp as mallLamp,planter as mallPlanter,uspsBox,cafeTable,furnishMall,shelter} from './mall-furniture.js';
 import {car} from './life-motor.js';
 import {blockBody} from './car-shape.js';
 import {parkAlongStreets} from './street-parking.js';
@@ -356,6 +356,8 @@ export function renderProps(group,surface,lod,world,small,wasm=nativeKernels('pr
         break;
       case 'mall-pot': mallPlanter(m,o,lod); break;
       case 'mall-light': mallLamp(m,lod); break;
+      case 'usps-box': uspsBox(m,lod); break;
+      case 'cafe-table': if(lod<2)cafeTable(m,lod); break;
       case 'bus_shelter': glass=shelter(m,o,lod,world); break;
       case 'touring': tourer(m,lod); break;
       case 'street_lamp': lantern(m,lod,o.side); break;
@@ -467,7 +469,7 @@ function postStops(w,tiles,add){
 // centers or steep grades before registering any solid footprint.
 // Seat, tabletop or rim heights of the models below. Posts stay solid.
 const JUMPABLE={bench:.49,picnic_table:.81,waste_basket:1.07,bicycle_parking:1.05,
-  bicycle_rental:1.05,'mall-pot':.48};
+  bicycle_rental:1.05,'mall-pot':.48,'usps-box':1.22,'cafe-table':.75};
 // Room for people to pass a lamp post on a walk.
 const LAMP_CLEARANCE=.4;
 // Buses turn close around two corners of Highland Avenue. The signal and the
@@ -480,7 +482,7 @@ function gather(w){
     for(const [p,q,u,v] of SET_BACK)if(dist(x,z,p,q)<.2){x+=u;z+=v}
     const y=w.altitude(x,z),wide=kind==='bench'||kind==='picnic_table',
       rack=kind==='bicycle_parking'||kind==='bicycle_rental';
-    const r=kind==='utility-pole'?.164:kind==='mall-pot'?.555:kind==='mall-light'?.167:rack?.436:kind==='picnic_table'?.64:wide?.277:kind==='waste_basket'?.287:.099;
+    const r=kind==='utility-pole'?.164:kind==='mall-pot'?.555:kind==='mall-light'?.167:kind==='usps-box'?.32:kind==='cafe-table'?.62:rack?.436:kind==='picnic_table'?.64:wide?.277:kind==='waste_basket'?.287:.099;
     if(y<.35||w.collide(x,z,r+.05)||!clearOfTraffic(w,x,z,r))return;
     const height=JUMPABLE[kind];
     const extent=wide?.695:rack?.86:0;

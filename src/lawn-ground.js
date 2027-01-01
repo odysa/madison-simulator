@@ -1,5 +1,6 @@
 import {hagenah} from './hagenah-site.js';
 import {welcomeFountain} from './alumni-park-site.js';
+import {EBLING_CIRCLE} from './picnic-point-site.js';
 import * as T from 'three';
 import {clamp,closest,contains,TAU} from './geo.js';
 import {waterline} from './waterfront.js';
@@ -60,7 +61,7 @@ float groundY(vec2 p){
 // Site the swatch as an area, not just its centre. Clip the spread near
 // paving, gravel, curb lips and planted borders. Discard distant segments
 // here, once per cell, rather than evaluating whole streets per shoot.
-const fountains=[[hagenah,7],[welcomeFountain,4]];
+const fountains=[[hagenah,7],[welcomeFountain,4],[{x:EBLING_CIRCLE.x,z:EBLING_CIRCLE.z,apron:EBLING_CIRCLE.padRadius},7]];
 export function lawnEdges(w,X,Z,size){
   const x=X+size*.5,z=Z+size*.5,r=size*.708+.63,edges=[],beds=[];
   // Pass only intersecting aprons to both paths. Keep the authored site

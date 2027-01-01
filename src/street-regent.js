@@ -5,7 +5,7 @@
 import {shade} from './mesh.js';
 import {address,entrance,lettering} from './street-kit.js';
 import {belt,blade,face,glazing,recess,shelf} from './landmark-corridor-kit.js';
-import {BRONZE,CUT_STONE,ENAMEL,IRON_SASH,LOUVRES,PAINTED_SASH,PANELS,SIDING,STREET_BRICK} from './landmark-surfaces.js';
+import {BRONZE,CUT_STONE,ENAMEL,IRON_SASH,LOUVRES,MILK_GLASS,OAK,PAINTED_SASH,PANELS,SIDING,STREET_BRICK} from './landmark-surfaces.js';
 
 const white=0xe4e2da,cream=0xe9e1c6,ink=0x25272a,maroon=0x5e1c27,cloth=0x773340;
 const stone=0xb5ad9d,steel=0xaeb1b0,yellow=0xe8c33f,blue=0x24408c,pine=0x24463b;
@@ -94,11 +94,13 @@ function shop(h,skin,draw,{front=1,crown,...rest}={}){
 
 /** Hong Kong Station: a maroon front under a wrapping maroon awning. */
 function hongKong(m,e,top,level,foot){
-  const L=e.len,near=!m.buildingLod,g=level(L/2),paint=[ENAMEL,maroon];
+  const L=e.len,near=!m.buildingLod,g=level(L/2),paint=[ENAMEL,maroon],gold=0xeec243;
   const c=L/2,door=[c-.55,c+.55],head=g+2.2,sill=g+.62;
   const poster=(l,r)=>d=>{
     glazing(m,l,r,sill,head,d,2,1,0xaeb9ba);
     if(m.buildingLod===2)return;
+    // Warm illuminated interior valance strip so the restaurant glows at night.
+    m.panel((l+r)/2,head-.14,d+.016,r-l-.16,.18,0xffe2a6,MILK_GLASS);
     // Photographs of the dishes line the lower half of both windows.
     const w=r-l-.62;
     m.panel(l+.12+w/2,sill+.42,d+.02,w,.66,0xa32c28,ENAMEL);
@@ -110,15 +112,57 @@ function hongKong(m,e,top,level,foot){
     {l:.32,r:door[0]-.2,y:sill,h:head,d:.1,draw:null},
     {l:door[0],r:door[1],y:g,h:head,d:.5},
     {l:door[1]+.2,r:L-.32,y:sill,h:head,d:.1}
-  ].map((o,i)=>({...o,draw:i===1?d=>leaf(m,...door,g,head,d,0x2a1c1d,.35):poster(o.l,o.r)})));
+  ].map((o,i)=>({...o,draw:i===1?d=>{
+    leaf(m,...door,g,head,d,0x2a1c1d,.35);
+    if(near){
+      // Brass kickplate and warm vestibule ceiling downlight.
+      face(m,door[0]+.06,door[1]-.06,g+.02,g+.22,0xc4a254,BRONZE,d+.024);
+      shelf(m,c-.22,c+.22,head-.015,d+.08,d+.42,0xffe7b8,false,MILK_GLASS)
+    }
+  }:poster(o.l,o.r)})));
   entrance(m,'Hong Kong Station',c,g,near?-.5:0);
-  if(near)for(const [l,r] of [[.32,door[0]-.2],[door[1]+.2,L-.32]])
-    for(const y of [g+.12,g+.5])belt(m,l,r,y,y+.05,.035,shade(maroon,1.25),ENAMEL);
+  if(near){
+    for(const [l,r] of [[.32,door[0]-.2],[door[1]+.2,L-.32]])
+      for(const y of [g+.12,g+.5])belt(m,l,r,y,y+.05,.035,shade(maroon,1.25),ENAMEL);
+    // Framed red-and-gold menu plaque beside the recessed entrance.
+    cabinet(m,door[0]-.1,.5*(sill+head)+.1,.16,.56,0xf7e7c0,gold,.05)
+  }
   parapet(m,0,L,2.9,3.62);
-  const d=1.35;
-  hipped(m,.05,L-.05,g+2.12,g+2.82,3.32,d,cloth,maroon);
-  lettering(m,'Hong Kong Station',c,g+2.6,d+.02,L*.76,.27,white);
-  lettering(m,'Chinese BBQ',c,g+2.3,d+.02,L*.46,.21,yellow)
+  const d=1.35,low=g+2.12,eave=g+2.82;
+  hipped(m,.05,L-.05,low,eave,3.32,d,cloth,maroon);
+  if(m.buildingLod<2){
+    // Vibrant gold accent pinstripes framing the maroon fascia.
+    face(m,.08,L-.08,eave-.055,eave-.012,gold,ENAMEL,d+.014);
+    face(m,.08,L-.08,low+.012,low+.055,gold,ENAMEL,d+.014);
+    // Traditional red-and-gold seal plaques on both ends of the awning.
+    for(const [x,side] of [[.05,-1],[L-.05,1]]){
+      onEnd(m,x,d/2,side,()=>{
+        const mid=(low+eave)/2;
+        m.panel(0,mid,.014,d-.16,eave-low-.14,gold,ENAMEL);
+        m.panel(0,mid,.02,d-.24,eave-low-.22,0x9e1b22,ENAMEL);
+        if(near)for(let k=-1;k<=1;k++){
+          const cx=k*.32;
+          m.panel(cx,mid,.028,.22,.22,gold,MILK_GLASS);
+          m.panel(cx,mid,.034,.14,.14,0x9e1b22,ENAMEL);
+          m.panel(cx,mid,.04,.07,.07,gold,MILK_GLASS)
+        }
+      })
+    }
+  }
+  if(near){
+    // Recessed warm soffit downlights under the awning + pair of red lanterns.
+    for(const u of [L*.22,c,L*.78])
+      shelf(m,u-.14,u+.14,low+.01,d*.32,d*.62,0xffe4ad,false,MILK_GLASS);
+    for(const u of [.55,L-.55]){
+      m.tube([u,low+.02,d-.25],[u,low-.16,d-.25],.014,.014,gold,4,BRONZE);
+      m.oval(u,low-.32,d-.25,.14,.18,.14,0xd63428,8,5,MILK_GLASS);
+      m.cyl(u,low-.16,d-.25,.08,.045,gold,8,.08,BRONZE);
+      m.cyl(u,low-.49,d-.25,.07,.045,gold,8,.07,BRONZE);
+      m.tube([u,low-.51,d-.25],[u,low-.64,d-.25],.02,.008,0xc42420,4,ENAMEL)
+    }
+  }
+  lettering(m,'Hong Kong Station',c,g+2.6,d+.024,L*.76,.26,white);
+  lettering(m,'Chinese BBQ',c,g+2.3,d+.024,L*.46,.2,yellow)
 }
 /** The white ribbed metal above both awnings, with its flashing. */
 function parapet(m,l,r,y,h){

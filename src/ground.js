@@ -20,6 +20,7 @@ import {asphaltFine,asphaltWear} from './road-surface.js';
 import {clamp,dist,bbox} from './geo.js';
 import {oneWay} from './oneway.js';
 import {fitLandings} from './quay-grade.js';
+import {EBLING_CIRCLE} from './picnic-point-site.js';
 
 const vert=`
 attribute float heightDelta;
@@ -410,6 +411,12 @@ function splat(world,x,z,scale){
   }
   if(scale>=1)crossingPaint(ctx,roads,stroke,white,stateCrossing);
   if(x===-768&&z===512&&world.southCourt)shape(terrainColors[4],[world.southCourt]);
+  if(x<=EBLING_CIRCLE.x+6&&x+128>=EBLING_CIRCLE.x-6&&z<=EBLING_CIRCLE.z+6&&z+128>=EBLING_CIRCLE.z-6){
+    ctx.beginPath();
+    ctx.arc(EBLING_CIRCLE.x,EBLING_CIRCLE.z,EBLING_CIRCLE.padRadius,0,Math.PI*2);
+    ctx.fillStyle=terrainColors[4];
+    ctx.fill()
+  }
   treeWells(ctx,world,x,z);
   // Baked soft contact shadows beneath footprints and the measured canopy.
   ctx.globalCompositeOperation='destination-out';

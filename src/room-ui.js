@@ -429,7 +429,7 @@ export class Friends{
       const paused=s.paused?' · Paused':'';
       setText(small,p.age>10500?'Waiting for location':s.interior?(this.roomName?.(s.interior)||'Indoors')+paused:
         r.public&&pierMismatch(this.game.world,p.motion.samples.at(-1))?'Different pier layout':
-        (r.cars?.[p.id]?.[4]?'Driving':s.fishing?'Fishing':occupiedChair(this.game.outdoorChairs,s)?'Seated on the Terrace':titles[s.mode])+' · '+units(distance(s,state))+paused);
+        (r.cars?.[p.id]?.[4]?'Driving':s.fishing?'Fishing':(()=>{const c=occupiedChair(this.game.outdoorChairs,s);return c?(c.label||'Seated on the Terrace'):titles[s.mode]})())+' · '+units(distance(s,state))+paused);
       if(meetBtn)meetBtn.disabled=!live||p.age>10500;
     }
     this.query('[data-room="wave"]').disabled=!live||!count;

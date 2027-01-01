@@ -29,6 +29,27 @@ export function furnishMall(w,tiles,add){
       if(add('mall-pot',x,z,.022))break
     }
   }
+  // Iconic blue USPS collection boxes outside the Lake St Post Office and
+  // near State Street cross-street intersections (Lake, Frances, Gilman, Gorham).
+  for(const [x,z,a] of [
+    [220.25,274.4,Math.PI/2],   // 441 N Lake St USPS Post Office (north box, chute faces Lake St)
+    [220.20,275.3,Math.PI/2],   // 441 N Lake St USPS Post Office (south box, chute faces Lake St)
+    [224.2,238.9,Math.PI],      // State St & N Lake St (outside 7-Eleven, chute faces State St)
+    [334.7,275.9,-Math.PI/2],   // N Frances St (outside The UPS Store, chute faces Frances St)
+    [530.5,245.2,Math.PI],      // State St & W Gilman St (chute faces State St)
+    [654.2,248.1,Math.PI],      // State St & W Gorham St (chute faces State St)
+  ]){
+    if(!w.collide(x,z,.42))add('usps-box',x,z,a)
+  }
+  // Sidewalk café bistro tables tucked into wide State Street café recesses,
+  // well behind the 3.66 m carriageway and 4.41 m lamp line.
+  for(const [x0,side] of [[259,-1],[303,1],[430,-1],[479,1],[516,-1],[582,1],[626,-1]]){
+    for(const offset of [0,-.85,.85]){
+      const x=x0+offset,z=streetCenter(x)+side*6.15;
+      if(w.collide(x,z,.88))continue;
+      if(add('cafe-table',x,z,.022))break
+    }
+  }
   if(w.east){
     const x=717.5,z=streetCenter(x)+5.66;
     const rack=!w.collide(x,z,1.67)&&add('bicycle_parking',x,z,.022);
@@ -210,5 +231,67 @@ export function planter(m,o,lod){
         m.tri([x-.028*v,y-.018,z+.028*u],[x+.028*v,y-.018,z-.028*u],[x+.116*u,y+.023,z+.116*v],shade(green,1.23))
       }
     }
+  }
+}
+
+// Iconic dark-blue USPS steel collection box (curved top, pull-down chute,
+// red & white U.S. Mail stripe band, four legs). Local +z is the front face.
+export function uspsBox(m,lod){
+  const blue=0x1b3c73,darkBlue=0x122a52,white=0xf4f2ea,red=0xc82333,steel=0xb8bfc4;
+  // Four sturdy steel legs resting cleanly on the sidewalk.
+  for(const sx of [-.21,.21])for(const sz of [-.21,.21])
+    m.box(sx,.11,sz,.055,.22,.055,darkBlue,0);
+  // Main rectangular steel cabinet body.
+  m.box(0,.62,0,.52,.82,.52,blue,-2);
+  // Curved barrel dome roof.
+  const segs=lod?4:8,r=.26,y0=1.03;
+  for(let i=0;i<segs;i++){
+    const a0=Math.PI*i/segs,a1=Math.PI*(i+1)/segs;
+    const z0=Math.cos(a0)*r,yA=y0+Math.sin(a0)*r*.74;
+    const z1=Math.cos(a1)*r,yB=y0+Math.sin(a1)*r*.74;
+    m.quad([-.26,yA,z0],[.26,yA,z0],[.26,yB,z1],[-.26,yB,z1],shade(blue,.94+.09*Math.sin((a0+a1)/2)),-2);
+    if(!lod){
+      for(const sx of [-.26,.26]){
+        const p0=[sx,y0,0],p1=[sx,yA,z0],p2=[sx,yB,z1];
+        if(sx>0)m.tri(p0,p1,p2,shade(blue,.88),-2);else m.tri(p0,p2,p1,shade(blue,.88),-2)
+      }
+    }
+  }
+  if(lod===2)return;
+  // White & red USPS stripe wrap around upper cabinet + front pickup schedule card.
+  for(const s of [-1,1]){
+    m.panel(0,.78,s*.266,.5,.075,white,-2);
+    m.panel(0,.72,s*.266,.5,.036,red,-2);
+    m.box(s*.264,.78,0,.01,.075,.5,white,-2);
+    m.box(s*.264,.72,0,.01,.036,.5,red,-2)
+  }
+  // Angled pull-down mail chute hood & stainless handle on front (+z).
+  m.box(0,.95,.285,.44,.16,.075,shade(blue,1.12),-2);
+  m.box(0,.875,.315,.32,.026,.042,steel,-3);
+  if(!lod){
+    // Collection schedule placard & snorkel rim.
+    m.panel(0,.52,.266,.22,.26,white,-2);
+    m.panel(0,.61,.269,.19,.045,blue,-2);
+    for(let k=0;k<4;k++)m.panel(0,.54-k*.042,.269,.16,.012,0x495057,-2)
+  }
+}
+
+// Compact State Street sidewalk café bistro table with two wrought-iron chairs.
+export function cafeTable(m,lod){
+  if(lod===2)return;
+  const iron=0x262a2d,topCol=0xe9e1cf,wood=0x8d5e3a,n=lod?8:14;
+  // Cast-iron pedestal base + column + round bistro tabletop.
+  m.cyl(0,.025,0,.22,.05,iron,n,.16);
+  m.cyl(0,.37,0,.028,.69,iron,8);
+  m.cyl(0,.73,0,.35,.036,topCol,n,.35);
+  if(!lod)m.cyl(0,.71,0,.365,.018,iron,n,.365);
+  // Two opposing slim café chairs tucked neatly beside the table.
+  for(const s of [-1,1]){
+    const cx=s*.52;
+    for(const dx of [-.14,.14])for(const dz of [-.14,.14])
+      m.box(cx+dx,.225,dz,.024,.45,.024,iron);
+    m.box(cx,.455,0,.33,.036,.33,wood,12);
+    for(const dz of [-.14,.14])m.box(cx+s*.15,.67,dz,.022,.43,.022,iron);
+    m.box(cx+s*.15,.79,0,.028,.16,.31,wood,12)
   }
 }

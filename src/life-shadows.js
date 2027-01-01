@@ -299,7 +299,7 @@ export class Footprints{
         segment(10+j,point(m.base,0,pos-.056,false),point(m.base,0,pos+.056,false))
       }
     }
-    if(actor.seated&&d<23){
+    if(actor.seated&&d<23&&Number.isFinite(actor.tableX)&&Number.isFinite(actor.tableZ)){
       const {tableX:X,tableZ:Z}=actor;
       for(const [s,index] of [['l',13],['r',14]]){
         const a=point(m[s+'fore'],.252),b=point(m[s+'fore'],.383);

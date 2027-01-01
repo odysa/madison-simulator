@@ -15,7 +15,7 @@ The check casts vertical rays against the actual close meshes. It compares their
 
 | Comparison | Footprints | Probes | Single height | Rendered roof |
 | --- | ---: | ---: | ---: | ---: |
-| All eligible sites | 161 | 5893 | 5.50 m | 1.41 m |
+| All eligible sites | 161 | 5893 | 5.50 m | 1.42 m |
 | Of those, traced multi-level roofs | 39 | 2326 | 8.86 m | 1.97 m |
 
 These are fit statistics. The same point cloud informed the roof traces, so the errors do not measure independent accuracy. Of 7457 candidate probes, results above use footprints with ≥70% coverage and at least 8 probes. 295 records have insufficient coverage or probes, and 15 changed substantially after the survey.

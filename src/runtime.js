@@ -22,6 +22,7 @@ import {DistrictQueue} from './district-client.js';
 import districtURL from './district-worker.js?worker&url';
 import {Terrace} from './terrace.js';
 import {AlumniPark} from './alumni-park.js';
+import {PicnicPoint} from './picnic-point.js';
 import {Lake} from './lake.js';
 import {Wildlife} from './wildlife.js';
 import {Bucky} from './bucky.js';
@@ -187,6 +188,7 @@ export class Runtime{
     }
     this.terrace=await prepareScenery(Terrace,this.scene,world,light);
     this.alumniPark=new AlumniPark(this.scene,world,light);
+    this.picnicPoint=new PicnicPoint(this.scene,world,light);
     drive(this.scene,world,light);
     await breathe();
     // Piers, seated guests and street furniture are also used in the
@@ -495,6 +497,7 @@ export class Runtime{
     }
     const tables=this.terrace.update(x,z);
     this.alumniPark?.update(x,z);
+    this.picnicPoint?.update(x,z);
     const moto=this.state.mode==='moto'?player.ride.body:undefined;
     const street=this.life.update(camera,this.time,dt,q,moto,walker);
     this.solidTraffic.makeWay(dt);

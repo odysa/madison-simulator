@@ -18,6 +18,9 @@ import {hagenah} from './hagenah-site.js';
 import {poolShader} from './hagenah-water.js';
 import {benchShader} from './landmark-bleachers.js';
 import {picketShader} from './landmark-pickets.js';
+import {PARKING_BAY,PARKING_RIB,PARKING_PRECAST,PARKING_PANEL,parkingShader} from './landmark-parking.js';
+
+export {PARKING_BAY,PARKING_RIB,PARKING_PRECAST,PARKING_PANEL};
 
 export const GLASS=-1,ENAMEL=-2,CUT_STONE=-3,OAK=-4,BRONZE=-5,
   COLUMN=-6,MILK_GLASS=-7,TERRACOTTA=-8,PAVING=-9,STAIR=-10,PATINA=-11,LETTERS=-12;
@@ -81,7 +84,7 @@ export function capitals(m,text,x,y,z,w,h,color){
   }
 }
 
-const surfaceShader=picketShader+benchShader+`
+const surfaceShader=picketShader+benchShader+parkingShader+`
 uniform sampler2D letterMask,canopyAtlas;
 vec2 facadePoint(vec3 p,vec3 n){
   vec3 a=abs(n);
@@ -230,6 +233,13 @@ void main(){
     gl_FragColor=inscription(vUv,vColor,n,V,vP);
     return;
   }
+  if(id==-42.){
+    vec3 emit;
+    vec3 bay=parkingBay(vP,n,V,vUv,vColor,dist,visibility(vP,n),emit);
+    nightGlow=emit;
+    gl_FragColor=vec4(fogged(bay,vP),1.);
+    return;
+  }
   float rail=id==-50.?cutPickets(vUv):1.;
   vec2 p=facadePoint(vP,n);
   vec3 speckle=tex(31.,p*vec2(.532,.177)).rgb;
@@ -316,6 +326,14 @@ void main(){
     float sharp=1.-smoothstep(.09,.611,fwidth(pitch.y));
     float slat=.663+.65*fract(pitch.y);
     base*=mix(.828,slat,sharp)*(1.-.37*smoothstep(.479,.494,abs(fract(pitch.x)-.5)));
+  }else if(id<=-43.&&id>=-45.){
+    float spBump;
+    vec3 spCol=parkingSpandrel(id,p,vUv,vColor,speckle,spBump);
+    vec3 spN=surfaceNormal(vP,n,spBump,detail);
+    spN=normalize(n+clamp(spN-n,vec3(-.25),vec3(.25)));
+    float spRough=id==-45.?.72:id==-44.?.80:.84;
+    gl_FragColor=vec4(fogged(daylight(spCol,spN,vP,sh,spRough,.96+.03*speckle.g,.24),vP),1.);
+    return;
   }else if(id==-48.){
     // Lapped boards. The lower edge of each course throws a thin shadow.
     // Widen and fade that line with the pixel, or it turns into moire.
@@ -379,6 +397,7 @@ void main(){
   }else if(id==-7.){
     base*=.92+.08*speckle.g;
     lightAdd=vec3(.443,.338,.188);
+    nightGlow=base*vec3(1.12,1.02,.88);
   }
   // In addition to the texture-array materials, the carved sections use
   // the directional daylight model. Give fluting and weathered cast metal

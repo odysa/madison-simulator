@@ -9,6 +9,7 @@ import {stand} from './foliage.js';
 import {registerTree} from './near-canopy.js';
 import {blockBatch} from './architecture.js';
 import {facadeMesh,facadeDetail} from './landmark-surfaces.js';
+import {blockNormals} from './block-kernel.js';
 import {registerGlazing} from './building-glazing.js';
 import {subdivide} from './partitions.js';
 import {horizonGeometry,skylineHeights} from './horizon.js';
@@ -89,14 +90,18 @@ export function unpackLake(packet){
 // Only for newly built, static city blocks, after glazing and subdivision.
 // Each partition owns its indices but shares the same vertex attributes.
 // Keep positions and UVs exact for bounds, shadow proxies and ray queries.
-export function compactBlock(root){
+export function compactBlock(root,wasm){
   if(!root)return;
   const parts=root.isMesh?[root]:root.children;
   const {normal,tint,tile}=parts[0].geometry.attributes;
   const packed={};
   if(normal.array instanceof Float32Array){
-    const src=normal.array,dst=new Int16Array(src.length);
-    for(let i=0;i<src.length;i++)dst[i]=Math.round(Math.max(-1,Math.min(1,src[i]))*32767);
+    const src=normal.array;
+    let dst=blockNormals(wasm,src);
+    if(!dst){
+      dst=new Int16Array(src.length);
+      for(let i=0;i<src.length;i++)dst[i]=Math.round(Math.max(-1,Math.min(1,src[i]))*32767)
+    }
     packed.normal=new T.BufferAttribute(dst,3,true)
   }
   // Some authored tints exceed one. Native half floats keep the extra
@@ -117,9 +122,9 @@ function packBlock(items,w,lod,transfer,wasm,panels){
   const batch=blockBatch(items,w,lod,panels?wasm:null);
   if(!batch.idx.length)return null;
   const mesh=batch.mesh(dummy);
-  if(lod<2)registerGlazing(mesh,lod===0);
+  if(lod<2)registerGlazing(mesh,lod===0,panels?wasm:null);
   const parts=lod===0?subdivide(mesh,26,wasm):mesh;
-  compactBlock(parts);
+  compactBlock(parts,panels?wasm:null);
   const meshes=parts===mesh?[mesh]:parts.children;
   const list=packAttributes(meshes[0].geometry,transfer);
   const cells=meshes.map(o=>packIndices(o.geometry,transfer));

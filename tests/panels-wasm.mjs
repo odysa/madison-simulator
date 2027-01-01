@@ -28,8 +28,10 @@ function compare(a,b,lod,api){
   assert.deepEqual(facadeDetail(a,lod),facadeDetail(b,lod));
   const x=a.geometry(),y=b.geometry();
   if(lod<2){
-    registerGlazing({geometry:x});
-    registerGlazing({geometry:y})
+    const left={geometry:x,userData:{}},right={geometry:y,userData:{}};
+    registerGlazing(left,true);
+    registerGlazing(right,true,api);
+    assert.deepEqual(right.userData.apertures,left.userData.apertures)
   }
   assert.deepEqual(y.boundingSphere,x.boundingSphere);
   assert.deepEqual(Object.keys(y.attributes),Object.keys(x.attributes));

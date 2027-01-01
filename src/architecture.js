@@ -412,5 +412,5 @@ export function blockBatch(items,w,lod,wasm){
   return facadeBatch(items,w,lod,wasm,building)
 }
 export function cityBlock(items,w,light,lod,wasm){
-  return facadeMesh(blockBatch(items,w,lod,wasm),w,light,lod)
+  return facadeMesh(blockBatch(items,w,lod,wasm),w,light,lod,wasm)
 }

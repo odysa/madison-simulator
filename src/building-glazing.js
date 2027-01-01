@@ -1,3 +1,4 @@
+import {blockWindows} from './block-kernel.js';
 import {BufferAttribute} from 'three';
 import {roomStride} from './window-programs.js';
 import {campusRooms} from './campus-rooms.js';
@@ -16,11 +17,17 @@ function aperture(lights,p,a,h,seed,blinds,store){
   lights.push({x:p[a]+dx*.5,y:p[a+1]+h*(1-drop),z:p[a+2]+dz*.5,
     nx:-dz/width,nz:dx/width,width,h:h*(1-drop),top:p[a+1]+h+.2,seed,store})
 }
-export function registerGlazing(mesh,collect=false){
+export function registerGlazing(mesh,collect=false,wasm){
   const geo=mesh.geometry;
   if(geo.userData.preparedGlazing)return mesh;
   const {position,uv,tile}=geo.attributes;
   const p=position.array,st=uv.array,t=tile.array;
+  const {lights,data}=blockWindows(wasm,p,st,t,roomStride,collect?aperture:null)??scanWindows(p,st,t,collect);
+  if(lights)mesh.userData.apertures=lights;
+  if(data)geo.setAttribute('opening',new BufferAttribute(data,4,true));
+  return mesh
+}
+function scanWindows(p,st,t,collect){
   const lights=collect?[]:null;
   let data;
   for(let i=0;i<=t.length-4;i++){
@@ -52,9 +59,7 @@ export function registerGlazing(mesh,collect=false){
     data[offset+4]=data[offset+8]=data[offset+9]=data[offset+13]=255;
     i+=3;
   }
-  if(lights)mesh.userData.apertures=lights;
-  if(data)geo.setAttribute('opening',new BufferAttribute(data,4,true));
-  return mesh
+  return {lights,data}
 }
 export function apertureVertex(vertex){
   return 'attribute vec4 opening;\nvarying vec4 vOpening;\n'+

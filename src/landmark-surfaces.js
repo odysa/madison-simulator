@@ -478,23 +478,23 @@ export function facadeDetail({tile,street=[]},lod){
   }
   return {decorated,landmark:false}
 }
-export function facadeMesh(batch,w,light,lod){
+export function facadeMesh(batch,w,light,lod,wasm){
   if(!batch.idx.length)return null;
   if(typeof document==='undefined'||!light.plants?.uniforms?.trees)
     return batch.mesh(light.solid,lod!==2);
   const software=light.software&&light.u.highQuality.value<.5;
   const {decorated,landmark}=batch.decorated==null?facadeDetail(batch,lod):batch;
   if((lod===0||landmark)&&simple.has(light.solid))
-    return registerGlazing(batch.mesh(distantFacade(light,true,atlas(light.solid)),true),lod===0);
+    return registerGlazing(batch.mesh(distantFacade(light,true,atlas(light.solid)),true),lod===0,wasm);
   if(!software&&(lod===0||landmark))
-    return registerGlazing(batch.mesh(facadeMaterial(light,w),true),lod===0);
+    return registerGlazing(batch.mesh(facadeMaterial(light,w),true),lod===0,wasm);
   const far=distantFacade(light,decorated,decorated?atlas(light.solid):null);
   if(lod){
     const mesh=batch.mesh(far,lod!==2);
-    return decorated?registerGlazing(mesh):mesh
+    return decorated?registerGlazing(mesh,false,wasm):mesh
   }
   const close=facadeMaterial(light,w),mesh=batch.mesh(close);
   close.onBeforeRender=far.onBeforeRender=nextFacade;
   mesh.userData.facades={close,far};
-  return registerGlazing(mesh,true)
+  return registerGlazing(mesh,true,wasm)
 }

@@ -227,7 +227,7 @@ export class WorldStream{
     else if(kind==='b'){
       const block=cityBlock(items,w,l,lod,nativeKernels('panels'));
       node=lod===0?subdivide(block,26,nativeKernels()):block;
-      compactBlock(node)
+      compactBlock(node,nativeKernels('panels'))
     }else{
       const chunks=standGroups(items,lod);
       node=chunks?groupStands(Array.from(chunks,list=>stand(list,w,l,lod))):

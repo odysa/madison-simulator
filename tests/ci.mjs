@@ -120,6 +120,19 @@ test('the flock, map and HUD run the relevant hunt checks',()=>{
   includes(select(['public/art/activities/flock.webp']).browser,'flamingo-layout')
 });
 
+test('Bucky Badger mascot files select the bucky and layout checks',()=>{
+  for(const path of ['src/bucky.js','src/bucky-model.js','src/bucky-pose.js','src/bucky-ui.js','src/bucky.css',
+    'public/art/bucky.gz','public/art/bucky.webp']){
+    const plan=select([path]);
+    includes(plan.node,'bucky');
+    includes(plan.browser,'madverse');
+    assert.ok(!plan.world&&!plan.film&&!plan.portable)
+  }
+  const nativePlan=select(['src/native-bucky.js']);
+  includes(nativePlan.node,'bucky native-shadow');
+  assert.deepEqual(select(['tests/bucky.mjs']),{...none,node:'bucky'})
+});
+
 test('only the map and its directory run the directory check',()=>{
   const runs=file=>select([file]).browser.split(' ').includes('directory-ui');
   for(const file of ['src/atlas.js','src/atlas-directory.js','src/atlas-sites.js','src/atlas.css','tests/atlas.mjs'])

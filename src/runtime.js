@@ -23,6 +23,7 @@ import districtURL from './district-worker.js?worker&url';
 import {Terrace} from './terrace.js';
 import {Lake} from './lake.js';
 import {Wildlife} from './wildlife.js';
+import {Bucky} from './bucky.js';
 import {drive} from './ramp.js';
 import {Woodland,woodlandAssets} from './woodland.js';
 import {Landscape} from './landscape.js';
@@ -188,7 +189,10 @@ export class Runtime{
     world.moorings=this.lake.moored;
     world.sailFleet=this.lake.fleet;
     await breathe();
-    if(!inside)this.wildlife=new Wildlife(this.scene,world,light);
+    if(!inside){
+      this.wildlife=new Wildlife(this.scene,world,light);
+      this.bucky=new Bucky(this.scene,world,light);
+    }
     this.life=new CampusLife(this.scene,world,light);
     this.precipitation=new Precipitation(this.scene,light);
     this.player=new Player(world,this.state,this.audio,this.toast);
@@ -242,6 +246,7 @@ export class Runtime{
     this.weather??=new Weather(scene,world,light,await this.lakeData);
     this.lakeData=null;
     this.wildlife??=new Wildlife(scene,world,light);
+    this.bucky??=new Bucky(scene,world,light);
     if(!this.kayak)await this.vehicles();
     this.leaves=new Drift(scene,world,light);
     this.landscape=new Landscape(scene,world,light);
@@ -491,6 +496,14 @@ export class Runtime{
     this.nightLights.update(camera,this.state,!this.thirdPerson.active&&!this.drone.flying);
     this.lake.update(this.time,camera);
     this.wildlife.update(camera,this.time,dt,q);
+    const buckyEligible=!this.interior&&!flying&&!photo&&!this.fishing?.busy&&!player.chair&&
+      (this.state.mode==='walk'||this.state.mode==='bike'||this.state.mode==='recumbent');
+    const buckyShadow=this.bucky?.update(dt,{x,z},{
+      x:this.state.x,z:this.state.z,y:player.eye,
+      eligible:buckyEligible,
+      mode:this.state.mode,
+      gesture:this.friends?.gestures?.pose||null
+    },this.software)||false;
     const planted=this.landscape.update(x,z,q,force,photo||flying?0:moto?.speed);
     this.woodland.update(x,z,q,force);
     const signs=this.signs.update(x,z,q);
@@ -526,7 +539,7 @@ export class Runtime{
     const shaded=flying?this.shadowEye.set(x,drone.ground(x,z),z):
       this.state.mode==='hotdog'?this.shadowEye.set(x,this.state.foot??0,z):camera.position;
     perf?.beginPass('shadow');
-    const redraw=force||changed||tables||street||planted||signs||curbs||bridge;
+    const redraw=force||changed||tables||street||planted||signs||curbs||bridge||buckyShadow;
     if(this.native){renderer.begin();renderer.shadows(shaded,redraw)}
     else light.updateShadow(scene,shaded,redraw);
     perf?.endPass('shadow');

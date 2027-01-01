@@ -54,6 +54,7 @@ import {playerProfile,validName} from './profile.js';
 import {Guide} from './guide.js';
 import {Atlas} from './atlas.js';
 import {CarTalk} from './car-talk.js';
+import {BuckyUI} from './bucky-ui.js';
 import {resolveDestination} from './destinations.js';
 import {enableLook,enablePad,motionKeys} from './player.js';
 
@@ -214,7 +215,7 @@ function persist(changed){
 let view='title',panelName='',previous='',area=origin.name;
 let bugReport=null,disposeBugReport=null;
 let game,player,atlas,guide,friends,helm,pilot,counters,indoors,banners,booting,problem,zoom=1,showed=false,zoomDirty=false;
-let pool,race,flock,runOnFoot=false;
+let pool,race,flock,buckyUI,runOnFoot=false;
 let rides;
 const localGames={};
 const sessions={bags:BagsSession,bowling:BowlingSession,fieldgoal:FieldGoalSession,badminton:BadmintonSession};
@@ -424,7 +425,7 @@ async function joinWorld(){
   })
 }
 function screen(to,{unavailable=false}={}){
-  if(to!=='game'){radio.vehicle(false);friends?.chat?.close();closeClimateMenu()}
+  if(to!=='game'){radio.vehicle(false);friends?.chat?.close();closeClimateMenu();buckyUI?.hide()}
   photoSession.reset();
   view=to;title.hidden=to!=='title';hud.hidden=to!=='game';
   $('#photo').hidden=to!=='photo';$('#tools').hidden=to==='photo';
@@ -543,6 +544,7 @@ async function prepare(startsInside=!!initialVisit){
           honked:({first,red})=>{if(first)toast(red?'You ran a red light · Someone had to brake for you':'Someone behind you honks',red?2600:1900,'CarFront')}})
       }
       indoors.actions.append(...invitations.map(g=>g.button),hotdogBtn,busButton,carButton);
+      buckyUI=new BuckyUI({hud,actions:indoors.actions,onInteract:()=>interactBucky()});
       friends.roomName=id=>findSite(id)?.name;
       friends.enterRoom=(id,peer,others)=>enter(findSite(id),-1,peer,others);
       const lens={
@@ -554,6 +556,7 @@ async function prepare(startsInside=!!initialVisit){
         moveTo:(x,y)=>{
           if(view==='game'&&!flying()&&!game.fishing.busy){
             if(flock.tap(x,y))return;
+            if(buckyEligible()&&game.bucky?.tap(game.camera,x,y,state,player)){game.force=true;return}
             const goal=player.moveToPoint(game.camera,x,y);
             if(goal&&race.run)race.run.aimThrough(goal)
           }
@@ -749,6 +752,21 @@ function nearHotdog(){
     player.chair||game.fishing.busy||game.snack?.active||guide.active||
     indoors.seat||!indoors.action.hidden)return null;
   return game.hotdog.nearRole(state,4.8);
+}
+function buckyEligible(){
+  return view==='game'&&!game?.interior&&!flying()&&!game?.fishing?.busy&&!race?.run&&!player?.chair&&
+    (state.mode==='walk'||state.mode==='bike'||state.mode==='recumbent')
+}
+function allowBuckyPrompt(){
+  return buckyEligible()&&indoors.action.hidden&&!nearbyGame()&&!nearHotdog()&&
+    !game.bus?.near&&!game.cars?.near&&!game.bus?.riding&&!game.cars?.boarding&&!guide.active&&!game.snack?.active
+}
+function interactBucky(){
+  if(!buckyEligible()||!game?.bucky?.nearInteract)return false;
+  activity();
+  game.bucky.interact(state);
+  game.force=true;
+  return true
 }
 function boardHotdog(){
   const role=nearHotdog();
@@ -1357,6 +1375,7 @@ function update(){
     game.frames?.submit(now);
     perf?.beginCpu('ui');
     atlas.projectLabels(game.camera,flying()?{...state,x:game.drone.x,z:game.drone.z,target:null}:state,!game.interior);
+    buckyUI?.update(game.bucky,game.camera,{eligible:buckyEligible(),allowPrompt:allowBuckyPrompt()});
     perf?.endCpu('ui');
     perf?.endFrame(performance.now())
   }
@@ -1795,6 +1814,9 @@ window.addEventListener('keydown',e=>{
   }
   if(view==='game'&&!flying()&&state.mode==='walk'&&key==='Space'){
     e.preventDefault();if(!e.repeat)jump();return
+  }
+  if(view==='game'&&!flying()&&!e.repeat&&key==='KeyE'&&allowBuckyPrompt()&&game?.bucky?.nearInteract){
+    e.preventDefault();interactBucky();return
   }
   if(active()&&(motionKeys.has(key)||sailing&&(key==='KeyZ'||key==='KeyX'))){
     e.preventDefault();

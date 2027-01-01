@@ -4,6 +4,7 @@ import {writeRider} from './native-rider.js';
 import {writeMachine} from './native-machine.js';
 import {writeVisitor} from './native-visitors.js';
 import {writeContacts} from './native-contact.js';
+import {writeBuckyShadow} from './native-bucky.js';
 import {writeTraffic} from './native-traffic.js';
 import {writeWaterfront,waterfrontPass} from './native-waterfront.js';
 import {NativeRays} from './native-rays.js';
@@ -269,7 +270,9 @@ class NativeRenderer{
         if((info.kind===64||info.kind===65)&&!writeSnack(this,data,k,m))continue;
         if(info.kind===7&&!writeRider(this,data,k,m.uniforms))continue;
         if(info.kind===9)writeTraffic(data,k+32,m.uniforms);
-        const rig=a.jointIds?m.uniforms?.skin?.value:a.joint&&info.kind===14?m.uniforms?.pose?.value:
+        const rig=a.jointIds?m.uniforms?.skin?.value:
+          a.skinIndex&&info.kind===66?m.uniforms?.pose?.value:
+          a.joint&&info.kind===14?m.uniforms?.pose?.value:
           a.joint&&info.kind===62?m.uniforms.moves.value:null;
         data[k+31]=o.isInstancedMesh?1:0;
         data[k+29]=0;data[k+30]=o.isInstancedMesh&&a.hinge?1:0;
@@ -280,6 +283,8 @@ class NativeRenderer{
         if(info.waterfront)writeWaterfront(this,info.kind,m.uniforms,data,k);
         if(!shadow&&(info.kind===62||info.kind===63)&&!writeMachine(this,data,k,o,m))continue;
         if(!shadow&&info.kind===8&&(!rig||!data[k+29]||!writeVisitor(this,data,k,m)))continue;
+        if(!shadow&&info.kind===66&&a.skinIndex&&(!rig||!data[k+29]))continue;
+        if(!shadow&&info.kind===67&&!writeBuckyShadow(this,data,k,m))continue;
         if(!shadow&&(info.kind===60||info.kind===61)&&
           !writeContacts(this,data,k,m.uniforms.bodies.value.image))continue;
         const group=p.surface.forMaterial(m);

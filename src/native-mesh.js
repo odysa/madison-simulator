@@ -66,10 +66,10 @@ function pack(g){
       bits[k+8]=half(wake.getX(i));bits[k+9]=half(wake.getY(i));
       bits[k+10]=half(wake.getZ(i));bits[k+11]=half(wake.getW(i))
     }else if(a.sampleAt){bits[k+8]=half(a.sampleAt.getX(i));bits[k+9]=half(a.sampleAt.getY(i))}
-    else if(a.jointIds&&a.weights){
-      // No new vertex stream for skinning. Joint IDs index the 15-bone rig,
+    else if((a.jointIds&&a.weights)||(a.skinIndex&&a.skinWeight)){
+      // No new vertex stream for skinning. Joint IDs index up to 16 bones,
       // so two fit exactly in each half. Reuse vertex tint for weights.
-      const ids=a.jointIds,w=a.weights;
+      const ids=a.jointIds||a.skinIndex,w=a.weights||a.skinWeight;
       bits[k+4]=half(w.getX(i));bits[k+5]=half(w.getY(i));bits[k+6]=half(w.getZ(i));
       bits[k+8]=half(ids.getX(i)+16*ids.getY(i));bits[k+9]=half(ids.getZ(i)+16*ids.getW(i));
       bits[k+10]=half(w.getW(i));

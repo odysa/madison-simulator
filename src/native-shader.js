@@ -240,11 +240,13 @@ fn sceneVertex(v:Vertex)->Vary{
   }else if(obj.fade.y>0.){
     let index=u32(obj.fade.y)-1u;
     let pair=vec2u(v.hinge.xy);
-    let w=vec4f(tint,v.hinge.z);
-    let rig=poses[index+pair.x%16u]*w.x+poses[index+pair.x/16u]*w.y+
+    let w0=vec4f(tint,v.hinge.z);
+    let w=w0/max(1e-6,w0.x+w0.y+w0.z+w0.w);
+    var rig=poses[index+pair.x%16u]*w.x+poses[index+pair.x/16u]*w.y+
             poses[index+pair.y%16u]*w.z+poses[index+pair.y/16u]*w.w;
-    // The same rounding as in visitorVertex: keep the joint affine.
-    m=m*mat4x4f(rig[0],rig[1],rig[2],rig[3]/rig[3].w);
+    // Keep the blended joint matrix strictly affine (eliminating f16 weight-sum drift far from origin).
+    rig[0].w=0.;rig[1].w=0.;rig[2].w=0.;rig[3].w=1.;
+    m=m*rig;
     tint=vec3f(1.);
   }
   var p=deform(v.p,v.n.xyz,v.coat.w,v.uv,v.hinge.xyz);

@@ -4,6 +4,7 @@ import {snackWGSL} from './native-snack.js';
 import {riderWGSL} from './native-rider.js';
 import {machineWGSL} from './native-machine.js';
 import {contactWGSL} from './native-contact.js';
+import {buckyWGSL} from './native-bucky.js';
 import {visitorWGSL} from './native-visitors.js';
 import {trafficWGSL} from './native-traffic.js';
 import {waterfrontKind} from './native-waterfront.js';
@@ -57,6 +58,9 @@ export function classify(material,geometry,object){
   if(u.moves)return {kind:62,transparent:material.transparent};
   if(object.userData?.motoShadow)return {kind:63,transparent:true};
   if(u.bodies)return {kind:a.who?61:60,transparent:true};
+  if(u.buckyMap)return {kind:66,extra:[u.emote?.value?.x||0,0,0,0],transparent:false};
+  if(material.userData?.buckySign)return {kind:66,extra:[0,1,0,0],transparent:false};
+  if(u.buckySegs)return {kind:67,transparent:true};
   if(material.colorWrite===false||a.emitter||a.leafOrigin||a.rainSeed||
      object.name==='Rain streaks'||object.name==='Lights at night'||
      (!material.depthWrite&&material.side===1&&u.skyDome&&!a.tint))return {skip:true};
@@ -140,6 +144,7 @@ ${snackWGSL}
 ${trafficWGSL}
 ${visitorWGSL}
 ${contactWGSL}
+${buckyWGSL}
 ${machineWGSL}
 ${terraceWGSL}
 override coverEdges:bool=false;
@@ -794,6 +799,7 @@ fn surface(i:Vary,front:bool)->vec4f {
   if(k==65){return wispFinish(i);}
   if(k==63){return bikeContact(i);}
   if(k==60||k==61){return visitorContact(i,k==61);}
+  if(k==67){return buckyShadow(i);}
   if(k==30){
     // fieldWire uses a transparent ribbon for iron bars, nets and chain link.
     // Average the wire coverage as its period shrinks below one pixel.
@@ -846,6 +852,7 @@ fn surface(i:Vary,front:bool)->vec4f {
   var window=0.;
   var glow=vec3f(0.);
   var map=-1;
+  var buckySheen=vec2f(0.);
   var uv=i.uv;
   if(k==0||k==13){
     let stdFlags=u32(max(0.,obj.extra.x));
@@ -1072,6 +1079,9 @@ fn surface(i:Vary,front:bool)->vec4f {
       color=textureSample(detailSheet,clamped,uv).rgb;
       rough=.88;
     }
+  }else if(k==66){
+    let bucky=buckySurface(i,n,dist);
+    color=bucky.color;n=bucky.normal;rough=bucky.rough;buckySheen=bucky.sheen;
   }else if(k==13||(k==10&&id>0)){
     let texel=textureSample(detailSheet,clamped,uv);
     if(texel.a<.4&&(k!=8||id==2)){discard;return vec4f(0.);}
@@ -1490,10 +1500,10 @@ fn surface(i:Vary,front:bool)->vec4f {
     n=rel.xyz;rough=mix(rough,rel.w,.59);
   }
   let up=saturate(n.y);
-  let wet=rain*up*(1.-metal);
+  let wet=select(rain*up*(1.-metal),0.,k==66);
   color*=1.-.175*wet;
   rough=mix(rough,.27,wet);
-  if(snow>.004&&k!=1&&!cockpit&&k!=8&&k!=9&&k!=14&&k!=11){
+  if(snow>.004&&k!=1&&!cockpit&&k!=8&&k!=9&&k!=14&&k!=11&&k!=66){
     let cleared=k==19||k==27;
     let expose=select(1.,select(.21,.48,frame.climate.z>.5),cleared);
     let catchment=select(snowDepth(point,expose)/snow,.18,blade)*smoothstep(.42,.77,up);
@@ -1564,6 +1574,9 @@ fn surface(i:Vary,front:bool)->vec4f {
   if(window>.01){
     let pane=glassColor(i,n,view);
     lit=mix(lit,pane*pane,window);
+  }
+  if(k==66){
+    glow=buckyVelvet(lin,n,view,sunDir,sh,buckySheen);
   }
   // Use the same extinction coefficient per metre as the GL path. Keep
   // visibility independent of wet or snow-covered ground.

@@ -197,7 +197,106 @@ try{
         run(id,()=>build(null),()=>build(id==='instances'?wasm:undefined),{repetitions,cells:pool.length,roots:pool.reduce((n,m)=>n+m.count,0)})
       }
     }
+    if(include('tree-index')){
+      const {indexTrees,nearbyTrees}=await import('/src/tree-index.js');
+      const world=await readCampus(),indexed=await readCampus();
+      const points=[];
+      for(let i=0;i<world.trees.length;i+=7){
+        const [x,z]=world.trees[i];
+        points.push([4*Math.floor(x/4)+2,4*Math.floor(z/4)+2])
+      }
+      const query=w=>{
+        const ids=[],r=4*.708+.63;
+        for(const [x,z] of points){
+          for(const t of nearbyTrees(w,x,z,r+18,r,.53)){
+            if(Math.hypot(x-t[0],z-t[1])<r+t[2]*.53)ids.push(t.id)
+          }
+          ids.push(-1)
+        }
+        return new Int32Array(ids)
+      };
+      let calls=0;
+      if(!indexTrees(indexed,{...wasm,trees_cell(...args){calls++;return wasm.trees_cell(...args)}}))throw Error('Tree setup');
+      equal(query(world),query(indexed),'tree index');
+      if(!calls)throw Error('Tree index fallback');
+      run('trees-setup',null,()=>indexTrees(indexed,wasm),{trees:indexed.trees.length});
+      run('trees-near',()=>query(world),()=>query(indexed),{cells:points.length})
+    }
+    if(include('distant')){
+      const {DistantShadow}=await import('/src/distant-shadow.js');
+      const world=await readCampus(),view=new DistantShadow(world,{}),sun={x:.524,z:-.291};
+      const cells=[[32,32],[-736,-112],[-496,-64],[384,256],[-256,128],[640,256],[-1760,-640],[320,880]];
+      let pages=0;
+      const build=(api,verify=false)=>{
+        const out=[];
+        for(const [x,z] of cells){
+          view.rebuild(x,z,sun,true,api);
+          if(verify)for(const m of view.scene.children)out.push(m.geometry.index,...Object.values(m.geometry.attributes))
+        }
+        return out
+      };
+      const a=build(null,true),b=build({...wasm,panel_expand(n){pages++;return wasm.panel_expand(n)}},true);
+      if(!pages||a.length!==b.length)throw Error('Distant shadow mismatch');
+      for(const [i,row] of a.entries())equal(row.array,b[i].array,'distant shadow '+i);
+      run('distant-shadow',()=>build(null),()=>build(wasm),{cells:cells.length,pages})
+    }
+    if(include('shrubs')){
+      const {shrubSquare}=await import('/src/landscape.js');
+      const world=await readCampus(),material=new T.MeshBasicMaterial();
+      world.texturedShore=true;
+      const light={plants:material,plantDepth:material},cells=[];
+      for(const [x,z] of [[96,64],[-704,-112],[-496,-64],[384,256],[-256,128],[-1760,-640]]){
+        for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++)cells.push([x+i*16,z+j*16])
+      }
+      for(const q of [1,2]){
+        let pages=0;
+        const build=(api,verify=false)=>{
+          const buffers=[];
+          for(const [x,z] of cells){
+            const group=shrubSquare(world,light,x,z,16,q,material,api);
+            for(const child of group?.children??[]){
+              if(verify)buffers.push(...(child.isInstancedMesh?[child.instanceMatrix,child.instanceColor]:
+                [child.geometry.index,...Object.values(child.geometry.attributes)]));
+              if(child.isInstancedMesh)child.dispose();else child.geometry.dispose()
+            }
+          }
+          return buffers
+        };
+        const a=build(null,true),b=build({...wasm,panel_expand(n){pages++;return wasm.panel_expand(n)}},true);
+        if(!pages||a.length!==b.length)throw Error('Shrub batch mismatch');
+        for(const [i,row] of a.entries())equal(row.array,b[i].array,'shrub '+i);
+        run('shrubs-'+q,()=>build(null),()=>build(wasm),{cells:cells.length,pages})
+      }
+    }
+    if(include('groundcover')){
+      const {groundcover}=await import('/src/near-groundcover.js');
+      const {indexRoadways}=await import('/src/roadway-kernel.js');
+      const {indexFootprints}=await import('/src/footprint-kernel.js');
+      const material=new T.MeshBasicMaterial(),cells=[];
+      const world=await readCampus();
+      if(!indexRoadways(world,wasm)||!indexFootprints(world,wasm))throw Error('Unindexed world');
+      for(let i=0;i<world.trees.length;i+=139){
+        const [u,v]=world.trees[i],x=16*Math.floor(u/16),z=16*Math.floor(v/16);
+        cells.push([x,z,[[x+3,1,z+2,1,.74,41,0xb6a98e],[x+4,2,z+12,.9,.65,43,0xc5a2bb]]])
+      }
+      const build=api=>cells.map(([x,z,plants])=>{
+        const g=new T.Group();
+        groundcover(g,plants,world,x,z,16,material,6719*x+15373*z,api);
+        return g.children.flatMap(m=>{m.dispose();return [m.instanceColor.array,m.instanceMatrix.array]})
+      });
+      let used=0;
+      const a=build(null),b=build({...wasm,bed_build(...args){used++;return wasm.bed_build(...args)}});
+      if(used<cells.length*.65)throw Error('Groundcover fallback');
+      a.forEach((meshes,i)=>{
+        if(meshes.length!==b[i].length)throw Error('Groundcover count');
+        meshes.forEach((values,j)=>equal(values,b[i][j],'groundcover'))
+      });
+      run('groundcover',()=>build(null),()=>build(wasm),{cells:cells.length,used})
+    }
     if(include('meadow')){
+      const {indexTrees}=await import('/src/tree-index.js');
+      const indexed=await readCampus();
+      if(!indexTrees(indexed,wasm))throw Error('Tree setup');
       const {grassPatch}=await import('/src/meadow.js');
       const world=await readCampus(),material=new T.MeshBasicMaterial(),cells=[];
       for(let i=0;i<world.trees.length;i+=197){
@@ -206,7 +305,7 @@ try{
       }
       for(const quality of [1,2]){
         const build=api=>cells.map(([x,z])=>{
-          const m=grassPatch(world,material,x,z,quality,api,null);
+          const m=grassPatch(api?indexed:world,material,x,z,quality,api,null);
           if(!m)return [];
           m.dispose();
           return [m.count,m.instanceMatrix.array,m.instanceColor.array]
@@ -222,6 +321,9 @@ try{
       }
     }
     if(include('litter')){
+      const {indexTrees}=await import('/src/tree-index.js');
+      const indexed=await readCampus();
+      if(!indexTrees(indexed,wasm))throw Error('Tree setup');
       const {leafSquare}=await import('/src/landscape.js');
       const world=await readCampus(),fall={blade:new T.MeshBasicMaterial(),shadow:new T.MeshBasicMaterial()};
       const cells=new Set();
@@ -231,7 +333,7 @@ try{
       }
       for(const [x,z] of [[-704,-112],[-496,-64],[-240,112],[0,0],[256,240]])cells.add([x,z].join(','));
       const patch=(x,z,layer,parent,api)=>{
-        const obj=leafSquare(world,x,z,layer===1?16:8,layer,2,fall,parent,api);
+        const obj=leafSquare(api?indexed:world,x,z,layer===1?16:8,layer,2,fall,parent,api);
         if(!obj)return new Float32Array(0);
         const g=obj.children[0].geometry;
         const data=g.attributes.leafOrigin.data.array;

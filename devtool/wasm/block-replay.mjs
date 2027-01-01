@@ -65,6 +65,8 @@ for(const [i,row] of main.entries()){
 for(const lod of [0,1,2]){
   const rows=pr.filter(row=>row.lod===lod),native=rows.filter(row=>row.pages>0);
   assert(native.length>0);
+  assert.deepEqual(rows.filter(row=>row.vertices&&!row.pages).map(row=>row.cell),[],
+    'Unexpected JS-only blocks, LOD '+lod);
   const count=entries=>entries.reduce((n,row)=>n+row.vertices,0);
   report.levels.push({lod,cells:rows.length,rust:native.length,vertices:count(rows),rustVertices:count(native)})
 }

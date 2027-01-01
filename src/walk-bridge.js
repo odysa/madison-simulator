@@ -42,11 +42,14 @@ export function pavement(){
 // default for them until the whole operation consistently gets faster.
 const all=options.get('wasm')==='all';
 const enabled={
+  treeIndex:options.get('treeIndexWasm')!=='off',
+  shrubs:options.get('shrubWasm')!=='off',
   districtView:options.get('districtViewWasm')!=='off',
   sparks:options.get('sparkWasm')!=='off',
   indoor:options.get('indoorWasm')!=='off',
   curbs:options.get('curbWasm')!=='off',
   path:options.get('pathWasm')!=='off',
+  groundcover:options.get('groundcoverWasm')!=='off',
   meadow:options.get('meadowWasm')!=='off',
   lawn:all||options.get('lawnWasm')==='on',
   woodland:options.get('woodlandWasm')!=='off',
@@ -63,6 +66,7 @@ const enabled={
   instances:options.get('instanceWasm')!=='off',
   turf:options.get('turfWasm')!=='off',
   beds:all||options.get('turfWasm')==='on',
+  draw:options.get('drawWasm')!=='off',
   mesh:options.get('meshWasm')!=='off',
   sprays:options.get('sprayWasm')!=='off',
   panels:options.get('panelWasm')!=='off',

@@ -5,7 +5,8 @@ import * as T from 'three';
 import {Batch,rgb,shade,unit} from './mesh.js';
 import {random,TAU} from './geo.js';
 import {lawnEdges} from './lawn-ground.js';
-import {colorGrass} from './grass-field.js';
+import {nativeBed} from './bed-kernel.js';
+import {colorGrass,shadeShoots} from './grass-field.js';
 
 const shapes=[];
 function shape(kind){
@@ -99,17 +100,19 @@ function bedPlane(w,x,z){
   return [y+dx*(x-u)+dz*(z-v),dx,dz]
 }
 const transform=new T.Matrix4(),color=new T.Color();
-export function groundcover(group,plants,w,X,Z,size,material,seed){
-  const r=random(seed+3191),rows=[[],[],[]];
+export function groundcover(group,plants,w,X,Z,size,material,seed,wasm){
+  const rows=[[],[],[]];
   for(const [x,y,z,h,width,tile,tint] of plants){
     const kind=tile===41?2:1;
     const tone=tile===43?[1.25,1.04,.87]:tile===74?[1.12,1.01,.85]:rgb(tint);
     const [ground]=bedPlane(w,x,z);
     rows[kind].push([x,ground+(y-w.altitude(x,z)),z,width,1.13*h,tone])
   }
+  const bed=nativeBed(wasm,w,X,Z,size,seed+3191);
+  const r=random(bed?.next??(seed+3191));
   // Keep the dense centimetre-scale turf close. A sparse overlapping
   // population of larger curved shoots persists out past fifty metres.
-  for(let i=X;i<X+size;i+=4)for(let j=Z;j<Z+size;j+=4){
+  if(!bed)for(let i=X;i<X+size;i+=4)for(let j=Z;j<Z+size;j+=4){
     let bounds;
     for(let k=0;k<9;k++){
       const x=i+(k%3+r())*4/3,z=j+(Math.floor(k/3)+r())*4/3;
@@ -125,15 +128,20 @@ export function groundcover(group,plants,w,X,Z,size,material,seed){
   }
   const meshes=[];
   rows.forEach((plants,kind)=>{
-    if(!plants.length)return;
-    const m=new T.InstancedMesh(shape(kind),material,plants.length);
-    plants.forEach(([x,y,z,width,h,tint,dx=0,dz=0],i)=>{
+    const count=kind===0&&bed?bed.count:plants.length;
+    if(!count)return;
+    const m=new T.InstancedMesh(shape(kind),material,count);
+    if(kind===0&&bed){
+      m.instanceMatrix.array.set(bed.roots);
+      m.instanceColor=new T.InstancedBufferAttribute(bed.colors.slice(),3);
+      shadeShoots(m.geometry)
+    }else plants.forEach(([x,y,z,width,h,tint,dx=0,dz=0],i)=>{
       const a=r()*TAU,c=width*Math.cos(a),s=width*Math.sin(a);
       transform.set(c,0,-s,x,dx*c+dz*s,h,-dx*s+dz*c,y,s,0,c,z,0,0,0,1);
       m.setMatrixAt(i,transform);
       m.setColorAt(i,color.fromArray(tint))
     });
-    if(!kind)colorGrass(m);
+    if(!kind&&!bed)colorGrass(m);
     m.name=['Meadow shoots','Border grass','Hedge leaves'][kind];
     m.userData.shared=true;m.userData.dispose=()=>m.dispose();
     m.computeBoundingSphere();m.boundingSphere.radius+=.12;

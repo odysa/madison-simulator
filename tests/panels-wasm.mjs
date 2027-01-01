@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {Campus} from '../src/geo.js';
+import {educationId} from '../src/education-site.js';
 import {blocksFor} from '../src/arrival-blocks.js';
 import {blockBatch,building} from '../src/architecture.js';
 import {Batch} from '../src/mesh.js';
@@ -17,10 +18,13 @@ import {nativeKernels,pavement} from '../src/walk-bridge.js';
 const read=name=>gunzipSync(readFileSync(new URL('../public/world/'+name+'.gz',import.meta.url)));
 const heights=read('height');
 const world=new Campus(JSON.parse(read('campus')),new Int16Array(heights.buffer,heights.byteOffset,heights.length/2));
-const {blocks}=blocksFor(world);
+const {blocks,permanent}=blocksFor(world);
 const full=process.argv.includes('--full');
 const sample=[[0,0],[384,256],[640,384],[128,128],[-128,0],[-256,128],[-512,128],[128,384]];
 const cells=full?[...blocks.cells.values()]:sample.map(([x,z])=>blocks.get(x,z)).filter(b=>b.length);
+const arcade=[...blocks.cells.values()].find(items=>items.some(b=>b[0]===educationId));
+assert(arcade);
+if(!cells.includes(arcade))cells.push(arcade);
 assert(await pavement().ready);
 const client=nativeKernels('panels'),worker=districtKernels();
 const types=new Set();
@@ -60,15 +64,30 @@ for(const lod of [0,1,2]){
     for(const b of items)building(a,b,world,lod);
     const b=blockBatch(items,world,lod,probe);
     const n=compare(a,b,lod,api);
+    if(items===arcade&&lod<2){
+      assert(calls>0,'Arcade material masks must stay batched');
+      const fail={...api,panel_expand(){throw Error('Replay arcade shading')}};
+      compare(a,blockBatch(items,world,lod,fail),lod,api)
+    }
     if(calls){native++;expanded+=n}
     else if(n)edits++;
     vertices+=n
   }
   assert(native>cells.length/2);
-  if(lod===0)assert(edits>0);
+  assert.equal(edits,0,'A building fell back to JS, LOD '+lod);
+  assert.equal(expanded,vertices,'Missing native building vertices, LOD '+lod);
   totals.push({lod,blocks:cells.length,native,edits,vertices,expanded})
 }
 assert.equal(types.size,2);
+
+// The dome is always present at LOD 2, outside all 128 m cells.
+for(const item of permanent){
+  const a=new Batch();building(a,item,world,2);
+  let calls=0;
+  const probe={...client,panel_expand(n){calls++;return client.panel_expand(n)}};
+  compare(a,blockBatch([item],world,2,probe),2,client);
+  assert(calls>0)
+}
 
 // A model can edit per-vertex data mid-build and append more primitives.
 // Fail after a complete page, when a partial result would be easy to miss.
@@ -96,6 +115,43 @@ for(const edit of [false,true]){
   compare(a,make(),0,worker);
   compare(a,make(),0,worker);
   assert.equal(calls,edit?0:2)
+}
+
+// A shifted letter spans two pages. Later changes to the model's
+// coordinate frame must not affect deferred edits or trap recovery.
+function awning(m,overlap){
+  m.at(2,8.27,12,.35);
+  const {sin,cos}=m;
+  for(let i=0;i<1023;i++)m.panel(i,0,0,1,1,0x664422);
+  const start=m.tile.length;
+  m.panel(0,2,0,1,1,0xeeeeee);
+  m.panel(1,2,0,1,1,0xaaaaff);
+  const lean=(b,end)=>{
+    for(let j=3*start;j<3*end;j+=3){
+      const dz=(10.27-b.pos[j+1])*1.166;
+      b.pos[j]-=sin*dz;b.pos[j+2]+=cos*dz
+    }
+  };
+  if(m.editVertices)m.editVertices(start,'lean',[10.27,1.166,sin,cos],lean);
+  else lean(m,m.tile.length);
+  m.at(100,-12,-34,-.78);
+  if(overlap){
+    if(m.editVertices)m.editVertices(start,'lean',[10.27,1.166,sin,cos],lean);
+    else lean(m,m.tile.length)
+  }
+  m.panel(12,4,0,8,1,0xffc646)
+}
+for(const overlap of [true,false]){
+  const a=new Batch();awning(a,overlap);
+  const make=api=>facadeBatch([overlap],world,0,api,awning);
+  compare(a,make(client),0,client);
+  let pages=0;
+  const fail={...client,panel_expand(n){
+    if(++pages===2)throw Error('broken edited page');
+    return client.panel_expand(n)
+  }};
+  compare(a,make(fail),0,client);
+  assert.equal(pages,overlap?0:2)
 }
 
 // The district worker shares a height field with the panel and partition

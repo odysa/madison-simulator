@@ -1,3 +1,4 @@
+import {nearbyTrees} from './tree-index.js';
 import {ecbId,skywalkId,bridgeFloor,bridgeTop} from './ecb-site.js';
 import {ecbShadow} from './ecb-roof.js';
 import {warfId,warfShadow} from './warf-site.js';
@@ -8,7 +9,8 @@ import {hamelShadow} from './hamel-roof.js';
 import {roofVolumes} from './library-roof.js';
 import {rennebohmId,rennebohmShadow} from './rennebohm-site.js';
 import {followSun} from './light-grid.js';
-import {Batch} from './mesh.js';
+import {staticBatch} from './panel-batch.js';
+import {nativeKernels} from './walk-bridge.js';
 import {angle,origin,floor} from './redgym-plan.js';
 import {nielsenId,nielsenShadow} from './district-nielsen-site.js';
 import {luckysId,luckysShadow} from './street-luckys-site.js';
@@ -138,12 +140,12 @@ export class DistantShadow{
     this.u.outsideMap.value=depth;this.u.farPixel.value=1/size;
     this.cell=null;
   }
-  rebuild(x,z,sun,treetops){
+  rebuild(x,z,sun,treetops,wasm=nativeKernels('shadows')){
     const w=this.world;
     for(const m of this.scene.children)m.geometry.dispose();
     this.scene.clear();
     if(!w)return;
-    const blocks=new Batch(),wood=new Batch();
+    const blocks=staticBatch(wasm),wood=staticBatch(wasm);
     const radius=297;
     for(const b of w.buildingsGrid.near(x,z,radius)){
       if(Math.hypot(b.x-x,b.z-z)>radius+b.r)continue;
@@ -160,7 +162,7 @@ export class DistantShadow{
       else roofVolumes(b,(rings,lo,hi)=>volume(blocks,rings,lo,hi))
     }
     const az=Math.atan2(-sun.x,sun.z);
-    for(const [u,v,h,pine] of w.treesGrid.near(x,z,radius)){
+    for(const [u,v,h,pine] of nearbyTrees(w,x,z,radius,radius,0)){
       if(Math.hypot(u-x,v-z)>radius||h<2)continue;
       const y=w.altitude(u,v)-.31;
       const width=h*(pine?.297:.421);
@@ -170,8 +172,8 @@ export class DistantShadow{
         0xffffff,0,.491,.491,.005+(tile%2)*.5,.005+(tile<2?.5:0))
     }
     this.leaves.map=treetops;
-    if(blocks.idx.length)this.scene.add(blocks.mesh(this.hard,false));
-    if(wood.idx.length&&treetops)this.scene.add(wood.mesh(this.leaves,false))
+    if(blocks.idx.length)this.scene.add((blocks.finish?.()??blocks).mesh(this.hard,false));
+    if(wood.idx.length&&treetops)this.scene.add((wood.finish?.()??wood).mesh(this.leaves,false))
   }
   update(r,pos,sun,treetops){
     const x=Math.round(pos.x/40)*40,z=Math.round(pos.z/40)*40,key=x+'_'+z;

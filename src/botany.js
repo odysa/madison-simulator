@@ -66,6 +66,7 @@ function deflect(axis,rise,length){
 // Two folded half sprays. The central vein rises out from the tip of an
 // actual twig. Off-axis light is interpolated away from the canopy's core.
 export function bough(b,start,axis,width,tilt,color,tex,N,fold=.173,tree=false){
+  if(!tree&&b.foldedSpray)return b.foldedSpray(start,axis,width,tilt,color,tex,N,fold,bough);
   const U=unit(axis);
   const L=unit(cross(U,Math.abs(U[1])>.96?[1,0,0]:up)),A=cross(U,L);
   const c=Math.cos(tilt),s=Math.sin(tilt),r=width*.5;

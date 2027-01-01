@@ -19,8 +19,8 @@ struct Panels {
     uv: Vec<[f32; 2]>,
     walls: Vec<[f64; 7]>,
     wall: usize,
-    grades: Vec<[f64; 7]>,
-    grade: usize,
+    edits: Vec<[f64; 14]>,
+    edit: usize,
     offset: usize,
     delta: Vec<[i8; 3]>,
     layout: [usize; 6],
@@ -35,8 +35,8 @@ pub extern "C" fn panel_walls(count: usize) -> *mut [f64; 7] {
     PANELS.with_borrow_mut(|s| {
         s.walls.resize(count, [0.; 7]);
         s.wall = 0;
-        s.grades.clear();
-        s.grade = 0;
+        s.edits.clear();
+        s.edit = 0;
         s.offset = 0;
         s.bounds = crate::bounds::Bounds::default();
         s.walls.as_mut_ptr()
@@ -44,10 +44,10 @@ pub extern "C" fn panel_walls(count: usize) -> *mut [f64; 7] {
 }
 
 #[no_mangle]
-pub extern "C" fn panel_grades(count: usize) -> *mut [f64; 7] {
+pub extern "C" fn panel_grades(count: usize) -> *mut [f64; 14] {
     PANELS.with_borrow_mut(|s| {
-        s.grades.resize(count, [0.; 7]);
-        s.grades.as_mut_ptr()
+        s.edits.resize(count, [0.; 14]);
+        s.edits.as_mut_ptr()
     })
 }
 
@@ -120,20 +120,71 @@ impl Panels {
         let [x, y, z] = p;
         let [nx, ny, nz] = normal;
         let (co, si) = (c[3], c[4]);
-        let (px, py, pz) = (c[0] + x * co - z * si, c[1] + y, c[2] + x * si + z * co);
-        let mut height = py;
-        if s.grade < s.grades.len() {
+        let (mut px, mut py, mut pz) = (c[0] + x * co - z * si, c[1] + y, c[2] + x * si + z * co);
+        let mut norm = [nx * co - nz * si, ny, nx * si + nz * co];
+        let mut rgb = [c[6], c[7], c[8]];
+        if s.edit < s.edits.len() {
             let at = (s.offset + n) as f64;
-            while s.grade < s.grades.len() && s.grades[s.grade][1] <= at {
-                s.grade += 1;
+            while s.edit < s.edits.len() && s.edits[s.edit][1] <= at {
+                s.edit += 1;
             }
-            if let Some(&[first, _, x, z, dx, dz, slope]) = s.grades.get(s.grade) {
-                if first <= at {
-                    height += slope * ((px - x) * dx + (pz - z) * dz);
+            if let Some(row) = s.edits.get(s.edit).filter(|edit| edit[0] <= at) {
+                // The model may already have moved to a different wall.
+                // Use the frame saved at the time it requested the edit.
+                let args: [f64; 11] = row[3..].try_into().unwrap();
+                match row[2] as u32 {
+                    0 => {
+                        let [x, z, dx, dz, grade, ..] = args;
+                        py += grade * ((px - x) * dx + (pz - z) * dz);
+                    }
+                    1 => {
+                        let [level, slope, sin, cos, ..] = args;
+                        let dz = (level - py) * slope;
+                        px -= sin * dz;
+                        pz += cos * dz;
+                    }
+                    2 => {
+                        let [cx, cy, cz, cos, sin, x, y, z, depth, ..] = args;
+                        let u = (px - cx) * cos + (pz - cz) * sin;
+                        let v = py - cy;
+                        px = x - v * cos - depth * sin;
+                        py = y + u;
+                        pz = z - v * sin + depth * cos;
+                    }
+                    3 => {
+                        let [x, base, origin, cos, sin, depth, offset, a, b, ..] = args;
+                        let h = py - base;
+                        let z = (pz - origin) * cos - (px - x) * sin;
+                        let delta = depth - b * h + (a - 1.) * z;
+                        px -= sin * delta;
+                        py = base + offset + a * h + b * z;
+                        pz += cos * delta;
+                        norm = [-sin * a, b, cos * a];
+                    }
+                    4 => {
+                        let lift = 1. - norm[1].max(0.);
+                        for k in 0..3 {
+                            rgb[k] *= 1. + args[k] * lift;
+                        }
+                    }
+                    5 => rgb.copy_from_slice(&args[..3]),
+                    6 => {
+                        let [west, east, front, left, right, back, y, slab, base, fall, down] =
+                            args;
+                        let inset = (px > west && px < east && pz < front)
+                            || (px > left && px < right && pz > back);
+                        if inset && ny >= down {
+                            let dark = base - fall * ((py - y) / slab).max(0.);
+                            for v in &mut rgb {
+                                *v *= dark
+                            }
+                        }
+                    }
+                    _ => unreachable!(),
                 }
             }
         }
-        s.positions[n] = [px as f32, height as f32, pz as f32];
+        s.positions[n] = [px as f32, py as f32, pz as f32];
         if !s.walls.is_empty() {
             let at = ((s.offset + n) * 3) as f64;
             s.delta[n] = [0; 3];
@@ -153,12 +204,8 @@ impl Panels {
                 }
             }
         }
-        s.normals[n] = [
-            (nx * co - nz * si) as f32,
-            ny as f32,
-            (nx * si + nz * co) as f32,
-        ];
-        s.colors[n] = [c[6] as f32, c[7] as f32, c[8] as f32];
+        s.normals[n] = norm.map(|x| x as f32);
+        s.colors[n] = rgb.map(|x| x as f32);
         s.uv[n] = [u as f32, v as f32];
     }
     fn shape(&mut self, c: &Command, n: &mut usize) {
@@ -170,7 +217,22 @@ impl Panels {
         let [x, y, z] = [c[16], c[17], c[18]];
         let location = [x, y, z];
         let sides = c[12] as usize;
-        if c[5] == 5. {
+        if c[5] == 8. {
+            let axis = [c[19], c[20], c[21]];
+            let normal = [c[9], c[10], c[11]];
+            let [_, v, _, _, t, lo, hi, a, end] =
+                crate::sprays::folded(location, axis, c[22], c[23], c[24]);
+            let left = crate::sprays::leaf_normal(normal, v, -0.25);
+            let right = crate::sprays::leaf_normal(normal, v, 0.25);
+            push(lo, left, 0., 0.);
+            push(location, left, 0.5, 0.);
+            push(t, left, 0.5, 1.);
+            push(a, left, 0., 1.);
+            push(location, right, 0.5, 0.);
+            push(hi, right, 1., 0.);
+            push(end, right, 1., 1.);
+            push(t, right, 0.5, 1.);
+        } else if c[5] == 5. {
             let end = [c[19], c[20], c[21]];
             let (r, top) = (c[22], c[23]);
             let dir = unit(add(end, location, -1.));

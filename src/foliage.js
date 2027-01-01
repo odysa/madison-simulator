@@ -1,3 +1,4 @@
+import {nearbyTrees} from './tree-index.js';
 import {treeMaterial} from './tree-fade.js';
 import {writeBlocker} from './penumbra.js';
 import * as T from 'three';
@@ -565,7 +566,7 @@ export class Drift{
     if(still||Math.hypot(this.x-x,this.z-z)<8)return;
     this.x=x;this.z=z;
     const b=new Batch();
-    for(const tree of this.w.treesGrid.near(x,z,45)){
+    for(const tree of nearbyTrees(this.w,x,z,45,39,.35,true)){
       const [u,v,h,pine]=tree;
       if(pine||Math.hypot(u-x,v-z)>39+h*.35)continue;
       const {species,wide,s}=identity(tree),r=random(s+332);

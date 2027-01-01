@@ -1,3 +1,4 @@
+import {nearbyTrees} from './tree-index.js';
 import {nativeKernels} from './walk-bridge.js';
 import {enableFade} from './lod-fade.js';
 import {terrainGeometry,scales,steps,stitchTerrain} from './terrain-geometry.js';
@@ -433,7 +434,7 @@ function splat(world,x,z,scale){
     g.addColorStop(0,'rgba(0,0,0,'+o+')');g.addColorStop(.36,'rgba(0,0,0,'+o*.65+')');g.addColorStop(1,transparent);
     ctx.fillStyle=g;ctx.fillRect(a-r,b-r,2*r,2*r);
   }
-  for(const t of world.treesGrid.near(x+64,z+64,84)){
+  for(const t of nearbyTrees(world,x+64,z+64,84,64,.53)){
     const [a,b,h]=t,s=h*.53;
     if(a<x-s||a>x+128+s||b<z-s||b>z+128+s)continue;
     spot(a,b,s,.22);spot(a,b,h*.105,.4);

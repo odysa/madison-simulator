@@ -264,9 +264,13 @@ export function capitol(m,b){
   m.cyl(0,86.49,0,.36,.376,gold,5,.195);
   // A broad skylight reflection gives pale granite a brighter shadow
   // side than the neighbouring brick. Retain the warm sun on the crown.
-  for(let k=start;k<m.tile.length;k++){
-    const i=k*3,lift=1-Math.max(0,m.ns[i+1]);
-    m.col[i]*=1+.61*lift;m.col[i+1]*=1+.446*lift;m.col[i+2]*=1+.221*lift
-  }
+  const skylight=(m,end)=>{
+    for(let k=start;k<end;k++){
+      const i=k*3,lift=1-Math.max(0,m.ns[i+1]);
+      m.col[i]*=1+.61*lift;m.col[i+1]*=1+.446*lift;m.col[i+2]*=1+.221*lift
+    }
+  };
+  if(m.editVertices)m.editVertices(start,'light',[.61,.446,.221],skylight);
+  else skylight(m,m.tile.length);
   m.at()
 }

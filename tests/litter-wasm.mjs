@@ -1,3 +1,4 @@
+import {indexTrees} from '../src/tree-index.js';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
@@ -8,10 +9,13 @@ import {PLACES} from '../src/places.js';
 import {MeshBasicMaterial} from 'three';
 
 const read=id=>gunzipSync(readFileSync(new URL('../public/world/'+id+'.gz',import.meta.url)));
-const h=read('height');
-const w=new Campus(JSON.parse(read('campus')),new Int16Array(h.buffer,h.byteOffset,h.byteLength/2));
+const makeWorld=()=>{
+  const h=read('height');
+  return new Campus(JSON.parse(read('campus')),new Int16Array(h.buffer,h.byteOffset,h.length/2))
+};
 assert(await pavement().ready);
-const api=nativeKernels();
+const api=nativeKernels(),w=makeWorld(),indexed=makeWorld();
+assert(indexTrees(indexed,api));
 let calls=0,leaves=0,checked=0,traps=0;
 const wasm={...api,litter_build(...args){
   const result=api.litter_build(...args);
@@ -30,7 +34,7 @@ for(const [, , ,name,p] of w.roads)if(name==='Howard Temin Lakeshore Path'){
 }
 function compare(x,z,q,layer,parent,api){
   const run=wasm=>{
-    const mesh=leafSquare(w,x,z,layer===1?16:8,layer,q,fall,parent,wasm);
+    const mesh=leafSquare(wasm?indexed:w,x,z,layer===1?16:8,layer,q,fall,parent,wasm);
     if(!mesh)return;
     const g=mesh.children[0].geometry;
     const values=g.attributes.leafOrigin.data.array;

@@ -1,7 +1,9 @@
+import {nearbyTrees} from './tree-index.js';
 import {nativeKernels} from './walk-bridge.js';
 import * as T from 'three';
 import {nearPoint,pointShrub} from './progress-point.js';
-import {Batch,shade,unit,release,fixedLocal} from './mesh.js';
+import {shade,unit,release,fixedLocal} from './mesh.js';
+import {staticBatch} from './panel-batch.js';
 import {random,bbox,contains,inPolygon,clamp,TAU} from './geo.js';
 import {isShore} from './waterfront.js';
 import {grassPatch,meadowMaterial} from './meadow.js';
@@ -60,8 +62,12 @@ function bed(b,w,x,z,r,scale){
 function square(w,light,x,z,size,layer,q,turf,fall,parent){
   if(layer===1||layer===3)return leafSquare(w,x,z,size,layer,q,fall,parent,nativeKernels('litter'));
   if(layer===2)return grassPatch(w,turf,x,z,q,nativeKernels('meadow'),nativeKernels('lawn'));
+  return shrubSquare(w,light,x,z,size,q,turf,nativeKernels('shrubs'),nativeKernels('groundcover'))
+}
+
+export function shrubSquare(w,light,x,z,size,q,turf,wasm,cover){
   const seed=6719*x+15373*z,r=random(seed);
-  const bush=new Batch();
+  const bush=staticBatch(wasm);
   if(q===2)bush.roots=[];
   riverbank(w,bush,x,z);
   // Planted borders are sampled in the actual mapped garden outlines.
@@ -107,10 +113,10 @@ function square(w,light,x,z,size,layer,q,turf,fall,parent){
   if(!bush.idx.length&&!bush.roots)return null;
   const g=new T.Group();
   if(bush.idx.length){
-    const m=bush.mesh(light.plants,true);
+    const m=(bush.finish?.()??bush).mesh(light.plants,true);
     m.userData.depth=light.plantDepth;g.add(m)
   }
-  if(bush.roots)groundcover(g,bush.roots,w,x,z,size,turf,seed);
+  if(bush.roots)groundcover(g,bush.roots,w,x,z,size,turf,seed,cover);
   return g.children.length?g:null
 }
 
@@ -123,7 +129,10 @@ export function leafSquare(w,x,z,size,layer,q,fall,parent,wasm){
     const result=native.finish();
     return result?result.draw(fall,x,z,size,q):leafSquare(w,x,z,size,layer,q,fall,parent,null)
   };
-  const trees=w.treesGrid.near(x+size*.5,z+size*.5,size*.5+12);
+  // Pocket seeds travel 2 m plus .575 h. A loose leaf can shift .079 h
+  // and scatter .586 * 1.035 h, or .86 * 1.035 m at a small tree well.
+  const half=size*.5;
+  const trees=nearbyTrees(w,x+half,z+half,half+12,half+(layer===3?2:1),layer===3?.575:.69,true);
   if(layer===3){
     const species=new Map();
     // leafPockets seeds extend 2 m beyond a cell. Cover can only

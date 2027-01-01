@@ -1,3 +1,4 @@
+import {indexTrees} from './tree-index.js';
 import {indexFootprints} from './footprint-kernel.js';
 import {indexRoadways} from './roadway-kernel.js';
 import {rendererOption} from './renderer-option.js';
@@ -168,6 +169,7 @@ export class Runtime{
   async build(world,bounce,afternoon,threaded,inside){
     this.world=world;this.audio.world=world;world.texturedShore=true;
     indexRoadways(world,nativeKernels('roads'));
+    indexTrees(world,nativeKernels('treeIndex'));
     indexFootprints(world,nativeKernels('footprints'));
     if(this.settings.summerPiers)world.setPiers(true);
     await breathe();

@@ -205,12 +205,17 @@ function awning(m,l,r,y,{left=0,right=0,name=false,depth=1.026}={}){
     m.panel(c,.581,.012,width,.494,0xab222b,ENAMEL);
     capitals(m,'THE NITTY GRITTY',c,.581,.029,width-.14,.229,cream);
     const a=(high-y)/Math.hypot(high-y,d-.051),b=Math.sqrt(1-a*a);
-    for(let j=3*i;j<m.pos.length;j+=3){
-      const h=m.pos[j+1]-m.y,z=(m.pos[j+2]-m.z)*m.cos-(m.pos[j]-m.x)*m.sin;
-      const delta=d-b*h+(a-1)*z;
-      m.pos[j]-=m.sin*delta;m.pos[j+1]=m.y+y+a*h+b*z;m.pos[j+2]+=m.cos*delta;
-      m.ns[j]=-m.sin*a;m.ns[j+1]=b;m.ns[j+2]=m.cos*a;
-    }
+    const {x,y:base,z:origin,cos,sin}=m;
+    const pitch=(m,end)=>{
+      for(let j=3*i;j<3*end;j+=3){
+        const h=m.pos[j+1]-base,z=(m.pos[j+2]-origin)*cos-(m.pos[j]-x)*sin;
+        const delta=d-b*h+(a-1)*z;
+        m.pos[j]-=sin*delta;m.pos[j+1]=base+y+a*h+b*z;m.pos[j+2]+=cos*delta;
+        m.ns[j]=-sin*a;m.ns[j+1]=b;m.ns[j+2]=cos*a;
+      }
+    };
+    if(m.editVertices)m.editVertices(i,'pitch',[x,base,origin,cos,sin,d,y,a,b],pitch);
+    else pitch(m,m.tile.length)
   }else if(r-l>1.4)capitals(m,'BURGERS   BIRTHDAYS   BEER',(l+r)/2,(y+h)/2,d+.015,r-l-.113,.089,cream)
 }
 function panes(m,l,r,y,h,n,rows=1){

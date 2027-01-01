@@ -51,6 +51,35 @@ fn pine_unit(a: V) -> V {
     }
 }
 
+// The same folded card appears on vines, understory and cultivated
+// shrubs. Only the upper tree canopy needs the extra curled margin.
+pub(crate) fn folded(start: V, axis: V, width: f64, tilt: f64, fold: f64) -> [V; 9] {
+    let u = unit(axis);
+    let l = unit(cross(
+        u,
+        if u[1].abs() > 0.96 {
+            [1., 0., 0.]
+        } else {
+            [0., 1., 0.]
+        },
+    ));
+    let v = add(scale(l, cos(tilt)), cross(u, l), sin(tilt));
+    let f = cross(v, u);
+    let half = scale(v, width * 0.5);
+    let t = add(start, axis, 1.);
+    let back = add(start, f, -fold * width);
+    let tip = add(t, f, -fold * width);
+    let lo = add(back, half, -1.);
+    let hi = add(back, half, 1.);
+    let a = add(tip, half, -1.);
+    let end = add(tip, half, 1.);
+    [u, v, f, half, t, lo, hi, a, end]
+}
+
+pub(crate) fn leaf_normal(n: V, v: V, side: f64) -> V {
+    unit(add(n, v, side))
+}
+
 #[derive(Default)]
 struct Mesh {
     pos: Vec<[f32; 3]>,
@@ -115,28 +144,11 @@ impl Mesh {
         let axis = [dx, dy, dz];
         let color = [r, g, b];
         let n = [nx, ny, nz];
-        let u = unit(axis);
-        let l = unit(cross(
-            u,
-            if u[1].abs() > 0.96 {
-                [1., 0., 0.]
-            } else {
-                [0., 1., 0.]
-            },
-        ));
-        let v = add(scale(l, cos(tilt)), cross(u, l), sin(tilt));
-        let f = cross(v, u);
-        let half = scale(v, width * 0.5);
-        let t = add(start, axis, 1.);
-        let back = add(start, f, -fold * width);
-        let tip = add(t, f, -fold * width);
-        let mut lo = add(back, half, -1.);
-        let mut hi = add(back, half, 1.);
-        let mut a = add(tip, half, -1.);
-        let mut end = add(tip, half, 1.);
+        let [u, v, f, half, t, mut lo, mut hi, mut a, mut end] =
+            folded(start, axis, width, tilt, fold);
         if !(60.5..=69.5).contains(&tex) {
-            let left = unit(add(n, v, -0.25));
-            let right = unit(add(n, v, 0.25));
+            let left = leaf_normal(n, v, -0.25);
+            let right = leaf_normal(n, v, 0.25);
             self.faces([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
             for (p, n, uv) in [
                 (lo, left, [0., 0.]),

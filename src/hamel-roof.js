@@ -27,15 +27,9 @@ export function walls(m,shape,low,top,co,tile=0){
 export function concert(m,close,panels=0){
   const upper=[13,1.52,37,1.52,34.57,40.37,15.5,40.37];
   function slope(shape,f,color,lip=0){
-    // Move an already triangulated flat plane to the measured bearing
-    // heights. Each pitch is planar even at the elbows of the side wings.
-    const start=m.tile.length;
-    m.flat([shape],f(0),color,10,4.25);
-    const a=Math.atan(f(1)-f(0)),v=Math.cos(a),u=Math.sin(a);
-    for(let j=start;j<m.tile.length;j++){
-      m.pos[j*3+1]=f(shape[(j-start)*2+1]);
-      m.ns[j*3]=u*s;m.ns[j*3+1]=v;m.ns[j*3+2]=-u*c
-    }
+    // Resolve the pitch in the same local frame as the bearing walls.
+    const a=Math.atan(f(1)-f(0));
+    m.flat([shape],(_,z)=>f(z),color,10,4.25,[0,Math.cos(a),-Math.sin(a)]);
     if(!lip)return;
     for(let i=0,j=shape.length-2;i<shape.length;j=i,i+=2){
       const x=shape[i],z=shape[i+1],X=shape[j],Z=shape[j+1];

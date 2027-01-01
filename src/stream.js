@@ -49,7 +49,7 @@ export class WorldStream{
     this.blocks=blocks;this.stands=new Grid(48);
     for(const b of permanent){
       // Across the water even the distant white dome remains visible.
-      const dome=cityBlock([b],w,light,2);
+      const dome=cityBlock([b],w,light,2,nativeKernels('panels'));
       dome.traverse(m=>{
         if(!m.isMesh||!m.material.uniforms?.haze)return;
         const original=m.material;

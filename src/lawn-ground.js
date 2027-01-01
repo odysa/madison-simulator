@@ -1,3 +1,4 @@
+import {nearbyTrees} from './tree-index.js';
 import {hagenah} from './hagenah-site.js';
 import {welcomeFountain} from './alumni-park-site.js';
 import {EBLING_CIRCLE} from './picnic-point-site.js';
@@ -61,12 +62,23 @@ float groundY(vec2 p){
 // Site the swatch as an area, not just its centre. Clip the spread near
 // paving, gravel, curb lips and planted borders. Discard distant segments
 // here, once per cell, rather than evaluating whole streets per shoot.
-const fountains=[[hagenah,7],[welcomeFountain,4],[{x:EBLING_CIRCLE.x,z:EBLING_CIRCLE.z,apron:EBLING_CIRCLE.padRadius},7]];
+const clearings=[[hagenah,7],[welcomeFountain,4],[{x:EBLING_CIRCLE.x,z:EBLING_CIRCLE.z,apron:EBLING_CIRCLE.padRadius},7]];
+export function roadMargin(kind,width,m,name){
+  return width*.5+((kind===1||kind===2)&&m!==4?.293:name==='Howard Temin Lakeshore Path'&&m===4?.105:.061)
+}
+
+// Resolve custom planting boundaries in the existing JS path.
+export function regularBed(x,z,size){
+  const touches=(a,b,c,d)=>x<=c&&x+size>=a&&z<=d&&z+size>=b;
+  return !(touches(68,403,86,430)||touches(-1529,503,-1523,507)||
+    touches(-32,-28,148,44)||touches(-1112,-4,-1060,36)||
+    clearings.some(([p,d])=>touches(p.x-d,p.z-d,p.x+d,p.z+d)))
+}
 export function lawnEdges(w,X,Z,size){
   const x=X+size*.5,z=Z+size*.5,r=size*.708+.63,edges=[],beds=[];
   // Pass only intersecting aprons to both paths. Keep the authored site
   // and the rectangular early-out in one place.
-  const aprons=fountains.filter(([p,d])=>Math.abs(x-p.x)<d+size*.5&&Math.abs(z-p.z)<d+size*.5);
+  const aprons=clearings.filter(([p,d])=>Math.abs(x-p.x)<d+size*.5&&Math.abs(z-p.z)<d+size*.5);
   function add(p,pad,closed){
     for(let i=closed?0:2,j=closed?p.length-2:0;i<p.length;j=i,i+=2){
       const a=p[j],b=p[j+1],u=p[i]-a,v=p[i+1]-b;
@@ -91,8 +103,7 @@ export function lawnEdges(w,X,Z,size){
     if(seam>.226)add([a,b+2,a+2,b],-.031,false)
   }
   for(const [kind,width,m,name,p] of w.street.near(x,z,r)){
-    const lip=(kind===1||kind===2)&&m!==4?.293:name==='Howard Temin Lakeshore Path'&&m===4?.105:.061;
-    add(p,width*.5+lip,false)
+    add(p,roadMargin(kind,width,m,name),false)
   }
   // East Campus Mall has an 11 m wide special crossing in roadside.js.
   // Include its flat ends without clearing the lawn beyond the approaches.
@@ -126,7 +137,7 @@ export function lawnEdges(w,X,Z,size){
     }
   }
   const trees=[];
-  for(const [a,b,height] of w.treesGrid.near(x,z,r+18)){
+  for(const [a,b,height] of nearbyTrees(w,x,z,r+18,r,.53)){
     if(Math.hypot(x-a,z-b)<r+height*.53)trees.push([a,b,1/height])
   }
   // Match ground.js's two overlapping radial shadows at the trunk

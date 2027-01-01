@@ -33,3 +33,6 @@ mod district_view;
 mod emitters;
 mod riding;
 mod bus_drive;
+mod trees;
+mod beds;
+mod draw;

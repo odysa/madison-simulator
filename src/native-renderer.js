@@ -1,3 +1,5 @@
+import {nativeKernels} from './walk-bridge.js';
+import {drawOrder} from './draw-kernel.js';
 import {CODE} from './room-wire.js';
 import {snackMap,writeSnack} from './native-snack.js';
 import {writeRider} from './native-rider.js';
@@ -29,8 +31,37 @@ import {ranges} from './cascades.js';
 const textureUsage=()=>GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING;
 const uniform=(device,size)=>device.createBuffer({size,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
 const stride=768,capacity=1024,actorPoses=15*512;
-const byDistance=(a,b)=>a.order-b.order||a.z-b.z;
-const backToFront=(a,b)=>a.order-b.order||b.z-a.z;
+// Traverse once. Group order is also the tie-breaker in the draw sort.
+export function drawLists(g,scene,cam,frustum,center,shadow,outside){
+  const opaque=[],alpha=[],leaves=[],lanterns=[],glows=[],particles=particleState(g);
+  scene.traverseVisible(o=>{
+    // Visiting anglers submit a non-indexed continuous line strip.
+    const line=!shadow&&o.isLine&&o.material?.isLineBasicMaterial&&!o.isLineSegments&&!o.isLineLoop;
+    if((!o.isMesh&&!line)||!cam.layers.test(o.layers)||o===g.weather?.sky||o===g.weather?.water||o===g.fireworks?.mesh||o===particles?.rain||o===particles?.points)return;
+    const geo=o.geometry;
+    if(!geo.attributes.position?.count||!geo.drawRange.count)return;
+    const instances=o.isInstancedMesh?o.count:1;
+    if(!instances||o.frustumCulled&&!frustum.intersectsObject(o))return;
+    if(o.name==='Lights at night'||(geo.attributes.source?.itemSize===4&&geo.attributes.tint)){if(outside)glows.push(o);return}
+    if(geo.attributes.leafOrigin){if(outside)leaves.push(o);return}
+    if(geo.attributes.emitter){if(outside)lanterns.push(o);return}
+    const range=geo.drawRange;
+    const total=(shadow?geo.userData.casterCount:null)??geo.index?.count??geo.attributes.position.count;
+    const add=(m,start=0,length=total)=>{
+      if(!m?.visible)return;
+      const first=Math.max(range.start,start);
+      const count=Math.min(range.start+range.count,start+length,total)-first;
+      if(count<3)return;
+      const sphere=o.boundingSphere||geo.boundingSphere;
+      const z=shadow||!sphere?0:center.copy(sphere.center).applyMatrix4(o.matrixWorld).distanceToSquared(cam.position);
+      (!shadow&&m.transparent?alpha:opaque).push({o,g:geo,m,first,count,instances,z,order:o.renderOrder})
+    };
+    if(Array.isArray(o.material))for(const group of geo.groups)add(o.material[group.materialIndex],group.start,group.count);
+    else add(o.material)
+  });
+  return {opaque,alpha,leaves,lanterns,glows}
+}
+
 export async function openNative(canvas,allowSoftware=false){
   if(!navigator.gpu)return null;
   const adapter=await navigator.gpu.requestAdapter({powerPreference:'high-performance'});
@@ -324,32 +355,7 @@ class NativeRenderer{
     }
     if(!cam.parent)cam.updateMatrixWorld();
     const view=this.view(cam,overlay?2:g.interior?1:0);
-    const opaque=[],alpha=[],leaves=[],lanterns=[],glows=[],particles=particleState(g);
-    scene.traverseVisible(o=>{
-      // Visiting anglers submit a non-indexed continuous line strip.
-      const line=!shadow&&o.isLine&&o.material?.isLineBasicMaterial&&!o.isLineSegments&&!o.isLineLoop;
-      if((!o.isMesh&&!line)||!cam.layers.test(o.layers)||o===g.weather?.sky||o===g.weather?.water||o===g.fireworks?.mesh||o===particles?.rain||o===particles?.points)return;
-      const geo=o.geometry;
-      if(!geo.attributes.position?.count||!geo.drawRange.count)return;
-      const instances=o.isInstancedMesh?o.count:1;
-      if(!instances||o.frustumCulled&&!this.frustum.intersectsObject(o))return;
-      if(o.name==='Lights at night'||(geo.attributes.source?.itemSize===4&&geo.attributes.tint)){if(outside)glows.push(o);return}
-      if(geo.attributes.leafOrigin){if(outside)leaves.push(o);return}
-      if(geo.attributes.emitter){if(outside)lanterns.push(o);return}
-      const range=geo.drawRange;
-      const total=(shadow?geo.userData.casterCount:null)??geo.index?.count??geo.attributes.position.count;
-      const add=(m,start=0,length=total)=>{
-        if(!m?.visible)return;
-        const first=Math.max(range.start,start);
-        const count=Math.min(range.start+range.count,start+length,total)-first;
-        if(count<3)return;
-        const sphere=o.boundingSphere||geo.boundingSphere;
-        const z=shadow||!sphere?0:this.center.copy(sphere.center).applyMatrix4(o.matrixWorld).distanceToSquared(cam.position);
-        (!shadow&&m.transparent?alpha:opaque).push({o,g:geo,m,first,count,instances,z,order:o.renderOrder})
-      };
-      if(Array.isArray(o.material))for(const group of geo.groups)add(o.material[group.materialIndex],group.start,group.count);
-      else add(o.material)
-    });
+    const {opaque,alpha,leaves,lanterns,glows}=drawLists(g,scene,cam,this.frustum,this.center,shadow,outside);
     if(shadow){
       const {x,y,z:w}=this.target.viewport;
       if(!this.shadowPass)this.shadowPasses++;
@@ -374,13 +380,14 @@ class NativeRenderer{
       colorAttachments:[ms?{...color,view:ms.color,resolveTarget:this.hdr,storeOp:'discard'}:color],
       timestampWrites:this.timer?.pass(overlay?'cockpit':'scene'),
       depthStencilAttachment:{view:ms?ms.depth:overlay?this.cockpitDepth():this.z,depthLoadOp:'clear',depthClearValue:1,depthStoreOp:ms||outside||trace||this.optics.temporal.active?'store':'discard'}});
-    this.draw(pass,opaque.sort(byDistance),scene,cam,view,false,null,eye);
+    const sort=nativeKernels('draw');
+    this.draw(pass,drawOrder(opaque,false,sort),scene,cam,view,false,null,eye);
     if(outside){
       p.lake.draw(pass,this,g,view,ms?p.lake.high:undefined);
       pass.setPipeline(eye.skyPass);pass.setBindGroup(0,this.page(0).group,[view,0]);pass.setBindGroup(1,p.sky.group);pass.draw(3);
       eye.details.draw(pass,g,leaves,lanterns,view)
     }
-    this.draw(pass,alpha.sort(backToFront),scene,cam,view,false,null,eye);
+    this.draw(pass,drawOrder(alpha,true,sort),scene,cam,view,false,null,eye);
     if(outside&&glows.length)eye.details.drawGlow?.(pass,g,glows,view);
     if(outside)eye.spray.draw(pass,g);
     if(outside)eye.fireworks.draw(pass,g);

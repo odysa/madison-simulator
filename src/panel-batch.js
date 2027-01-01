@@ -6,6 +6,9 @@ import {Batch,rgb} from './mesh.js';
 // Keep at most 3.5 MiB of idle pages, independent of the largest block.
 const stride=28,page=1024,pool=[];
 const failed=new WeakSet();
+// See the matching cases in panels.rs. Commands hold two vertex offsets,
+// an operation and at most eleven double-precision parameters.
+const editTypes={grade:0,lean:1,rotate:2,pitch:3,light:4,tint:5,arcade:6};
 export function staticBatch(wasm){
   return wasm?.panel_input&&!failed.has(wasm)?new Panels(wasm):new Batch()
 }
@@ -30,10 +33,21 @@ class Panels extends Batch{
     Object.defineProperties(this,fields);
     this.data=null;this.pages=[];this.used=page*stride
   }
-  // Bikes in the same rack can sit on different slopes. Delay this edit
-  // until positions are transformed, before converting them to float32.
+  // The caller records a disjoint, already-emitted span. Apply the
+  // transform once, after rotation and before rounding to float32.
   gradeVertices(first,x,z,dx,dz,grade){
-    (this.grades??=[]).push([first,this.tile.length,x,z,dx,dz,grade])
+    this.editVertices(first,'grade',[x,z,dx,dz,grade],(m,end)=>{
+      for(let i=3*first;i<3*end;i+=3)m.pos[i+1]+=grade*((m.pos[i]-x)*dx+(m.pos[i+2]-z)*dz)
+    })
+  }
+  editVertices(first,kind,args,replay,end=this.tile.length){
+    if(first===end)return;
+    if(!this.wasm||first<(this.edits?.at(-1)?.end??0)||args.length>11||!Object.hasOwn(editTypes,kind)){
+      if(this.wasm)this.restore();
+      replay(this,end);return
+    }
+    const row=[first,end,editTypes[kind],...args];
+    (this.edits??=[]).push({row,end,replay})
   }
   // Room and shop tags depend on finished positions. Limit their scan
   // to the original building, even when the next one shares a material.
@@ -78,6 +92,18 @@ class Panels extends Batch{
     this.tile.push(mat,mat,mat,mat);
     this.idx.push(j,j+1,j+2,j,j+2,j+3);
     return this
+  }
+  // Two folded leaves sharing the stem. Per-plant rules and random
+  // draws stay in the original JS builder, including the riverbank.
+  foldedSpray(p,axis,width,tilt,color,tile,normal,fold,replay){
+    const i=this.begin(normal,rgb(color),0,0,8),d=this.data;
+    this.replaySpray=replay;
+    d[i+5]=8;d[i+16]=p[0];d[i+17]=p[1];d[i+18]=p[2];
+    d[i+19]=axis[0];d[i+20]=axis[1];d[i+21]=axis[2];
+    d[i+22]=width;d[i+23]=tilt;d[i+24]=fold;
+    const j=this.tile.length;
+    this.tile.push(tile,tile,tile,tile,tile,tile,tile,tile);
+    this.idx.push(j,j+1,j+2,j,j+2,j+3,j+4,j+5,j+6,j+4,j+6,j+7)
   }
   // Keep the editable material and index arrays. The trigonometry,
   // silhouette, normal and transformed position streams are expanded in Rust.
@@ -138,11 +164,11 @@ class Panels extends Batch{
   expand(wasm){
     const {pages,used,tile,idx,wallTargets}=this;
     const ptrWalls=wasm.panel_walls(wallTargets?.length??0);
-    const ptrGrades=this.grades&&wasm.panel_grades(this.grades.length);
+    const ptrGrades=this.edits&&wasm.panel_grades(this.edits.length);
     const ptr=wasm.panel_input(),memory=wasm.memory.buffer;
-    if(this.grades){
-      const slopes=new Float64Array(memory,ptrGrades,this.grades.length*7);
-      for(let j=0;j<this.grades.length;j++)slopes.set(this.grades[j],7*j)
+    if(this.edits){
+      const rows=new Float64Array(memory,ptrGrades,this.edits.length*14);
+      for(let j=0;j<this.edits.length;j++)rows.set(this.edits[j].row,14*j)
     }
     const scratch=new Float64Array(memory,ptr,stride*page);
     const delta=wallTargets&&new Int8Array(tile.length*3);
@@ -205,6 +231,7 @@ class Panels extends Batch{
         m.x=d[i];m.y=d[i+1];m.z=d[i+2];m.cos=d[i+3];m.sin=d[i+4];
         const mode=d[i+5],c=vec(i+6),n=mode?vec(i+9):null;
         if(mode===1)m.v(vec(i+16),n,c,d[i+12],d[i+13],0);
+        else if(mode===8)this.replaySpray(m,vec(i+16),vec(i+19),d[i+22],d[i+23],c,0,n,d[i+24]);
         else if(mode===5)m.tube(vec(i+16),vec(i+19),d[i+22],d[i+23],c,d[i+12],0,d[i+13],d[i+24]);
         else if(mode===6)m.oval(...vec(i+16),...vec(i+19),c,d[i+12],d[i+13],0,d[i+22]);
         else if(mode===7)m.ring(...vec(i+16),d[i+19],d[i+20],c,d[i+13],d[i+12],['xy','zy','xz'][d[i+23]],d[i+21],d[i+22]);
@@ -218,14 +245,13 @@ class Panels extends Batch{
       this[key]=m[key]
     }
     this.v=m.v;this.quad=m.quad;this.tube=m.tube;this.oval=m.oval;this.ring=m.ring;this.wasm=null;
-    for(const [a,b,x,z,dx,dz,grade] of this.grades??[]){
-      for(let i=3*a;i<3*b;i+=3)this.pos[i+1]+=grade*((this.pos[i]-x)*dx+(this.pos[i+2]-z)*dz)
-    }
-    this.gradeVertices=this.deferWindows=null;
+    this.gradeVertices=this.editVertices=this.deferWindows=this.foldedSpray=null;
+    for(const edit of this.edits??[])edit.replay(this,edit.end);
     this.tagWindows(this)
   }
   finish(){
     if(!this.wasm||!this.idx.length)return this;
+    if(failed.has(this.wasm)){this.restore();return this}
     // Finish all survey reads before letting the worker grow its WASM
     // heap. The transferable arrays are independent of both scratch areas.
     try{

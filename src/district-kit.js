@@ -14,12 +14,11 @@ export function elevations(m,p,y,wall){
 }
 
 export function soffit(m,p,y,color,mat=CUT_STONE){
-  const first=m.idx.length,v=m.ns.length;
-  m.flat([p],y,color,mat,4.1);
+  const first=m.idx.length;
+  m.flat([p],y,color,mat,4.1,[0,-1,0]);
   for(let i=first;i<m.idx.length;i+=3){
     const a=m.idx[i];m.idx[i]=m.idx[i+2];m.idx[i+2]=a
   }
-  for(let i=v+1;i<m.ns.length;i+=3)m.ns[i]=-1
 }
 
 export function shell(m,p,lo,hi,color,mat,top=0xbab8ad){

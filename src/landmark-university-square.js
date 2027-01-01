@@ -23,14 +23,17 @@ function bladeFlag(m,x){
   for(const side of [-1,1]){
     m.at(...location,old[3]+side*Math.PI/2);
     m.panel(0,0,.021,1.634,6.372,0xfef9ed,CUT_STONE);
-    const from=m.pos.length;
+    const first=m.tile.length;
     capitals(m,'WISCONSIN',-.856,0,.043,4.166,.453,red);
-    const p=m.point(0,0,.043);
-    for(let j=from;j<m.pos.length;j+=3){
-      const u=(m.pos[j]-p[0])*m.cos+(m.pos[j+2]-p[2])*m.sin,v=m.pos[j+1]-p[1];
-      const a=m.point(-v,u,.043);
-      m.pos[j]=a[0];m.pos[j+1]=a[1];m.pos[j+2]=a[2]
-    }
+    const p=m.point(0,0,.043),{x:ox,y,z,cos,sin}=m;
+    const rotate=(m,end)=>{
+      for(let j=first*3;j<3*end;j+=3){
+        const u=(m.pos[j]-p[0])*cos+(m.pos[j+2]-p[2])*sin,v=m.pos[j+1]-p[1];
+        m.pos[j]=ox-v*cos-.043*sin;m.pos[j+1]=y+u;m.pos[j+2]=z-v*sin+.043*cos
+      }
+    };
+    if(m.editVertices)m.editVertices(first,'rotate',[...p,cos,sin,ox,y,z,.043],rotate);
+    else rotate(m,m.tile.length);
     for(let k=0;k<20;k++){
       const a=k*Math.PI/10,b=a+Math.PI/10;
       const at=t=>[Math.cos(t)*.684,2.104+Math.sin(t)*.831,.049];

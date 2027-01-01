@@ -1,3 +1,4 @@
+import {nearbyTrees} from './tree-index.js';
 import * as T from 'three';
 import {shade,fixedLocal} from './mesh.js';
 import {staticBatch} from './panel-batch.js';
@@ -924,7 +925,7 @@ export function buildRoadside(w,light,x,z,fine,bars,street,wasm=nativeKernels('c
   m.shadow=[];m.ink=true;
   if(fine){
     m.trees=[];
-    for(const t of w.treesGrid.near(x+16,z+16,33)){
+    for(const t of nearbyTrees(w,x+16,z+16,33,32,0,true)){
       if(!t[3]&&Math.abs(t[0]-x-16)<32&&Math.abs(t[1]-z-16)<32)m.trees.push(t)
     }
   }

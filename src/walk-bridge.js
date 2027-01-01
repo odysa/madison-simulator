@@ -46,6 +46,7 @@ const enabled={
   terrain:options.get('terrainWasm')!=='off',
   lighting:options.get('lightingWasm')!=='off',
   reflections:options.get('reflectionsWasm')!=='off',
+  shadows:options.get('shadowWasm')!=='off',
   mesh:options.get('meshWasm')!=='off',
   sprays:options.get('sprayWasm')!=='off',
   panels:options.get('panelWasm')!=='off',

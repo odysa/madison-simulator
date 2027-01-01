@@ -239,7 +239,7 @@ export class WorldStream{
       const panes=(node.isMesh?node:node.children[0])?.userData.apertures;
       if(panes?.length)this.apertures.set(id,panes);
       bindArmoryDepth(node,items,l);
-      bindShadowProxies(node);
+      bindShadowProxies(node,nativeKernels('shadows'));
       if(l.software&&this.eye)placeFacades(node,this.eye)
     }
     if(node){node.name=id;this.scene.add(node)}

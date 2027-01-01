@@ -1,3 +1,4 @@
+import {shadowKernel} from './shadow-kernel.js';
 import * as T from 'three';
 
 // Keep these in sync with landmark-surfaces.js without importing the full
@@ -47,9 +48,13 @@ export function architectureProxy(g){
     keep[n++]=indices[k];keep[n++]=indices[k+1];keep[n++]=indices[k+2]
   }
   if(!n||n>indices.length*.92)return null;
+  return createProxy(g,keep.slice(0,n))
+}
+
+function createProxy(g,keep){
   const proxy=new T.BufferGeometry();
   proxy.setAttribute('position',g.attributes.position);
-  proxy.setIndex(new T.BufferAttribute(keep.slice(0,n),1));
+  proxy.setIndex(new T.BufferAttribute(keep,1));
   proxy.boundingSphere=g.boundingSphere;
   proxy.boundingBox=g.boundingBox;
   g.addEventListener('dispose',()=>proxy.dispose());
@@ -71,14 +76,21 @@ export function districtStream(g,depthOnly,cut){
   for(const key in b)if(a[key]!==b[key])return;
   return stream
 }
-export function bindShadowProxies(root){
+export function bindShadowProxies(root,wasm){
+  const filter=shadowKernel(wasm,LETTERS,PATINA);
   const sources=new Map();
   root.traverse(o=>{
     if(!o.isMesh||o.isInstancedMesh)return;
     const g=o.geometry,position=g.attributes.position;
     if(streams.has(g))return;
-    separateLetters(g);
-    const proxy=o.userData.depth?null:architectureProxy(g);
+    const result=filter?.(g,o.userData.depth);
+    let proxy;
+    if(result){
+      if(result.keep)proxy=createProxy(g,result.keep)
+    }else{
+      separateLetters(g);
+      if(!o.userData.depth)proxy=architectureProxy(g)
+    }
     if(proxy)o.userData.shadowProxy=proxy;
     if(root.isMesh&&!proxy)return;
     let stream=sources.get(position);

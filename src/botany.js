@@ -106,6 +106,7 @@ export function bough(b,start,axis,width,tilt,color,tex,N,fold=.173,tree=false){
 }
 
 function shoot(b,start,axis,width,tilt,color,tex,N,fold){
+  if(b.shoot)return b.shoot(start,axis,width,tilt,color,tex,N,fold);
   bough(b,start,axis,width,tilt,color,tex,N,fold,true)
 }
 

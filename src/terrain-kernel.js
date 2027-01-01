@@ -4,7 +4,7 @@ import {scales,steps,specialTile} from './terrain-geometry.js';
 
 export function districtKernels(){
   const bytes=Uint8Array.from(atob(binary),c=>c.charCodeAt(0));
-  return new WebAssembly.Instance(new WebAssembly.Module(bytes),{math:Math}).exports;
+  return new WebAssembly.Instance(new WebAssembly.Module(bytes),{math:Math,vectors:{len3:Math.hypot}}).exports;
 }
 
 // The lake loads once. Hand out independent transferable buffers, then

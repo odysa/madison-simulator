@@ -146,7 +146,7 @@ export function groupStands(groups){
   return root
 }
 const dummy=new T.MeshBasicMaterial(),leaves=new T.MeshBasicMaterial();
-function packTrees(items,w,lod,quality,transfer){
+function packTrees(items,w,lod,quality,transfer,wasm){
   const l={solid:dummy,plants:leaves,u:{highQuality:{value:quality}}};
   const trees=[];
   function collect(t,species,tips){
@@ -166,7 +166,7 @@ function packTrees(items,w,lod,quality,transfer){
     transfer.push(data.buffer);
     trees.push({pos:[t[0],t[1]],species,data})
   }
-  const node=stand(items,w,l,lod,collect);
+  const node=stand(items,w,l,lod,collect,wasm);
   const meshes=node.children.map(({geometry:g,material:m})=>({
     plant:m===l.plants,attr:packAttributes(g,transfer),data:packIndices(g,transfer)
   }));
@@ -202,7 +202,7 @@ export function districtPacket({kind,lod,items,quality},w,transfer,wasm){
   if(kind==='b')return packBlock(items,w,lod,transfer,wasm);
   const groups=standGroups(items,lod);
   const sections=[];
-  for(const list of groups||[items])sections.push(packTrees(list,w,lod,quality,transfer));
+  for(const list of groups||[items])sections.push(packTrees(list,w,lod,quality,transfer,wasm));
   return {sections,grouped:!!groups}
 }
 export function drawDistrict(job,packet,w,light){

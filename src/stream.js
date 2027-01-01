@@ -202,7 +202,8 @@ export class WorldStream{
       node=lod===0?subdivide(block,26):block
     }else{
       const chunks=standGroups(items,lod);
-      node=chunks?groupStands(Array.from(chunks,list=>stand(list,w,l,lod))):stand(items,w,l,lod)
+      node=chunks?groupStands(Array.from(chunks,list=>stand(list,w,l,lod))):
+        stand(items,w,l,lod,null,lod===1?nativeKernels('sprays'):null)
     }
     if(kind==='b'&&lod===0&&node){
       bindArmoryDepth(node,items,l);

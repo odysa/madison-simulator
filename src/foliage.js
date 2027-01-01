@@ -9,6 +9,7 @@ import {fitProjections,shootSlope} from './shoot.js';
 import {leafOptics,leafModel} from './leaf-optics.js';
 import {physicallyBased} from './surface.js';
 import {conifer} from './twig-conifer.js';
+import {sprayBatch} from './spray-batch.js';
 import {hardwood} from './botany.js';
 import { Batch,rgb,shade,unit,vec,plus,cross } from './mesh.js';
 import { common,material,cutoutMaterial,getImage } from './light.js';
@@ -448,25 +449,26 @@ function youngTip([x,z],tips,world){
   if(best)tips.push(best)
 }
 
-export function stand(trees,world,light,lod,collect=null){
+export function stand(trees,world,light,lod,collect=null,wasm){
   if(lod>=2)return distantStand(trees,world,light,identity);
   const g=new T.Group();
   // Reserve a typical broadleaf's vertex count. Taller specimens or
   // especially dense stands grow these buffers as the sprays are added.
-  const crown=lod===0?new Batch():new StandBatch(trees.length*1224);
+  const sprays=lod===1?sprayBatch(wasm,trees.length):null;
+  const crown=sprays??(lod===0?new Batch():new StandBatch(trees.length*1224));
   const trunk=lod===0?new Batch():new StandBatch(trees.length*492);
   for(const t of trees){
     const ground=world.altitude(t[0],t[1]);
     if(t[3])conifer(t,ground,lod,trunk,crown,world,identity(t));
     else {
-      const tips=[],traits=identity(t),first=crown.tile.length;
+      const tips=[],traits=identity(t),first=sprays?0:crown.tile.length;
       const quality=light.u?.highQuality?.value??0;
       // A small spreading maple can put its entire crown in the
       // close-up range. Keep the individual leaves on outer tips and
       // use folded shoots for the shaded interior of that tree.
       const layered=quality>.5&&!t.crownScale&&!t.outerTipsOnly;
       hardwood(t,ground,lod,trunk,crown,traits,tips,world,layered);
-      fitProjections(crown,first);
+      if(!sprays)fitProjections(crown,first);
       if(lod===0){
         if(layered)enrollLaterals(crown,tips,first,ground);
         else if(t.crownScale)youngTip(t,tips,world);
@@ -475,8 +477,10 @@ export function stand(trees,world,light,lod,collect=null){
       }
     }
   }
-  if(crown.idx.length){
-    const obj=crown.mesh(light.plants,true);
+  if(sprays?sprays.count:crown.idx.length){
+    const geo=sprays?(sprays.expand()??sprays.replay(new StandBatch(trees.length*1224))):crown.geometry();
+    const obj=new T.Mesh(geo,light.plants);
+    obj.layers.enable(1);
     if(lod===0)g.userData.folds=obj.geometry.getAttribute('position');
     obj.userData.depth=light.plantDepth;
     g.add(trimTree(obj))

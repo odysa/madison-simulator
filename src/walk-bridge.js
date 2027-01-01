@@ -5,7 +5,7 @@ import {writeWalk} from './walk-surface.js';
 let exportsReady;
 async function load(){
   const bytes=Uint8Array.from(atob(binary),c=>c.charCodeAt(0));
-  const {instance}=await WebAssembly.instantiate(bytes,{math:Math});
+  const {instance}=await WebAssembly.instantiate(bytes,{math:Math,vectors:{len3:Math.hypot}});
   const paint=walkKernel(instance.exports);
   exportsReady=instance.exports;
   return paint
@@ -43,6 +43,7 @@ const enabled={
   path:all||options.get('pathWasm')==='on',
   lawn:all||options.get('lawnWasm')==='on',
   woodland:all||options.get('woodlandWasm')==='on',
+  sprays:options.get('sprayWasm')!=='off',
   bus:options.get('busWasm')!=='off',
   ground:options.get('groundWasm')!=='off',
   textures:options.get('textureWasm')!=='off'

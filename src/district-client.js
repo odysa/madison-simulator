@@ -22,7 +22,8 @@ export class DistrictQueue {
       worker.onmessage=e=>this.receive(e.data);
       worker.onerror=e=>{e.preventDefault?.();this.fallback()};
       worker.onmessageerror=()=>this.fallback();
-      worker.postMessage({seed:districtSeed(world),wasm:this.terrain.enabled})
+      const sprays=new URLSearchParams(globalThis.location?.search).get('sprayWasm')!=='off';
+      worker.postMessage({seed:districtSeed(world),wasm:this.terrain.enabled,sprays})
     }catch{this.fallback()}
   }
   // Run once before the first streaming plan. Errors take the normal

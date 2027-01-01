@@ -36,7 +36,9 @@ try{
     const {Landscape}=await import('/src/landscape.js');
     const {GroundView,patchView}=await import('/src/ground-view.js');
     const {PLACES}=await import('/src/places.js');
-    const {readCampus,unpack,random}=await import('/src/geo.js');
+    const {readCampus,unpack,random,Grid}=await import('/src/geo.js');
+    const {stand}=await import('/src/foliage.js');
+    const {release}=await import('/src/mesh.js');
     const {meadow}=await import('/src/meadow.js');
     const {colorGrass}=await import('/src/grass-field.js');
     const T=await import('/node_modules/three/build/three.module.js');
@@ -46,7 +48,7 @@ try{
     // Throw on silent JS fallback during the untimed correctness checks.
     const calls={};
     const probe={...wasm};
-    for(const key of ['bus_limits','leaf_alpha','leaf_relief','shoot_project','ground_select','lawn_tint']){
+    for(const key of ['spray_mesh','bus_limits','leaf_alpha','leaf_relief','shoot_project','ground_select','lawn_tint']){
       calls[key]=0;
       probe[key]=(...args)=>{calls[key]++;return wasm[key](...args)}
     }
@@ -125,83 +127,115 @@ try{
         }
       }
     }
-    if(include('ground')||include('grass')){
+    if(include('ground')||include('grass')||include('sprays')){
       const world=await readCampus();
       world.texturedShore=true;
       const light={u:{},plants:new T.MeshBasicMaterial(),solid:new T.MeshBasicMaterial()};
       const spots=['lakeshore','bascom','terrace','state','avenue','mendota'];
-      const landscape=new Landscape(new T.Scene(),world,light);
-      const tint=[];
-      for(const q of [1,2])for(const id of spots){
-        const {x,z}=id==='state'?{x:640,z:260}:PLACES.find(p=>p.id===id);
-        landscape.update(x,z,q,true);
-        const build=()=>{
-          const cells=new Map(),view=new GroundView(),draws=[];
-          let origins=0;
-          for(const [key,node] of landscape.cells){
-            const patch=node?.userData.patch;
-            if(!patch)continue;
-            const {kind,count,source}=patch;
-            origins+=count;
-            const lawn=kind===2;
-            const Layout=lawn?T.InstancedBufferAttribute:T.InstancedInterleavedBuffer;
-            const data=new Layout(source.slice(),16);
-            const m=lawn?{count,instanceMatrix:data,instanceColor:node.instanceColor.clone()}:
-              {children:[{geometry:{instanceCount:count,attributes:{leafOrigin:{data}}}}]};
-            cells.set(key,{userData:{patch:patchView(m,kind,q)}});
-            draws.push({data,color:m.instanceColor,count:()=>lawn?m.count:m.children[0].geometry.instanceCount})
+      if(include('sprays')){
+        const grid=new Grid(48);
+        for(const t of world.trees)grid.insert(t,t[0],t[1]);
+        const groups=[...grid.cells.values()];
+        // Keep the standalone and worker construction order identical.
+        const mixed=groups.filter(trees=>trees.length>=6&&trees.some(t=>t[3])&&trees.some(t=>!t[3]));
+        const shores=groups.filter(trees=>trees.some(t=>t.shore));
+        const typical=groups.filter(trees=>trees.length>=3&&trees.length<=8&&!trees.some(t=>t[3]));
+        for(const [name,pool] of [['broadleaf',typical],['mixed',mixed],['shore',shores]]){
+          if(!pool.length)throw Error('No tree stands for '+name);
+          const size=Math.min(pool.length,6);
+          const sample=Array.from({length:size},(_,i)=>pool[Math.floor(i*pool.length/size)]);
+          const build=(trees,api)=>stand(trees,world,light,1,null,api);
+          calls.spray_mesh=0;
+          for(const trees of sample){
+            const a=build(trees,null),b=build(trees,probe);
+            if(a.children.length!==b.children.length)throw Error('Missing tree mesh');
+            a.children.forEach(({geometry:g},i)=>{
+              const ref=b.children[i].geometry;
+              if(!g.boundingSphere.equals(ref.boundingSphere))throw Error('Bounding sphere mismatch');
+              equal(g.index.array,ref.index.array,'spray index');
+              for(const [key,attr] of Object.entries(g.attributes))equal(attr.array,ref.attributes[key].array,key)
+            });
+            release(a);release(b)
           }
-          return {cells,view,origins,draws}
-        };
-        if(include('grass')){
-          for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){
-            const u=(Math.floor(x/4)+i)*4,v=(Math.floor(z/4)+j)*4;
-            const mesh=meadow(world,landscape.turf,u,v,4,q,random(6719*u+15373*v+1544));
-            if(mesh)tint.push({mesh,original:mesh.instanceColor.array.slice()})
-          }
+          if(calls.spray_mesh!==sample.length)throw Error('Stand fallback');
+          const batch=api=>{for(const trees of sample)release(build(trees,api))};
+          run('sprays-'+name,()=>batch(null),()=>batch(wasm),{cells:sample.length,trees:sample.flat().length})
         }
-        if(!include('ground'))continue;
-        const a=build(),b=build(),y=world.floor(x,z)+1.67,mirror=y<15&&z<135;
-        if(!a.origins)continue;
-        const cameras=Array.from({length:48},(_,i)=>{
-          const cam=new T.PerspectiveCamera(70,16/9,.064,10000);
-          cam.position.set(x+.9*Math.sin(i*.14),y,z+.9*Math.cos(i*.14));
-          cam.rotation.set(-.35+.3*Math.cos(.24*i),i*Math.PI/24,0,'YXZ');
-          cam.updateMatrixWorld(true);
-          return cam
-        });
-        const rotate=({cells,view},api)=>{for(const cam of cameras)view.render(cells,cam,mirror,api)};
-        calls.ground_select=0;
-        for(const cam of cameras){
-          a.view.render(a.cells,cam,mirror,null);
-          b.view.render(b.cells,cam,mirror,probe);
-          for(let i=0;i<a.draws.length;i++){
-            const p=a.draws[i],r=b.draws[i];
-            if(p.count()!==r.count())throw Error(id+' instance count');
-            equal(p.data.array,r.data.array,id);
-            if(p.color)equal(p.color.array,r.color.array,id)
-          }
-        }
-        if(!calls.ground_select)throw Error(id+' ground fallback');
-        run('ground-'+q+'-'+id,()=>rotate(a,null),()=>rotate(b,wasm),{origins:a.origins,mirror,cameras:cameras.length})
       }
-      if(tint.length){
-        const paint=api=>{
-          for(const {mesh,original} of tint){
-            mesh.instanceColor.array.set(original);
-            colorGrass(mesh,api)
+      if(include('ground')||include('grass')){
+        const landscape=new Landscape(new T.Scene(),world,light);
+        const tint=[];
+        for(const q of [1,2])for(const id of spots){
+          const {x,z}=id==='state'?{x:640,z:260}:PLACES.find(p=>p.id===id);
+          landscape.update(x,z,q,true);
+          const build=()=>{
+            const cells=new Map(),view=new GroundView(),draws=[];
+            let origins=0;
+            for(const [key,node] of landscape.cells){
+              const patch=node?.userData.patch;
+              if(!patch)continue;
+              const {kind,count,source}=patch;
+              origins+=count;
+              const lawn=kind===2;
+              const Layout=lawn?T.InstancedBufferAttribute:T.InstancedInterleavedBuffer;
+              const data=new Layout(source.slice(),16);
+              const m=lawn?{count,instanceMatrix:data,instanceColor:node.instanceColor.clone()}:
+                {children:[{geometry:{instanceCount:count,attributes:{leafOrigin:{data}}}}]};
+              cells.set(key,{userData:{patch:patchView(m,kind,q)}});
+              draws.push({data,color:m.instanceColor,count:()=>lawn?m.count:m.children[0].geometry.instanceCount})
+            }
+            return {cells,view,origins,draws}
+          };
+          if(include('grass')){
+            for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){
+              const u=(Math.floor(x/4)+i)*4,v=(Math.floor(z/4)+j)*4;
+              const mesh=meadow(world,landscape.turf,u,v,4,q,random(6719*u+15373*v+1544));
+              if(mesh)tint.push({mesh,original:mesh.instanceColor.array.slice()})
+            }
           }
-        };
-        paint(null);
-        const colors=tint.map(({mesh})=>mesh.instanceColor.array.slice());
-        paint(probe);
-        if(calls.lawn_tint!==tint.length)throw Error('Grass fallback');
-        tint.forEach(({mesh},i)=>equal(colors[i],mesh.instanceColor.array,'grass'));
-        run('grass',()=>paint(null),()=>paint(wasm),{patches:tint.length,roots:tint.reduce((n,t)=>n+t.mesh.count,0)})
+          if(!include('ground'))continue;
+          const a=build(),b=build(),y=world.floor(x,z)+1.67,mirror=y<15&&z<135;
+          if(!a.origins)continue;
+          const cameras=Array.from({length:48},(_,i)=>{
+            const cam=new T.PerspectiveCamera(70,16/9,.064,10000);
+            cam.position.set(x+.9*Math.sin(i*.14),y,z+.9*Math.cos(i*.14));
+            cam.rotation.set(-.35+.3*Math.cos(.24*i),i*Math.PI/24,0,'YXZ');
+            cam.updateMatrixWorld(true);
+            return cam
+          });
+          const rotate=({cells,view},api)=>{for(const cam of cameras)view.render(cells,cam,mirror,api)};
+          calls.ground_select=0;
+          for(const cam of cameras){
+            a.view.render(a.cells,cam,mirror,null);
+            b.view.render(b.cells,cam,mirror,probe);
+            for(let i=0;i<a.draws.length;i++){
+              const p=a.draws[i],r=b.draws[i];
+              if(p.count()!==r.count())throw Error(id+' instance count');
+              equal(p.data.array,r.data.array,id);
+              if(p.color)equal(p.color.array,r.color.array,id)
+            }
+          }
+          if(!calls.ground_select)throw Error(id+' ground fallback');
+          run('ground-'+q+'-'+id,()=>rotate(a,null),()=>rotate(b,wasm),{origins:a.origins,mirror,cameras:cameras.length})
+        }
+        if(tint.length){
+          const paint=api=>{
+            for(const {mesh,original} of tint){
+              mesh.instanceColor.array.set(original);
+              colorGrass(mesh,api)
+            }
+          };
+          paint(null);
+          const colors=tint.map(({mesh})=>mesh.instanceColor.array.slice());
+          paint(probe);
+          if(calls.lawn_tint!==tint.length)throw Error('Grass fallback');
+          tint.forEach(({mesh},i)=>equal(colors[i],mesh.instanceColor.array,'grass'));
+          run('grass',()=>paint(null),()=>paint(wasm),{patches:tint.length,roots:tint.reduce((n,t)=>n+t.mesh.count,0)})
+        }
       }
     }
     if(!scenarios.length)throw Error('No matching scenarios');
-    return {rounds,scenarios}
+    return {rounds,scenarios,linearMemoryBytes:{client:wasm.memory.buffer.byteLength,district:district.memory.buffer.byteLength}}
   },{rounds,only:process.env.ONLY});
   report.head=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim();
   report.chromium=browser.version();

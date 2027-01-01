@@ -1,3 +1,4 @@
+import {indoorBatch} from './indoor-kernel.js';
 import * as T from 'three';
 import {indoorTexture} from './indoor-texture.js';
 import {origin,angle,floor,spawn,exits,counters,staff,areaAt} from './college-plan.js';
@@ -161,11 +162,11 @@ export async function createCollege({scene,renderer,compact=false,afternoon,ligh
     const loader=new T.TextureLoader(),names=Object.keys(sheets);
     const max=compact?1:Math.min(4,renderer?.capabilities?.getMaxAnisotropy?.()||1);
     const loads=names.map(name=>pageTexture(loader,name));
-    const result=await Promise.allSettled([assemble(new Library(),parts),...loads]);
+    const result=await Promise.allSettled([assemble(indoorBatch(new Library()),parts),...loads]);
     for(const t of result.slice(1))if(t.status==='fulfilled')owned.push(t.value);
     const failed=result.find(r=>r.status==='rejected');
     if(failed)throw failed.reason;
-    const model=result[0].value,storey=await assemble(new UpperLibrary(),upperParts);
+    const model=result[0].value,storey=await assemble(indoorBatch(new UpperLibrary()),upperParts);
     const maps={};
     for(const [i,name] of names.entries()){
       maps[name]=owned[i];

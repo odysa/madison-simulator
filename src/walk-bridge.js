@@ -42,6 +42,7 @@ export function pavement(){
 const all=options.get('wasm')==='all';
 const enabled={
   sparks:options.get('sparkWasm')!=='off',
+  indoor:options.get('indoorWasm')!=='off',
   path:all||options.get('pathWasm')==='on',
   meadow:options.get('meadowWasm')!=='off',
   lawn:all||options.get('lawnWasm')==='on',

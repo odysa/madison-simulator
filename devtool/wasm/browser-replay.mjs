@@ -348,6 +348,42 @@ try{
         run(name,()=>create(null),()=>create(wasm),{bytes:a.byteLength})
       }
     }
+    if(include('indoor')){
+      const {indoorBatch}=await import('/src/indoor-kernel.js');
+      const {Workshop}=await import('/src/rathskeller-frame.js');
+      const {Armory}=await import('/src/redgym-kit.js');
+      const {Library}=await import('/src/college-frame.js');
+      const {UpperLibrary,parts:upper}=await import('/src/college-upper.js');
+      const {parts:union}=await import('/src/rathskeller-room.js');
+      const {parts:gym}=await import('/src/redgym-room.js');
+      const {parts:college}=await import('/src/college-model.js');
+      const {packVertices}=await import('/src/native-mesh.js');
+      for(const [name,Type,parts] of [['union',Workshop,union],['gym',Armory,gym],
+        ['college',Library,college],['upper',UpperLibrary,upper]]){
+        const build=api=>{
+          const room=indoorBatch(new Type(),api);
+          for(const part of parts)part(room);
+          return room.finish?room.finish():room.end()
+        };
+        let pages=0;
+        const check={...wasm,indoor_page(...args){pages++;return wasm.indoor_page(...args)}};
+        const a=build(null),b=build(check);
+        if(!pages||a.pages.length!==b.pages.length)throw Error('Indoor fallback');
+        const geometry=[],vertices=a.pages.reduce((n,p)=>n+p.vertices,0);
+        for(const [i,p] of a.pages.entries()){
+          for(const key of ['xyz','norm','tex','light','finish','idx'])
+            equal(p[key],b.pages[i][key],name+' '+key);
+          const g=new T.BufferGeometry();
+          for(const [attr,key,size,norm] of [['position','xyz',3],['normal','norm',3,true],['uv','tex',2],
+            ['coat','finish',4,true],['sampleAt','light',2]])g.setAttribute(attr,new T.BufferAttribute(p[key],size,norm));
+          equal(packVertices(g,false,null),packVertices(g,false,wasm),'room vertex pack');
+          geometry.push(g)
+        }
+        const pack=api=>{for(const g of geometry)packVertices(g,false,api)};
+        run('indoor-'+name,()=>build(null),()=>build(wasm),{vertices,pages});
+        run('upload-'+name,()=>pack(null),()=>pack(wasm),{vertices,pages:geometry.length})
+      }
+    }
     if(include('sparks')){
       const {FireworksShow}=await import('/src/fireworks.js');
       const eye={x:42,y:4,z:31};

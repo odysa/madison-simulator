@@ -1,3 +1,4 @@
+import {indoorBatch} from './indoor-kernel.js';
 import * as T from 'three';
 import {indoorTexture} from './indoor-texture.js';
 import {spawn,exits,origin,angle,floor,upper,stair,roomPoint,redGymArea,redGymFloor} from './redgym-plan.js';
@@ -14,7 +15,7 @@ const sheets=['light','sun','probes','tiles','prints','yarn'];
 const yieldFrame=()=>new Promise(resolve=>setTimeout(resolve,0));
 
 async function furnish(){
-  const room=new Armory();
+  const room=indoorBatch(new Armory());
   let start=performance.now();
   for(const part of parts){
     part(room);

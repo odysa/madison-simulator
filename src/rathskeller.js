@@ -1,3 +1,4 @@
+import {indoorBatch} from './indoor-kernel.js';
 import * as T from 'three';
 import {indoorTexture} from './indoor-texture.js';
 import {spawn,exits,counters,staff,origin,angle,floor} from './rathskeller-plan.js';
@@ -12,7 +13,7 @@ const sheets=['light','sun','probes','tiles','prints'];
 const yieldFrame=()=>new Promise(resolve=>setTimeout(resolve,0));
 
 async function furnish(){
-  const room=new Workshop();
+  const room=indoorBatch(new Workshop());
   let start=performance.now();
   for(const part of parts){
     part(room);

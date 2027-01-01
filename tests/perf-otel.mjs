@@ -72,6 +72,11 @@ for(let i=0;i<5;i++){
 }
 assert.equal(failAttempts,3,'circuit breaker opens after 3 consecutive failures');
 assert.equal(failingOtel.circuitOpen,true,'circuitOpen is true after 3 failures');
+assert.equal(failingOtel.pendingLogs.length,0,'open circuit breaker does not queue unbounded pending logs');
+failingOtel.recordSpan('after-open',10,12,{});
+failingOtel.recordMetricSnapshot({'madverse.fps':60},{});
+assert.equal(failingOtel.pendingSpans.length,0,'open circuit breaker does not queue pending spans');
+assert.equal(failingOtel.pendingMetrics.length,0,'open circuit breaker does not queue pending metrics');
 
 // 3. PerfProbe tracks Tick & Latency, auto-logs FPS drops (not recovery frames) & sustained low FPS,
 //    and emits OTel spans/metrics/logs.

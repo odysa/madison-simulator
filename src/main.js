@@ -201,8 +201,9 @@ function persist(changed){
   catchUp();
   if(changed)delete guestDefaults[changed];
   try{
-    const text=JSON.stringify({...settings,rays:savedRays,quality:savedQuality,
-      perfHud:savedPerfHud,otelEnabled:savedOtelEnabled,otelEndpoint:savedOtelEndpoint,
+    const {perfHud:_ph,otelEnabled:_oe,otelEndpoint:_ou,...baseSettings}=settings;
+    const perfPrefs=profiling?{perfHud:savedPerfHud,otelEnabled:savedOtelEnabled,otelEndpoint:savedOtelEndpoint}:{};
+    const text=JSON.stringify({...baseSettings,rays:savedRays,quality:savedQuality,...perfPrefs,
       origin:origin.id,mode:state.mode==='hotdog'?'walk':state.mode,...guestDefaults,
       sound:audio.enabled,pocket:bag.save(),visited:[...state.visited]});
     localStorage.setItem(prefs,text);seen=text;savedBike={...settings,...guestDefaults}.bike

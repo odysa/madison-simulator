@@ -155,7 +155,7 @@ export class PerfOtel{
     };
     this.spans.push(span);
     if(this.spans.length>MAX_SPANS)this.spans.shift();
-    if(this.endpoint){
+    if(this.endpoint&&!this.circuitOpen){
       this.pendingSpans.push(span);
       this.scheduleFlush();
     }
@@ -185,7 +185,7 @@ export class PerfOtel{
     const batch={timeUnixNano,metrics};
     this.metrics.push(batch);
     if(this.metrics.length>MAX_METRICS)this.metrics.shift();
-    if(this.endpoint){
+    if(this.endpoint&&!this.circuitOpen){
       this.pendingMetrics.push(...metrics);
       this.scheduleFlush();
     }
@@ -206,7 +206,7 @@ export class PerfOtel{
     };
     this.logs.push(rec);
     if(this.logs.length>MAX_LOGS)this.logs.shift();
-    if(this.endpoint){
+    if(this.endpoint&&!this.circuitOpen){
       this.pendingLogs.push(rec);
       this.scheduleFlush();
     }

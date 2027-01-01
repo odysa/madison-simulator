@@ -2,60 +2,32 @@
 // World streaming, simulation, camera movement, visibility and WebGPU mesh
 // packing run normally. GPU passes and writes are omitted. This is not FPS.
 import {chromium} from 'playwright';
-import {createServer} from 'vite';
-import {execFileSync} from 'node:child_process';
-import {resolve} from 'node:path';
 import {cpus} from 'node:os';
 import {writeFileSync} from 'node:fs';
-import {fileURLToPath} from 'node:url';
 import {ordered,stats} from './timing.mjs';
 import {addCpuTimes} from './trace.mjs';
+import {places,serve,open} from './paired.mjs';
 
-const root=fileURLToPath(new URL('../../',import.meta.url));
-if(!process.env.BASE)throw Error('Set BASE to a clean main checkout with npm dependencies installed');
-const roots={main:resolve(process.env.BASE),pr:root},servers={};
+const servers={};
 const rounds=+(process.env.ROUNDS||4),turns=+(process.env.TURNS||120),steps=+(process.env.STEPS||8);
 const quality=process.env.QUALITY||'high';
 if(![rounds,turns,steps].every(x=>Number.isSafeInteger(x)&&x>0)||!['high','balanced'].includes(quality))throw Error('Invalid parameters');
-const places=(process.env.PLACES||'terrace,lakeshore,bascom,state,mendota,avenue').split(',');
 const report={rounds,turns,steps,quality,places,cpu:cpus()[0].model,heads:{},samples:[],summary:{}};
 let browser;
 try{
-  for(const [key,dir] of Object.entries(roots)){
-    report.heads[key]=execFileSync('git',['rev-parse','HEAD'],{cwd:dir,encoding:'utf8'}).trim();
-    const server=servers[key]=await createServer({root:dir,logLevel:'error',server:{host:'127.0.0.1',port:0,hmr:false}});
-    await server.listen()
-  }
+  await serve(servers,report.heads);
   browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',
     args:['--disable-dev-shm-usage','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--disable-background-networking','--disable-background-timer-throttling']});
   report.chromium=browser.version();
   for(let round=0;round<rounds;round++)for(const key of ordered(['main','pr'],round)){
     const page=await browser.newPage({viewport:{width:480,height:270},deviceScaleFactor:1});
     const errors=[];
-    page.on('pageerror',e=>errors.push(e.message));
-    page.on('console',m=>{if(m.type()==='error')console.error(key,m.text().slice(0,300))});
-    const url=new URL(servers[key].resolvedUrls.local[0]);
-    await page.route('**/*',r=>r.request().url().startsWith(url.origin+'/')?r.continue():r.abort());
-    url.search=new URLSearchParams({renderer:'webgl2',quality,stream:'sync',textures:'sync',
-      season:'fall',weather:'clear',light:'morning',rt:'off',start:'terrace'});
-    await page.addInitScript(()=>{
-      // Fix only the calendar, not performance.now() or animation times.
-      const RealDate=Date;
-      window.Date=class extends RealDate{
-        constructor(...args){if(!args.length)args.push(1791817200000);super(...args)}
-        static now(){return 1791817200000}
-      };
-      localStorage.setItem('mendota.v1',JSON.stringify({sound:false}))
-    });
-    await page.goto(url.href,{waitUntil:'domcontentloaded'});
-    await page.waitForFunction(()=>window.tour?.game?.ready,null,{timeout:200000});
+    const coords=await open(page,servers[key],'webgl2',quality,errors);
     await browser.startTracing(page,{categories:['blink.user_timing']});
-    const sample=await page.evaluate(async({turns,steps,places,key})=>{
+    const sample=await page.evaluate(async({turns,steps,coords,key})=>{
       const {game:g,state}=window.tour;
       const {MeshCache}=await import('/src/native-mesh.js');
       const T=await import('/node_modules/three/build/three.module.js');
-      const coords=places.map(id=>id==='state'?{x:640,z:260,yaw:270,pitch:0,id}:
-        window.tour.atlas.pins.find(p=>p.place.id===id).place);
       const wasm=key==='pr'?(await import('/src/walk-bridge.js')).nativeKernels():null;
       if(key==='pr'&&!wasm||g.native||g.districts)throw Error('Wrong backend or CPU configuration');
       window.GPUBufferUsage??={VERTEX:32,INDEX:16,COPY_DST:8};
@@ -105,7 +77,7 @@ try{
       }
       if(!scenarios.some(s=>s.draws&&s.bytes))throw Error('Missing draw submissions');
       return {scenarios,quality:g.q,linearBytes:wasm?.memory.buffer.byteLength}
-    },{places,steps,turns,key});
+    },{coords,steps,turns,key});
     addCpuTimes(sample,JSON.parse((await browser.stopTracing()).toString()));
     await page.close();
     if(errors.length||sample.quality!==(quality==='high'?2:1))throw Error('Unexpected runtime '+JSON.stringify([sample.quality,errors]));

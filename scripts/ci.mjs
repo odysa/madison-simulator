@@ -7,8 +7,8 @@ import {fileURLToPath} from 'node:url';
 const suites={
   perf:{node:'perf-probe'},
   rooms:{node:'rooms friend-cars shared-cars hunt-props friends world-avatars room-profiles player-profile presence room-activities room-snack room-dropout voice-spatial voice-consent voice-range voice-keys voice-link',browser:'voice-rtc'},
-  walkSurface:{node:'walk-surface surface-wasm forest-wasm motion-wasm canopy-wasm partition-wasm'},
-  terrainWorker:{node:'terrain-worker'},
+  walkSurface:{node:'walk-surface surface-wasm forest-wasm motion-wasm canopy-wasm partition-wasm ground-view-wasm specimens-wasm bus-wasm'},
+  terrainWorker:{node:'terrain-worker lake-wasm'},
   rayCover:{node:'ray-kernel',browser:'ray-cover'},
   chat:{browser:'chat-bubbles'},
   gestures:{node:'room-dance room-wave room-stride dance-view',browser:'gestures'},

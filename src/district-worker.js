@@ -1,5 +1,5 @@
 import {openDistrict,districtPacket,lakePacket} from './district-packets.js';
-import {terrainPacketBuilder,districtKernels} from './terrain-kernel.js';
+import {terrainPacketBuilder,districtKernels,lakeMaps} from './terrain-kernel.js';
 let world,terrain,wasm,enabled;
 function kernels(){
   if(!enabled)return;
@@ -27,7 +27,10 @@ self.onmessage=({data})=>{
     return
   }
   if(data.lake){
-    const lake=lakePacket(world,data.lake,transfer);
+    const maps=lakeMaps(data.lake.compact,kernels());
+    // The skyline reads the survey too. Rebind before building the horizon.
+    terrain?.refresh();
+    const lake=lakePacket(world,data.lake,transfer,maps);
     self.postMessage({lake},transfer);
     return
   }

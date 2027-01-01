@@ -91,22 +91,32 @@ function shadeShoots(geometry){
   shaded.add(geometry)
 }
 
-const maps=new WeakMap(),failed=new WeakSet();
+const patches=new WeakMap(),failed=new WeakSet();
 function tintPatch(wasm,roots,tint,count,data){
-  if(!wasm||failed.has(wasm)||count<256||count>131072||
+  // A live 4 m meadow contains at most 81, 144 or 196 roots. The
+  // opt-in replay must also cover the partially populated edge cells.
+  if(!wasm||failed.has(wasm)||count<1||count>131072||
     !(roots instanceof Float32Array)||!(tint instanceof Float32Array))return false;
   try{
-    if(maps.get(wasm)!==data){
+    const capacity=roots.length/16;
+    if(!Number.isInteger(capacity)||capacity<count||capacity>131072||capacity*3!==tint.length)return false;
+    let cache=patches.get(wasm.memory);
+    if(!cache||cache.map!==data){
       const ptr=wasm.lawn_map();
       new Uint8Array(wasm.memory.buffer,ptr,data.length).set(data);
-      maps.set(wasm,data)
+      patches.set(wasm.memory,cache={map:data})
     }
-    const ptr=wasm.lawn_buffer(count);
-    const values=new Float32Array(wasm.memory.buffer,ptr,19*count);
-    values.set(roots.subarray(0,16*count));
-    values.set(tint.subarray(0,3*count),16*count);
-    wasm.lawn_tint(a,b,c,d);
-    tint.set(values.subarray(16*count));
+    // Same matrix and tint capacities throughout a quality tier, even
+    // for partially populated cells. Copy the unused tail back unchanged.
+    if(cache.roots?.buffer!==wasm.memory.buffer||cache.roots.length!==roots.length){
+      const ptr=wasm.lawn_buffer(capacity);
+      cache.roots=new Float32Array(wasm.memory.buffer,ptr,roots.length);
+      cache.tint=new Float32Array(wasm.memory.buffer,ptr+roots.byteLength,tint.length)
+    }
+    cache.roots.set(roots);
+    cache.tint.set(tint);
+    wasm.lawn_tint(a,b,c,d,count);
+    tint.set(cache.tint);
     return true
   }catch{failed.add(wasm);return false}
 }

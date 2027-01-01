@@ -5,7 +5,7 @@ import {writeWalk} from './walk-surface.js';
 let exportsReady;
 async function load(){
   const bytes=Uint8Array.from(atob(binary),c=>c.charCodeAt(0));
-  const {instance}=await WebAssembly.instantiate(bytes);
+  const {instance}=await WebAssembly.instantiate(bytes,{math:Math});
   const paint=walkKernel(instance.exports);
   exportsReady=instance.exports;
   return paint
@@ -36,13 +36,19 @@ export function pavement(){
   return options.get('walkWasm')==='off'?writeWalk:shared
 }
 
-// Keep the two copy-heavy kernels selectable until browser replays show
-// a gain. The all switch is for full visual comparisons on this branch.
+// The copy-heavy paths stay selectable for comparisons. JS remains the
+// default for them until the whole operation consistently gets faster.
 const all=options.get('wasm')==='all';
-const path=all||options.get('pathWasm')==='on';
-const lawn=all||options.get('lawnWasm')==='on';
+const enabled={
+  path:all||options.get('pathWasm')==='on',
+  lawn:all||options.get('lawnWasm')==='on',
+  woodland:all||options.get('woodlandWasm')==='on',
+  bus:options.get('busWasm')!=='off',
+  ground:options.get('groundWasm')!=='off',
+  textures:options.get('textureWasm')!=='off'
+};
 export function nativeKernels(part){
-  if((part==='path'&&!path)||(part==='lawn'&&!lawn))return;
-  if(!shared&&!disabled)pavement();
+  if(disabled||enabled[part]===false)return;
+  if(!shared)pavement();
   return exportsReady
 }

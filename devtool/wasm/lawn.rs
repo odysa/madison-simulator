@@ -47,11 +47,15 @@ fn ease(x: f64) -> f64 {
     t * t * (3. - 2. * t)
 }
 #[no_mangle]
-pub extern "C" fn lawn_tint(a: f64, b: f64, c: f64, d: f64) {
+pub extern "C" fn lawn_tint(a: f64, b: f64, c: f64, d: f64, count: usize) {
     LAWN.with_borrow_mut(|s| {
         let n = s.values.len() / 19;
         let (roots, colors) = s.values.split_at_mut(n * 16);
-        for (m, t) in roots.chunks_exact(16).zip(colors.chunks_exact_mut(3)) {
+        for (m, t) in roots
+            .chunks_exact(16)
+            .zip(colors.chunks_exact_mut(3))
+            .take(count)
+        {
             let (x, y, z) = (m[12] as f64, m[13] as f64, m[14] as f64);
             let p = sample(&s.map, x * a - z * b, x * b + z * a);
             let q = sample(

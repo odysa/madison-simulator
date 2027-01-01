@@ -98,9 +98,28 @@ Use the regular Vite app or a preview build. The separate lab server overrides t
 
 | Query | Effect |
 | --- | --- |
-| `?wasm=off` | JS for all CPU kernels |
-| `?wasm=all` | Include experimental Temin Path distance fields and grass instance tint |
-| `?pathWasm=on` or `?lawnWasm=on` | Enable just one of those additional kernels |
-| `?forestWasm=off`, `?motionWasm=off`, `?walkWasm=off` | Isolate distant tree packing, dynamic reflection refits or pavement respectively |
+| `?wasm=off` | Use the JavaScript reference for the client, district worker and ray worker |
+| `?wasm=all` | Also enable the experimental Temin Path field, grass tint and woodland alpha pass |
+| `?pathWasm=on`, `?lawnWasm=on`, `?woodlandWasm=on` | Enable each experimental path independently |
+| `?forestWasm=off`, `?motionWasm=off`, `?walkWasm=off` | Disable distant tree packing, dynamic reflection refits or pavement respectively |
+| `?busWasm=off`, `?groundWasm=off`, `?textureWasm=off` | Disable bus route expansion, dense ground visibility or leaf relief and shoot projection respectively |
 
-The main thread shares one scalar instance across pavement, foliage, moving reflection geometry and traffic. Individual kernels copy results into engine-owned buffers or consume them synchronously. The district worker refreshes the survey view when architectural partitioning grows memory. The SIMD ray worker remains independent. All binaries are embedded for offline packaging. The path and grass options remain experimental because copying can erase the arithmetic savings. The Node suites compare exact outputs. Their optional timings exclude GPU submission and should not be interpreted as frame times.
+The client shares one scalar instance across pavement, vegetation, moving reflection geometry and traffic. Play can start while the module compiles. Each pass copies results into engine-owned buffers or consumes them synchronously. Ground visibility sends the frustum once per refresh and tests only intersecting patches with at least 96 instances. JavaScript retains the source order, pending upload ranges, bus timetable and loop extensions. The smaller experimental operations stay opt-in because memory transfers can erase their arithmetic savings.
+
+The district worker refreshes the survey view after architectural partitioning or lake texture generation can grow memory. The client uses the browser's `Math.hypot` for the bus spline. The worker uses `Math.sin`, `Math.cos` and `Math.pow` for the procedural lake maps. The SIMD ray worker remains independent. All binaries are embedded for offline packaging.
+
+### Replaying live game inputs
+
+Run from the repository root with Chromium installed. Set `CHROME` to the executable if it is outside `/usr/bin/chromium`. This replay uses the checked-in modules directly and launches a local Vite server.
+
+```sh
+node tests/bus-wasm.mjs
+node tests/lake-wasm.mjs
+node tests/specimens-wasm.mjs
+node tests/ground-view-wasm.mjs
+ROUNDS=15 OUT=/tmp/madverse-browser.json node devtool/wasm/browser-replay.mjs
+```
+
+Use `ONLY=ground,grass` to select a subset of `bus,lake,textures,ground,grass`. Before timing, the replay compares buffers and checks that the accelerated paths ran. The ground workload replays 48 camera poses per populated spot in Balanced and High. The bus workload expands all 36 routes in one batch even though the game opens routes lazily. Lake maps run on the calling thread for this test. In play they run in the district worker.
+
+The replay alternates the two paths, excludes three warmup rounds and records both elapsed and Chromium thread CPU milliseconds per batch. Texture inputs are already decoded. The woodland pass includes canvas readback. These measurements exclude game startup, network time, worker messaging and GPU drawing. They cannot predict FPS.

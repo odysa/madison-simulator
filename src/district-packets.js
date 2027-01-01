@@ -68,9 +68,13 @@ export function lakeSeed(world,compact){
   const {trees,treesGrid,shore}=world;
   return {trees,treesGrid,shore,compact,backdrop:skylineHeights(world)}
 }
-export function lakePacket(world,seed,transfer){
+function waterMaps(compact){
+  const wave=slopes();
+  return {waves:wave.image.data,bed:gravel(compact).image.data,focus:convergence(wave).image.data}
+}
+export function lakePacket(world,seed,transfer,prepared){
   const {compact,trees,treesGrid,shore,backdrop}=seed;
-  const wave=slopes(),waves=wave.image.data,bed=gravel(compact).image.data,focus=convergence(wave).image.data;
+  const {waves,bed,focus}=prepared??waterMaps(compact);
   transfer.push(waves.buffer,bed.buffer,focus.buffer);
   if(!backdrop)return {waves,bed,focus};
   const lake=Object.assign(Object.create(world),{

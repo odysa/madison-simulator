@@ -6,6 +6,7 @@ import {Campus,random} from '../src/geo.js';
 import {pavement,nativeKernels} from '../src/walk-bridge.js';
 import {shoulderField} from '../src/trail.js';
 import {colorGrass} from '../src/grass-field.js';
+import {meadow} from '../src/meadow.js';
 import {pedestrianBatch} from '../src/traffic-kernel.js';
 import {TrafficFlow,yieldGap} from '../src/life-traffic-flow.js';
 
@@ -24,6 +25,19 @@ for(let x=-2304;x<=0;x+=128)for(let z=-512;z<256;z+=128){
   const a=shoulderField(roads,x,z),b=shoulderField(roads,x,z,wasm);
   assert.deepEqual(b?.image.data,a?.image.data);
   if(a)tiles.push([roads,x,z])
+}
+// Exercise the real cells. A threshold above 196 roots silently
+// prevented the browser's opt-in path from running on any quality tier.
+const material=new T.MeshBasicMaterial();
+for(const q of [0,1,2]){
+  const make=()=>meadow(world,material,-228,196,4,q,random(-228*6719+196*15373+1544));
+  const a=make(),b=make(),before=calls.lawn_tint;
+  assert(a.count>0&&a.count<=196);
+  colorGrass(a);colorGrass(b,wasm);
+  assert.equal(calls.lawn_tint,before+1);
+  assert.deepEqual(a.instanceColor.array,b.instanceColor.array);
+  assert.deepEqual(a.instanceMatrix.array,b.instanceMatrix.array);
+  a.dispose();b.dispose()
 }
 const rng=random(684);
 const n=16384,roots=new Float32Array(n*16),color=Float32Array.from({length:n*3},()=>rng());

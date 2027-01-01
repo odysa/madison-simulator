@@ -1,0 +1,215 @@
+// Run the checked-in browser kernels on real campus inputs without GPU
+// draws. Chromium trace marks give CPU time on the calling thread only.
+import {chromium} from 'playwright';
+import {createServer} from 'vite';
+import {fileURLToPath} from 'node:url';
+import {writeFileSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {addCpuTimes} from './trace.mjs';
+
+const root=fileURLToPath(new URL('../../',import.meta.url));
+const rounds=Number(process.env.ROUNDS||15);
+if(!Number.isSafeInteger(rounds)||rounds<1)throw Error('Expected a positive number of rounds');
+const server=await createServer({root,logLevel:'error',server:{host:'127.0.0.1',port:0,hmr:false}});
+let browser;
+try{
+  await server.listen();
+  const origin='http://127.0.0.1:'+server.httpServer.address().port;
+  browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',
+    args:['--disable-dev-shm-usage','--disable-background-networking','--disable-background-timer-throttling']});
+  const page=await browser.newPage();
+  // Load only the modules used by these computations.
+  await page.route(origin+'/',r=>r.fulfill({contentType:'text/html',body:'<!doctype html>'}));
+  await page.goto(origin+'/');
+  await browser.startTracing(page,{categories:['blink.user_timing']});
+  const report=await page.evaluate(async({rounds,only})=>{
+    const {ordered,mark,summarize}=await import('/devtool/wasm/timing.mjs');
+    const {nativeKernels,pavement}=await import('/src/walk-bridge.js');
+    const {districtKernels,lakeMaps}=await import('/src/terrain-kernel.js');
+    const {lakePacket}=await import('/src/district-packets.js');
+    const {network}=await import('/src/bus-net.js');
+    const {getImage}=await import('/src/light.js');
+    const {woodlandTexture}=await import('/src/woodland.js');
+    const {shootField}=await import('/src/tree-field.js');
+    const {leafOptics}=await import('/src/leaf-optics.js');
+    const {loadSheets}=await import('/src/texture-loader.js');
+    const {Landscape}=await import('/src/landscape.js');
+    const {GroundView,patchView}=await import('/src/ground-view.js');
+    const {PLACES}=await import('/src/places.js');
+    const {readCampus,unpack,random}=await import('/src/geo.js');
+    const {meadow}=await import('/src/meadow.js');
+    const {colorGrass}=await import('/src/grass-field.js');
+    const T=await import('/node_modules/three/build/three.module.js');
+    await pavement().ready;
+    const wasm=nativeKernels(),district=districtKernels();
+    if(!wasm||!district)throw Error('Kernels unavailable');
+    // Throw on silent JS fallback during the untimed correctness checks.
+    const calls={};
+    const probe={...wasm};
+    for(const key of ['bus_limits','leaf_alpha','leaf_relief','shoot_project','ground_select','lawn_tint']){
+      calls[key]=0;
+      probe[key]=(...args)=>{calls[key]++;return wasm[key](...args)}
+    }
+    const scenarios=[];
+    const include=name=>!only||only.split(',').includes(name);
+    const equal=(a,b,id)=>{
+      if(a.length!==b.length)throw Error(id+' length');
+      const x=new Uint8Array(a.buffer,a.byteOffset,a.byteLength),y=new Uint8Array(b.buffer,b.byteOffset,b.byteLength);
+      for(let i=0;i<x.length;i++)if(x[i]!==y[i])throw Error(id+' mismatch at byte '+i)
+    };
+    function run(id,runJS,runWasm,extra={}){
+      const samples={js:[],wasm:[]};
+      const runners={js:runJS,wasm:runWasm};
+      for(let i=-3;i<rounds;i++)for(const key of ordered(['js','wasm'],i+3)){
+        if(i>=0)mark('start',id,key,i);
+        const t=performance.now();
+        runners[key]();
+        const elapsed=performance.now()-t;
+        if(i>=0){mark('end',id,key,i);samples[key].push(elapsed)}
+      }
+      scenarios.push({id,...extra,samples,stats:summarize(samples)})
+    }
+    // The original 16-readback version is the independent reference for
+    // checking layer order, alpha rounding and orientation after stacking.
+    function original(image){
+      const side=image.width/4,bytes=side*side*4,d=new Uint8Array(bytes*16);
+      const canvas=document.createElement('canvas');
+      canvas.width=canvas.height=side;
+      const ctx=canvas.getContext('2d',{willReadFrequently:true});
+      for(let i=0;i<16;i++){
+        ctx.clearRect(0,0,side,side);
+        ctx.drawImage(image,i%4*side,Math.floor(i/4)*side,side,side,0,0,side,side);
+        const p=ctx.getImageData(0,0,side,side).data;
+        if(i%2===0)for(let j=0;j<p.length;j+=4){
+          const alpha=p[j+3]/255;
+          p[j]*=alpha;p[j+1]*=alpha;p[j+2]*=alpha
+        }
+        d.set(p,bytes*i)
+      }
+      return d
+    }
+    if(include('bus')){
+      const lines=JSON.parse(new TextDecoder().decode(await unpack('bus-lines')));
+      const build=api=>network(lines).lines.map(l=>l.open(api));
+      const a=build(null),b=build(probe);
+      if(calls.bus_limits!==a.length)throw Error('Bus fallback');
+      for(const line of a)for(const k of ['x','z','cap'])equal(line[k],b[line.i][k],line.key+' '+k);
+      run('bus-lines',()=>build(null),()=>build(wasm),{lines:a.length,points:a.reduce((n,l)=>n+l.count,0)})
+    }
+    for(const compact of [true,false]){
+      const size=compact?'compact':'full';
+      if(include('lake')){
+        const build=api=>{
+          const maps=lakeMaps(compact,api);
+          if(api&&!maps)throw Error('Lake fallback');
+          return lakePacket({}, {compact},[],maps)
+        };
+        const a=build(null),b=build(district);
+        for(const key of Object.keys(a))equal(a[key],b[key],key);
+        run('lake-'+size,()=>build(null),()=>build(district))
+      }
+      if(include('textures')){
+        const image=await getImage('woodland',compact);
+        equal(original(image),woodlandTexture(image,null).image.data,'woodland stacking');
+        const palette={image:{width:compact?256:512,data:(await loadSheets(compact,null,'colors')).pixels}};
+        for(const [name,key,expected,build] of [
+          ['woodland','leaf_alpha',8,api=>woodlandTexture(image,api)],
+          ['tissue','leaf_relief',13,api=>leafOptics(palette,api)],
+          ['shoots','shoot_project',9,api=>shootField(palette,api)]
+        ]){
+          calls[key]=0;
+          const a=build(null).image.data,b=build(probe).image.data;
+          if(calls[key]!==expected)throw Error(name+' fallback');
+          equal(a,b,name);
+          run(name+'-'+size,()=>build(null),()=>build(wasm),{bytes:a.length})
+        }
+      }
+    }
+    if(include('ground')||include('grass')){
+      const world=await readCampus();
+      world.texturedShore=true;
+      const light={u:{},plants:new T.MeshBasicMaterial(),solid:new T.MeshBasicMaterial()};
+      const spots=['lakeshore','bascom','terrace','state','avenue','mendota'];
+      const landscape=new Landscape(new T.Scene(),world,light);
+      const tint=[];
+      for(const q of [1,2])for(const id of spots){
+        const {x,z}=id==='state'?{x:640,z:260}:PLACES.find(p=>p.id===id);
+        landscape.update(x,z,q,true);
+        const build=()=>{
+          const cells=new Map(),view=new GroundView(),draws=[];
+          let origins=0;
+          for(const [key,node] of landscape.cells){
+            const patch=node?.userData.patch;
+            if(!patch)continue;
+            const {kind,count,source}=patch;
+            origins+=count;
+            const lawn=kind===2;
+            const Layout=lawn?T.InstancedBufferAttribute:T.InstancedInterleavedBuffer;
+            const data=new Layout(source.slice(),16);
+            const m=lawn?{count,instanceMatrix:data,instanceColor:node.instanceColor.clone()}:
+              {children:[{geometry:{instanceCount:count,attributes:{leafOrigin:{data}}}}]};
+            cells.set(key,{userData:{patch:patchView(m,kind,q)}});
+            draws.push({data,color:m.instanceColor,count:()=>lawn?m.count:m.children[0].geometry.instanceCount})
+          }
+          return {cells,view,origins,draws}
+        };
+        if(include('grass')){
+          for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){
+            const u=(Math.floor(x/4)+i)*4,v=(Math.floor(z/4)+j)*4;
+            const mesh=meadow(world,landscape.turf,u,v,4,q,random(6719*u+15373*v+1544));
+            if(mesh)tint.push({mesh,original:mesh.instanceColor.array.slice()})
+          }
+        }
+        if(!include('ground'))continue;
+        const a=build(),b=build(),y=world.floor(x,z)+1.67,mirror=y<15&&z<135;
+        if(!a.origins)continue;
+        const cameras=Array.from({length:48},(_,i)=>{
+          const cam=new T.PerspectiveCamera(70,16/9,.064,10000);
+          cam.position.set(x+.9*Math.sin(i*.14),y,z+.9*Math.cos(i*.14));
+          cam.rotation.set(-.35+.3*Math.cos(.24*i),i*Math.PI/24,0,'YXZ');
+          cam.updateMatrixWorld(true);
+          return cam
+        });
+        const rotate=({cells,view},api)=>{for(const cam of cameras)view.render(cells,cam,mirror,api)};
+        calls.ground_select=0;
+        for(const cam of cameras){
+          a.view.render(a.cells,cam,mirror,null);
+          b.view.render(b.cells,cam,mirror,probe);
+          for(let i=0;i<a.draws.length;i++){
+            const p=a.draws[i],r=b.draws[i];
+            if(p.count()!==r.count())throw Error(id+' instance count');
+            equal(p.data.array,r.data.array,id);
+            if(p.color)equal(p.color.array,r.color.array,id)
+          }
+        }
+        if(!calls.ground_select)throw Error(id+' ground fallback');
+        run('ground-'+q+'-'+id,()=>rotate(a,null),()=>rotate(b,wasm),{origins:a.origins,mirror,cameras:cameras.length})
+      }
+      if(tint.length){
+        const paint=api=>{
+          for(const {mesh,original} of tint){
+            mesh.instanceColor.array.set(original);
+            colorGrass(mesh,api)
+          }
+        };
+        paint(null);
+        const colors=tint.map(({mesh})=>mesh.instanceColor.array.slice());
+        paint(probe);
+        if(calls.lawn_tint!==tint.length)throw Error('Grass fallback');
+        tint.forEach(({mesh},i)=>equal(colors[i],mesh.instanceColor.array,'grass'));
+        run('grass',()=>paint(null),()=>paint(wasm),{patches:tint.length,roots:tint.reduce((n,t)=>n+t.mesh.count,0)})
+      }
+    }
+    if(!scenarios.length)throw Error('No matching scenarios');
+    return {rounds,scenarios}
+  },{rounds,only:process.env.ONLY});
+  report.head=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim();
+  report.chromium=browser.version();
+  addCpuTimes(report,JSON.parse((await browser.stopTracing()).toString()));
+  console.log('Chromium',report.chromium,'rounds',rounds,'median CPU ms per batch (JS, WASM)');
+  for(const s of report.scenarios){
+    const {js,wasm}=s.threadCpu.stats;
+    console.log(s.id,js.p50.toFixed(3),wasm.p50.toFixed(3))
+  }
+  if(process.env.OUT)writeFileSync(process.env.OUT,JSON.stringify(report,null,2))
+}finally{await browser?.close();await server.close()}

@@ -4,7 +4,20 @@ import {scales,steps,specialTile} from './terrain-geometry.js';
 
 export function districtKernels(){
   const bytes=Uint8Array.from(atob(binary),c=>c.charCodeAt(0));
-  return new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports;
+  return new WebAssembly.Instance(new WebAssembly.Module(bytes),{math:Math}).exports;
+}
+
+// The lake loads once. Hand out independent transferable buffers, then
+// release the temporary storage for the ground survey and building jobs.
+export function lakeMaps(compact,wasm){
+  if(!wasm)return;
+  try{
+    const start=wasm.lake_maps(compact),n=2*256*256,side=compact?256:512;
+    const data=new Uint8Array(wasm.memory.buffer,start,n*2+4*side*side);
+    const maps={waves:data.slice(0,n),focus:data.slice(n,2*n),bed:data.slice(2*n)};
+    wasm.lake_release();
+    return maps
+  }catch{/* Use the unmodified JS generators for this packet. */}
 }
 
 export function terrainPacketBuilder(world,wasm=districtKernels()){

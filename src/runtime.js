@@ -11,6 +11,7 @@ import {exposureAt} from './irradiance.js';
 import {Weather} from './weather.js';
 import {breathe,prepareScenery} from './scenery-build.js';
 import {WorldStream} from './stream.js';
+import {nativeKernels} from './walk-bridge.js';
 import {prepareFacades} from './landmark-surfaces.js';
 import {DistrictQueue} from './district-client.js';
 import districtURL from './district-worker.js?worker&url';
@@ -199,7 +200,7 @@ export class Runtime{
   async finishOutside([woods,florets]){
     const {world,light,scene}=this;
     if(this.software)florets.texture.anisotropy=1;
-    plantDetails(light,woods);
+    plantDetails(light,woods,nativeKernels('textures'));
     await breathe();
     this.weather??=new Weather(scene,world,light,await this.lakeData);
     this.lakeData=null;

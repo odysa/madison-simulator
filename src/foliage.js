@@ -361,13 +361,13 @@ export function plantMaterials(light){
   light.plants=cutoutMaterial(u,vert,frag);
   light.plantDepth=material(u,vert,depthFrag)
 }
-export function plantDetails(light,image){
+export function plantDetails(light,image,wasm){
   if(!light.plants)plantMaterials(light);
   const u=light.plants.uniforms,palette=light.u.palette.value;
   const trees=u.trees.value=new T.Texture(image);
   trees.needsUpdate=true;
-  u.shoots.value=shootField(palette);
-  u.tissue.value=leafOptics(palette)
+  u.shoots.value=shootField(palette,wasm);
+  u.tissue.value=leafOptics(palette,wasm)
 }
 // Each spray is placed on an independently oriented plane attached to
 // a branch. Canopy normals vary continuously across the tree volume.

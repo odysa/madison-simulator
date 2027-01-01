@@ -1262,7 +1262,7 @@ function telemetry(start=false){
     const label=hotdogBtn.querySelector('span');
     if(label)label.textContent=hdRole==='driver'?'Drive Hot Dog Mobile':'Ride as Passenger';
   }
-  if(indoors.action.hidden)indoors.actions.classList.toggle('joint',nearby==='bowling'&&counters.near===sett);
+  if(indoors.action.hidden)indoors.actions.classList.toggle('joint',(nearby==='bowling'&&counters.near===sett)||(!hotdogBtn.hidden&&!hotdogDoorBtn.hidden));
   refreshBus();refreshCar();syncWaterModes(start);
   const name=counters?.near?.name||room||(player.chair&&!game.bus?.riding?'Memorial Union Terrace':areaName(nearest,best));
   if(area!==name||start){area=name;$('#area').textContent=name}

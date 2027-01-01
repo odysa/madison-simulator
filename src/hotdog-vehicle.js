@@ -285,17 +285,16 @@ function addBunHull(m,{ringData,rings,segs}){
     m.box(.72,1.22,dz,.10,1.28,.045,dark,rubber);
   }
 
-  // Sculpted chrome front bumper with black rubber overriders & chin valance
-  m.tube([-.66,.47,-2.48],[.66,.47,-2.48],.042,.042,bright,10,metal,0,true);
-  m.tube([-.66,.47,-2.48],[-.82,.49,-2.22],.038,.032,bright,8,metal,0,true);
-  m.tube([ .66,.47,-2.48],[ .82,.49,-2.22],.038,.032,bright,8,metal,0,true);
+  // Sculpted chrome front bumper tucked flush against the lower bun nose
+  m.tube([-.60,.52,-2.40],[.60,.52,-2.40],.038,.038,bright,10,metal,0,true);
+  m.tube([-.60,.52,-2.40],[-.76,.54,-2.14],.034,.028,bright,8,metal,0,true);
+  m.tube([ .60,.52,-2.40],[ .76,.54,-2.14],.034,.028,bright,8,metal,0,true);
   for(const j of sides){
-    m.box(j*.34,.48,-2.52,.06,.11,.05,dark,rubber);
+    m.box(j*.32,.53,-2.43,.055,.095,.045,dark,rubber);
   }
-  m.box(0,.42,-2.44,.54,.07,.06,dark,rubber);
   // Blank front license-plate frame (no real plate numbers)
-  m.box(0,.48,-2.525,.28,.13,.02,bright,metal);
-  m.box(0,.48,-2.536,.24,.10,.01,0xf3efe4);
+  m.box(0,.52,-2.44,.26,.12,.018,bright,metal);
+  m.box(0,.52,-2.45,.22,.09,.01,0xf3efe4);
 
   // Smiling recessed front grille with 5 horizontal chrome slats & swept projector headlights
   m.box(0,.60,-2.42,.76,.16,.14,dark);
@@ -317,13 +316,13 @@ function addBunHull(m,{ringData,rings,segs}){
     m.box(j*.45,.79,2.48,.055,.075,.04,0xf4f8ff,glow);
     m.box(j*.56,.67,2.46,.20,.052,.07,amber,glow);
   }
-  // Sculpted rear chrome bumper + twin stainless-steel exhaust tips
-  m.tube([-.66,.49,2.46],[.66,.49,2.46],.042,.042,bright,10,metal,0,true);
-  m.tube([-.66,.49,2.46],[-.82,.51,2.20],.038,.032,bright,8,metal,0,true);
-  m.tube([ .66,.49,2.46],[ .82,.51,2.20],.038,.032,bright,8,metal,0,true);
-  for(const j of [-.24,.24]){
-    m.tube([j,.34,2.10],[j,.34,2.46],.034,.038,bright,10,metal,0,false);
-    m.tube([j,.34,2.43],[j,.34,2.47],.026,.026,dark,8);
+  // Sculpted rear chrome bumper tucked flush + twin stainless-steel exhaust tips
+  m.tube([-.60,.54,2.38],[.60,.54,2.38],.038,.038,bright,10,metal,0,true);
+  m.tube([-.60,.54,2.38],[-.76,.56,2.12],.034,.028,bright,8,metal,0,true);
+  m.tube([ .60,.54,2.38],[ .76,.56,2.12],.034,.028,bright,8,metal,0,true);
+  for(const j of [-.22,.22]){
+    m.tube([j,.40,2.04],[j,.40,2.38],.030,.034,bright,10,metal,0,false);
+    m.tube([j,.40,2.35],[j,.40,2.39],.022,.022,dark,8);
   }
   // Chrome beltline molding along the flanks + subtle fuel-filler cap
   m.tube([-.95,.96,-1.85],[-.95,.96,1.85],.014,.014,bright,6,metal,0,true);

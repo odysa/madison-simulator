@@ -102,9 +102,17 @@ export function classify(material,geometry,object){
     x=u.woodReach.value.x;y=u.woodReach.value.y
   }else if(kind===21){
     x=object.isInstancedMesh&&!object.instanceColor?1:0
+  }else if(kind===10){
+    return {kind,extra:[0,0,0,0],prop:u.propFade?.value||0,transparent:material.transparent}
+  }else if(kind===14){
+    // Pedestrian accessories and fallback figures forward their distance fade
+    // as fade-out amount (0 = opaque, 1 = gone) so opaque draws skip the branch.
+    const alpha=u.alpha?u.alpha.value:1;
+    return {kind,extra:[0,0,0,alpha<.998?1-alpha:0],transparent:material.transparent}
   }else if(kind===28){
     const phases=u.campusSignals.value
-    return {kind,extra:[phases.x,phases.z,phases.y,phases.w],transparent:material.transparent}
+    // Street furniture forwards its streaming dissolve radius (street.js).
+    return {kind,extra:[phases.x,phases.z,phases.y,phases.w],prop:u.propFade?.value||0,transparent:material.transparent}
   }else if(kind===9){
     const paint=u.bodyColor?.value;
     x=paint?.r??paint?.x??paint?.[0]??1;y=paint?.g??paint?.y??paint?.[1]??1;z=paint?.b??paint?.z??paint?.[2]??1
@@ -274,7 +282,7 @@ fn meadowAt(p:vec2f,h:f32,dist:f32,detail:vec2f)->vec3f{
 }
 // Match curb masks from the terrain worker. RGB selects one of eight
 // surveyed substrates and alpha encodes building / tree contact shadows.
-struct TerrainSample { color:vec3f, rough:f32, pores:f32 }
+struct TerrainSample { color:vec3f, rough:f32, pores:f32, turf:f32 }
 fn terrainAt(i:Vary,dist:f32)->TerrainSample {
   let p=i.world.xz;
   let mask=textureSample(detailSheet,clamped,i.uv);
@@ -354,7 +362,10 @@ fn terrainAt(i:Vary,dist:f32)->TerrainSample {
     let frost=vec3f(.902,.921,.951)*(.96+.04*tint.g);
     tint=mix(tint*(1.-.12*cover),frost,snowDepth(i.world,exposure));
   }
-  return TerrainSample(tint*(1.+.17*detail.y)*(.56+.44*mask.a),mix(.86,.67,m.r)-.189*pores,pores);
+  let woodland=(1.-smoothstep(.12,.479,m.r))*smoothstep(.483,.703,m.b)*smoothstep(.478,.713,m.g);
+  let clearing=smoothstep(.73,.998,mask.a+detail.z*.226);
+  let turf=max(bed,woodland*clearing);
+  return TerrainSample(tint*(1.+.17*detail.y)*(.56+.44*mask.a),mix(.86,.67,m.r)-.189*pores,pores,turf);
 }
 
 ${windowWGSL}
@@ -1081,6 +1092,7 @@ fn surface(i:Vary,front:bool)->vec4f {
     if(point.y<.001||(point.x>= -24.&&point.x<=144.&&point.z>= -20.&&point.z<select(40.,10.22,point.x>64.))){discard;return vec4f(0.);}
     let soil=terrainAt(i,dist);
     color=soil.color;rough=soil.rough;
+    if(frame.counts.w==0.){opacity=1.-.767*soil.turf;}
     // The concrete scan stores height over a 2.5 mm range. Evaluate
     // both derivatives before deciding whether this pixel is pavement.
     let dp=dpdx(point);let dq=dpdy(point);
@@ -1147,7 +1159,7 @@ fn surface(i:Vary,front:bool)->vec4f {
       color*=leaf.rgb/max(.114,leaf.a);
     }
     if(k==4){color*=1.37;n=normalize(view+vec3f(0.,1.,0.));}
-    if(k==2){n=normalize(.4*n+vec3f(0.,1.,0.));color*=vec3f(.928,.814,.919);}
+    if(k==2){n=normalize(.4*n+vec3f(0.,1.,0.));color*=vec3f(.928,.814,.919);if(frame.counts.w==0.){opacity=.208;}}
     if(distant||(k==3&&id>=48&&id<=69)){color=seasonCrown(color);}
     if(k==2||(k==20&&(id==3||id==4||id==5||id==7))||(k==3&&id>=40&&id<=43)){color=seasonTurf(color);}
     if(k==21){color=mix(color,vec3f(.52,.41,.29)*(.35+.75*dot(color,vec3f(.33,.52,.15))),.88*frame.foliageYear.x);}
@@ -1334,7 +1346,7 @@ fn surface(i:Vary,front:bool)->vec4f {
       baseMetal=.16;baseRough=.24;
     }
     let bus=obj.coach.y>0.;
-    if(!bus&&obj.ride.z<.998&&campusHash(floor(i.pos.xy))>obj.ride.z){discard;}
+    if(obj.ride.z<.998&&campusHash(floor(i.pos.xy))>obj.ride.z){discard;}
     if(id== -7){basePaint*=textureSample(roomLight,clamped,uv).rgb;color=basePaint;}
     if(bus&&id== -20){basePaint=coachPaint(uv);color=basePaint;}
     if(bus&&(id== -11||id== -23||id== -22)){
@@ -1388,7 +1400,6 @@ fn surface(i:Vary,front:bool)->vec4f {
       if(id== -11||id== -23){glow=color*color*.93;}
       if(id== -14){glow=color*vec3f(.5,.48,.42)*night;}
       if(vehicleGlass(id)){opacity=.31;}
-      opacity*=obj.ride.z;
     }
     if((id== -5||id== -16||id== -15)&&i.tint.g<select(.32,.26,id== -15)){
       let stop=obj.ride.y;
@@ -1697,25 +1708,30 @@ fn surface(i:Vary,front:bool)->vec4f {
         color*=paletteAt(44,wall.yx/vec2f(1.82,.81)).rgb;
       }
     }
-    if(k==12&&id== -38){
+    if(k==12&&(id== -37||id== -38)){
+      let seam=id== -37;
       let flat=abs(n.y)>.99997;
       let axis=normalize(select(vec3f(n.z,0.,-n.x),vec3f(1.,0.,0.),flat));
       let slope=select(vec2f(dot(point,axis),dot(point,cross(n,axis))),point.xz,flat);
       let variation=paletteAt(31,slope*vec2f(.29,.049)).rg-.5;
       let tileGrain=paletteAt(31,slope*vec2f(1.33,.173)).gb-.5;
       let pixel=fwidth(slope);
-      let resolve=1.-smoothstep(.21*.226,.962*.226,pixel.x);
-      let phase=slope.x/.226;
+      let pitch=select(.226,.512,seam);
+      let resolve=1.-smoothstep(.21*pitch,.962*pitch,pixel.x);
+      let phase=slope.x/pitch;
       let offset=fract(phase);
-      let edge=min(offset,1.-offset)*.226;
+      let edge=min(offset,1.-offset)*pitch;
       let halfPx=max(.00032,.5*pixel.x);
       let ridge=clamp((.015+halfPx-edge)/(2.*halfPx),0.,min(1.,.015/halfPx));
       let lap=(1.-smoothstep(.018,.141,fract(slope.y/.331)))*(1.-smoothstep(.039,.234,pixel.y));
       let batch=(campusHash(vec2f(floor(phase),.63))-.5)*resolve;
-      color*=vec3f(.609,.681,.624)*(1.+.212*variation.x+.164*variation.y);
-      color*=1.+.128*batch+.075*tileGrain.y-.129*resolve*ridge-.269*lap;
-      n=normalize(n+axis*(.416*sin(6.283185*offset)*resolve));
-      rough=.633+.071*tileGrain.x;
+      let tone=select(vec3f(.609,.681,.624)*(1.+.212*variation.x+.164*variation.y),
+        vec3f(.682,.699,.704)*(1.+.148*variation.y+.06*variation.x),seam);
+      color*=tone;
+      color*=1.+.128*batch+.075*tileGrain.y-resolve*ridge*select(.129,.219,seam)-lap*select(.269,.036,seam);
+      let curve=select(.416*sin(6.283185*offset),.53*ridge*sign(.5-offset)+.065*tileGrain.x,seam);
+      n=normalize(n+axis*(curve*resolve));
+      rough=select(.633,.481,seam)+.071*tileGrain.x;
       color*=.96-.117*lap;
     }
     if((k!=19&&(id==0||id== -2))||(k==12&&id== -3)){

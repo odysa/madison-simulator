@@ -126,16 +126,22 @@ void main(){
 }`;
 const fragment=common+`
 uniform sampler2D plates;
+uniform float propFade;
 varying vec3 vP,vN,ink;varying vec2 vUv;varying float printed;
 void main(){
+  if(propFade>0.){
+    float reach=1.-smoothstep(propFade-12.,propFade,distance(cameraPosition.xz,vP.xz));
+    if(reach<.998&&hash12(floor(gl_FragCoord.xy))>reach)discard;
+  }
   vec3 n=normalize(vN),base=printed>.5?texture2D(plates,vUv).rgb:ink;
   vec3 view=normalize(cameraPosition-vP);
   float sh=visibility(vP,n),shine=pow(max(0.,dot(reflect(-view,n),sun)),30.);
   gl_FragColor=vec4(fogged(litAt(base,n,sh,vP)+.12*shine*sh,vP),1.);
 }`;
 
+export function stopSignReach(q){return ([110,176,230][q]??176)-9}
 export function stopSignMaterial(light,map=null){
-  return material({...light.u,plates:{value:map}},vertex,fragment)
+  return material({...light.u,plates:{value:map},propFade:{value:0}},vertex,fragment)
 }
 
 /** All signs around the visitor. Made once the bus lines have loaded; only
@@ -156,6 +162,7 @@ export class StopPoles{
     if(!this.todo&&this.q===q&&Math.hypot(x-this.x,z-this.z)<9)return;
     this.x=x;this.z=z;this.q=q;
     const range=[110,176,230][q]??176,far=o=>Math.hypot(o.x-x,o.z-z);
+    this.material.uniforms.propFade.value=stopSignReach(q);
     const list=this.net.stops.filter(o=>o.calls.length&&far(o)<range);
     // one sign in a frame, the nearest first
     const next=list.filter(o=>!o.sign).sort((a,b)=>far(a)-far(b));

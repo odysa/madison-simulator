@@ -44,7 +44,7 @@ export async function pipelines(d,game,format){
   }
   function pipelineDescriptor(label,bind,vertex,fragment,compare='less-equal',write=true,blend,constants,count=1){
     const depthOnly=!fragment||fragment==='cut';
-    const cover=count===4&&[2,3,4,5,20,21].includes(constants?.surfaceKind);
+    const cover=count===4&&[3,4,5,20,21].includes(constants?.surfaceKind);
     return {label,layout:bind,
       multisample:{count,alphaToCoverageEnabled:cover},
       vertex:{module,entryPoint:vertex,constants,buffers:vertex==='triangle'?[]:

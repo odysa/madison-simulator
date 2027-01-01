@@ -52,6 +52,7 @@ varying float vTile;
 uniform sampler2D wisconsin;
 uniform sampler2D stopPlate;
 uniform sampler2D cartPrint;
+uniform float propFade;
 ${signalPixels}
 vec3 clearcoat(vec3 ref,float sunlit){
   // A moving reflection of the same sky as the rest of the scene.
@@ -68,6 +69,12 @@ vec3 clearcoat(vec3 ref,float sunlit){
   return mix(land,sky,smoothstep(-.093,.069,ref.y-canopy));
 }
 void main(){
+  // Street furniture streams in 52 m cells. Dissolve each fragment over
+  // the 12 m before the cell edge so props ease in instead of popping.
+  if(propFade>0.){
+    float reach=1.-smoothstep(propFade-12.,propFade,distance(cameraPosition.xz,vP.xz));
+    if(reach<.998&&hash12(floor(gl_FragCoord.xy))>reach)discard;
+  }
   float id=floor(-vTile+.5);
   if(id>=20.&&id<=25.){
     vec3 face=signalFace(id,vUv);
@@ -199,5 +206,10 @@ void main(){
 // centimeters off, and the white of a stop sign shows through its red face.
 const vert=objVert.replace('projectionMatrix*viewMatrix*p','projectionMatrix*(viewMatrix*p)');
 export function finish(light){
-  return material({...light.u,cartPrint:{value:null},wisconsin:{value:plates()},stopPlate:{value:stopFace()},campusSignals:{value:new T.Vector4()}},vert,frag)
+  return material({...light.u,cartPrint:{value:null},wisconsin:{value:plates()},stopPlate:{value:stopFace()},campusSignals:{value:new T.Vector4()},propFade:{value:0}},vert,frag)
+}
+// The same program and uniforms as the street finish with its own fade
+// radius. Identical sources share one compiled program and pipeline.
+export function fadingFinish(surface){
+  return material({...surface.uniforms,propFade:{value:0}},vert,frag)
 }

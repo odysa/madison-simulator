@@ -105,7 +105,7 @@ for(const {x,z} of signs){
     assert.equal(entry.lod,lod);
     const {geometry:g,material}=entry.mesh;
     const {position,normal,uv,tile}=g.attributes;
-    assert.equal(material,street.surface);
+    assert.equal(material,street.fades.keep);
     const stops=entry.items.filter(o=>o.kind==='stop');
     const face=i=>tile.getX(i)===STOP;
     assert.equal(tile.array.filter(t=>t===STOP).length,8*stops.length);

@@ -45,9 +45,22 @@ const street=new Street(new T.Scene(),world,{u:{time:{value:35}}});
 const cells=[...street.tiles.cells.values()];
 const groups=process.argv.includes('--full')?cells:cells.filter((_,i)=>i%23===0);
 for(const lod of [0,1,2])for(const items of groups){
-  const build=api=>renderProps(items,street.surface,lod,world,true,api);
+  const build=api=>renderProps(items,street.surface,lod,world,true,api,street.fades);
   const a=build(null),b=build(wasm);
-  same(a?.geometry,b?.geometry,items[0].kind+' '+lod);
+  const label=items[0].kind+' '+lod;
+  same(a?.geometry,b?.geometry,label);
+  if(a){
+    assert.equal(a.material,b.material,label);
+    assert.equal(a.children.length,b.children.length,label);
+    for(const [i,item] of a.children.entries()){
+      const other=b.children[i];
+      assert.equal(item.name,other.name,label);
+      if(item.name==='Campus furnishings detail'){
+        assert.equal(other.material,street.fades.detail,label);
+        same(item.geometry,other.geometry,label+' detail')
+      }
+    }
+  }
   a?.geometry.dispose();b?.geometry.dispose()
 }
 assert(calls>groups.length/2);

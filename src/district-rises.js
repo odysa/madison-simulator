@@ -4,6 +4,7 @@ import {shade} from './mesh.js';
 import {chemistryUpper,chemistryRoof} from './district-chemistry.js';
 import {CUT_STONE,ENAMEL,IRON_SASH,LOUVRES} from './landmark-surfaces.js';
 import {elevations,blade,plantRoom} from './district-kit.js';
+import {dejopeUpper,dejopeRoof} from './district-lakeshore.js';
 
 // Research towers have narrow vertical strips of light, in contrast to
 // the broader ribbon windows on the low laboratories. Break their brick
@@ -151,13 +152,15 @@ export function upperFloors(m,b,rise,lod){
       else if(kind==='plant'){
         m.panel(a/2,h/2,0,a,h,0xd4b291,8);
         if(!lod&&a>7.3)m.panel(a/2,h*.743,.023,a*.787,h*.202,0x665e5b,LOUVRES)
-      }else if(wallStyle[kind])bay(m,a,h,n,kind,lod);
+      }else if(kind==='dorm')dejopeUpper(m,a,h,n,edge,lod);
+      else if(wallStyle[kind])bay(m,a,h,n,kind,lod);
       else frame(m,a,h,n,kind,lod)
     });
     if(kind==='chem'){
       chemistryRoof(m,rings,y+top,lod,chemistryRows);
       chemistryRows+=n
-    }else m.flat(rings,y+top,0xc4c1b9,10,4.13)
+    }else if(kind==='dorm')dejopeRoof(m,rings,y+top,lod);
+    else m.flat(rings,y+top,0xc4c1b9,10,4.13)
   }
   m.at()
 }

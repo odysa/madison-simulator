@@ -266,7 +266,7 @@ class NativeRenderer{
         const c=m.color;
         data.set([c?.r??1,c?.g??1,c?.b??1,m.opacity??1],k+16);
         data.set([info.kind,a.tile||a.coat?1:0,a.tint||a.color||a.coat?1:0,a.normal?1:0],k+20);
-        data.set(info.extra||[0,0,0,0],k+24);data[k+28]=info.kind===28||info.kind===7?0:info.extra?.[3]||0;
+        data.set(info.extra||[0,0,0,0],k+24);data[k+28]=info.kind===28||info.kind===10?info.prop||0:info.kind===7?0:info.extra?.[3]||0;
         if((info.kind===64||info.kind===65)&&!writeSnack(this,data,k,m))continue;
         if(info.kind===7&&!writeRider(this,data,k,m.uniforms))continue;
         if(info.kind===9)writeTraffic(data,k+32,m.uniforms);

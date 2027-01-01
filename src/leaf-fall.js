@@ -150,7 +150,7 @@ for(const [dx,dy] of [[2,4],[2,2],[1,1]]){
 offsets.push(faces.length);
 
 const vertex=sodHeight+`
-uniform float time;
+uniform float time,highQuality;
 uniform vec3 sun;
 uniform vec4 foliageYear;
 uniform vec4 leafWake[6];
@@ -181,8 +181,13 @@ void main(){
   float d=length(cameraPosition-leafOrigin.xyz);
   if(leafColor.w>1.){
     len*=1.-smoothstep(5.31,9.53,d);
-    if(len<.001){gl_Position=vec4(2.,2.,2.,1.);return;}
+  }else{
+    // The loose scatter streams in 16 m cells out to 19 / 31 m and only
+    // refreshes every 2.45 m. Grow each leaf in before that edge.
+    float reach=highQuality<.5?16.5:28.5;
+    len*=1.-smoothstep(reach-7.,reach,d);
   }
+  if(len<.001){gl_Position=vec4(2.,2.,2.,1.);return;}
   float fine=1.-smoothstep(2.76,5.12,d);
   float curve=1.-smoothstep(5.16,9.23,d);
   float tilt=.45*sin(phase);

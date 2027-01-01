@@ -29,6 +29,11 @@ fn folded(a:LeafInput,shade:bool)->Leaf{
   let d=distance(frame.eyeTime.xyz,a.origin.xyz);
   var size=a.origin.w;
   if(a.dye.w>1.){size*=1.-smoothstep(5.31,9.53,d);}
+  else{
+    // Loose scatter: grow in before the 19 / 31 m cell edge (leaf-fall.js).
+    let reach=select(28.5,16.5,frame.lawnInfo.w<.5);
+    size*=1.-smoothstep(reach-7.,reach,d);
+  }
   var o:Leaf;
   if(size<.001 || (shade && d>17.28) || fract(a.axis.z*7.137)<frame.foliageYear.w){
     o.clip=vec4f(2.,2.,2.,1.);return o;

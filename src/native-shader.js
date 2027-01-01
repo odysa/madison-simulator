@@ -345,8 +345,19 @@ fn sceneVertex(v:Vertex)->Vary{
   // invalidates implicit texture gradients at the changing crown edge.
   let result=surface(i,front);
   if(obj.fade.x!=0.){
-    let threshold=fract(52.9829189*fract(dot(floor(i.pos.xy),vec2f(.06711056,.00583715))));
-    if((threshold<abs(obj.fade.x)-1.)!=(obj.fade.x>0.)){discard;return vec4f(0.);}
+    if(obj.params.x==28.||obj.params.x==10.){
+      // Street furniture and bus stop signs: fade.x is the streaming edge.
+      // Dissolve over the 12 m before it with the same hash as WebGL 2.
+      let reach=1.-smoothstep(obj.fade.x-12.,obj.fade.x,distance(frame.eyeTime.xz,i.world.xz));
+      if(reach<.998&&campusHash(floor(i.pos.xy))>reach){discard;return vec4f(0.);}
+    }else if(obj.params.x==14.){
+      // Pedestrian accessories and fallback figures (people.js): fade.x is 1-alpha.
+      let alpha=1.-obj.fade.x;
+      if(alpha<.998&&campusHash(floor(i.pos.xy))>alpha){discard;return vec4f(0.);}
+    }else{
+      let threshold=fract(52.9829189*fract(dot(floor(i.pos.xy),vec2f(.06711056,.00583715))));
+      if((threshold<abs(obj.fade.x)-1.)!=(obj.fade.x>0.)){discard;return vec4f(0.);}
+    }
   }
   return result;
 }

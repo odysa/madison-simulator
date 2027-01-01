@@ -212,7 +212,9 @@ fn lakePixel(i:WaterPoint,receiver:bool)->vec4f{
   let far=mix(vec3f(.379,.532,.658),vec3f(.127,.172,.213)+ambient*.458,late);
   color=mix(color,far*(1.-.75*night),1.-exp(-max(0.,d-85.)*.00057));
   color=weatherTint(color);
-  return vec4f(color*color,1.);
+  // The water already receives physical shadows. Avoid contact bands
+  // from screen-space occlusion in the main outdoor pass.
+  return vec4f(color*color,select(1.,.111,frame.counts.w==0.));
 }
 @fragment fn lakeFS(i:WaterPoint)->@location(0) vec4f{return lakePixel(i,false);}
 @fragment fn lakeReceiver(i:WaterPoint)->@location(0) vec4f{return lakePixel(i,true);}

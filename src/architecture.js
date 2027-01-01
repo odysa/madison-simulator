@@ -39,9 +39,10 @@ import {babcockHall} from './landmark-babcock.js';
 import {veterinaryNorth} from './district-veterinary.js';
 import {grainger} from './landmark-grainger.js';
 import {morgridge} from './district-morgridge.js';
-import {dejopeFront} from './district-lakeshore.js';
+import {dejopeFront,dejopePodium} from './district-lakeshore.js';
 import {apartments} from './district-apartments.js';
-import {kronshage,slichter,lakeStone} from './district-houses.js';
+import {kronshage,holtCenter,slichter,lakeStone} from './district-houses.js';
+import {leopold,elmHall} from './district-elm.js';
 import {courts,carsonGulley} from './district-courts.js';
 import {agriculture} from './district-agriculture.js';
 import {chazen,elvehjem} from './district-chazen.js';
@@ -229,6 +230,9 @@ function buildFacade(m,b,w,lod){
   if(district==='village'||district==='eagle'||district==='heights')return apartments(m,b,w,lod,district);
   if(district==='greenhouse')return greenhouse(m,b,w,lod);
   if(district==='ashlar')return kronshage(m,b,w,lod);
+  if(id===38226215&&rings[0].length===52)return holtCenter(m,b,w,lod);
+  if(id===193571969&&rings[0].length===44)return leopold(m,b,w,lod);
+  if(id===37970663||id===37550632||id===37862321||id===37862322)return elmHall(m,b,w,lod);
   const streetBuilding=streetLandmarks.get(id);
   if(id===middletonId&&rings[0].length===8)return middleton(m,b,w,lod);
   if(id===173710620&&rings[0].length===72||id===173710621&&rings[0].length===76)return courts(m,b,w,lod);
@@ -315,7 +319,7 @@ function buildFacade(m,b,w,lod){
       if(useCustomFace(id,midX,midZ))continue;
       if(id===56997838&&p===rings[0]&&i===10){engineeringFront(m,b,w,lod);continue}
       if(id===37965212&&p===rings[0]&&i===14){slichter(m,b,w,lod);continue}
-      if(id===173709889&&p===rings[0]&&dejopeFront(m,b,i/2,lod))continue;
+      if(id===173709889&&p===rings[0]&&(dejopeFront(m,b,i/2,lod)||dejopePodium(m,b,w,i/2,lod)))continue;
       if(langdon&&p===rings[0]&&langdon(m,b,w,i/2))continue;
       let trimStart=wallCursor(m);
       let floor=Math.min(w.altitude(x,z),w.altitude(X,Z),w.altitude(midX,midZ),base)-.91;

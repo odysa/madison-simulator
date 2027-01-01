@@ -132,15 +132,28 @@ fn forwardScatter(uv:vec2f,seed:f32)->vec3f{
   let at=vec2i(pos.xy);let src=textureLoad(sceneRGB,at,0);
   let depth=locationAt(at).w;
   let center=pos.xy/scale.xy-.5;
+  let base=vec2i(floor(center));
   let t=fract(center);
+  let limit=vec2i(textureDimensions(fields))-1;
+  // Filter across a continuous 4x4 low-res neighborhood so the per-texel
+  // interleaved gradient noise from gather() cancels without upsampling moire.
+  let ux=vec4f(-1.-t.x,-t.x,1.-t.x,2.-t.x)*.5;
+  let uy=vec4f(-1.-t.y,-t.y,1.-t.y,2.-t.y)*.5;
+  let wx=1.-ux*ux;
+  let wy=1.-uy*uy;
+  let invDepth=32./max(1.,depth);
+  let useBounce=scale.z>0.;
   var total=0.;var local=vec3f(0.);var bounce=vec3f(0.);
-  for(var y=0;y<=1;y++){for(var x=0;x<=1;x++){
-    let id=clamp(vec2i(floor(center))+vec2i(x,y),vec2i(0),vec2i(textureDimensions(fields))-1);
-    let v=textureLoad(fields,id,0);
-    let bilinear=mix(1.-t,t,vec2f(f32(x),f32(y)));
-    let w=bilinear.x*bilinear.y/(1.+abs(depth-v.w)*32./max(1.,depth));
-    total+=w;local+=v.xyz*w;bounce+=textureLoad(bounceMap,id,0).xyz*w;
-  }}
+  for(var y=0;y<4;y++){
+    let ky=wy[y];
+    for(var x=0;x<4;x++){
+      let id=clamp(base+vec2i(x-1,y-1),vec2i(0),limit);
+      let v=textureLoad(fields,id,0);
+      let w=wx[x]*ky/(1.+abs(depth-v.w)*invDepth);
+      total+=w;local+=v.xyz*w;
+      if(useBounce){bounce+=textureLoad(bounceMap,id,0).xyz*w;}
+    }
+  }
   total=max(total,.000001);
   local/=total;bounce/=total;
   let mask=clamp(src.a,0.,1.);

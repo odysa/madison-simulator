@@ -36,9 +36,11 @@ export async function createSurface(device,game,pond={view:null}){
       textureStore(dst,id.xy,id.z,textureSampleLevel(src,linear,uv,id.z,0.));
     }`});
   const mip=await device.createComputePipelineAsync({layout:'auto',compute:{module:kernel,entryPoint:'down'}});
-  const clamp=device.createSampler({minFilter:'linear',magFilter:'linear',mipmapFilter:'linear'});
+  const mipClamp=device.createSampler({minFilter:'linear',magFilter:'linear',mipmapFilter:'linear'});
+  const clamp=device.createSampler({minFilter:'linear',magFilter:'linear',mipmapFilter:'linear',
+    maxAnisotropy:game.software?1:4});
   const repeat=device.createSampler({minFilter:'linear',magFilter:'linear',mipmapFilter:'linear',
-    addressModeU:'repeat',addressModeV:'repeat',maxAnisotropy:2});
+    addressModeU:'repeat',addressModeV:'repeat',maxAnisotropy:game.software?2:8});
   const live=new Set(),cache=new WeakMap(),sheets=new WeakMap(),updates=new WeakMap();
   function upload(image,array=false,chart=false){
     const {data,width,height,depth=1}=image.image;
@@ -66,7 +68,7 @@ export async function createSurface(device,game,pond={view:null}){
         for(let k=1;k<levelCount;k++){
           const next=view(k);
           const bind=device.createBindGroup({layout:mip.getBindGroupLayout(0),entries:[
-            {binding:0,resource:previous},{binding:1,resource:next},{binding:2,resource:clamp}
+            {binding:0,resource:previous},{binding:1,resource:next},{binding:2,resource:mipClamp}
           ]});
           const p=encoder.beginComputePass();
           p.setPipeline(mip);p.setBindGroup(0,bind);

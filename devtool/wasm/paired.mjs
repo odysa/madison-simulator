@@ -22,7 +22,13 @@ export async function open(page,server,renderer,quality,errors){
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{if(m.type()==='error')console.error(renderer,m.text().slice(0,300))});
   const url=new URL(server.resolvedUrls.local[0]);
-  await page.route('**/*',r=>r.request().url().startsWith(url.origin+'/')?r.continue():r.abort());
+  await page.route('**/*',r=>{
+    if(!r.request().url().startsWith(url.origin+'/'))return r.abort();
+    // The bus clock uses this HEAD response to correct local skew.
+    if(r.request().method()==='HEAD')return r.fulfill({status:200,
+      headers:{date:new Date(1791817200000).toUTCString()}});
+    return r.continue()
+  });
   url.search=new URLSearchParams({renderer,quality,stream:'sync',textures:'sync',
     season:'fall',weather:'clear',light:'morning',rt:'off',start:'terrace'});
   await page.addInitScript(()=>{
@@ -35,6 +41,16 @@ export async function open(page,server,renderer,quality,errors){
   });
   await page.goto(url.href,{waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>window.tour?.game?.ready,null,{timeout:600000});
+  // Traffic normally starts fetching the timetable on the first render.
+  // Finish it now, outside the timed route, on both sides of the replay.
+  await page.evaluate(async()=>{
+    const {game:g}=window.tour;
+    const {Buses}=await import('/src/bus-fleet.js');
+    const traffic=g.life.traffic;
+    const fleet=traffic.buses??=new Buses(traffic);
+    await fleet.open(fleet.clock.date);
+    if(!fleet.net||!fleet.duties.length)throw Error('Missing local bus service')
+  });
   return page.evaluate(ids=>ids.map(id=>id==='state'?{x:640,z:260,yaw:270,pitch:0,id}:
     window.tour.atlas.pins.find(p=>p.place.id===id).place),places)
 }

@@ -64,6 +64,13 @@ export function shortenGpu(raw){
   }
   return s.replace(/^ANGLE Metal Renderer:\s*/i,'').trim()||'WebGL2 GPU';
 }
+export function buildBackendSwitchUrl(href,currentBackend){
+  const url=new URL(href);
+  const next=currentBackend==='webgpu'?'webgl2':'webgpu';
+  url.searchParams.set('renderer',next);
+  url.searchParams.set('perf','1');
+  return url.toString();
+}
 
 export function humanChunkName(raw){
   if(!raw)return 'Scene object';
@@ -306,6 +313,7 @@ class GpuTimer{
     this.activeQuery=null;
   }
   enable(frameOnly){
+    if(!this.gl)return;
     this.ext=this.gl.getExtension('EXT_disjoint_timer_query_webgl2');
     this.supported=!!this.ext;
     this.frameOnly=frameOnly;
@@ -314,10 +322,10 @@ class GpuTimer{
   release(q){
     if(!q)return;
     if(this.pool.length<48)this.pool.push(q);
-    else if(!this.gl.isContextLost())this.gl.deleteQuery(q);
+    else if(this.gl&&!this.gl.isContextLost())this.gl.deleteQuery(q);
   }
   beginFrame(){
-    if(!this.supported||this.gl.isContextLost())return;
+    if(!this.gl||!this.supported||this.gl.isContextLost())return;
     if(this.activeQuery)this.finishQuery();
     this.poll();
     this.current=[];
@@ -333,7 +341,7 @@ class GpuTimer{
     }catch{this.release(q)}
   }
   beginPass(name){
-    if(!this.supported||this.frameOnly||!this.current||this.activeQuery||this.gl.isContextLost())return;
+    if(!this.gl||!this.supported||this.frameOnly||!this.current||this.activeQuery||this.gl.isContextLost())return;
     if(this.current.length>=16)return;
     this.startQuery(name);
   }
@@ -345,7 +353,7 @@ class GpuTimer{
     if(!this.activeQuery)return;
     const entry=this.activeQuery;
     this.activeQuery=null;
-    if(this.gl.isContextLost())return;
+    if(!this.gl||this.gl.isContextLost())return;
     try{
       this.gl.endQuery(this.ext.TIME_ELAPSED_EXT);
       this.current?.push(entry);
@@ -364,7 +372,7 @@ class GpuTimer{
     this.current=null;
   }
   poll(){
-    if(!this.supported||!this.pending.length||this.gl.isContextLost())return;
+    if(!this.gl||!this.supported||!this.pending.length||this.gl.isContextLost())return;
     const {gl,ext}=this;
     if(gl.getParameter(ext.GPU_DISJOINT_EXT)){
       while(this.pending.length){
@@ -390,7 +398,8 @@ class GpuTimer{
     }
   }
   reset(){
-    if(this.activeQuery&&!this.gl?.isContextLost()){
+    if(!this.gl)return;
+    if(this.activeQuery&&!this.gl.isContextLost()){
       try{this.gl.endQuery(this.ext.TIME_ELAPSED_EXT)}catch{}
       this.release(this.activeQuery.query);
     }
@@ -415,6 +424,10 @@ export class PerfProbe{
     this.uploads=new UploadTracker(this.gl);
     this.gpuLabel=this.gl?'WebGL2 GPU':'WebGPU';
     this.gpu=new GpuTimer(this.gl,(frame,total,sums)=>this.recordGpu(frame,total,sums));
+    if(!this.gl){
+      this.gpu.supported=!!runtime.native?.timer;
+      this.gpu.frameOnly=true;
+    }
     this.hud=null;
     this.hudVisible=false;
     this.capture=null;
@@ -509,6 +522,7 @@ export class PerfProbe{
     this.syncActive();
     this.hud?.updateText(performance.now());
   }
+  get backend(){return this.runtime.native?'webgpu':'webgl2'}
   syncActive(){
     const next=this.hudVisible||!!this.capture||this.autoLog||this.otel.enabled;
     if(next===this.active)return;
@@ -525,10 +539,14 @@ export class PerfProbe{
         const ad=this.runtime.native?.adapter;
         const name=ad?.description||ad?.device||ad?.vendor||'';
         this.gpuLabel=name?`WebGPU · ${name}`:'WebGPU';
+        const timer=this.runtime.native?.timer;
+        this.gpu.supported=!!timer;
+        this.gpu.frameOnly=true;
+        timer?.setActive?.(true,8);
       }
       this.otel.setResourceAttrs({
         'gpu.renderer':this.gpuLabel,
-        'madverse.backend':this.runtime.native?'webgpu':'webgl2',
+        'madverse.backend':this.backend,
         'madverse.software_gpu':!!this.runtime.software,
       });
       this.startLongTaskObserver();
@@ -538,6 +556,7 @@ export class PerfProbe{
       this.uploads.uninstall();
       this.stopLongTaskObserver();
       this.gpu.reset();
+      if(!this.gl)this.runtime.native?.timer?.setActive?.(false);
       this.inFrame=false;
     }
   }
@@ -1060,12 +1079,13 @@ export class PerfProbe{
         dirty:PERF_META.dirty,
       },
       device:{
+        backend:this.backend,
         gpu:this.gpuLabel,
         os,
         software:rt.software,
         compact:rt.compact,
         gpuTimerSupported:this.gpu.supported,
-        gpuTimerMode:this.gpu.frameOnly?'frame-only':'per-pass',
+        gpuTimerMode:this.gl?(this.gpu.frameOnly?'frame-only':'per-pass'):'timestamp-query',
         viewport:[typeof innerWidth!=='undefined'?innerWidth:0,typeof innerHeight!=='undefined'?innerHeight:0],
         resolution:[rt.canvas.width,rt.canvas.height],
         dpr:typeof devicePixelRatio!=='undefined'?Number(devicePixelRatio.toFixed(2)):1,
@@ -1336,10 +1356,11 @@ export class PerfProbe{
         });
       }
     }else if(s.frameMs.avg>20&&s.cpuMs.avg<s.frameMs.avg*.55){
+      const timerName=s.environment?.backend==='webgpu'?'WebGPU timestamp-query':'EXT_disjoint_timer_query_webgl2';
       out.push({
         severity:s.frameMs.avg>33?'high':'medium',
         category:'gpu_bound_inferred',
-        message:`Likely GPU-bound (frame avg ${s.frameMs.avg}ms vs CPU ${s.cpuMs.avg}ms; EXT_disjoint_timer_query_webgl2 unavailable). Main pass draws ${fmtCount(s.render.byPassTris.main)} tris in ${s.render.byPassCalls.main} calls.`,
+        message:`Likely GPU-bound (frame avg ${s.frameMs.avg}ms vs CPU ${s.cpuMs.avg}ms; ${timerName} unavailable). Main pass draws ${fmtCount(s.render.byPassTris.main)} tris in ${s.render.byPassCalls.main} calls.`,
       });
     }
     if(s.cpuMs.avg>12||s.cpuMs.p95>22){
@@ -1389,6 +1410,7 @@ export class PerfProbe{
     const rt=this.runtime;
     const opt=rt.optics;
     return {
+      backend:this.backend,
       gpu:this.gpuRaw||this.gpuLabel,
       gpuShort:this.gpuLabel,
       gpuTimerSupported:this.gpu.supported,

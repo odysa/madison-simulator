@@ -151,10 +151,14 @@ assert.equal(probe.active,false,'disabling OTel with HUD off deactivates probe c
 // 5. Native WebGPU runtime (no WebGL getContext) works cleanly with PerfProbe + OTel,
 //    uses non-overlapping wall-clock latest.total (not sum of overlapping Metal passes),
 //    and preserves GPU timing inside Perfetto Chrome Trace captures.
+const timerActivations=[];
 const webgpuRuntime={
   native:{
     adapter:{vendor:'apple',description:'Apple M3'},
-    timer:{latest:{passes:{shadow:12,scene:24,post:16},total:6.3,cpu:1.5,readback:0.9}},
+    timer:{
+      latest:{passes:{shadow:12,scene:24,post:16},total:6.3,cpu:1.5,readback:0.9},
+      setActive(on,interval){timerActivations.push([on,interval])},
+    },
   },
   renderer:{info:{programs:[],render:{calls:8,triangles:2400},memory:{geometries:4,textures:2}}},
   state:{x:0,z:0,yaw:0,mode:'walk'},
@@ -164,7 +168,10 @@ const webgpuRuntime={
 };
 const wgProbe=new PerfProbe(webgpuRuntime,{quietConsole:true,otelEnabled:true});
 assert.equal(wgProbe.gpuLabel,'WebGPU · Apple M3');
+assert.equal(wgProbe.backend,'webgpu');
+assert.equal(wgProbe.gpu.supported,true);
 assert.equal(wgProbe.active,true);
+assert.deepEqual(timerActivations,[[true,8]],'activates native timer when WebGPU probe becomes active');
 wgProbe.startCapture('WebGPU Capture');
 wgProbe.noteTick(1.8,16.67);
 wgProbe.beginFrame(5000,16.67,1.8,0.2);
@@ -173,10 +180,13 @@ assert.equal(wgProbe.hasGpuSample,true,'ingests native WebGPU GPU pass timings')
 assert(Math.abs(wgProbe.emaGpu.total-6.3)<.01,'uses non-overlapping wall-clock total instead of summing overlapping passes');
 const wgCap=wgProbe.stopCapture({includeFrames:true,inspect:false});
 assert.equal(wgCap.frames[0].gpuTotal,6.3,'capture preserves WebGPU gpuTotal');
+assert.equal(wgCap.environment.gpuTimerSupported,true,'WebGPU capture reports gpuTimerSupported');
+assert.equal(wgCap.environment.backend,'webgpu','WebGPU capture reports backend');
 const wgTrace=wgProbe.exportChromeTrace(wgCap);
 assert(wgTrace.traceEvents.some(e=>e.cat==='gpu'),'WebGPU Perfetto trace includes GPU events');
 const wgOtel=wgProbe.otel.export();
 const backendAttr=wgOtel.resourceSpans[0].resource.attributes.find(a=>a.key==='madverse.backend');
 assert.equal(backendAttr?.value?.stringValue,'webgpu','OTel resource tags native WebGPU backend');
 wgProbe.setOtel(false);
+assert.deepEqual(timerActivations,[[true,8],[false,undefined]],'deactivates native timer when WebGPU probe goes idle');
 console.log('perf-otel tests passed');

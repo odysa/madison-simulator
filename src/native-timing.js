@@ -1,17 +1,29 @@
 // Optional stats HUD. Query existing passes in place so a diagnostic never
 // breaks tile residency. A single async readback may be in flight.
-export function gpuTiming(device,interval=30){
+export function gpuTiming(device,interval=30,options={}){
   if(!device.features.has('timestamp-query'))return null;
   const count=48;
   const querySet=device.createQuerySet({type:'timestamp',count});
   const result=device.createBuffer({size:count*8,usage:GPUBufferUsage.QUERY_RESOLVE|GPUBufferUsage.COPY_SRC});
   const host=device.createBuffer({size:count*8,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST});
+  const pinned=typeof options==='boolean'?false:!!options.pinned;
+  const defaultInterval=Math.max(1,interval|0);
+  let active=pinned||(typeof options==='boolean'?options:options.active??true);
+  let step=defaultInterval;
   let pending=false,labels,latest,begin;
   return {
     get ms(){return latest?.passes.scene},
     get latest(){return latest},
+    get active(){return active},
+    setActive(on,nextInterval){
+      const enabled=!!on;
+      active=pinned||enabled;
+      if(enabled&&nextInterval>0)step=Math.max(1,nextInterval|0);
+      else if(!enabled)step=defaultInterval;
+      if(!active)labels=undefined
+    },
     begin(frame){
-      if(!pending&&frame%interval===0){
+      if(active&&!pending&&frame%step===0){
         begin=performance.now();
         labels=[]
       }else labels=undefined

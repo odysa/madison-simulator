@@ -44,4 +44,60 @@ timer.begin(60)
 assert.equal(timer.pass('scene').endOfPassWriteIndex,1)
 for(let j=0;j<23;j++)assert(timer.pass('sun'))
 assert.equal(timer.pass('sun'),undefined)
-console.log('Timestamp boundaries, accumulation, capacity and delayed readback passed.')
+
+// Active/inactive gating: idle dev/perf sessions pay zero GPU query/readback cost.
+let resolves=0,maps=0
+const gatedHost={
+  mapAsync:()=>{maps++;return Promise.resolve()},
+  getMappedRange:()=>BigUint64Array.from([1000000n,4500000n]).buffer,
+  unmap(){}
+}
+const gatedDevice={
+  features,
+  createQuerySet:({count})=>({count}),
+  createBuffer:({usage})=>usage&GPUBufferUsage.MAP_READ?gatedHost:{}
+}
+const gatedEncoder={
+  resolveQuerySet:()=>{resolves++},
+  copyBufferToBuffer:()=>{}
+}
+const gated=gpuTiming(gatedDevice,30,{active:false,pinned:false})
+assert.equal(gated.active,false)
+gated.begin(0)
+assert.equal(gated.pass('scene'),undefined,'inactive timer must skip timestamp writes')
+gated.resolve(gatedEncoder)
+gated.read()
+assert.equal(resolves,0,'inactive timer must not resolveQuerySet')
+assert.equal(maps,0,'inactive timer must not call mapAsync')
+
+gated.setActive(true,8)
+assert.equal(gated.active,true)
+gated.begin(7)
+assert.equal(gated.pass('scene'),undefined,'respects activated interval')
+gated.begin(8)
+assert.equal(gated.pass('scene').beginningOfPassWriteIndex,0)
+gated.resolve(gatedEncoder)
+gated.read()
+assert.equal(resolves,1)
+assert.equal(maps,1)
+await new Promise(resolve=>setTimeout(resolve,0))
+assert.equal(gated.latest.total,3.5)
+
+gated.setActive(false)
+assert.equal(gated.active,false)
+gated.begin(16)
+assert.equal(gated.pass('scene'),undefined)
+
+// Pinned (?stats=1) timer stays active even after PerfProbe deactivates.
+const pinned=gpuTiming(gatedDevice,30,{active:true,pinned:true})
+assert.equal(pinned.active,true)
+pinned.setActive(true,8)
+pinned.begin(8)
+assert.equal(pinned.pass('scene').beginningOfPassWriteIndex,0)
+pinned.setActive(false)
+assert.equal(pinned.active,true,'pinned timer must remain active after deactivation')
+pinned.begin(16)
+assert.equal(pinned.pass('scene'),undefined,'deactivation restores default interval')
+pinned.begin(30)
+assert.equal(pinned.pass('scene').beginningOfPassWriteIndex,0)
+console.log('Timestamp boundaries, accumulation, capacity, gating and delayed readback passed.')

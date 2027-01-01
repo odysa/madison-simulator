@@ -13,6 +13,7 @@ import {wantsCoverage} from './native-coverage.js';
 import {packLawn} from './native-lawn.js';
 import {Frustum,Matrix4,Vector3} from 'three';
 import {gpuTiming} from './native-timing.js';
+import {profiling} from '../devtool/perf/enabled.js';
 import {MeshCache} from './native-mesh.js';
 import {classify,depthKind} from './native-surface.js';
 import {pipelines} from './native-passes.js';
@@ -34,8 +35,12 @@ export async function openNative(canvas,allowSoftware=false){
   const adapter=await navigator.gpu.requestAdapter({powerPreference:'high-performance'});
   if(!adapter||!allowSoftware&&(adapter.info?.isFallbackAdapter||adapter.isFallbackAdapter))return null;
   const stats=new URLSearchParams(location.search).get('stats')==='1';
-  const requiredFeatures=stats&&adapter.features.has('timestamp-query')?['timestamp-query']:[];
-  const d=await adapter.requestDevice({requiredFeatures});
+  const wantTiming=stats||profiling;
+  let d;
+  if(wantTiming&&adapter.features.has('timestamp-query')){
+    try{d=await adapter.requestDevice({requiredFeatures:['timestamp-query']})}
+    catch{d=await adapter.requestDevice()}
+  }else d=await adapter.requestDevice();
   const info=adapter.info;
   const meta={
     vendor:info?.vendor||'',
@@ -44,15 +49,15 @@ export async function openNative(canvas,allowSoftware=false){
     description:info?.description||'',
     isFallbackAdapter:!!(info?.isFallbackAdapter||adapter.isFallbackAdapter)
   };
-  try{return new NativeRenderer(canvas,d,meta)}
+  try{return new NativeRenderer(canvas,d,meta,stats)}
   catch(error){d.destroy();throw error}
 }
 
 class NativeRenderer{
-  constructor(canvas,d,adapter){
+  constructor(canvas,d,adapter,stats=false){
     this.domElement=canvas;this.device=d;this.adapter=adapter;this.isNativeGPU=true;
     this.capabilities={maxTextureSize:d.limits.maxTextureDimension2D};
-    this.timer=gpuTiming(d);this.matrices=new Map();
+    this.timer=gpuTiming(d,30,{active:stats,pinned:stats});this.matrices=new Map();
     this.frames=0;this.errors=[];this.cache=new MeshCache(d);
     this.frustum=new Frustum();this.matrix=new Matrix4();this.inverse=new Matrix4();
     this.center=new Vector3();this.district=new DistrictView();

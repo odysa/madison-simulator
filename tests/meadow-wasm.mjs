@@ -7,6 +7,8 @@ import {MeshBasicMaterial} from 'three';
 import {Campus} from '../src/geo.js';
 import {grassPatch} from '../src/meadow.js';
 import {pavement,nativeKernels} from '../src/walk-bridge.js';
+import {welcomeFountain} from '../src/alumni-park-site.js';
+import {hagenah} from '../src/hagenah-site.js';
 import {PLACES} from '../src/places.js';
 
 const load=id=>gunzipSync(readFileSync(new URL('../public/world/'+id+'.gz',import.meta.url)));
@@ -46,6 +48,11 @@ function compare(x,z,q,wasm){
 }
 const cells=new Set();
 const add=(x,z)=>cells.add([4*Math.floor(x/4),4*Math.floor(z/4)].join(','));
+// Cover the two fountain rims including their 4 m cell boundaries.
+for(const p of [welcomeFountain,hagenah]){
+  for(let i=-12;i<=12;i+=4)for(let j=-12;j<=12;j+=4)add(p.x+i,p.z+j)
+}
+const apronCells=cells.size;
 for(const p of PLACES)add(p.x,p.z);
 const full=process.argv.includes('--full');
 for(const [i,[x,z]] of w.trees.entries())if(full||i%97===0)add(x,z);
@@ -53,7 +60,8 @@ for(const [i,[,,,,p]] of w.roads.entries())if(full||i%92===0)add(p[0]+1,p[1]-1);
 for(const [x,z] of [[-228,196],[-1080,16],[80,176],[-699,-101],[768,48],[50,30],[-300,180],[144,0]])add(x,z);
 for(const k of cells){
   const [x,z]=k.split(',').map(Number);
-  for(const q of [0,1,2])compare(x,z,q,wasm)
+  for(const q of [0,1,2])compare(x,z,q,wasm);
+  if(checks<=3*apronCells)assert.equal(calls,checks,'Fountain cell fell back to JS')
 }
 assert(calls>checks*.7);
 assert(tints>checks*.1);

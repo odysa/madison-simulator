@@ -321,14 +321,14 @@ try{
     }
     if(include('emitters')){
       const {ClusterLight}=await import('/src/cluster-light.js');
-      const {lampHeads,NightLights}=await import('/src/night-lights.js');
+      const {campusHeads,NightLights}=await import('/src/night-lights.js');
       const {Street}=await import('/src/street.js');
       const {WorldStream}=await import('/src/stream.js');
       const {arrivalBlocks}=await import('/src/arrival-blocks.js');
       const world=await readCampus(),scene=new T.Scene(),cam=new T.PerspectiveCamera(68,1.4,.1,1200);
       const light={u:{time:{value:0},twilight:{value:1},lampCount:{value:3}},solid:new T.MeshBasicMaterial()};
       const street=new Street(scene,world,light),stream=new WorldStream(scene,world,light,2);
-      const nightLights={heads:lampHeads(street.tiles),life:{street}},game={q:2,stream,world,light,nightLights};
+      const nightLights={heads:campusHeads(street.tiles,world),life:{street}},game={q:2,stream,world,light,nightLights};
       const lights=new ClusterLight(),poses=120;
       for(const [name,x,z] of [['terrace',53,63],['state',640,260]]){
         stream.clear();
@@ -355,11 +355,11 @@ try{
       stream.clear()
     }
     if(include('lamps')){
-      const {lampHeads,windowSpill}=await import('/src/night-lights.js');
+      const {campusHeads,campusField}=await import('/src/night-lights.js');
       const {paintLamps}=await import('/src/lamp-field.js');
       const {Street}=await import('/src/street.js');
       const world=await readCampus(),street=new Street(new T.Scene(),world,{u:{time:{value:35}}});
-      const lamps=[...lampHeads(street.tiles),...windowSpill(world)];
+      const lamps=campusField(campusHeads(street.tiles,world),world);
       const bake=api=>paintLamps(lamps,world.bounds,(x,z)=>world.altitude(x,z),api);
       let bands=0;
       const probe={...wasm,lamp_band(...a){bands++;return wasm.lamp_band(...a)}};

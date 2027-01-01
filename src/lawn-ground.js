@@ -60,8 +60,12 @@ float groundY(vec2 p){
 // Site the swatch as an area, not just its centre. Clip the spread near
 // paving, gravel, curb lips and planted borders. Discard distant segments
 // here, once per cell, rather than evaluating whole streets per shoot.
+const fountains=[[hagenah,7],[welcomeFountain,4]];
 export function lawnEdges(w,X,Z,size){
   const x=X+size*.5,z=Z+size*.5,r=size*.708+.63,edges=[],beds=[];
+  // Pass only intersecting aprons to both paths. Keep the authored site
+  // and the rectangular early-out in one place.
+  const aprons=fountains.filter(([p,d])=>Math.abs(x-p.x)<d+size*.5&&Math.abs(z-p.z)<d+size*.5);
   function add(p,pad,closed){
     for(let i=closed?0:2,j=closed?p.length-2:0;i<p.length;j=i,i+=2){
       const a=p[j],b=p[j+1],u=p[i]-a,v=p[i+1]-b;
@@ -128,14 +132,12 @@ export function lawnEdges(w,X,Z,size){
   // and canopy. A leaf-covered tree well supports less green growth.
   const fall=d=>d>=1?0:d<.36?1-d*(.35/.36):.65*(1-d)/.64;
   return {
-    edges,beds,trees,
+    edges,beds,trees,aprons,
     space(x,z,minimum=-Infinity){
       for(const p of beds)if(contains(p,x,z))return 0;
       let room=.6;
-      if(Math.abs(x-hagenah.x)<7&&Math.abs(z-hagenah.z)<7)
-        room=Math.min(room,Math.hypot(x-hagenah.x,z-hagenah.z)-hagenah.apron);
-      if(Math.abs(x-welcomeFountain.x)<4&&Math.abs(z-welcomeFountain.z)<4)
-        room=Math.min(room,Math.hypot(x-welcomeFountain.x,z-welcomeFountain.z)-welcomeFountain.apron);
+      for(const [p,d] of aprons)if(Math.abs(x-p.x)<d&&Math.abs(z-p.z)<d)
+        room=Math.min(room,Math.hypot(x-p.x,z-p.z)-p.apron);
       for(const [a,b,u,v,inv,pad] of edges){
         const f=clamp(((x-a)*u+(z-b)*v)*inv);
         room=Math.min(room,Math.sqrt((x-a-f*u)**2+(z-b-f*v)**2)-pad);

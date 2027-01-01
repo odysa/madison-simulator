@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import {Campus} from '../src/geo.js';
 import {Street} from '../src/street.js';
-import {lampHeads,windowSpill} from '../src/night-lights.js';
+import {campusHeads,campusField} from '../src/night-lights.js';
 import {paintLamps} from '../src/lamp-field.js';
 import {pavement,nativeKernels} from '../src/walk-bridge.js';
 
@@ -36,7 +36,7 @@ if(process.argv.includes('--full')){
   const read=id=>gunzipSync(readFileSync(new URL('../public/world/'+id+'.gz',import.meta.url)));
   const h=read('height'),world=new Campus(JSON.parse(read('campus')),new Int16Array(h.buffer,h.byteOffset,h.length/2));
   const street=new Street(new T.Scene(),world,{u:{time:{value:35}}});
-  const sources=[...lampHeads(street.tiles),...windowSpill(world)];
+  const sources=campusField(campusHeads(street.tiles,world),world);
   const previous=bands;
   compare(sources,world.bounds,(x,z)=>world.altitude(x,z));
   assert(bands>previous);

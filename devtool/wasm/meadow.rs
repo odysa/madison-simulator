@@ -13,6 +13,7 @@ unsafe extern "C" {
 }
 #[link(wasm_import_module = "math")]
 unsafe extern "C" {
+    safe fn hypot(x: f64, z: f64) -> f64;
     safe fn sin(x: f64) -> f64;
     safe fn cos(x: f64) -> f64;
 }
@@ -34,6 +35,7 @@ fn ring<'a>(input: &mut &'a [f64]) -> &'a [f64] {
 struct Field<'a> {
     edges: &'a [[f64; 6]],
     trees: &'a [[f64; 3]],
+    aprons: &'a [[f64; 4]],
     beds: &'a [f64],
     woods: &'a [f64],
     ground: &'a Terrain,
@@ -60,6 +62,12 @@ impl Field<'_> {
             }
         }
         let mut room = 0.6f64;
+        for &[cx, cz, radius, bound] in self.aprons {
+            let (dx, dz) = (x - cx, z - cz);
+            if dx.abs() < bound && dz.abs() < bound {
+                room = room.min(hypot(dx, dz) - radius);
+            }
+        }
         for &[a, b, u, v, inv, pad] in self.edges {
             let f = clamp(((x - a) * u + (z - b) * v) * inv);
             let (dx, dz) = (x - a - f * u, z - b - f * v);
@@ -194,13 +202,15 @@ pub extern "C" fn meadow_build(
     radius: f64,
     ne: usize,
     nt: usize,
+    na: usize,
     nb: usize,
 ) -> usize {
     DATA.with_borrow(|data| {
         GROUND.with_borrow(|ground| {
             LAWN.with_borrow_mut(|s| {
                 let (edges, tail) = data.split_at(ne * 6);
-                let (trees, beds) = tail.split_at(nt * 3);
+                let (trees, tail) = tail.split_at(nt * 3);
+                let (aprons, beds) = tail.split_at(na * 4);
                 let mut woods = beds;
                 for _ in 0..nb {
                     ring(&mut woods);
@@ -209,6 +219,7 @@ pub extern "C" fn meadow_build(
                     edges: edges.as_chunks::<6>().0,
                     trees: trees.as_chunks::<3>().0,
                     beds: &beds[..beds.len() - woods.len()],
+                    aprons: aprons.as_chunks::<4>().0,
                     woods,
                     ground,
                 };

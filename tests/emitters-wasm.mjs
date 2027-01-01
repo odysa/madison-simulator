@@ -8,7 +8,7 @@ import {Campus} from '../src/geo.js';
 import {WorldStream} from '../src/stream.js';
 import {arrivalBlocks} from '../src/arrival-blocks.js';
 import {Street} from '../src/street.js';
-import {lampHeads,NightLights} from '../src/night-lights.js';
+import {campusHeads,NightLights} from '../src/night-lights.js';
 import {ClusterLight} from '../src/cluster-light.js';
 import {nativeKernels,pavement} from '../src/walk-bridge.js';
 
@@ -23,7 +23,7 @@ const wasm={...api,light_sources(n){uploads++;return api.light_sources(n)},
 };
 const a=new ClusterLight(),b=new ClusterLight();
 const street=new Street(scene,world,light),stream=new WorldStream(scene,world,light,2);
-const nightLights={heads:lampHeads(street.tiles),life:{street}};
+const nightLights={heads:campusHeads(street.tiles,world),life:{street}};
 const game={q:2,stream,world,light,nightLights};
 function verify(w=1920,h=1080,kernel=wasm){
   a.update(game,cam,w,h,true,null);b.update(game,cam,w,h,true,kernel);
@@ -33,8 +33,8 @@ function verify(w=1920,h=1080,kernel=wasm){
   largest=Math.max(largest,a.count);total+=a.count;samples++
 }
 const full=process.argv.includes('--full');
-const places=[[53,63],[640,260],[-240,203],[-731,-68],[-1277,541],[243,470]];
-for(const [x,z] of places.slice(0,full?6:2)){
+const places=[[53,63],[78,108],[640,260],[-240,203],[-731,-68],[-1277,541],[243,470]];
+for(const [x,z] of places.slice(0,full?7:3)){
   stream.clear();
   for(const job of arrivalBlocks(world,{x,z}))if(job.lod===0)stream.build(job);
   NightLights.prototype.gather.call(nightLights,x,z);
@@ -48,7 +48,7 @@ for(const [x,z] of places.slice(0,full?6:2)){
     if(i===13)NightLights.prototype.gather.call(nightLights,x+13,z)
   }
 }
-assert(calls===samples&&total>0);assert.equal(uploads,full?12:4);
+assert(calls===samples&&total>0);assert.equal(uploads,full?14:6);
 stream.clear();
 cam.position.set(0,0,0);cam.rotation.set(0,0,0);cam.updateMatrixWorld();
 light.u.lampCount.value=0;light.u.twilight.value=1;

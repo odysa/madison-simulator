@@ -3,7 +3,6 @@ import {withLawnSite} from './meadow-site.js';
 import {lawnEdges} from './lawn-ground.js';
 import {reserveMeadow,shadeMeadow,shadeShoots} from './grass-field.js';
 import {copySurvey} from './terrain-sample.js';
-import {hagenah} from './hagenah-site.js';
 
 const broken=new WeakSet();
 // Grass has a private seed per 4 m square. Keep all decisions about
@@ -11,12 +10,11 @@ const broken=new WeakSet();
 // traversal computes edge distances, canopy cover, grade, matrices and
 // colours in draw order. Return null for a completely empty square.
 export function nativeMeadow(wasm,w,material,x,z,count,geometry,seed){
-  if(!wasm?.meadow_build||broken.has(wasm)||!copySurvey(wasm,w,x,z,4)||
-    Math.abs(x+2-hagenah.x)<9&&Math.abs(z+2-hagenah.z)<9)return;
+  if(!wasm?.meadow_build||broken.has(wasm)||!copySurvey(wasm,w,x,z,4))return;
   try{
-    const {edges,beds,trees}=lawnEdges(w,x,z,4);
+    const {edges,beds,trees,aprons}=lawnEdges(w,x,z,4);
     const woods=w.areasGrid.get(x,z).filter(o=>o[0]===6);
-    let words=edges.length*6+trees.length*3;
+    let words=edges.length*6+trees.length*3+aprons.length*4;
     for(const p of beds)words+=1+p.length;
     for(const [,rings] of woods){
       words++;
@@ -28,6 +26,7 @@ export function nativeMeadow(wasm,w,material,x,z,count,geometry,seed){
     let i=0;
     for(const edge of edges){data.set(edge,i);i+=6}
     for(const tree of trees){data.set(tree,i);i+=3}
+    for(const [p,d] of aprons){data[i++]=p.x;data[i++]=p.z;data[i++]=p.apron;data[i++]=d}
     const ring=p=>{data[i++]=p.length;data.set(p,i);i+=p.length};
     for(const p of beds)ring(p);
     for(const [,rings] of woods){
@@ -36,7 +35,7 @@ export function nativeMeadow(wasm,w,material,x,z,count,geometry,seed){
     }
     const ptr=reserveMeadow(wasm,cap);
     const live=withLawnSite(w,()=>wasm.meadow_build(x,z,count,seed,geometry.userData.radius,
-      edges.length,trees.length,beds.length));
+      edges.length,trees.length,aprons.length,beds.length));
     if(!live)return null;
     shadeMeadow(wasm,live);
     const memory=wasm.memory.buffer;

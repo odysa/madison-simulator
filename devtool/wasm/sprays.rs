@@ -94,28 +94,12 @@ impl Mesh {
         self.uv.push(uv);
         self.layer.push(layer as f32);
     }
-    // Three computes the box centre and the farthest *uploaded* vertex.
-    // Keep the same subtraction order after reducing positions to f32.
     fn sphere(&self) -> [f64; 4] {
-        let mut low = [f32::INFINITY; 3];
-        let mut high = [f32::NEG_INFINITY; 3];
-        for p in &self.pos {
-            for k in 0..3 {
-                if p[k] < low[k] {
-                    low[k] = p[k];
-                }
-                if p[k] > high[k] {
-                    high[k] = p[k];
-                }
-            }
-        }
-        let center: V = std::array::from_fn(|k| (low[k] as f64 + high[k] as f64) * 0.5);
-        let mut radius = 0.0f64;
-        for p in &self.pos {
-            let d = add(center, p.map(f64::from), -1.);
-            radius = radius.max(dot(d, d))
-        }
-        [center[0], center[1], center[2], radius.sqrt()]
+        let mut b = crate::bounds::Bounds::default();
+        b.include(&self.pos);
+        b.center();
+        b.radius(&self.pos);
+        b.finish()
     }
     fn faces(&mut self, ids: [u32; 12]) {
         let base = self.pos.len() as u32;

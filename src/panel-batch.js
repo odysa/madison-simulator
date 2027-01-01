@@ -142,7 +142,7 @@ class Panels extends Batch{
     }
     const pos=new Float32Array(tile.length*3),ns=new Float32Array(pos.length);
     const uv=new Float32Array(tile.length*2),col=new Float32Array(pos.length);
-    let n=0;
+    let n=0,last=0;
     for(const d of pages){
       const end=d===this.data?used:d.used;
       scratch.set(d.subarray(0,end));
@@ -153,9 +153,20 @@ class Panels extends Batch{
       uv.set(new Float32Array(memory,u,k*2),n*2);
       col.set(new Float32Array(memory,c,k*3),n*3);
       if(delta)delta.set(new Int8Array(memory,w,k*3),n*3);
-      n+=k
+      n+=k;last=k
     }
     if(n!==tile.length)throw Error('Incomplete facade geometry');
+    const start=wasm.panel_center(last);
+    if(n>last){
+      const scratch=new Float32Array(memory,start,12*page);
+      for(let i=0;i<n-last;i+=4*page){
+        const k=Math.min(4*page,n-last-i);
+        scratch.set(pos.subarray(i*3,(i+k)*3));
+        wasm.panel_radius(k)
+      }
+    }
+    const sphere=new Float64Array(memory,wasm.panel_sphere(),4);
+    const bounds=new T.Sphere(new T.Vector3().fromArray(sphere),sphere[3]);
     this.tagWindows({pos,ns,uv,tile});
     const g=new T.BufferGeometry();
     g.setAttribute('position',new T.BufferAttribute(pos,3));
@@ -165,7 +176,7 @@ class Panels extends Batch{
     g.setAttribute('tile',new T.Float32BufferAttribute(tile,1));
     if(delta)g.setAttribute('wallDelta',new T.BufferAttribute(delta,3,true));
     g.setIndex(idx);
-    g.computeBoundingSphere();
+    g.boundingSphere=bounds;
     return g
   }
   release(){

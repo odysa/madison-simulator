@@ -10,6 +10,7 @@ mod ground_view;
 mod specimens;
 mod bus;
 mod shoots;
+mod bounds;
 mod sprays;
 mod panels;
 mod mesh;

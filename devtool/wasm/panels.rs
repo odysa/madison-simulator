@@ -22,6 +22,7 @@ struct Panels {
     offset: usize,
     delta: Vec<[i8; 3]>,
     layout: [usize; 6],
+    bounds: crate::bounds::Bounds,
 }
 thread_local! {static PANELS: RefCell<Panels> = RefCell::default();}
 
@@ -33,6 +34,7 @@ pub extern "C" fn panel_walls(count: usize) -> *mut [f64; 7] {
         s.walls.resize(count, [0.; 7]);
         s.wall = 0;
         s.offset = 0;
+        s.bounds = crate::bounds::Bounds::default();
         s.walls.as_mut_ptr()
     })
 }
@@ -257,6 +259,7 @@ pub extern "C" fn panel_expand(count: usize) -> *const usize {
                 n += 1;
             }
         }
+        s.bounds.include(&s.positions[..n]);
         s.offset += n;
         s.layout = [
             n,
@@ -267,5 +270,28 @@ pub extern "C" fn panel_expand(count: usize) -> *const usize {
             s.delta.as_ptr() as usize,
         ];
         s.layout.as_ptr()
+    })
+}
+
+// Reuse the last position page. Only earlier pages need copying back.
+#[no_mangle]
+pub extern "C" fn panel_center(last: usize) -> *mut Vec3 {
+    PANELS.with_borrow_mut(|s| {
+        s.bounds.center();
+        s.bounds.radius(&s.positions[..last]);
+        s.positions.as_mut_ptr()
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn panel_radius(n: usize) {
+    PANELS.with_borrow_mut(|s| s.bounds.radius(&s.positions[..n]))
+}
+
+#[no_mangle]
+pub extern "C" fn panel_sphere() -> *const f64 {
+    PANELS.with_borrow_mut(|s| {
+        s.bounds.finish();
+        s.bounds.sphere.as_ptr()
     })
 }

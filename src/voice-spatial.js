@@ -189,15 +189,30 @@ export class SpatialVoiceMixer{
     this.syncMaster();
     return this.volume
   }
+  resume(){
+    if(this.ctx&&this.ctx.state==='suspended'){
+      this.ctx.resume().catch(()=>{});
+    }
+    for(const entry of this.peers.values()){
+      entry.sink?.play?.().catch(()=>{});
+    }
+  }
   async ensureContext(){
     if(this.ctx&&this.ctx.state!=='closed'){
-      if(this.ctx.state==='suspended')await this.ctx.resume().catch(()=>{});
+      this.resume();
       return this.ctx
     }
-    if(this.audio?.enabled&&!this.audio.ctx){
-      await this.audio.init?.().catch(()=>{});
+    if(this.ctx&&this.ctx.state==='closed'){
+      this.prune(new Set());
+      if(this.master){try{this.master.disconnect()}catch{}this.master=null}
+      if(this.compressor){try{this.compressor.disconnect()}catch{}this.compressor=null}
+      this.ctx=null;this.ownCtx=null
     }
-    const existing=this.audio?.ctx&&this.audio.ctx.state!=='closed'?this.audio.ctx:null;
+    if(this.audio?.enabled&&!this.audio.ctx){
+      this.audio.init?.().catch(()=>{});
+    }
+    const existing=this.audio?.ctx&&this.audio.ctx.state!=='closed'&&typeof this.audio.ctx.createGain==='function'
+      ?this.audio.ctx:null;
     if(!existing&&(typeof window==='undefined'||typeof AudioContext==='undefined'))return null;
     const ctx=existing||(this.ownCtx=new AudioContext());
     this.ctx=ctx;
@@ -216,7 +231,7 @@ export class SpatialVoiceMixer{
     }else{
       this.master.connect(ctx.destination)
     }
-    if(ctx.state==='suspended')await ctx.resume().catch(()=>{});
+    this.resume();
     return ctx
   }
   setMuted(muted){
@@ -291,7 +306,7 @@ export class SpatialVoiceMixer{
   }
   async attachStream(id,stream){
     if(!stream)return;
-    const ctx=await this.ensureContext();
+    const ctx=this.ctx&&this.ctx.state!=='closed'?this.ctx:await this.ensureContext();
     if(!ctx)return;
     const entry=this.ensurePeer(id);
     if(!entry)return;
@@ -334,7 +349,11 @@ export class SpatialVoiceMixer{
   pushPacket(id,seq,payload){
     if(!this.active||!payload?.length)return;
     const ctx=this.ctx;
-    if(!ctx||ctx.state!=='running')return;
+    if(!ctx)return;
+    if(ctx.state==='suspended'){
+      this.resume();
+      if(ctx.state!=='running')return
+    }else if(ctx.state!=='running')return;
     const entry=this.ensurePeer(id);
     if(!entry)return;
     const pcm=decodeUlaw(payload);

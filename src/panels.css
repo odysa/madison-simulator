@@ -10,6 +10,7 @@
 #panel[open]{animation:show .21s ease-out both}
 @keyframes show{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:none}}
 #panel::backdrop{background:#160d0766;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+body.playing #panel:is([data-name=options],[data-name=friends],[data-name=pause])::backdrop{background:#160d0733;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
 .panel-inner{padding:27px;position:relative}
 .panel-inner header{position:relative;display:flex;align-items:center;gap:10px;margin-bottom:24px}
 .panel-inner header button{

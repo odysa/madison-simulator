@@ -7,24 +7,30 @@ export function voicePanelMarkup(voice,room){
   const mode=voice?.mode||'off';
   const open=!!voice?.micOpen;
   const active=mode!=='off';
+  const soundOff=voice?.audio?.enabled===false;
   const unsupported=room?.public&&room.voiceSupported===false;
-  const waitingDirect=!room?.public&&active&&room?.peers?.size>0&&!room.fast;
+  const waitingDirect=!room?.public&&active&&!soundOff&&room?.peers?.size>0&&!room.fast;
   const note=unsupported
     ?'Proximity voice is not enabled on this server.'
-    :open
-      ?waitingDirect
-        ?'Waiting for friends to join voice or enable Direct connection.'
-        :`Mic on · Only people nearby (within 35 m) can hear you. Press ${MIC_LABEL} anytime to mute.`
-      :mode==='listen'
-        ?voice?.micTrack
-          ?`Mic off · Still hearing nearby players within 35 m. Press ${MIC_LABEL} to open mic.`
-          :'Microphone unavailable · Hearing nearby players within 35 m.'
-        :'Proximity voice · Only people nearby (within 35 m) can hear you. Your mic stays off until you open it.';
+    :soundOff&&active
+      ?'Sound is off · Turn sound on to hear nearby players or use your mic.'
+      :open
+        ?waitingDirect
+          ?'Connecting direct audio with friends…'
+          :`Mic on · Only people nearby (within 35 m) can hear you. Press ${MIC_LABEL} anytime to mute.`
+        :mode==='listen'
+          ?voice?.micUnavailable
+            ?'Microphone unavailable · Hearing nearby players within 35 m.'
+            :`Mic off · Hearing nearby players within 35 m. Press ${MIC_LABEL} to open mic.`
+          :'Voice disconnected · Click Listen or open your mic to hear nearby players within 35 m.';
   return `<div class="voice-card" data-voice-panel>
     <div class="voice-card-head">
       <strong>${icon(open?'Mic':'MicOff',16)}Proximity voice</strong>
-      ${active&&!unsupported?`<button type="button" class="voice-leave-btn" data-voice-action="leave"
-        title="Disconnect voice audio completely">Leave voice</button>`:''}
+      ${!unsupported?(active
+        ?`<button type="button" class="voice-leave-btn" data-voice-action="leave"
+            title="Disconnect voice audio completely">Leave voice</button>`
+        :`<button type="button" class="voice-leave-btn" data-voice-action="listen"
+            title="Hear nearby players without opening your mic">Listen</button>`):''}
     </div>
     <div class="voice-controls">
       <button type="button" class="voice-mic-btn" data-voice-action="toggle-mic"
@@ -84,9 +90,9 @@ export class VoiceHUD{
     const title=open
       ?`Close mic (${MIC_LABEL}) · Keep hearing nearby players`
       :v.mode==='listen'
-        ?v.micTrack
-          ?`Open mic (${MIC_LABEL}) · Hearing nearby players`
-          :`Retry microphone (${MIC_LABEL}) · Hearing nearby players`
+        ?v.micUnavailable
+          ?`Retry microphone (${MIC_LABEL}) · Hearing nearby players`
+          :`Open mic (${MIC_LABEL}) · Hearing nearby players`
         :`Open mic (${MIC_LABEL}) · Only people nearby (within 35 m) can hear you`;
     this.root.dataset.state=talking?'talking':open?'open':v.mode==='listen'?'muted':'off';
     this.main.setAttribute('aria-pressed',String(open));

@@ -122,6 +122,7 @@ export class Friends{
       const va=e.target.closest('[data-voice-action]');
       if(va?.dataset.voiceAction==='toggle-mic'){this.voice.toggle();return}
       if(va?.dataset.voiceAction==='leave'){this.voice.setMode('off');return}
+      if(va?.dataset.voiceAction==='listen'){this.voice.setMode('listen');return}
       const b=e.target.closest('[data-room]');
       if(!b)return;
       this.action(b.dataset.room,b)
@@ -326,7 +327,7 @@ export class Friends{
   refreshVoicePanel(r){
     const slot=this.query('#voice-panel-slot');
     if(!slot)return;
-    const key=[this.voice.mode,!!this.voice.micTrack,this.voice.deafened,r.public,r.voiceSupported,r.peers.size>0,r.fast>0].join(':');
+    const key=[this.voice.mode,!!this.voice.micTrack,!!this.voice.micUnavailable,this.voice.deafened,this.game?.audio?.enabled!==false,r.public,r.voiceSupported,r.peers.size>0,r.fast>0].join(':');
     if(key!==this.voicePanelKey){
       this.voicePanelKey=key;
       slot.innerHTML=voicePanelMarkup(this.voice,r);
@@ -429,6 +430,7 @@ export class Friends{
     }
     this.lastStatus=room.status;
     if(this.voice.room!==room)this.voice.attach(room);
+    else this.voice.syncAudioState();
     this.voiceHud?.render();
     this.chat?.sync();
     const live=room.status==='live',now=performance.now();

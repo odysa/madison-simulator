@@ -20,9 +20,11 @@ voice.mixer.ensureContext=async()=>ctx;
 const room={setLocalAudioTrack(track){this.track=track},enableDirect(){this.direct=true}};
 voice.attach(room);
 
-// Joining a room never requests the microphone until the player explicitly opens mic.
-assert.equal(voice.mode,'off');
+// Joining a room listens automatically without ever requesting the microphone.
+assert.equal(voice.mode,'listen');
+assert.equal(voice.enabled,true);
 assert.equal(voice.micOpen,false);
+assert.equal(voice.micUnavailable,false);
 assert.equal(prompts.length,0);
 
 // Removed Push-to-Talk mode is rejected cleanly.
@@ -34,6 +36,18 @@ const before=voice.setMode('open');
 await voice.setMode('off');
 assert.equal(await before,false);
 assert.equal(prompts.length,0);
+
+// Clicking toggle while in listen mode and cancelling mid-prompt returns to listen (still hears others).
+await voice.setMode('listen');
+const openingListen=voice.toggle();
+await Promise.resolve();
+assert.equal(prompts.length,1);
+assert.equal(await voice.toggle(),true);
+const cancelledListen=grant(prompts.shift());
+assert.equal(await openingListen,false);
+assert.ok(cancelledListen.stopped);
+assert.equal(voice.mode,'listen');
+assert.equal(voice.micOpen,false);
 
 // The permission dialog can stay open after switching Off.
 const pending=voice.setMode('open');
@@ -151,6 +165,116 @@ const retried=grant(prompts.shift());
 await retry;
 assert.ok(retried.stopped);
 assert.equal(voice.mode,'listen');
+assert.equal(voice.micUnavailable,true);
 
 voice.dispose();
-console.log('Voice consent, 2-state Mic on/off toggle, cancellation, rejoin and capture teardown passed.');
+
+// Public Campus: joining starts listening automatically, plays incoming packets
+// without getUserMedia, respects Master Sound / voiceVolume / per-peer mute, and
+// handles a suspended AudioContext before user gesture without hanging.
+{
+  const started=[];
+  const makeMockCtx=(initialState='running')=>{
+    let resumeCalls=0;
+    const mock={
+      state:initialState,
+      currentTime:1,
+      destination:{},
+      listener:{},
+      get resumeCalls(){return resumeCalls},
+      resume(){
+        resumeCalls++;
+        if(mock.allowResume){
+          mock.state='running';
+          return Promise.resolve();
+        }
+        // Simulate Chromium autoplay block: resume() stays pending until user gesture.
+        return new Promise(()=>{});
+      },
+      allowResume:initialState==='running',
+      createGain(){return {gain:{value:1,setTargetAtTime(v){this.value=v}},connect(){},disconnect(){}}},
+      createBuffer(_ch,len,rate){return {duration:len/rate,copyToChannel(){}}},
+      createBufferSource(){return {connect(){},disconnect(){},start(t){started.push(t)}}}
+    };
+    return mock
+  };
+  const audio={enabled:true,ctx:makeMockCtx('running'),setVoiceDuck(){}};
+  const pubVoice=new VoiceController({audio});
+  const pubRoom={public:true,closed:false,voiceSupported:true,setVoiceListen(v){this.listening=v}};
+  pubVoice.attach(pubRoom);
+  assert.equal(pubVoice.mode,'listen');
+  assert.equal(pubVoice.micOpen,false);
+  assert.equal(pubRoom.listening,true);
+  assert.equal(prompts.length,0,'Public Campus auto-listen must never prompt for mic');
+
+  const payload=new Uint8Array(640).fill(0x55);
+  pubRoom.onVoice(7,1,payload);
+  assert.equal(started.length,1,'incoming voice packet plays immediately in default listen mode');
+
+  // Per-peer mute drops muted peer only.
+  pubVoice.togglePeerMute('7');
+  pubRoom.onVoice(7,2,payload);
+  assert.equal(started.length,1,'muted peer packets must be dropped');
+  pubRoom.onVoice(8,1,payload);
+  assert.equal(started.length,2,'unmuted peer packets still play');
+  pubVoice.togglePeerMute('7');
+
+  // Master Sound OFF silences incoming audio & stops server subscription; ON restores it.
+  audio.enabled=false;
+  pubVoice.syncAudioState();
+  assert.equal(pubRoom.listening,false);
+  assert.equal(pubVoice.mixer.muted,true);
+  pubRoom.onVoice(7,3,payload);
+  assert.equal(started.length,2,'Master Sound OFF must silence incoming voice');
+  audio.enabled=true;
+  pubVoice.syncAudioState();
+  assert.equal(pubRoom.listening,true);
+  assert.equal(pubVoice.mixer.muted,false);
+  pubRoom.onVoice(7,4,payload);
+  assert.equal(started.length,3,'Master Sound ON resumes incoming voice immediately');
+
+  // Suspended AudioContext before user gesture does not deadlock attach/setMode and unlocks cleanly.
+  const suspendedCtx=makeMockCtx('suspended');
+  const gatedAudio={enabled:true,ctx:suspendedCtx,setVoiceDuck(){}};
+  const gatedVoice=new VoiceController({audio:gatedAudio});
+  const gatedRoom={public:true,closed:false,voiceSupported:true,setVoiceListen(v){this.listening=v}};
+  gatedVoice.attach(gatedRoom);
+  assert.equal(gatedVoice.mode,'listen');
+  assert.equal(gatedVoice.mixer.ctx,suspendedCtx);
+  gatedRoom.onVoice(9,1,payload);
+  assert.equal(started.length,3,'suspended AudioContext drops packets cleanly without throwing');
+  suspendedCtx.allowResume=true;
+  gatedVoice.unlockAudio();
+  assert.equal(suspendedCtx.state,'running');
+  gatedRoom.onVoice(9,2,payload);
+  assert.equal(started.length,4,'packets play immediately once user gesture resumes AudioContext');
+
+  // Friend Room: listener with mic OFF auto-enables direct when a peer advertises direct/voice
+  // and attaches remote audio tracks immediately without calling getUserMedia.
+  const attachedStreams=[];
+  const friendAudio={enabled:false,ctx:makeMockCtx('running'),setVoiceDuck(){}};
+  const friendVoice=new VoiceController({audio:friendAudio});
+  friendVoice.mixer.attachStream=(id,stream)=>{attachedStreams.push([String(id),stream])};
+  const friendRoom={
+    public:false,closed:false,direct:false,
+    peers:new Map([['peerA',{id:'peerA',direct:true}]]),
+    enableDirect(){this.direct=true},
+    setLocalAudioTrack(t){this.track=t}
+  };
+  friendVoice.attach(friendRoom);
+  assert.equal(friendVoice.mode,'listen');
+  assert.equal(friendRoom.direct,false,'Master Sound OFF does not enable direct prematurely');
+  const fakeStream={id:'remote-stream-A'};
+  friendRoom.onAudioTrack('peerA',fakeStream);
+  assert.equal(attachedStreams.length,0,'remote stream waits while Master Sound is OFF');
+  friendAudio.enabled=true;
+  friendVoice.syncAudioState();
+  assert.equal(friendRoom.direct,true,'Master Sound ON auto-enables direct when a peer wants direct/voice');
+  assert.deepEqual(attachedStreams,[['peerA',fakeStream]],'pending remote stream attaches when unmuted');
+  assert.equal(prompts.length,0,'Friend Room auto-listen must never call getUserMedia');
+
+  pubVoice.dispose();
+  gatedVoice.dispose();
+  friendVoice.dispose();
+}
+console.log('Voice consent, listen-by-default, autoplay unlock, 2-state Mic on/off toggle, cancellation, rejoin and capture teardown passed.');

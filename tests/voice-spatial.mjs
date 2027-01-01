@@ -241,19 +241,28 @@ const approx=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<=eps,`expected ${a} ≈ ${b
   assert.equal(outdoors.setVolume(2),1);
   assert.equal(outdoors.setVolume(-1),0);
 
-  // VoiceController automatically ducks background audio while listening and restores on off/deafen/detach.
+  // VoiceController automatically listens & ducks background audio on attach (when supported) and restores on off/deafen/sound-off/detach.
   const voice=new VoiceController({audio:outdoors,volume:1.25});
   assert.equal(voice.volume,1.25);
-  const room={public:true,closed:false,voiceSupported:true,setVoiceListen(){}};
-  voice.attach(room);
-  assert.equal(outdoors.duck,1);
-  voice.mode='listen';
+  const unsupportedRoom={public:true,closed:false,voiceSupported:false,setVoiceListen(){}};
+  voice.attach(unsupportedRoom);
+  assert.equal(voice.mode,'listen');
+  assert.equal(outdoors.duck,1,'unsupported server must not duck game audio');
+  unsupportedRoom.voiceSupported=true;
   voice.syncAudioState();
   assert.equal(outdoors.duck,VOICE_DUCK);
   voice.setDeafened(true);
   assert.equal(outdoors.duck,1);
   voice.setDeafened(false);
   assert.equal(outdoors.duck,VOICE_DUCK);
+  outdoors.enabled=false;
+  voice.syncAudioState();
+  assert.equal(outdoors.duck,1);
+  outdoors.enabled=true;
+  voice.syncAudioState();
+  assert.equal(outdoors.duck,VOICE_DUCK);
+  await voice.setMode('off');
+  assert.equal(outdoors.duck,1);
   voice.detach();
   assert.equal(outdoors.duck,1);
   voice.dispose()

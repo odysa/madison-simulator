@@ -1,6 +1,6 @@
 // Proximity voice session controller for Friend Rooms (WebRTC) and
 // Public Campus (server-enforced 16 kHz mu-law binary WebSocket).
-// Strictly opt-in: microphone is never requested until the player opens their mic.
+// Listens automatically on join; microphone is never requested until the player opens their mic.
 import {
   SpatialVoiceMixer,
   VOICE_FRAME_SAMPLES,
@@ -90,6 +90,7 @@ export class VoiceController{
     this.room=null;
     this.mode='off'; // 'off' | 'listen' | 'open'
     this.deafened=false;
+    this.micUnavailable=false;
     this.speaking=false;
     this.vadUntil=0;
     this.noiseFloor=VAD_FLOOR_INIT;
@@ -109,28 +110,109 @@ export class VoiceController{
     this.speakingPeers=new Set();
     this.pendingStreams=new Map();
     this.enabling=null;
+    this.listenInit=null;
+    this.listenTried=false;
+    this.listenAudioCtx=null;
+    this.unlockBound=null;
     this.onMuteSync=null;
   }
   get enabled(){return this.mode!=='off'}
   get micOpen(){return this.mode==='open'&&!this.deafened}
   get volume(){return this.mixer.volume}
   get active(){return !!this.room&&!this.room.closed}
+  get unsupported(){return !!(this.room?.public&&this.room.voiceSupported===false)}
   get supported(){
     if(!this.active)return false;
     return this.room.public?this.room.voiceSupported!==false:typeof RTCPeerConnection==='function'
+  }
+  installUnlockListeners(){
+    if(this.unlockBound||typeof window==='undefined'||typeof window.addEventListener!=='function')return;
+    const onGesture=()=>this.unlockAudio();
+    this.unlockBound=onGesture;
+    window.addEventListener('pointerdown',onGesture,{passive:true,capture:true});
+    window.addEventListener('keydown',onGesture,{passive:true,capture:true});
+  }
+  removeUnlockListeners(){
+    if(!this.unlockBound||typeof window==='undefined'||typeof window.removeEventListener!=='function')return;
+    window.removeEventListener('pointerdown',this.unlockBound,{capture:true});
+    window.removeEventListener('keydown',this.unlockBound,{capture:true});
+    this.unlockBound=null;
+  }
+  unlockAudio(){
+    if(!this.active||this.mode==='off'||this.deafened||this.audio?.enabled===false){
+      this.removeUnlockListeners();
+      return
+    }
+    const ctx=this.mixer.ctx;
+    if(ctx&&ctx.state==='suspended'){
+      ctx.resume().then(()=>{
+        if(this.mixer.ctx?.state==='running')this.removeUnlockListeners();
+      }).catch(()=>{});
+    }
+    for(const entry of this.mixer.peers.values()){
+      entry.sink?.play?.().catch(()=>{});
+    }
+    if(!ctx||ctx.state==='running')this.removeUnlockListeners();
+  }
+  flushPendingStreams(){
+    if(!this.pendingStreams.size||!this.mixer.ctx)return;
+    for(const [id,stream] of this.pendingStreams){
+      if(this.mixer.peers.get(id)?.stream!==stream){
+        this.mixer.attachStream(id,stream);
+      }
+    }
+  }
+  activateListen(){
+    if(!this.active||this.mode==='off'||this.deafened||this.audio?.enabled===false||this.unsupported)return;
+    const room=this.room;
+    if(!this.mixer.ctx){
+      const audioCtx=this.audio?.ctx||null;
+      if(this.listenInit&&this.listenAudioCtx===audioCtx)return;
+      if(this.listenTried&&this.listenAudioCtx===audioCtx)return;
+      this.listenAudioCtx=audioCtx;
+      this.listenTried=true;
+      const pending=this.listenInit=Promise.resolve(this.mixer.ensureContext()).then(ctx=>{
+        if(this.listenInit===pending)this.listenInit=null;
+        if(!ctx||this.room!==room||!this.active||this.mode==='off'||this.deafened||this.audio?.enabled===false)return;
+        this.flushPendingStreams();
+        if(ctx.state==='suspended')this.installUnlockListeners();
+        else this.removeUnlockListeners();
+        this.mixer.setMuted(false);
+      }).catch(()=>{
+        if(this.listenInit===pending)this.listenInit=null;
+      });
+      if(this.mixer.ctx){
+        this.flushPendingStreams();
+        if(this.mixer.ctx.state==='suspended')this.installUnlockListeners();
+      }
+      return
+    }
+    this.flushPendingStreams();
+    if(this.mixer.ctx.state==='suspended'){
+      this.mixer.resume();
+      if(this.mixer.ctx.state==='suspended')this.installUnlockListeners();
+      else this.removeUnlockListeners();
+    }else{
+      this.removeUnlockListeners();
+    }
   }
   attach(room){
     if(this.room===room)return;
     this.detach();
     if(!room||room.closed)return;
     this.room=room;
+    this.mode='listen';
+    this.micUnavailable=false;
+    this.listenInit=null;
+    this.listenTried=false;
+    this.listenAudioCtx=null;
     if(room.public){
       room.onVoice=(senderId,seq,payload)=>this.receiveWorldVoice(senderId,seq,payload);
     }else{
       room.onAudioTrack=(id,stream)=>{
         if(stream){
           this.pendingStreams.set(String(id),stream);
-          if(this.mode!=='off')this.mixer.attachStream(id,stream);
+          if(this.mode!=='off'&&this.audio?.enabled!==false)this.mixer.attachStream(id,stream);
         }else{
           this.pendingStreams.delete(String(id));
           this.mixer.removePeer(id);
@@ -138,12 +220,17 @@ export class VoiceController{
         }
       };
     }
+    this.syncAudioState();
     this.notify()
   }
   detach(){
     const room=this.room;
     this.room=null;
     this.enabling=null;
+    this.listenInit=null;
+    this.listenTried=false;
+    this.listenAudioCtx=null;
+    this.removeUnlockListeners();
     this.stopMic();
     this.speaking=false;
     this.vadUntil=0;
@@ -151,6 +238,7 @@ export class VoiceController{
     this.preRoll.length=0;
     this.mode='off';
     this.deafened=false;
+    this.micUnavailable=false;
     this.mutedPeers.clear();
     this.speakingPeers.clear();
     this.pendingStreams.clear();
@@ -177,15 +265,32 @@ export class VoiceController{
       this.audio?.enabled!==false&&
       (typeof document==='undefined'||!document.hidden)
   }
+  peerWantsDirect(){
+    const peers=this.room?.peers;
+    if(!peers)return false;
+    for(const peer of peers.values()){
+      if(peer?.direct)return true
+    }
+    return false
+  }
   syncAudioState(){
     const hidden=typeof document!=='undefined'&&document.hidden;
     const soundOff=this.audio?.enabled===false;
+    const unsupported=this.unsupported;
     const receiveMuted=this.mode==='off'||this.deafened||soundOff||hidden;
+    const listening=this.active&&!receiveMuted&&!unsupported;
     this.mixer.setDeafened(this.deafened);
-    this.mixer.setMuted(receiveMuted);
-    this.audio?.setVoiceDuck?.(!receiveMuted);
+    this.mixer.setMuted(receiveMuted||unsupported);
+    this.audio?.setVoiceDuck?.(listening);
     if(this.room?.public){
       this.room.setVoiceListen?.(!receiveMuted);
+    }else if(listening&&!this.room.direct&&this.peerWantsDirect()){
+      this.room.enableDirect?.();
+    }
+    if(listening){
+      this.activateListen();
+    }else{
+      this.removeUnlockListeners();
     }
     const open=this.canTransmit();
     if(!open)this.preRoll.length=0;
@@ -227,6 +332,7 @@ export class VoiceController{
     if(next==='off'){
       this.enabling=null;
       this.mode='off';
+      this.micUnavailable=false;
       this.deafened=false;
       this.speaking=false;
       this.vadUntil=0;
@@ -284,6 +390,7 @@ export class VoiceController{
       if(!current())return false;
       if(hasMic){
         this.mode='open';
+        this.micUnavailable=false;
         this.deafened=false;
         if(!targetRoom.public){
           targetRoom.setLocalAudioTrack?.(this.rtcTrack||this.micTrack);
@@ -292,9 +399,12 @@ export class VoiceController{
       }else{
         this.mode='listen';
         this.deafened=false;
-        if(!targetRoom.public)targetRoom.enableDirect?.();
+        if(!targetRoom.public&&this.audio?.enabled!==false)targetRoom.enableDirect?.();
         if(next==='open'){
+          this.micUnavailable=true;
           this.toast('Microphone unavailable · Listening to nearby voice',2800,'Headphones');
+        }else{
+          this.micUnavailable=false;
         }
       }
       this.syncAudioState();
@@ -493,6 +603,7 @@ export class VoiceController{
     if(typeof document!=='undefined'&&document.hidden)return;
     const key=String(senderId);
     if(this.mutedPeers.has(key))return;
+    if(!this.mixer.ctx)this.activateListen();
     this.mixer.pushPacket(key,seq,payload)
   }
   stopMic(){

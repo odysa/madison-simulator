@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {toggleMicKey,MIC_CODE,MIC_LABEL} from '../src/voice-keys.js';
+import {isLivePanel,toggleMicKey,MIC_CODE,MIC_LABEL} from '../src/voice-keys.js';
 
 const events=[];
 const voice={
@@ -51,4 +51,18 @@ assert.equal(press(),true);
 assert.equal(voice.mode,'open');
 assert.deepEqual(events,['handled','toggle:open','handled','handled','toggle:listen','handled','toggle:open']);
 
-console.log('Voice key preserves map/route/friends/text entry and toggles Mic on/off cleanly with T.');
+// Opening Settings, Friends, or the Settings gear menu during gameplay keeps
+// the world and proximity voice live, while Escape-pause, timed races, and
+// blocking panels still pause cleanly.
+assert.equal(isLivePanel('options'),true);
+assert.equal(isLivePanel('friends'),true);
+assert.equal(isLivePanel('pause'),true);
+assert.equal(isLivePanel('pause',{pause:true}),false);
+assert.equal(isLivePanel('options',{racing:true}),false);
+assert.equal(isLivePanel('friends',{racing:true}),false);
+assert.equal(isLivePanel('pause',{racing:true}),false);
+for(const blocking of ['activities','flock','regatta','market','bug','error']){
+  assert.equal(isLivePanel(blocking),false,blocking+' should still pause gameplay');
+}
+
+console.log('Voice key and live Settings/Friends panel rules passed.');

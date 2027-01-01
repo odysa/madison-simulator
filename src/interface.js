@@ -214,7 +214,7 @@ function pauseRow(name,action,image){
   return `<button class="pause-item" data-do="${action}">${icon(image)}${name}${icon('ChevronRight',17)}</button>`
 }
 export const worldPrivacy='Nearby players see your nickname, character, location, activity and anything you hold. Campus chat is public. Keep personal details private.';
-export function page(key,{origin,settings,audio,touch,area,character,race,flock,moto,canStartHunt}){
+export function page(key,{origin,settings,audio,paused=true,touch,area,character,race,flock,moto,canStartHunt}){
   switch(key){
     case 'flock':return [flock.hunt.complete?'Flock reunited':'Find the flock',flock.info()];
     case 'regatta':return [race.run.course.name,race.info()];
@@ -262,7 +262,7 @@ export function page(key,{origin,settings,audio,touch,area,character,race,flock,
       <label class="otel-row" for="otel-endpoint" ${settings.otelEnabled?'':'hidden'}><span>OTLP HTTP endpoint<small>Local loopback collector URL (e.g. http://localhost:4318). Leave blank for local export.</small></span>
         <input type="url" id="otel-endpoint" placeholder="http://localhost:4318" value="${String(settings.otelEndpoint||'').replace(/"/g,'&quot;')}"></label>`:''}
       <button class="primary" data-do="close">Done</button>`];
-    case 'pause':return ['Paused',`<p class="pauseloc">${icon('MapPin',17)}<span></span></p>
+    case 'pause':return [paused?'Paused':'Settings & menu',`<p class="pauseloc">${icon('MapPin',17)}<span></span></p>
       <button class="primary" data-do="resume">${icon('Play',18)}Resume</button>
       ${flock?.hunt?pauseRow('Find the flock · '+flock.hunt.count+'/7','flock','Bird'):''}
       ${race?.run?pauseRow(race.run.course.name,'regatta','Sailboat'):''}

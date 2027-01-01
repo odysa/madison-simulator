@@ -198,7 +198,7 @@ export class FriendRoom{
         this.peers.set(id,peer)
       }
       const custom=this.profile&&profile(map[id]);
-      Object.assign(peer,identities[seat],{seat,age,
+      Object.assign(peer,identities[seat],{seat,age,direct:!!frame[11],
         name:custom?.name||identities[seat].name,character:custom?.character||undefined});
       if(frame[0]>(peer.motion.samples.at(-1)?.seq??-1))peer.voiceAt=now-age;
       peer.motion.receive(frame,now,false,age);

@@ -1,3 +1,5 @@
+import {nativeKernels} from './walk-bridge.js';
+import {meshKernel} from './mesh-kernel.js';
 import {DataUtils} from 'three';
 import {districtStream} from './shadow-proxy.js';
 
@@ -96,6 +98,10 @@ function pack(g){
   }
   return data
 }
+// Consume the result before calling another kernel on this thread.
+export function packVertices(g,cut=false,wasm=nativeKernels('mesh')){
+  return (wasm&&meshKernel(wasm,g.attributes,cut))||(cut?packCutout(g):pack(g))
+}
 const revision=a=>a.isInterleavedBufferAttribute?a.data.version:a.version;
 export class MeshCache{
   constructor(device){
@@ -172,7 +178,7 @@ export class MeshCache{
     if(lean){
       if(dirty){
         if(r.depth&&cut!==r.cut){this.retire.push(r.depth);r.depth=null}
-        r.depth=this.upload(r.depth,cut?packCutout(g):positions.array,GPUBufferUsage.VERTEX,r.frame===this.clock);
+        r.depth=this.upload(r.depth,cut?packVertices(g,true):positions.array,GPUBufferUsage.VERTEX,r.frame===this.clock);
         r.cut=cut;
         r.attrs=Object.entries(cut?g.attributes:{position:positions}).map(([key,ref])=>({key,ref,rev:revision(ref)}))
       }
@@ -183,7 +189,7 @@ export class MeshCache{
       }
       r.attrs=Object.entries(g.attributes).map(([key,ref])=>({key,ref,rev:revision(ref)}));
       r.heightDelta=g.attributes.heightDelta;
-      r.vertex=this.upload(r.vertex,pack(g),GPUBufferUsage.VERTEX,r.frame===this.clock)
+      r.vertex=this.upload(r.vertex,packVertices(g),GPUBufferUsage.VERTEX,r.frame===this.clock)
     }
     this.indices(g,r);
     return r

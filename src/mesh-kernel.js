@@ -1,0 +1,75 @@
+// The returned stream aliases reusable WASM scratch. GPUQueue.writeBuffer
+// snapshots it synchronously. Never retain a view between mesh uploads.
+const page=8192;
+function scale(a,size,count){
+  if(!a)return 0;
+  if(a.itemSize!==size||a.count<count||a.isInterleavedBufferAttribute||a.isFloat16BufferAttribute)return -1;
+  const v=a.array;
+  if(v instanceof Float32Array||typeof Float16Array!=='undefined'&&v instanceof Float16Array)return 1;
+  if(v instanceof Uint8Array)return a.normalized?255:1;
+  if(v instanceof Int8Array)return a.normalized?127:1;
+  if(v instanceof Int16Array)return a.normalized?32767:1;
+  if(v instanceof Uint16Array)return a.normalized?65535:1;
+  return -1
+}
+const bytes=(a,n,normalized)=>a?.array instanceof Uint8Array&&a.normalized===normalized&&scale(a,4,n)>0;
+
+export function meshKernel(wasm,a,cut){
+  const p=a.position,n=p.count,words=n*(cut?5:11);
+  // Tiny geometries, unusual materials and custom getters keep their
+  // existing packers. Cap the retained arena for unbounded user meshes.
+  if(n<128||n>524288||p.itemSize!==3||p.isInterleavedBufferAttribute||!(p.array instanceof Float32Array))return;
+  const uv=a.uv,layer=a.tile||a.source||a.region||a.actor||a.who;
+  if((!a.tile&&!a.source&&!a.region&&(a.coat||a.footprint))||
+      (uv&&scale(uv,2,n)!==1)||(layer&&scale(layer,1,n)!==1))return;
+  const normal=a.normal,t=a.tint||a.color||a.coat||a.footprint;
+  const h=a.hinge||a.wallDelta||a.heightDelta||a.lever||a.joint;
+  let flags=(uv?1:0)|(layer?2:0),ns=0,ts=0,hs=0;
+  if(cut)flags|=128;
+  else{
+    if(a.enclosure||a.signSide||a.flow||a.trail||a.spray||a.sampleAt||a.axis||a.spot)return;
+    ns=scale(normal,3,n);ts=scale(t,t?.itemSize,n);hs=scale(h,h?.itemSize,n);
+    if(ns<0||ts<0||hs<0||t&&(t.itemSize!==3&&t.itemSize!==4)||h&&(h.itemSize<1||h.itemSize>3))return;
+    flags|=(t?.itemSize||0)<<2|(h?.itemSize||0)<<5;
+    if(a.opening){
+      if(!bytes(a.opening,n,true))return;
+      flags|=256
+    }
+    if(a.jointIds&&a.weights){
+      if(!bytes(a.jointIds,n,false)||!bytes(a.weights,n,true))return;
+      flags|=512;
+      if(a.mimic){
+        if(!bytes(a.mimic,n,true)||layer!==a.region)return;
+        flags|=1024
+      }
+    }
+  }
+  try{
+    const base=wasm.mesh_input(page,words),buffer=wasm.memory.buffer;
+    const input=new Float32Array(buffer,base,page*16),extra=new Uint8Array(buffer,base+page*64,page*16);
+    let result;
+    for(let start=0;start<n;start+=page){
+      const count=Math.min(page,n-start);
+      const copy=(attr,plane)=>{
+        const v=attr.array,d=attr.itemSize;
+        input.set(v.length===d*count?v:v.subarray(start*d,(start+count)*d),page*plane)
+      };
+      const raw=(attr,plane)=>extra.set(attr.array.subarray(start*4,(start+count)*4),page*4*plane);
+      copy(p,0);
+      if(uv)copy(uv,3);
+      if(layer)copy(layer,5);
+      if(!cut){
+        if(normal)copy(normal,6);
+        if(t)copy(t,9);
+        if(h)copy(h,13);
+        if(a.opening)raw(a.opening,0);
+        if(flags&512){
+          raw(a.jointIds,1);raw(a.weights,2);
+          if(a.mimic)raw(a.mimic,3)
+        }
+      }
+      result=wasm.mesh_pack(start*(cut?5:11),count,flags,ns,ts,hs)
+    }
+    return new Float32Array(buffer,result,words)
+  }catch{/* Repack entirely from the untouched Three attributes. */}
+}

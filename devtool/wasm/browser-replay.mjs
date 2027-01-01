@@ -127,19 +127,42 @@ try{
         }
       }
     }
-    if(include('ground')||include('grass')||include('sprays')||include('panels')){
+    if(include('ground')||include('grass')||include('sprays')||include('panels')||include('mesh')){
       const world=await readCampus();
       world.texturedShore=true;
       const light={u:{},plants:new T.MeshBasicMaterial(),solid:new T.MeshBasicMaterial()};
       const spots=['lakeshore','bascom','terrace','state','avenue','mendota'];
-      if(include('panels')){
+      if(include('panels')||include('mesh')){
         const {blocksFor}=await import('/src/arrival-blocks.js');
         const {blocks}=blocksFor(world);
         // Include a hand-edited block as well as dense and ordinary blocks.
         // Keep subdivision on the same path on both sides of this comparison.
         const sample=[[0,0],[384,256],[640,384],[128,128],[-128,0],[-256,128],[-512,128],[128,384]];
         const groups=sample.map(([x,z])=>blocks.get(x,z)).filter(items=>items.length);
-        for(const lod of [0,1,2]){
+        if(include('mesh')){
+          const {blockBatch}=await import('/src/architecture.js');
+          const {registerGlazing}=await import('/src/building-glazing.js');
+          const {compactBlock}=await import('/src/district-packets.js');
+          const {packVertices}=await import('/src/native-mesh.js');
+          const geometries=[];
+          for(const group of groups){
+            const batch=blockBatch(group,world,0,null);
+            if(!batch.idx.length)continue;
+            const obj=batch.mesh(light.solid);
+            registerGlazing(obj);compactBlock(obj);geometries.push(obj.geometry)
+          }
+          const vertices=geometries.reduce((n,g)=>n+g.attributes.position.count,0);
+          for(const cut of [false,true]){
+            for(const g of geometries){
+              const packed=packVertices(g,cut,wasm);
+              if(packed.buffer!==wasm.memory.buffer)throw Error('Mesh fallback');
+              equal(packVertices(g,cut,null),packed,'mesh')
+            }
+            const pack=api=>{for(const g of geometries)packVertices(g,cut,api)};
+            run(cut?'mesh-cutout':'mesh-eye',()=>pack(null),()=>pack(wasm),{vertices})
+          }
+        }
+        if(include('panels'))for(const lod of [0,1,2]){
           const api=lod===2?wasm:district;
           let pages=0;
           const instrument={...api,panel_expand(n){pages++;return api.panel_expand(n)}};

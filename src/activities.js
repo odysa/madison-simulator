@@ -2,7 +2,7 @@
 // A click should enter play in the current session, including in a room.
 export const activities=[
   ['Games',[
-    {id:'bowling',name:'Bowling',hint:'The Sett · 1–2 local players',start:'union',game:'bowling'},
+    {id:'bowling',name:'Bowling',hint:'The Sett · 1–2 players',start:'union',game:'bowling'},
     {id:'bags',name:'Cornhole',hint:'Alumni Park · vs. computer or friend',start:'alumni-park',game:'bags'},
     {id:'badminton',name:'Badminton',hint:'The Nick · vs. computer or friend',start:'nick',game:'badminton'},
     {id:'fieldgoal',name:'Field goals',hint:'Camp Randall · Five kicks',start:'stadium',game:'fieldgoal'},

@@ -1,3 +1,4 @@
+import {turnMenu} from './turn-menu.js';
 import './bowling.css';
 import {icon} from './interface.js';
 import {BowlingGame,defaults,clamp,track,lineFor,speedFor,HALF} from './bowling-sim.js';
@@ -11,7 +12,8 @@ const fmt=(n,unit='')=>n===0?'Center':Math.abs(n)+unit+(n<0?' L':' R');
 const mph=p=>(speedFor(p)*2.23694).toFixed(1)+' mph';
 
 export class BowlingSession{
-  constructor({game,audio,mute,leave,reduce=()=>false}){
+  constructor({game,room,audio,mute,leave,reduce=()=>false}){
+    this.room=room;
     this.game=game;this.audio=audio;this.mute=mute;this.leave=leave;this.reduce=reduce;
     this.sim=new BowlingGame();
     this.shots=[defaults(),defaults()];
@@ -73,6 +75,10 @@ export class BowlingSession{
     };
     this.field.oncontextmenu=e=>e.preventDefault();
     document.body.append(root);root.showModal();
+    this.match=turnMenu(this,'bowling',this.room?.(),()=>this.start(2,3),([aim,power,hook])=>{
+      this.shots[this.sim.player]={aim,power,hook};
+      this.drag=null;this.last=performance.now();this.refresh();this.request()
+    });
     this.view=new BowlingView(this.game);
     this.camera(!!this.wide);
     this.last=performance.now();
@@ -97,6 +103,8 @@ export class BowlingSession{
     this.request()
   }
   close(resume=true){
+    this.match?.close();
+    this.match=null;
     if(!this.root)return;
     const root=this.root;
     this.root=this.drag=this.menu=null;
@@ -140,6 +148,7 @@ export class BowlingSession{
         card.winner===null?'Tie game':'Player '+(1+card.winner)+' wins';
       copy.innerHTML=summary(this.sim,this.best[card.frames])
     }
+    if(which==='menu'||which==='result')this.match?.menu(copy);
     this.shade.hidden=false;
     this.$('header').inert=this.field.inert=this.$('footer').inert=true;
     this.shade.scrollTop=0;
@@ -170,8 +179,8 @@ export class BowlingSession{
       this.mute();
       if(!this.audio.enabled)this.fx.mute();
       this.sound()
-    }else if(bowling==='start')this.start(this.players,this.frames);
-    else if(bowling==='again')this.start(this.sim.card.players,this.sim.card.frames);
+    }else if(bowling==='start'){this.match?.end();this.start(this.players,this.frames)}
+    else if(bowling==='again'){this.match?.end();this.start(this.sim.card.players,this.sim.card.frames)}
     else if(bowling==='bowl')this.bowl();
     else if(['help','menu','scores'].includes(bowling))this.show(bowling)
   }
@@ -279,13 +288,22 @@ export class BowlingSession{
     this.btn('camera').hidden=phase!=='ready';
     for(const input of this.inputs)input.disabled=phase!=='ready';
     const btn=this.btn('bowl');
-    btn.disabled=phase!=='ready';
+    btn.disabled=phase!=='ready'||!!this.match?.host&&!this.match.ready;
+    if(this.match?.host&&phase==='ready'){
+      this.$('.bn-turn strong').textContent=this.match.status;
+      tip.textContent=player+'Frame '+(1+frame)+' · Ball '+shot;
+      this.$('.bn-live').textContent=this.match.status+'. '+tip.textContent
+    }
     btn.querySelector('span').textContent=phase==='ready'?'Bowl':phase==='rolling'?'Rolling':'Reset';
     this.controls();this.sound()
   }
   bowl(){
     if(!this.ready||this.drag)return;
     this.audio.init?.();
+    if(this.match?.host){
+      const {aim,power,hook}=this.shot;
+      return this.match.submit([aim,power,hook])
+    }
     if(!this.sim.roll(this.shot))return;
     this.field.focus({preventScroll:true});
     this.refresh();this.last=performance.now();

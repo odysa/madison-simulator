@@ -260,6 +260,10 @@ For a private visit on the existing online game, use an invitation.
 2. Send the link to up to three friends. They can open it, start the game and choose **Join your friends**. They can also paste the invitation or its 16-character code in **Friends**.
 3. Pick **Meet** next to someone or tap their map pin to travel to a clear spot nearby. When possible, two walkers arrive facing each other. Press **Y** or tap **Wave** to say hello. To disconnect, open **Friends** and choose **Leave room**.
 
+**Play or watch a game together.** Everyone playing or watching should enable **Direct connection** before creating or joining the private room. Open the same game from **Games** on each device. In pool or cornhole open the game mode menu. In bowling open the player menu. Choose **Host a match** on one device, then **Play with** or **Watch** on the others. The host goes first. Bowling uses three frames per player. Choosing a local mode leaves the match.
+
+The host keeps the moves in memory while the game stays open. A guest can reopen the game and choose the host again to replay missed turns. If the connection drops briefly, keep the game open to resume automatically. Leaving as host ends the match. Shared games require a direct link to the host and are unavailable in the public world or over HTTP alone.
+
 <img src="docs/screenshots/friends.jpg" width="260" alt="A friend on the Terrace, seen from a phone"> <img src="docs/screenshots/table.jpg" width="260" alt="A friend waving from a green Terrace chair by Lake Mendota"> <img src="docs/screenshots/fleet.jpg" width="260" alt="Two players sailing side by side near the Terrace on a phone">
 
 Opening an invite link sets a nearby starting point, travel mode, light and pier layout for that visit. Your usual settings return on the next visit unless you change them yourself. Pasting a link or code into **Friends** keeps your current scene. If the docks differ, **Meet** can prompt you to change **Summer piers** in Settings.

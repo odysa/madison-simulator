@@ -43,7 +43,7 @@ const worldPage=`<strong>Public campus</strong>
   ${action('world','Play online','UsersRound','primary')}`;
 const sharing=`<p class="note room-privacy">Anyone with the invitation can join. Players see your nickname, character, location, gestures and anything you hold. Use a nickname you’re happy to share.</p>
   <label class="rtc-option"><input type="checkbox" name="direct">
-    <span><strong>Direct connection</strong><small>Optional. Faster movement when both friends enable it. WebRTC may reveal your network address to peers and Cloudflare’s connection service.</small></span>
+    <span><strong>Direct connection</strong><small>Optional. Enable on both devices for faster movement and shared pool, bowling and cornhole. WebRTC may reveal your network address to peers and Cloudflare’s connection service.</small></span>
   </label>`;
 const joinField=`<form id="friend-code">
     <label for="room-code">Have an invitation?</label>

@@ -819,7 +819,7 @@ async function playLocal(id){
   if(view!=='game'||(id==='pool'?!indoors.nearTable():nearbyGame()!==id))return;
   stop();view=id;
   try{
-    const session=await registry.open(id,{game,audio,mute:()=>dispatch('sound'),
+    const session=await registry.open(id,{game,audio,room:()=>friends?.room,mute:()=>dispatch('sound'),
       reduce:()=>settings.reduce,leave:()=>screen('game')});
     if(!session)return;
     if(import.meta.env.DEV)game[id]=session;

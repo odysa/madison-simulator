@@ -21,6 +21,10 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before you change anything. The parts th
 - Run `npm run check:imports` for entry and lazy module boundaries and `npm run check:contracts` for the strict JS files in `tsconfig.contracts.json`.
 - Pages uses `npm run build:pages`, then `npm run report:pages` and `node tests/pages-build.mjs`. Keep `npm run build` for standalone packaging and hosts without release history. See [build notes](docs/pages-build.md).
 
+## Friend Room games
+
+- Keep turn messages within the existing 512-character direct channel limit. Run `node tests/turn-match.mjs` and `URL=http://127.0.0.1:5174/ node tests/turn-rtc.mjs` against Vite. The optional `--loopback` tests the UI when local WebRTC is unavailable.
+
 ## Browser CPU kernels
 
 - Keep the same-job JS fallback and compare its output against Rust. Rebuild checked-in binaries with `node scripts/build-walk-wasm.mjs` (client), `node scripts/build-terrain-wasm.mjs` (district worker) or `node scripts/build-atlas-wasm.mjs` (texture sheets) using Rust with the `wasm32-unknown-unknown` target.

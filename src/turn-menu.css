@@ -1,0 +1,16 @@
+:is(#bags,#bowling,#pool) .turn-menu{
+  display:grid;gap:6px;margin:0 0 14px;padding-bottom:12px;
+  border-bottom:1px solid #fff3;
+}
+:is(#bags,#bowling,#pool) .turn-menu strong{
+  font-size:13px;line-height:1.4;color:#ffe0a2
+}
+:is(#bags,#bowling,#pool) .turn-menu.turn-menu button{
+  display:block;width:100%;height:auto;min-height:40px;padding:8px 12px;
+  text-align:left;overflow-wrap:anywhere;white-space:normal;
+  border-radius:9px;color:#201710;background:#ffdc91;font-weight:700
+}
+:is(#bags,#bowling,#pool) .turn-menu.turn-menu button:hover{background:#fff0c8}
+
+:is(#bags,#bowling) .turn-menu strong{color:#7b1c2e}
+:is(#bags,#bowling) .turn-menu{border-color:#38270833}

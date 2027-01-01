@@ -426,6 +426,9 @@ export class FriendRoom{
       if(!link){
         link=new RoomLink({remote:id,iceServers:this.iceServers,
           onOpen:()=>{if(!this.closed&&this.connections.get(id)===link)this.flushPeerTeam(id)},
+          turns:packet=>{
+            if(!this.closed&&this.connections.get(id)===link)this.onTurns?.(id,packet)
+          },
           team:msg=>{if(!this.closed&&this.connections.get(id)===link)this.handlePeerTeam(id,msg)},
           onTrack:(stream,track)=>{
             if(!this.closed&&this.connections.get(id)===link)this.onAudioTrack?.(id,stream,track)

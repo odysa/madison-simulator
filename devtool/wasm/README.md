@@ -1,6 +1,10 @@
-# Madverse WebAssembly experiment
+# Madverse browser Rust kernels
 
-This is an isolated developer tool built against Madverse main at `e7cd322394c7770408c8bf147f3ec1169202ffcb`. It keeps the original browser renderer, geometry budgets, materials and multiplayer code. Production includes static ray selection, packing and BVH construction in the ray worker, terrain, lake maps and architectural partitions in the district worker and shared client kernels on the main thread. This lab keeps an explicit JS baseline and separate selectable WASM builds.
+The normal site, development server and portable build use the checked-in WebAssembly modules. Everything still runs in the browser. See [game integration](#game-integration), [A/B switches](#browser-ab-controls) and [paired measurements](#paired-game-replays). The server, room protocol and renderer selection are independent of these kernels.
+
+## Original experiment
+
+The standalone lab began on Madverse `e7cd322394c7770408c8bf147f3ec1169202ffcb`. Its separate server swaps selected functions for earlier experiments. Its URL switches and results apply to that server only. Use the regular Vite app and the paired scripts below to measure the current game.
 
 ## Try it locally
 
@@ -70,12 +74,13 @@ The CLI uses matching `blink.user_timing` marks on one Chromium process and thre
 
 ## Game integration
 
-Use the toolchain above. Regenerate the checked-in modules after editing the Rust sources. Regular site and offline builds use the embedded modules directly.
+Regenerate the checked-in modules after editing Rust. Regular builds use the embedded modules directly. Use Rust 1.101.0 and the wasm32-unknown-unknown target for reproducible binaries. The standalone lab dist build is needed only for its own commands.
 
 ```sh
 node scripts/build-ray-wasm.mjs
 node scripts/build-terrain-wasm.mjs
 node scripts/build-walk-wasm.mjs
+node scripts/build-atlas-wasm.mjs
 node tests/walk-surface.mjs
 node tests/ray-kernel.mjs
 node tests/terrain-worker.mjs --full
@@ -94,38 +99,74 @@ Run each benchmark separately. The selection check measures a complete worker ro
 
 ### Browser A/B controls
 
-Use the regular Vite app or a preview build. The separate lab server overrides the production selectors for its own controls.
+Start the game with the regular Vite server or a preview build. Omit the query to run normal feature detection. Set one or more switches in the query, for example `?renderer=webgpu&meshWasm=off&instanceWasm=off`. A clean checkout of main is the baseline for an overall PR comparison. The JS switch only isolates the kernels and retains other code changes such as buffer reuse and fixed transforms.
 
-| Query | Effect |
+| Query | Scope |
 | --- | --- |
-| `?wasm=off` | Use the JavaScript reference for the client, district worker and ray worker |
-| `?wasm=all` | Also enable the experimental Temin Path field, grass tint and woodland alpha pass |
-| `?pathWasm=on`, `?lawnWasm=on`, `?woodlandWasm=on` | Enable each experimental path independently |
-| `?forestWasm=off`, `?motionWasm=off`, `?walkWasm=off` | Disable distant tree packing, dynamic reflection refits or pavement respectively |
-| `?panelWasm=off` | Disable facade expansion in the client and district worker while keeping subdivision enabled |
-| `?sprayWasm=off` | Disable mid-distance crown expansion in the client and district worker |
-| `?busWasm=off`, `?groundWasm=off`, `?textureWasm=off` | Disable bus route expansion, dense ground visibility or leaf relief and shoot projection respectively |
+| `?wasm=off` | Disable WASM in the client, texture worker, district worker and ray worker |
+| `?wasm=all` | Also opt into the separate grass tint pass and distant bed instance packing |
+| `?lawnWasm=on` | Enable standalone tint when the combined meadow builder is unavailable |
+| `?turfWasm=on` | Include extended beds and more distant turf in native instance packing |
+| `?walkWasm=off`, `?pathWasm=off` | Pavement updates and Temin Path shoulder fields |
+| `?terrainWasm=off` | Regular synchronous terrain tiles and LOD morphing. Worker prefetch is separate |
+| `?forestWasm=off`, `?sprayWasm=off` | Distant tree packing and the client and worker stand builders |
+| `?meadowWasm=off`, `?litterWasm=off`, `?groundWasm=off` | Grass placement with tint, leaf scatter and dense ground visibility |
+| `?atlasWasm=off`, `?textureWasm=off`, `?woodlandWasm=off` | Texture sheet conversion, leaf relief and shoot data, woodland alpha |
+| `?panelWasm=off`, `?indoorWasm=off` | Client and worker facade expansion, Workshop room construction |
+| `?curbWasm=off`, `?propWasm=off` | Roadside generation and furniture batches |
+| `?roadWasm=off`, `?footprintWasm=off`, `?busWasm=off` | Static street lookup, footprint tests and transit path expansion |
+| `?districtViewWasm=off`, `?shadowWasm=off` | Building rejection during the eye pass and static shadow proxies |
+| `?lightingWasm=off`, `?lampWasm=off`, `?emitterWasm=off` | Irradiance decode, lamp field and candidate light selection |
+| `?reflectionsWasm=off`, `?motionWasm=off` | Landmark reflection masks and moving reflection mesh refits |
+| `?meshWasm=off`, `?instanceWasm=off`, `?turfWasm=off` | WebGPU vertex, instance and near-lawn upload preparation |
+| `?sparkWasm=off` | Fireworks trail calculations |
+| `?selection=off` | Original static ray selection, retaining the worker BVH |
 
-The client shares one scalar instance across pavement, vegetation, moving reflection geometry and traffic. Play can start while the module compiles. Each pass copies results into engine-owned buffers or consumes them synchronously. Ground visibility sends the frustum once per refresh and tests only intersecting patches with at least 96 instances. JavaScript retains the source order, pending upload ranges, bus timetable and loop extensions. The smaller experimental operations stay opt-in because memory transfers can erase their arithmetic savings.
+The client shares one scalar instance. Loading overlaps survey and lighting requests. JS handles live game objects, dynamic obstacles, authored exceptions, Canvas painting, networking and GPU commands. Each native pass consumes results before the next allocation or copies them to engine-owned arrays. The district and ray workers own their own modules. Texture SIMD is independent and can fall back to JS when unsupported. Unsupported vertex formats, small batches and custom terrain can remain in JS. The normal path keeps full geometry, texture sizes and actor counts.
+
+Grass placement and tint normally share Rust memory. Sending only tint on a second trip is opt-in, as is packing distant beds that cost very little to reject in JS. Neither option changes the distance tests. The compiler does not turn a GPU-bound scene into a CPU-bound one.
 
 The facade builder queues quads and individual vertices in pages of 1,024 commands. Only the material tags and indices need mutable arrays for most buildings. If a model edits existing positions, normals, UVs or colours, the builder reconstructs those arrays before the first edit and finishes in JS. A trap also replays the pending commands in JS. Both fallbacks preserve the original draw order. Each thread caches at most 16 idle pages (3.5 MiB). The WASM module reuses a single page and copies its outputs into independent Three.js buffers.
 
 The district worker refreshes the survey view when building geometry, tree expansion or lake texture generation can grow memory. Both client and worker finish reading ground heights before expanding the middle-distance tree geometry. Each 48 m cell preserves the original branch order, projected leaf margins, vine and pine layouts, normal quantization and index width. Both modules use browser math for tree rotations and pine normals. The client uses the browser's `Math.hypot` for the bus spline. The worker uses `Math.sin`, `Math.cos` and `Math.pow` for the procedural lake maps. The SIMD ray worker remains independent. All binaries are embedded for offline packaging.
 
-### Replaying live game inputs
+### Replaying individual operations
 
-Run from the repository root with Chromium installed. Set `CHROME` to the executable if it is outside `/usr/bin/chromium`. This replay uses the checked-in modules directly and launches a local Vite server.
+The regular app modules can run against identical campus inputs on Chromium without drawing. Set `CHROME` to a Chromium executable if it is outside `/usr/bin/chromium`. The script starts a local Vite server and requires checked-in binaries only.
 
 ```sh
-node tests/bus-wasm.mjs
-node tests/lake-wasm.mjs
-node tests/specimens-wasm.mjs
-node tests/ground-view-wasm.mjs
-node tests/sprays-wasm.mjs --full
-node tests/panels-wasm.mjs --full
-ROUNDS=15 OUT=/tmp/madverse-browser.json node devtool/wasm/browser-replay.mjs
+ROUNDS=17 OUT=/tmp/kernels.json node devtool/wasm/browser-replay.mjs
+ONLY=indoor,instances,meadow,curbs,path,textures ROUNDS=31 OUT=/tmp/subset.json node devtool/wasm/browser-replay.mjs
+node devtool/wasm/compare-replay.mjs /tmp/kernels.json
 ```
 
-Use `ONLY=ground,grass` to select a subset of `bus,lake,textures,panels,sprays,ground,grass`. Before timing, the replay compares buffers and checks that the accelerated paths ran. For each building detail level, the replay constructs packets for seven 128 m blocks, including a near block with hand-edited vertices. It compares all transfer buffers before timing and uses the same subdivision code on both sides. The three tree batches each build and release six real stands, including trunks and geometry copies. The ground workload replays 48 camera poses per populated spot in Balanced and High. The bus workload expands all 36 routes in one batch even though the game opens routes lazily. Lake maps run on the calling thread for this test. In play they run in the district worker.
+Use `ONLY` to filter the named groups in [browser-replay.mjs](browser-replay.mjs). The script compares operation outputs, warms each variant three times, alternates the order and records elapsed and Chromium thread CPU milliseconds. Some groups isolate only one operation. For example, `transpose-*` uses a separate SIMD alpha pass as the reference, `canopy-sheet-*` measures complete sheet packing and `woodland-simd-*` includes Canvas readback. `ONLY=curbs,trace-only` additionally isolates curb tracing. The bus test expands all 36 routes in one batch. Gameplay opens them on demand. Kernel measurements cannot predict FPS.
 
-The replay alternates the two paths, excludes three warmup rounds and records both elapsed and Chromium thread CPU milliseconds per batch. Texture inputs are already decoded. The woodland pass includes canvas readback. These measurements exclude game startup, network time, worker messaging and GPU drawing. They cannot predict FPS.
+### Paired game replays
+
+Use clean checkouts with the same dependencies. Keep the two roots separate so each gets an independent Vite cache. Run the following sequentially on an otherwise idle machine, from the PR checkout. Replace `MAIN` with the exact target revision for the comparison.
+
+```sh
+MAIN=174c319052738fa3aeeaa448ae0a239e2f39f265
+git worktree add --detach ../reference "$MAIN"
+(cd ../reference && npm ci)
+npm ci
+export BASE=../reference CHROME=/usr/bin/chromium
+OUT=/tmp/worker.json ROUNDS=12 node devtool/wasm/worker-replay.mjs
+for QUALITY in balanced high
+do
+  OUT=/tmp/$QUALITY.json QUALITY=$QUALITY ROUNDS=4 TURNS=120 STEPS=8 MOVES=180 node devtool/wasm/campus-replay.mjs
+done
+node devtool/wasm/compare-replay.mjs /tmp/worker.json /tmp/balanced.json /tmp/high.json
+for RENDERER in webgl2 webgpu
+do
+  OUT=/tmp/$RENDERER RENDERER=$RENDERER WIDTH=384 HEIGHT=216 ROUNDS=2 FRAMES=6 QUALITY=balanced node devtool/wasm/frame-replay.mjs
+  node devtool/wasm/compare-replay.mjs /tmp/$RENDERER/frames.json
+done
+```
+
+- The **worker replay** runs the actual district worker on each revision. The unmeasured preflight compares every returned typed array and serialized metadata. The worker uses a fixed seeded world and warms up on these jobs. The timed sweeps separate CPU inside the worker message handler from elapsed time between sending a single job and receiving the response. This is a serial sum over a batch of jobs, not the game's concurrent loading time.
+- The **campus CPU replay** uses synchronous streaming in a real browser. It includes player input and collision on movement runs, district generation, scene updates, visibility tests and the WebGPU mesh cache against a mock upload queue. It drains independent street and roadside jobs so the workload is comparable. It omits actual rendering, mirror and shadow draws and first-person overlays. `draws` counts candidate meshes, `bytes` counts attempted writes. No FPS or GPU time can be derived from this replay.
+- The **frame replay** selects the actual backend, rejects fallback, captures canvases and records draw and triangle counts. The time before returning from render is reported separately from elapsed time through queue completion or WebGL readback. Waiting on every frame prevents normal pipelining. The reciprocal of mean elapsed time is serial throughput, not interactive FPS. Boot includes Vite requests, page initialization and a local transit timetable. The reported WebGPU cache size omits textures, drivers and render targets. It does not estimate total VRAM. On a software-only host, prefix the frame command with `SOFTWARE=1` to opt into SwiftShader. Do not compare those frame rates with hardware numbers.
+- The default locations are Terrace, Lakeshore Path, Bascom Hill, State Street, Lake Mendota and University Avenue. `PLACES=terrace,state` runs a subset. Both checkouts use local assets, the same Madison clock and bus date, fall, clear morning, RT off and the same site coordinates. Motion at the pier follows the deck toward land. The paired scripts record both commit hashes. Keep changes out of both directories until the tests complete.
+- The comparison command checks that both runs are present in every round, that sampled geometry and motion agree, and that captured PNGs have identical bytes. If the PNG encoding differs, compare decoded pixels before drawing conclusions. Keep launch, frame and job times separate. Low sample counts and shared CPUs make tails particularly noisy.

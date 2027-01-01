@@ -13,3 +13,8 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before you change anything. The parts th
 
 - **Update `CHANGELOG.md`:** For every pull request with user-facing or notable technical changes, add a concise bullet under `## [Unreleased]` (`Added`, `Changed`, `Fixed`, or `Performance`) in plain visitor-facing language with the issue/PR reference. Skip trivial typo or comment-only edits.
 - **Self-update `AGENTS.md`:** Whenever your pull request changes core architecture, shared hotspots, build/test/profiling commands, or contributor guardrails, update this file in the same PR so future agents start with accurate instructions. Keep entries short and high-signal.
+
+## Browser CPU kernels
+
+- Keep the same-job JS fallback and compare its output against Rust. Rebuild checked-in binaries with `node scripts/build-walk-wasm.mjs` (client), `node scripts/build-terrain-wasm.mjs` (district worker) or `node scripts/build-atlas-wasm.mjs` (texture sheets) using Rust with the `wasm32-unknown-unknown` target.
+- Run the matching `tests/*-wasm.mjs` checks. For CPU comparisons use `CHROME=/path/to/chromium node devtool/wasm/browser-replay.mjs`. Distinguish these measurements from in-game frame rates.

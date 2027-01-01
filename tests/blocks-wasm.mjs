@@ -21,7 +21,7 @@ assert(await pavement().ready);
 const wasm=nativeKernels(),worker=districtKernels(),counts={};
 function watch(api){
   const probe={...api};
-  for(const k of ['block_windows','block_normals','shadow_filter'])if(api[k]){
+  for(const k of ['block_windows','block_normals','shadow_filter','partition_split'])if(api[k]){
     counts[k]??=0;
     probe[k]=(...args)=>{counts[k]++;return api[k](...args)}
   }
@@ -44,7 +44,7 @@ for(const lod of [0,1,2])for(const [i,items] of groups.entries()){
   function build(api){
     const mesh=new T.Mesh(source.clone(),material);
     if(lod<2)registerGlazing(mesh,true,api);
-    const group=lod?mesh:subdivide(mesh,26);
+    const group=lod?mesh:subdivide(mesh,26,api);
     compactBlock(group,api);bindShadowProxies(group,api&&client);
     return parts(group)
   }

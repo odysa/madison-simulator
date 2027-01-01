@@ -19,3 +19,5 @@ mod illumination;
 mod blocks;
 mod shadows;
 mod random;
+mod roadway;
+mod partition;

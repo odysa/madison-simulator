@@ -60,9 +60,9 @@ try{
       for(let i=0;i<x.length;i++)if(x[i]!==y[i])throw Error(id+' mismatch at byte '+i)
     };
     function run(id,runJS,runWasm,extra={}){
-      const samples={js:[],wasm:[]};
-      const runners={js:runJS,wasm:runWasm};
-      for(let i=-3;i<rounds;i++)for(const key of ordered(['js','wasm'],i+3)){
+      const runners=runJS?{js:runJS,wasm:runWasm}:{wasm:runWasm};
+      const keys=Object.keys(runners),samples=Object.fromEntries(keys.map(k=>[k,[]]));
+      for(let i=-3;i<rounds;i++)for(const key of ordered(keys,i+3)){
         if(i>=0)mark('start',id,key,i);
         const t=performance.now();
         runners[key]();
@@ -89,6 +89,41 @@ try{
         d.set(p,bytes*i)
       }
       return d
+    }
+    if(include('roads')||include('props')){
+      const world=await readCampus();
+      if(include('roads')){
+        const {indexRoadways}=await import('/src/roadway-kernel.js');
+        const {Campus}=await import('/src/geo.js');
+        const native=Object.create(Campus.prototype);
+        const grid=native.street=new Grid(world.street.step);
+        grid.cells=world.street.cells;
+        const points=[],rng=random(86935);
+        for(const [,width,,,line] of world.roads){
+          const x=line[0],z=line[1];
+          for(let j=0;j<5;j++)points.push(x+(rng()-.5)*(width+15),z+(rng()-.5)*(width+15))
+        }
+        const sample=w=>{
+          let hits=0;
+          for(let i=0;i<points.length;i+=2)if(w.roadway(points[i],points[i+1]))hits++;
+          return hits
+        };
+        if(!indexRoadways(native,wasm)||sample(native)!==sample(world))throw Error('Road lookup mismatch');
+        run('roads-setup',null,()=>indexRoadways(native,wasm),{roads:world.roads.length});
+        run('roads',()=>sample(world),()=>sample(native),{queries:points.length/2})
+      }
+      if(include('props')){
+        const {renderProps,Street}=await import('/src/street.js');
+        const street=new Street(new T.Scene(),world,{u:{time:{value:35}}});
+        const groups=[...street.tiles.cells.values()].filter((_,i)=>i%23===0);
+        const build=api=>{
+          for(const items of groups){
+            const mesh=renderProps(items,street.surface,0,world,true,api);
+            mesh?.geometry.dispose()
+          }
+        };
+        run('props',()=>build(null),()=>build(wasm),{cells:groups.length})
+      }
     }
     if(include('atlas')){
       const {atlasKernel,atlasAlpha}=await import('/src/atlas-kernel.js');
@@ -440,7 +475,7 @@ try{
   console.log('Chromium',report.chromium,'rounds',rounds,'median CPU ms per batch (JS, WASM)');
   for(const s of report.scenarios){
     const {js,wasm}=s.threadCpu.stats;
-    console.log(s.id,js.p50.toFixed(3),wasm.p50.toFixed(3))
+    console.log(s.id,js?.p50.toFixed(3)??'—',wasm.p50.toFixed(3))
   }
   if(process.env.OUT)writeFileSync(process.env.OUT,JSON.stringify(report,null,2))
 }finally{await browser?.close();await server.close()}

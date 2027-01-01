@@ -1,3 +1,4 @@
+import {indexRoadways} from './roadway-kernel.js';
 import {rendererOption} from './renderer-option.js';
 import * as T from 'three';
 import {createSpray} from './hagenah-water.js';
@@ -157,6 +158,7 @@ export class Runtime{
   }
   async build(world,bounce,afternoon,threaded,inside){
     this.world=world;this.audio.world=world;world.texturedShore=true;
+    indexRoadways(world,nativeKernels('roads'));
     if(this.settings.summerPiers)world.setPiers(true);
     await breathe();
     const light=this.light=new Light(this.renderer,null,this.q,world,bounce,{compact:this.compact,afternoon});

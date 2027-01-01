@@ -1,3 +1,4 @@
+import {indexedRoad} from './roadway-kernel.js';
 import {stadiumSeats} from './stadium-rim.js';
 import {gradePond,bridgeFloor,pondMaple} from './pond-site.js';
 import {gradePergola,gardenFloor} from './garden-site.js';
@@ -435,7 +436,11 @@ export class Campus {
     return this.waterways?.transfer(x,z,false,r)??null
   }
   roadway(x,z){
-    for(const r of this.street.get(x,z))if(r[0]!==5&&closest(r[4],x,z).dist<=r[1]*.5+.06)return r;
+    const roads=this.street.get(x,z);
+    if(!roads.length)return;
+    const road=indexedRoad(this.street,roads,x,z);
+    if(road!==null)return road;
+    for(const r of roads)if(r[0]!==5&&closest(r[4],x,z).dist<=r[1]*.5+.06)return r;
   }
   onLawn(x,z,clearOfRoad=false){
     if((x-hagenah.x)**2+(z-hagenah.z)**2<hagenah.apron**2)return false;

@@ -9,6 +9,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 
 ### Added
 - `CHANGELOG.md` and coding-agent self-update instructions in `AGENTS.md`.
+- **Badminton at the Nick (#220):** Play the computer, a friend on the same device or a practice feeder on Court 7. Start from the Dayton Street doors, the map or the Games menu.
 
 ## 2027-01-01
 

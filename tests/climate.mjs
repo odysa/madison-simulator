@@ -6,7 +6,7 @@ import * as T from 'three';
 import {madisonDate,madisonParts,clockText,sunAt,sunTimes} from '../src/madison-time.js';
 import {SEASONS,seasonOf,snowCover} from '../src/seasons.js';
 import {LiveWeather,readReport,weatherOf} from '../src/live-weather.js';
-import {BAKED_SUN,DEFAULT_CLIMATE,TIMES,WEATHERS,choice,conditions} from '../src/climate.js';
+import {BAKED_SUN,DEFAULT_CLIMATE,TIMES,WEATHERS,choice,conditions,savedTimeChoice} from '../src/climate.js';
 import {ClimateSession} from '../src/climate-session.js';
 import {climateNote,climateOptions,climatePopover,clockIcon,clockLabel,sceneryLink} from '../src/climate-panel.js';
 import {Bicycle} from '../src/bicycle.js';
@@ -154,6 +154,18 @@ test('unknown choices fall back, defaults stay clean and controls keep auto firs
   assert.equal(clockIcon({settings:DEFAULT_CLIMATE},madisonDate(2026,12,31,13)),'sun','default follows Madison daytime');
   assert.equal(clockIcon({settings:auto},madisonDate(2026,12,31,13)),'sun','daytime auto shows sun');
   assert.equal(clockIcon({settings:auto},madisonDate(2026,12,31,2)),'moon','nighttime auto shows moon')
+});
+
+test('legacy morning saves migrate to live Madison time while explicit choices stick',()=>{
+  assert.equal(savedTimeChoice({time:'morning',visited:['terrace']}),'auto','unmarked legacy morning migrates to auto');
+  assert.equal(savedTimeChoice({time:'morning',timePicked:false}),'auto','unpicked morning migrates to auto');
+  assert.equal(savedTimeChoice({time:'sunset'}),'sunset','legacy non-default sunset is preserved');
+  assert.equal(savedTimeChoice({time:'night'}),'night','legacy non-default night is preserved');
+  assert.equal(savedTimeChoice({afternoon:true}),'afternoon','very old afternoon preference is preserved');
+  assert.equal(savedTimeChoice({time:'morning',timePicked:true}),'morning','explicit morning choice is preserved');
+  assert.equal(savedTimeChoice({}),'auto','fresh empty storage defaults to auto');
+  assert.equal(savedTimeChoice(null),'auto','missing storage defaults to auto');
+  assert.equal(choice(TIMES,'morning',savedTimeChoice({time:'morning',visited:['terrace']})),'morning','explicit URL ?light=morning still overrides')
 });
 
 test('cockpit and local-camera shaders resolve VIEW_EYE and climate lighting without distance fog',()=>{

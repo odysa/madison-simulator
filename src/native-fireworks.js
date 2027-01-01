@@ -16,7 +16,8 @@ struct SparkOut {
   @builtin(position) pos:vec4f,
   @location(0) uv:vec2f,
   @location(1) color:vec4f,
-  @location(2) modePhase:vec2f
+  @location(2) modePhase:vec2f,
+  @location(3) worldXZ:vec2f
 }
 
 @vertex fn vs(
@@ -27,7 +28,7 @@ struct SparkOut {
 )->SparkOut{
   let headClip=fw.vp*vec4f(posSize.xyz,1.);
   if(headClip.w<=.1){
-    return SparkOut(vec4f(2.,2.,2.,1.),vec2f(0.),vec4f(0.),vec2f(0.));
+    return SparkOut(vec4f(2.,2.,2.,1.),vec2f(0.),vec4f(0.),vec2f(0.),vec2f(0.));
   }
   let corner=vec2f(f32(id&1u),f32(id>>1u))*2.-vec2f(1.);
   let pxPerM=fw.viewport.z/headClip.w;
@@ -35,16 +36,27 @@ struct SparkOut {
   var offsetPx=vec2f(0.);
   var uv=corner;
   var phase=0.;
+  var worldXZ=posSize.xz;
   if(mode<-.5){
-    let wPx=clamp(tailMode.x*pxPerM,4.,260.);
-    let hPx=clamp(tailMode.y*pxPerM,2.,86.);
+    // Wave-rippled Lake Mendota reflection ribbon
+    let wPx=clamp(tailMode.x*pxPerM,4.,290.);
+    let hPx=clamp(tailMode.y*pxPerM,2.,96.);
     offsetPx=vec2f(corner.x*wPx,corner.y*hPx);
     phase=tailMode.z;
-  }else if(mode>.5){
-    let rPx=clamp(posSize.w*pxPerM,6.,240.);
+    worldXZ=posSize.xz+vec2f(corner.x*tailMode.x,corner.y*tailMode.y*4.5);
+  }else if(mode>1.5){
+    // Illuminated volumetric-style burst smoke puff
+    let rPx=clamp(posSize.w*pxPerM,10.,340.);
     offsetPx=corner*rPx;
+    phase=tailMode.x;
+  }else if(mode>.5){
+    // Detonation flash / wide atmospheric sky halo
+    let rPx=clamp(posSize.w*pxPerM,6.,360.);
+    offsetPx=corner*rPx;
+    phase=tailMode.x;
   }else{
-    let rPx=clamp(posSize.w*pxPerM,1.4,24.);
+    // Oriented comet streak / cascading trail segment
+    let rPx=clamp(posSize.w*pxPerM,1.25,22.);
     let tailClip=fw.vp*vec4f(posSize.xyz-tailMode.xyz,1.);
     let halfVP=vec2f(1.)/fw.viewport.xy;
     let headPx=(headClip.xy/headClip.w)*halfVP;
@@ -56,7 +68,7 @@ struct SparkOut {
       let dLen=length(delta);
       if(dLen>.25){
         axis=delta/dLen;
-        capLen=min(dLen,140.);
+        capLen=min(dLen,165.);
       }
     }
     let perp=vec2f(-axis.y,axis.x);
@@ -65,7 +77,7 @@ struct SparkOut {
     uv=vec2f(.5-.5*corner.x,corner.y);
   }
   let xy=headClip.xy+offsetPx*fw.viewport.xy*headClip.w;
-  return SparkOut(vec4f(xy,.5*(headClip.z+headClip.w),headClip.w),uv,color,vec2f(mode,phase));
+  return SparkOut(vec4f(xy,.5*(headClip.z+headClip.w),headClip.w),uv,color,vec2f(mode,phase),worldXZ);
 }
 
 @fragment fn fs(i:SparkOut)->@location(0) vec4f{
@@ -73,35 +85,59 @@ struct SparkOut {
   // Convert display pigment to linear HDR for rgba16float + bloom pass.
   let lin=i.color.rgb*i.color.rgb;
   let mode=i.modePhase.x;
+  let phase=i.modePhase.y;
+  let t=fw.viewport.w;
   if(mode<-.5){
+    // Multi-frequency wave-rippled specular reflection glints on Lake Mendota
     let r2=dot(i.uv,i.uv);
     if(r2>1.){discard;}
-    let t=fw.viewport.w;
-    let phase=i.modePhase.y;
-    let ripple1=.42+.58*sin(i.uv.y*28.+t*5.4+phase);
-    let ripple2=.50+.50*sin(i.uv.x*16.-t*3.6+phase*1.7+sin(i.uv.y*12.)*1.4);
-    let glitter=smoothstep(.12,.92,ripple1*ripple2);
-    let shape=pow(1.-r2,2.1)*(.28+.72*glitter);
-    return vec4f(lin*(i.color.a*shape*1.15),0.);
+    let env=exp(-i.uv.x*i.uv.x*2.4-i.uv.y*i.uv.y*2.1)*(1.-r2);
+    let wx=i.worldXZ.x;
+    let wz=i.worldXZ.y;
+    let swell=sin(wz*1.25+i.uv.y*22.+t*4.1+sin(wx*.24+t*1.2)*2.2);
+    let chop=sin(wz*2.9-i.uv.y*36.-t*6.2+wx*.42+phase);
+    let crossWave=sin(wx*1.05+wz*2.1+t*3.5+phase*1.7);
+    let crest=smoothstep(.16,.92,.5+.30*swell+.26*chop+.18*crossWave);
+    let glint=pow(crest,2.1);
+    let sparkle=pow(max(0.,swell*chop*crossWave),3.)*1.7;
+    let sheen=.14*(.5+.5*swell);
+    let col=(lin*(sheen+glint*.88)+mix(lin,vec3f(1.),.58)*sparkle)*(i.color.a*env*1.65);
+    return vec4f(col,0.);
+  }
+  if(mode>1.5){
+    // Soft billowy illuminated burst smoke plume
+    let r2=dot(i.uv,i.uv);
+    if(r2>1.){discard;}
+    let p=i.uv*2.3+vec2f(sin(phase)*1.7,cos(phase*1.3)*1.7);
+    let n1=.5+.5*sin(p.x*2.1+t*.45+sin(p.y*2.3-t*.35+phase));
+    let n2=.5+.5*cos(p.y*3.4-t*.52+cos(p.x*3.1+phase*1.9));
+    let n3=.5+.5*sin((p.x+p.y)*4.6+phase*2.7);
+    let wisp=.42+.58*(n1*.5+n2*.32+n3*.18);
+    let edge=pow(1.-r2,2.45);
+    return vec4f(lin*(i.color.a*edge*wisp*1.15),0.);
   }
   if(mode>.5){
     let r2=dot(i.uv,i.uv);
     if(r2>1.){discard;}
+    if(phase>.5){
+      let scatter=pow(1.-r2,3.1);
+      return vec4f(lin*(i.color.a*scatter*1.45),0.);
+    }
     let halo=pow(1.-r2,2.4);
-    let core=exp(-r2*11.);
-    let col=mix(lin,vec3f(1.),core*.65)*(i.color.a*(halo*.55+core*.85)*2.35);
+    let core=exp(-r2*12.);
+    let col=mix(lin,vec3f(1.),core*.72)*(i.color.a*(halo*.52+core*.95)*2.4);
     return vec4f(col,0.);
   }
   let u=i.uv.x;
   let v=i.uv.y;
-  let alongHead=max(0.,u-.06);
+  let alongHead=max(0.,u-.05);
   let headDist2=alongHead*alongHead*9.+v*v;
-  let core=exp(-headDist2*7.5);
-  let headHalo=exp(-headDist2*2.2);
-  let tailTaper=pow(max(0.,1.-u),1.55)*exp(-v*v*4.8);
-  let glow=max(headHalo*.85,tailTaper*.68)+core*1.15;
-  if(glow<.008){discard;}
-  let col=mix(lin,vec3f(1.),core*.62)*(i.color.a*glow*2.45);
+  let core=exp(-headDist2*8.2);
+  let headHalo=exp(-headDist2*2.3);
+  let tailTaper=pow(max(0.,1.-u),1.45)*exp(-v*v*5.2);
+  let glow=max(headHalo*.84,tailTaper*.72)+core*1.15;
+  if(glow<.007){discard;}
+  let col=mix(lin,vec3f(1.),core*.64)*(i.color.a*glow*2.45);
   return vec4f(col,0.);
 }
 `;

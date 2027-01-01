@@ -38,7 +38,7 @@ import {Runtime} from './runtime.js';
 import {ClimateSession} from './climate-session.js';
 import {BascomBanners} from './landmark-banners.js';
 import {climateNote,climatePopover,clockIcon,clockLabel,sceneryLink} from './climate-panel.js';
-import {ENABLE_SEASON_WEATHER,DEFAULT_CLIMATE,TIMES,WEATHERS,choice} from './climate.js';
+import {ENABLE_SEASON_WEATHER,DEFAULT_CLIMATE,TIMES,WEATHERS,choice,savedTimeChoice} from './climate.js';
 import {SEASONS} from './seasons.js';
 import {Outdoors} from './audio.js';
 import {travelSpeed} from './travel-speeds.js';
@@ -90,8 +90,9 @@ let savedOtelEnabled=stored.otelEnabled===true;
 let savedOtelEndpoint=localOtlp(stored.otelEndpoint);
 let pendingPerf=profiling&&(linkPerf==='1'||(linkPerf!=='0'&&savedPerfHud));
 let perfLoading=null;
-// Saves from before the time of day had more than two choices.
-const savedTime=choice(TIMES,stored.time??(stored.afternoon===true?'afternoon':undefined),DEFAULT_CLIMATE.time);
+// Saves from before the time of day had more than two choices or defaulted to live Madison time.
+let savedTimePicked=stored.timePicked===true;
+const savedTime=savedTimeChoice(stored);
 const savedSeason=choice(SEASONS,stored.season,DEFAULT_CLIMATE.season),savedWeather=choice(WEATHERS,stored.weather,DEFAULT_CLIMATE.weather);
 // Let a visitor sample High from a direct link on one device without
 // overwriting the quality they chose for subsequent ordinary visits.
@@ -206,7 +207,7 @@ function persist(changed){
   try{
     const {perfHud:_ph,otelEnabled:_oe,otelEndpoint:_ou,...baseSettings}=settings;
     const perfPrefs=profiling?{perfHud:savedPerfHud,otelEnabled:savedOtelEnabled,otelEndpoint:savedOtelEndpoint}:{};
-    const text=JSON.stringify({...baseSettings,rays:savedRays,quality:savedQuality,...perfPrefs,
+    const text=JSON.stringify({...baseSettings,...(savedTimePicked&&{timePicked:true}),rays:savedRays,quality:savedQuality,...perfPrefs,
       origin:origin.id,mode:state.mode==='hotdog'?'walk':state.mode,...guestDefaults,
       sound:audio.enabled,pocket:bag.save(),visited:[...state.visited]});
     localStorage.setItem(prefs,text);seen=text;savedBike={...settings,...guestDefaults}.bike
@@ -665,6 +666,7 @@ async function setClimate(field,value){
     const scene=climate.read();
     // Before the campus loads, a choice is saved at once.
     if(booting)await applyScenery(scene);
+    if(field==='time')savedTimePicked=true;
     persist(field);
     if(change!==lightChange)return;
     noteScenery(scene);

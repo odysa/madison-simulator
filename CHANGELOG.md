@@ -11,6 +11,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - Move campus geometry, street lookups, vegetation, lighting and WebGPU mesh preparation into browser-side Rust/WebAssembly with a JavaScript fallback (#438, #439).
 
 ### Added
+- **Cinematic Lake Mendota fireworks:** Upgraded night fireworks with multi-segment curved weeping willow and brocade trails, double-break pistil and crossette split-star shells, sweeping V-fan salvos, illuminated burst smoke plumes and atmospheric sky halos, world-anchored wave-rippled lake reflection ribbons, and speed-of-sound delayed spatial boom/echo audio.
 - **Lake Mendota night fireworks:** GPU-accelerated instanced fireworks over Lake Mendota visible at night from Memorial Union Terrace and across campus (WebGPU HDR + bloom and WebGL 2 parity), featuring rising rockets, multi-color chrysanthemum/willow/ring/brocade/palm shells, rippled water reflections, and spatial synthesized boom/crackle audio.
 - `CHANGELOG.md` and coding-agent self-update instructions in `AGENTS.md`.
 - **Badminton at the Nick (#220):** Play the computer, a friend on the same device or a practice feeder on Court 7. Start from the Dayton Street doors, the map or the Games menu.

@@ -1,3 +1,4 @@
+import {createPainter,pavement,nativeKernels} from '../src/walk-bridge.js';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
@@ -5,6 +6,8 @@ import {WalkField,writeWalk} from '../src/walk-surface.js';
 import {Campus,closest} from '../src/geo.js';
 import {PLACES} from '../src/places.js';
 
+const accelerated=pavement();
+assert.equal(await accelerated.ready,true);
 const view=new WalkField();
 const map=view.data;
 const path=[-27,-24,-9,-7,6,15,28,19];
@@ -33,12 +36,12 @@ const height=read('height'),world=new Campus(JSON.parse(read('campus')),new Int1
 for(const id of ['avenue','bascom','redgym','library','stadium','union','garden']){
   const {x,z}=PLACES.find(p=>p.id===id);
   const t=performance.now();
-  assert(view.update(world,x,z));
+  assert(view.update(world,x,z,accelerated));
   const dt=performance.now()-t;
   const [X,Z]=view.origin.toArray();
-  assert(!view.update(world,X+33,Z+34));
+  assert(!view.update(world,X+33,Z+34,accelerated));
   const first=view.data.slice();
-  assert(view.update(world,X+44,Z+32));
+  assert(view.update(world,X+44,Z+32,accelerated));
   // Resampling after an 8 m tile shift does not rephase any cut.
   const skip=Math.round((view.origin.x-X)*8);
   let blades=0,changed=0;
@@ -54,7 +57,7 @@ const check=new WalkField(),motion=[],fresh=[];
 for(let i=0;i<76;i++){
   const x=-196+Math.sin(1.17+i*.21)*112,z=242+Math.cos(.481+i*.28)*79;
   let t=performance.now();
-  if(!view.update(world,x,z))continue;
+  if(!view.update(world,x,z,accelerated))continue;
   motion.push(performance.now()-t);
   check.origin.set(Infinity,Infinity);
   t=performance.now();
@@ -67,3 +70,59 @@ for(let i=0;i<76;i++){
 }
 const avg=a=>a.reduce((p,q)=>p+q)/a.length;
 console.log('Uniform snapshots through',motion.length,'diagonal moves, average milliseconds',avg(motion),'full refresh',avg(fresh))
+
+assert.equal(accelerated.active(),true);
+// No work may be lost during startup, when CSP blocks WASM, or on a trap.
+const blocked=createPainter(async()=>{throw Error('blocked')});
+const reference=new WalkField(),fallback=new WalkField();
+const compare=(paint,x,z)=>{
+  reference.update(world,x,z);
+  fallback.update(world,x,z,paint);
+  assert.equal(Buffer.compare(reference.data,fallback.data),0);
+};
+compare(blocked,-124,224);
+assert.equal(await blocked.ready,false);
+compare(blocked,-112,240);
+// Missing browser decompression support cannot leave a half-ready module.
+const decompress=globalThis.DecompressionStream;
+try{
+  globalThis.DecompressionStream=undefined;
+  const cold=await import('../src/walk-bridge.js?noInflate');
+  const paint=cold.pavement();
+  compare(paint,-104,248);
+  assert.equal(await paint.ready,false);
+  assert.equal(cold.nativeKernels(),undefined);
+  compare(paint,-100,252)
+}finally{globalThis.DecompressionStream=decompress}
+let calls=0;
+const trapped=createPainter(async()=>()=>{calls++;throw Error('trap')});
+await trapped.ready;
+compare(trapped,-96,256);
+compare(trapped,-80,264);
+assert.equal(calls,1);
+assert.equal(trapped.active(),false);
+globalThis.location={search:'?wasm=off'};
+const off=await import('../src/walk-bridge.js?allOff');
+assert.equal(off.pavement(),writeWalk);
+const optIn=['lawn','beds'],standard=['bus','riding','ground','textures','sprays','woodland','path','turf'];
+for(const part of [...optIn,...standard])assert.equal(off.nativeKernels(part),undefined);
+for(const part of optIn)assert.equal(nativeKernels(part),undefined);
+for(const part of standard)assert.equal(nativeKernels(part),nativeKernels());
+globalThis.location.search='?wasm=all';
+const all=await import('../src/walk-bridge.js?allOn');
+assert(await all.pavement().ready);
+for(const part of [...optIn,...standard])assert.equal(all.nativeKernels(part),all.nativeKernels());
+globalThis.location.search='?groundWasm=off&sprayWasm=off&textureWasm=off&busWasm=off&ridingWasm=off&woodlandWasm=off&pathWasm=off&turfWasm=off&lawnWasm=on';
+const selective=await import('../src/walk-bridge.js?selective');
+assert(await selective.pavement().ready);
+for(const part of standard)assert.equal(selective.nativeKernels(part),undefined);
+assert.equal(selective.nativeKernels('beds'),undefined);
+assert.equal(selective.nativeKernels('lawn'),selective.nativeKernels());
+globalThis.location.search='?turfWasm=on';
+const beds=await import('../src/walk-bridge.js?beds');
+assert(await beds.pavement().ready);
+for(const part of ['turf','beds'])assert.equal(beds.nativeKernels(part),beds.nativeKernels());
+assert.equal(beds.nativeKernels('lawn'),undefined);
+globalThis.location.search='?walkWasm=off';
+assert.equal((await import('../src/walk-bridge.js?walkOff')).pavement(),writeWalk);
+delete globalThis.location;

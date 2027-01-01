@@ -3,7 +3,7 @@ import {Scene} from 'three';
 import {icon} from './interface.js';
 import {IndoorPeople} from './indoor-people.js';
 import {selectChair,standUp,sitDown} from './indoor-chair.js';
-import {terraceChairs} from './terrace-chair.js';
+import {outdoorChairs} from './terrace-chair.js';
 import {grounded,together} from './indoor-level.js';
 import {nearTable} from './pool-room.js';
 import {IndoorMap} from './indoor-map.js';
@@ -13,12 +13,13 @@ const create={
   union:async options=>(await import('./rathskeller.js')).createRathskeller(options),
   college:async options=>(await import('./college-visit.js')).createCollege(options),
   redgym:async options=>(await import('./redgym.js')).createRedGym(options),
-  fugu:async options=>(await import('./fugu.js')).createFugu(options)
+  fugu:async options=>(await import('./fugu.js')).createFugu(options),
+  bookstore:async options=>(await import('./bookstore.js')).createBookstore(options)
 };
 export class Indoors{
   constructor({game,hud,state,audio,atlas,friends,counters,guide}){
     Object.assign(this,{game,hud,state,audio,atlas,friends,guide});
-    game.outdoorChairs=terraceChairs(game.world,game.life?.people.terrace.agents||[]);
+    game.outdoorChairs=outdoorChairs(game.world,game.life?.people.terrace.agents||[]);
     const b=this.action=document.createElement('button');
     b.id='door';b.className='glass';b.hidden=true;b.dataset.do='door';
     const actions=this.actions=document.createElement('div');
@@ -75,9 +76,11 @@ export class Indoors{
     if(!visit){
       const {renderer,compact,light,world}=game;
       const scene=new Scene();
+      // The room keeps a fixed origin. Signs, doors and actors still update.
+      scene.matrixAutoUpdate=false;
       const build=create[site.slug];
       if(!build)return false;
-      const model=await build({scene,world,renderer,compact,light,afternoon:light.afternoon});
+      const model=await build({scene,world,renderer,compact,light,afternoon:light.afternoon,still:()=>game.settings.reduce});
       try{
         visit=validateInterior({...site,...model,scene});
         visit.floorplan=new IndoorMap(visit);
@@ -98,7 +101,7 @@ export class Indoors{
     try{
       let spot=peer?indoorMeeting(visit,peer,others):approach(visit,i,arrival);
       // Upstairs pictures load with the first visitor who needs them.
-      try{if(spot)await visit.prepare?.(spot.y??visit.floor)}
+      try{if(spot)await visit.prepare?.(spot.y??visit.floor,spot)}
       catch(error){
         this.notice=error.notice;
         if(ride||peer)throw error;

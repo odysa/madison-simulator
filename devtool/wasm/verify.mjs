@@ -1,7 +1,6 @@
 import {typedTerrain,cachedWalk} from './controls.mjs';
 import {terrainGeo} from '../../src/ground.js';
 import {WalkField,writeWalk} from '../../src/walk-surface.js';
-import {WalkField as Adapted} from './dist/walk-surface.mjs';
 import {hierarchy} from '../../src/ray-bvh.js';
 import {PLACES} from '../../src/places.js';
 import {specialTile,walkKernel,terrainKernel,rayKernel} from './bridge.mjs';
@@ -76,7 +75,7 @@ export function verify(w,kit){
     }
     result?.dispose();
   }
-  const views=Object.fromEntries(names.map(k=>[k,new Adapted()]));
+  const views=Object.fromEntries(names.map(k=>[k,new WalkField()]));
   const walk=new WalkField(),full=new WalkField();
   for(const [x,z] of [...points,...rides,...route,...route.slice().reverse(),...points]){
     const moved=walk.update(w,x,z);

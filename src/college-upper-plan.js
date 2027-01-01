@@ -1,6 +1,7 @@
 import {floor,pose,local,PublicFloor} from './college-plan.js';
 
-// The second floor: elevator lobby and Room 2191. Walls follow the
+// The second floor: Room 2191, the elevator lobby, the corridor with the
+// seats by the lake and the Media Lab. Walls follow the
 // library's March 2026 floor plan on the grid of the first floor. The
 // library publishes no heights. Both numbers below are estimates: the
 // storey drawn outside, and the ceiling as five photographs measure it.
@@ -20,8 +21,23 @@ export const lobby=[gate,18.06,-14.04,20.56];
 // a symbol of about 4.3 by 5.1 m there. That is the whole corner of the
 // room, and the partitions visibly end before it does.
 export const alcove=[-45.72,4.6,-43.26,8.13];
-const open=(x,z)=>west.some(([l,n,r,s])=>x>=l&&x<=r&&z>=n&&z<=s)||
-  x>=lobby[0]&&x<=lobby[2]&&z>=lobby[1]&&z<=lobby[3];
+// Corridor 2209. Between its glass study rooms the floor opens to the lake.
+export const center=[
+  [-14.04,16.7,14.97,22.94],     // corridor
+  [-6.03,10.88,5.99,16.7],       // between the study rooms
+  [-14.04,10.88,-12.43,16.7],
+  [12.81,10.88,14.97,16.7],
+  [-14.04,.39,14.97,10.88],      // seats by the lake windows
+  [14.97,18.06,19.62,20.56]      // passage to the Media Lab
+];
+// Media Lab 2250, from the library's drawing of 2022.
+export const lab=[
+  [19.62,13.7,22.86,23],         // books by the entrance
+  [19.62,23,22.86,28.9],         // printers and equipment
+  [22.86,4.51,32.05,41.04],
+  [32.05,23.1,41.58,41.04]
+];
+const open=(x,z)=>[...west,lobby,...center,...lab].some(([l,n,r,s])=>x>=l&&x<=r&&z>=n&&z<=s);
 export const upperFloor=()=>new PublicFloor(open);
 
 // Stand before the doors, facing south. The ride ends a step to the side,
@@ -41,6 +57,8 @@ export function reflection(x,z){
 export function areaAt(x,z){
   const [u,v]=local(x,z);
   if(reflection(x,z))return 'Prayer and Reflection Space';
-  if(u<gate||v<16.43)return 'Quiet study · 2191';
-  return 'Second floor lobby'
+  if(u<gate||u<-19.65&&v<16.43)return 'Quiet study · 2191';
+  if(u<-14.04)return 'Second floor lobby';
+  if(u>19.62)return 'Media Lab · 2250';
+  return v<10.88?'Lake seats · 2209':'Second floor'
 }

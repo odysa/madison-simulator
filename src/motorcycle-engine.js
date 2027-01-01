@@ -1,11 +1,11 @@
 // Engine, clutch and gearbox of the motorcycle. ride.js moves it with their push, and its sound and
-// its dash follow them. The gearbox shifts by itself, so there is nothing to learn.
+// its dash follow them. The gearbox shifts by itself, as a rider would, so there is nothing to learn.
 //   const engine=new Engine(bike);                  // bike from motorcycle-garage.js
 //   engine.turn(speed,pace,dt);                     // a small step: gear, clutch, revs. m/s and s
 //   engine.push(force);                             // open the throttle for this push of the rear
 //                                                   // wheel, in N. Returns what comes of it
 //   engine.update({speed,throttle,brake,pace},dt);  // both, where the speed is given
-// pace is 0 in town, 1 with an open throttle and -1 for braking hard.
+// pace is 0 in town, 1 with an open throttle and below 0 on the brakes, down to -1 for all they can do.
 // To read: rpm, gear (0 neutral), load (0 shut to 1 wide open), clutch (0 open to 1 closed), cut (1
 // while a shift cuts the spark), limiting, running (false while the starter turns), speed, and
 // flap (1 open) in the silencer.
@@ -20,6 +20,11 @@ const at=(table,x)=>{
 };
 // Seconds between two shifts in town, so that a steady speed never hunts between two gears.
 const settle=.4;
+// Seconds until a rider who opens the throttle also goes down a gear, until one who lets go of throttle
+// or brakes goes up again, and that a foot needs for one gear down.
+const roll=.4,relax=.7,click=.12;
+// The first of these once a gear down has just turned out to be for nothing, until they stay on the throttle.
+const patience=1.2;
 
 export class Engine{
   constructor(bike){
@@ -31,7 +36,7 @@ export class Engine{
   reset(){
     this.gear=this.load=this.clutch=this.cut=this.speed=this.open=0;
     this.slip=true;this.wanted=this.limiting=this.blip=false;
-    this.gap=this.hold=this.since=this.rest=this.pull=this.time=0;this.drive=1;
+    this.gap=this.hold=this.since=this.rest=this.pull=this.time=this.opened=this.calm=0;this.done=-1;this.kick=-9;this.wait=roll;this.drive=1;
     this.rpm=this.turns=this.running?this.bike.engine.idle:0;this.flap=this.bike.engine.flap?0:1
   }
   // Revs in a gear while the clutch holds.
@@ -55,7 +60,7 @@ export class Engine{
     this.rest=v<.3&&!this.wanted?this.rest+dt:0;
     this.choose(v,last,pace,dt);
     // No drive while it shifts.
-    const off=Math.min(this.gap,dt);this.gap-=off;this.drive=1-off/dt;
+    const off=Math.min(this.gap,dt);this.gap-=off;if(off&&!this.gap)this.done=this.time;this.drive=1-off/dt;
     const geared=this.revs(v,this.gear),shifting=off>0;
     // Pulling away, the clutch slips at steady revs until the wheel has caught up.
     if(geared<idle*1.1&&!this.slip||!this.gear){this.slip=true;this.since=0}
@@ -79,26 +84,34 @@ export class Engine{
       if(g!==gear){this.gear=g;this.gap=this.hold=0}
       return
     }
+    this.opened=pace>0?this.opened+dt:0;
+    // Taps that hold a speed do not keep it from going up.
+    this.calm=pace<0||this.opened>this.wait?0:pace?this.calm:this.calm+dt;
     if(this.gap)return;
+    const revs=this.revs(v,gear),lower=this.revs(v,gear-1);
     if(pace>0){
-      if(gear<gears&&this.revs(v,gear)>=best)return this.shift(gear+1);
-      // Down to where it pulls hardest.
-      let g=1;while(g<gear&&this.revs(v,g)>.85*best)g++;
-      if(g<gear)this.shift(g);
+      if(gear<gears&&revs>=best)this.shift(gear+1);
+      // First with the gear that is in. Then down to where it pulls hardest, one after the other, but
+      // into first only from low revs.
+      else if(this.opened>this.wait&&gear>1&&lower<=best*(gear>2?.85:.56)){this.kick=this.time;this.wait=roll;this.shift(gear-1)}
       return
     }
-    // Rolling off from a high speed, first out of the highest revs.
-    this.high=this.revs(v,gear)>.6*redline?(this.high??0)+dt:0;
     if(this.hold)return;
+    const slow=gear>1&&v<up[gear-1]*.72;
+    // On the brakes only down, the harder the earlier. First waits until it nearly stands.
+    if(pace<0){if(slow||gear>2&&lower<redline*(.28-.22*pace))this.shift(gear-1);return}
+    // Out of the highest revs, and up as it gets faster.
     const late=1+.6*clamp((this.pull-2.5)/3);
-    if(gear<gears&&(this.high>.7||this.pull>-1.5&&v>up[gear]*late))this.shift(gear+1);
-    else if(gear>1&&(v<up[gear-1]*.72||pace<0&&this.revs(v,gear-1)<.5*redline))this.shift(gear-1)
+    if(gear<gears&&this.calm>relax&&(revs>.6*redline||(this.pull>-1.5||v>up[gear]*1.2)&&v>up[gear]*late)){if(this.time-this.kick<4)this.wait=patience;this.shift(gear+1)}
+    else if(slow)this.shift(gear-1)
   }
   shift(gear){
     const {gap,quick}=this.bike.engine;
-    this.blip=gear<this.gear;this.quiet=quick&&!this.blip;
-    this.gap=this.span=gap*(this.gear-gear>1?1.4:1);
-    this.hold=this.pace<0?this.gap+.1:settle;this.high=0;this.gear=gear;this.slip=false
+    // The clutch stays in for a second gear down right after the first.
+    const down=gear<this.gear,more=down&&this.blip&&this.time-this.done<.05;
+    this.blip=down;this.quiet=quick&&!down;
+    this.gap=this.span=down?Math.max(click,gap*(more?.4:1)):gap;
+    this.hold=this.pace<0?this.gap+.1:settle;this.gear=gear;this.slip=false
   }
   // What the rear wheel gets with a throttle wide open and shut, in N. Shut, the engine brakes.
   // Close to idle that ends, because the fuel comes back.

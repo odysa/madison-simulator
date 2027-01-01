@@ -102,7 +102,7 @@ async function run(mobile) {
   assert.equal(await find('[data-key=visited]').textContent(),'3 of 17 visited');
   if (mobile) await list();
   await act('group-games');
-  assert.equal(await find('.atlas-result.games').count(),7); // Stand-in menu has no pool table.
+  assert.equal(await find('.atlas-result.games').count(),8); // Stand-in menu has no pool table.
   assert(await find('.atlas-tabs').evaluate(row=>row.scrollWidth<=row.clientWidth+1));
   await shot(device+'-games');
   await click('.atlas-result[data-game=reach]');
@@ -127,6 +127,14 @@ async function run(mobile) {
   assert.equal(await find('[data-play]').count(),1);
   await click('[data-play=fieldgoal]');
   assert.equal(await page.evaluate(()=>window.chosenGame),'fieldgoal');
+  await open();
+  await list();
+  await type('badminton');
+  await entry('nick');
+  assert.equal(await selected(),'nick');
+  await checkCard();
+  await click('[data-play=badminton]');
+  assert.equal(await page.evaluate(()=>window.chosenGame),'badminton');
   await open();
   await list();
   await type('sailing');

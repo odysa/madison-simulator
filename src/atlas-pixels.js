@@ -1,3 +1,4 @@
+import {atlasKernel,atlasAlpha,atlasTiles} from './atlas-kernel.js';
 // Convert each source sheet to contiguous, vertically flipped array
 // layers. Single-source for OffscreenCanvas and the main-thread fallback.
 // Each full sheet is read once. Process each in turn to keep memory bounded.
@@ -9,7 +10,8 @@ export function sheetIds(part){
   const ids=sheets.map((_,i)=>i);
   return part==='colors'?ids.slice(0,6):part==='details'?ids.slice(6):ids
 }
-export function packSheets(side,canvas,part){
+export function packSheets(side,canvas,part,wasm=true){
+  const kernel=wasm?atlasKernel():null;
   const data={};
   if(part!=='details')data.pixels=new Uint8Array(76*side*side*4);
   if(part!=='colors'){
@@ -30,6 +32,7 @@ export function packSheets(side,canvas,part){
     ctx.drawImage(image,0,0);
     const src=ctx.getImageData(0,0,width,height).data;
     const target=index===8?data.close:index<6?data.pixels:data.relief;
+    if(atlasTiles(src,target,size,cols,base,count,index<6,kernel))return;
     const line=size*4;
     for(let j=0;j<count;j++){
       const layer=base+j;
@@ -41,12 +44,7 @@ export function packSheets(side,canvas,part){
       }
       // Preserve fall color where mip footprints span leaf and sky.
       if(index<6&&(layer>=48||layer>=32&&layer<=35||layer>=40&&layer<=43)){
-        const data=new Uint8ClampedArray(target.buffer,first,size*line);
-        for(let k=3;k<data.length;k+=4){
-          if(data[k]===255)continue;
-          const a=data[k]/255;
-          data[k-3]*=a;data[k-2]*=a;data[k-1]*=a
-        }
+        atlasAlpha(new Uint8ClampedArray(target.buffer,first,size*line),kernel)
       }
     }
   }

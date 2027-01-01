@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {canopyView,visibleTips} from './canopy-kernel.js';
 import {uploadInstances} from './foliage-upload.js';
 import {trimTips} from './tree-view.js';
 import {insertion} from './petiole.js';
@@ -98,11 +99,11 @@ export function addTip(tips,p,axis,w,tilt,shade,variant){
 }
 const tint=new T.Color(),ball=new T.Sphere(),frustum=new T.Frustum(),pv=new T.Matrix4();
 const eye=new T.Vector3();
-function inside(t,limit2,mirror,view,folds){
+function shootRoot(t){
   if(t.root)ball.center.fromArray(t.root);
   else ball.center.setFromMatrixPosition(t.m);
-  if(eye.distanceToSquared(ball.center)>limit2)return false;
-  if(!view)return true;
+}
+function shootBound(t,folds){
   // All shoot templates fit inside r=.64 centred at y=.45, including
   // the common root. Scaling toward the root during a fade stays inside
   // this ball too. A tighter test saves invisible close leaves in the
@@ -119,7 +120,13 @@ function inside(t,limit2,mirror,view,folds){
   // Stream refresh permits 1.43 m of travel, .60 m of eye-height
   // change, .072 rad of rotation and two degrees of FOV change. Include
   // .1 m of wind displacement, even at the edge of a wide photograph.
-  const bound=1.68+.64*Math.sqrt(Math.max(along.lengthSq(),right.lengthSq()));
+  return 1.68+.64*Math.sqrt(Math.max(along.lengthSq(),right.lengthSq()))
+}
+function inside(t,limit2,mirror,view,folds){
+  shootRoot(t);
+  if(eye.distanceToSquared(ball.center)>limit2)return false;
+  if(!view)return true;
+  const bound=shootBound(t,folds);
   ball.radius=bound+.111*eye.distanceTo(ball.center);
   if(frustum.intersectsSphere(ball))return true;
   if(!mirror)return false;
@@ -162,27 +169,51 @@ export function registerTree(group,tree,species,tips,light){
   const {detail=[]}=group.userData;
   const variants=Array.from({length:tips.some(t=>t.variant>=6)?15:tips.some(t=>t.root)?6:3},()=>[]);
   for(const t of tips)variants[t.variant].push(t);
+  // Folds are assigned after registration, then stay fixed for the
+  // lifetime of a stand. Cache only nearby trees, at full JS precision.
+  const count=tips.length;
+  function pack(){
+    const data=new Float64Array(variants.length+count*7);
+    let i=variants.length;
+    for(let v=0;v<variants.length;v++){
+      for(const t of variants[v]){
+        shootRoot(t);
+        ball.center.toArray(data,i);
+        data[i+6]=shootBound(t,group.userData.folds);
+        ball.center.toArray(data,i+3);
+        i+=7
+      }
+      data[v]=i
+    }
+    return data
+  }
   const active=[];
-  function apply(range,mirror,view,pairedRange,shortRange,gap=0){
+  let packed;
+  function apply(range,mirror,view,pairedRange,shortRange,gap=0,wasm){
     if(range===0){
       for(const m of active)if(m){group.remove(m);m.dispose()}
       active.length=0;return
     }
+    const ids=wasm&&visibleTips(wasm,packed??=pack(),variants.length,eye,mirror,range,pairedRange,shortRange,gap);
+    let cursor=0;
     for(let v=0;v<variants.length;v++){
       const sources=variants[v],limit=v<3?range:short(v)?shortRange:pairedRange;
       let m=active[v],n=0,first=sources.length,end=0;
       // The short and paired shoots have smaller ranges than the tree.
       // Still clear a previously visible mesh when the whole family leaves.
-      const length=gap>limit+.001?0:sources.length;
-      for(let i=0;i<length;i++){
+      const length=ids?ids[v]:gap>limit+.001?0:sources.length;
+      for(let j=ids?cursor:0;j<length;j++){
+        const i=ids?ids[variants.length+j]:j;
         const t=sources[i];
-        if(!inside(t,limit*limit,mirror,view,group.userData.folds))continue;
+        if(!ids&&!inside(t,limit*limit,mirror,view,group.userData.folds))continue;
         if(!m){
           m=active[v]=new T.InstancedMesh(branchGeometry(species,v),light.plants,sources.length);
           m.userData.shared=true;m.userData.dispose=()=>m.dispose();
           m.userData.ids=[];m.name=v<3?'Leaves':short(v)?'Low leaves':'Outer leaves';
           trimTips(m,v<3?0:short(v)?2:1);
           m.instanceMatrix.setUsage(T.DynamicDrawUsage);
+          // Individual branches move through instance matrices only.
+          m.matrixAutoUpdate=false;
           group.add(m)
         }
         if(m.userData.ids[n]!==i){
@@ -194,6 +225,7 @@ export function registerTree(group,tree,species,tips,light){
         }
         n++
       }
+      cursor=length;
       if(m){
         m.visible=n>0;
         if(end||n!==m.count){
@@ -216,7 +248,7 @@ export function registerTree(group,tree,species,tips,light){
   detail.push({x:tree[0],z:tree[1],extent,apply});
   group.userData.detail=detail
 }
-export function updateCanopy(stands,x,z,q,cam){
+export function updateCanopy(stands,x,z,q,cam,kernels){
   const lens=cam?.isPerspectiveCamera?Math.max(1,Math.min(8,cam.projectionMatrix.elements[5]*.625)):1;
   const range=11+3.6*q+2+1.59;
   const paired=twigRadius(q,lens)+3.48,small=twigRadius(q,lens,true)+3.48;
@@ -224,6 +256,7 @@ export function updateCanopy(stands,x,z,q,cam){
     eye.copy(cam.position);
     frustum.setFromProjectionMatrix(pv.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
   }else eye.set(x,2,z);
+  const wasm=cam&&canopyView(kernels,frustum);
   const reflect=!!cam&&q>0&&eye.y<15&&z<135;
   // Sway and third-person views can offset the eye from the stream center.
   const offset=Math.hypot(eye.x-x,eye.z-z);
@@ -232,7 +265,7 @@ export function updateCanopy(stands,x,z,q,cam){
     for(const tree of node.userData.detail){
       const d=Math.hypot(x-tree.x,z-tree.z);
       const nearby=d<Math.max(range,paired,small)+tree.extent;
-      tree.apply(nearby?range:0,reflect,cam,paired,small,d-tree.extent-offset)
+      tree.apply(nearby?range:0,reflect,cam,paired,small,d-tree.extent-offset,wasm)
     }
   }
 }

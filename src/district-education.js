@@ -265,13 +265,27 @@ function downstairs(m,west,east,w,y){
 // Bake the soft daylight falloff behind the arcade into its existing
 // vertices. Keep the outside faces of the piers and both portals bright.
 function sheltered(m,first,y){
-  for(let i=first;i<m.tile.length;i++){
-    const k=i*3,x=m.pos[k],z=m.pos[k+2],h=m.pos[k+1]-y;
-    if(m.ns[k+1]< -.9||m.tile[i]===LETTERS||m.tile[i]===GLASS||m.tile[i]===IRON_SASH)continue;
-    const inset=x>-270&&x< -233.26&&z<563.39||x>-251.8&&x< -231.45&&z>570.69;
-    if(!inset)continue;
-    const dark=.88-.31*Math.max(0,h/slab);
-    m.col[k]*=dark;m.col[k+1]*=dark;m.col[k+2]*=dark
+  const west=-270,east=-233.26,front=563.39,left=-251.8,right=-231.45,back=570.69;
+  const base=.88,fall=.31,down=-.9;
+  const clear=t=>t===LETTERS||t===GLASS||t===IRON_SASH;
+  const shade=(batch,start,end)=>{
+    for(let i=start;i<end;i++){
+      const k=i*3,x=batch.pos[k],z=batch.pos[k+2],h=batch.pos[k+1]-y;
+      if(batch.ns[k+1]<down)continue;
+      if(!(x>west&&x<east&&z<front||x>left&&x<right&&z>back))continue;
+      const dark=base-fall*Math.max(0,h/slab);
+      batch.col[k]*=dark;batch.col[k+1]*=dark;batch.col[k+2]*=dark
+    }
+  };
+  // Material tags stay in the building model. Transform only the masonry
+  // spans, keeping their original coordinates until the final f32 write.
+  const args=[west,east,front,left,right,back,y,slab,base,fall,down];
+  for(let i=first;i<m.tile.length;){
+    if(clear(m.tile[i])){i++;continue}
+    const start=i++;
+    while(i<m.tile.length&&!clear(m.tile[i]))i++;
+    if(m.editVertices)m.editVertices(start,'arcade',args,(batch,end)=>shade(batch,start,end),i);
+    else shade(m,start,i)
   }
 }
 

@@ -1,9 +1,12 @@
+import {nativeKernels} from './walk-bridge.js';
+import {drawOrder} from './draw-kernel.js';
 import {CODE} from './room-wire.js';
 import {snackMap,writeSnack} from './native-snack.js';
 import {writeRider} from './native-rider.js';
 import {writeMachine} from './native-machine.js';
 import {writeVisitor} from './native-visitors.js';
 import {writeContacts} from './native-contact.js';
+import {writeBuckyShadow} from './native-bucky.js';
 import {writeTraffic} from './native-traffic.js';
 import {writeWaterfront,waterfrontPass} from './native-waterfront.js';
 import {NativeRays} from './native-rays.js';
@@ -13,6 +16,7 @@ import {wantsCoverage} from './native-coverage.js';
 import {packLawn} from './native-lawn.js';
 import {Frustum,Matrix4,Vector3} from 'three';
 import {gpuTiming} from './native-timing.js';
+import {profiling} from '../devtool/perf/enabled.js';
 import {MeshCache} from './native-mesh.js';
 import {classify,depthKind} from './native-surface.js';
 import {pipelines} from './native-passes.js';
@@ -27,15 +31,48 @@ import {ranges} from './cascades.js';
 const textureUsage=()=>GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING;
 const uniform=(device,size)=>device.createBuffer({size,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
 const stride=768,capacity=1024,actorPoses=15*512;
-const byDistance=(a,b)=>a.order-b.order||a.z-b.z;
-const backToFront=(a,b)=>a.order-b.order||b.z-a.z;
+// Traverse once. Group order is also the tie-breaker in the draw sort.
+export function drawLists(g,scene,cam,frustum,center,shadow,outside){
+  const opaque=[],alpha=[],leaves=[],lanterns=[],glows=[],particles=particleState(g);
+  scene.traverseVisible(o=>{
+    // Visiting anglers submit a non-indexed continuous line strip.
+    const line=!shadow&&o.isLine&&o.material?.isLineBasicMaterial&&!o.isLineSegments&&!o.isLineLoop;
+    if((!o.isMesh&&!line)||!cam.layers.test(o.layers)||o===g.weather?.sky||o===g.weather?.water||o===g.fireworks?.mesh||o===particles?.rain||o===particles?.points)return;
+    const geo=o.geometry;
+    if(!geo.attributes.position?.count||!geo.drawRange.count)return;
+    const instances=o.isInstancedMesh?o.count:1;
+    if(!instances||o.frustumCulled&&!frustum.intersectsObject(o))return;
+    if(o.name==='Lights at night'||(geo.attributes.source?.itemSize===4&&geo.attributes.tint)){if(outside)glows.push(o);return}
+    if(geo.attributes.leafOrigin){if(outside)leaves.push(o);return}
+    if(geo.attributes.emitter){if(outside)lanterns.push(o);return}
+    const range=geo.drawRange;
+    const total=(shadow?geo.userData.casterCount:null)??geo.index?.count??geo.attributes.position.count;
+    const add=(m,start=0,length=total)=>{
+      if(!m?.visible)return;
+      const first=Math.max(range.start,start);
+      const count=Math.min(range.start+range.count,start+length,total)-first;
+      if(count<3)return;
+      const sphere=o.boundingSphere||geo.boundingSphere;
+      const z=shadow||!sphere?0:center.copy(sphere.center).applyMatrix4(o.matrixWorld).distanceToSquared(cam.position);
+      (!shadow&&m.transparent?alpha:opaque).push({o,g:geo,m,first,count,instances,z,order:o.renderOrder})
+    };
+    if(Array.isArray(o.material))for(const group of geo.groups)add(o.material[group.materialIndex],group.start,group.count);
+    else add(o.material)
+  });
+  return {opaque,alpha,leaves,lanterns,glows}
+}
+
 export async function openNative(canvas,allowSoftware=false){
   if(!navigator.gpu)return null;
   const adapter=await navigator.gpu.requestAdapter({powerPreference:'high-performance'});
   if(!adapter||!allowSoftware&&(adapter.info?.isFallbackAdapter||adapter.isFallbackAdapter))return null;
   const stats=new URLSearchParams(location.search).get('stats')==='1';
-  const requiredFeatures=stats&&adapter.features.has('timestamp-query')?['timestamp-query']:[];
-  const d=await adapter.requestDevice({requiredFeatures});
+  const wantTiming=stats||profiling;
+  let d;
+  if(wantTiming&&adapter.features.has('timestamp-query')){
+    try{d=await adapter.requestDevice({requiredFeatures:['timestamp-query']})}
+    catch{d=await adapter.requestDevice()}
+  }else d=await adapter.requestDevice();
   const info=adapter.info;
   const meta={
     vendor:info?.vendor||'',
@@ -44,15 +81,15 @@ export async function openNative(canvas,allowSoftware=false){
     description:info?.description||'',
     isFallbackAdapter:!!(info?.isFallbackAdapter||adapter.isFallbackAdapter)
   };
-  try{return new NativeRenderer(canvas,d,meta)}
+  try{return new NativeRenderer(canvas,d,meta,stats)}
   catch(error){d.destroy();throw error}
 }
 
 class NativeRenderer{
-  constructor(canvas,d,adapter){
+  constructor(canvas,d,adapter,stats=false){
     this.domElement=canvas;this.device=d;this.adapter=adapter;this.isNativeGPU=true;
     this.capabilities={maxTextureSize:d.limits.maxTextureDimension2D};
-    this.timer=gpuTiming(d);this.matrices=new Map();
+    this.timer=gpuTiming(d,30,{active:stats,pinned:stats});this.matrices=new Map();
     this.frames=0;this.errors=[];this.cache=new MeshCache(d);
     this.frustum=new Frustum();this.matrix=new Matrix4();this.inverse=new Matrix4();
     this.center=new Vector3();this.district=new DistrictView();
@@ -260,11 +297,13 @@ class NativeRenderer{
         const c=m.color;
         data.set([c?.r??1,c?.g??1,c?.b??1,m.opacity??1],k+16);
         data.set([info.kind,a.tile||a.coat?1:0,a.tint||a.color||a.coat?1:0,a.normal?1:0],k+20);
-        data.set(info.extra||[0,0,0,0],k+24);data[k+28]=info.kind===28||info.kind===7?0:info.extra?.[3]||0;
+        data.set(info.extra||[0,0,0,0],k+24);data[k+28]=info.kind===28||info.kind===10?info.prop||0:info.kind===7?0:info.extra?.[3]||0;
         if((info.kind===64||info.kind===65)&&!writeSnack(this,data,k,m))continue;
         if(info.kind===7&&!writeRider(this,data,k,m.uniforms))continue;
         if(info.kind===9)writeTraffic(data,k+32,m.uniforms);
-        const rig=a.jointIds?m.uniforms?.skin?.value:a.joint&&info.kind===14?m.uniforms?.pose?.value:
+        const rig=a.jointIds?m.uniforms?.skin?.value:
+          a.skinIndex&&info.kind===66?m.uniforms?.pose?.value:
+          a.joint&&info.kind===14?m.uniforms?.pose?.value:
           a.joint&&info.kind===62?m.uniforms.moves.value:null;
         data[k+31]=o.isInstancedMesh?1:0;
         data[k+29]=0;data[k+30]=o.isInstancedMesh&&a.hinge?1:0;
@@ -275,6 +314,8 @@ class NativeRenderer{
         if(info.waterfront)writeWaterfront(this,info.kind,m.uniforms,data,k);
         if(!shadow&&(info.kind===62||info.kind===63)&&!writeMachine(this,data,k,o,m))continue;
         if(!shadow&&info.kind===8&&(!rig||!data[k+29]||!writeVisitor(this,data,k,m)))continue;
+        if(!shadow&&info.kind===66&&a.skinIndex&&(!rig||!data[k+29]))continue;
+        if(!shadow&&info.kind===67&&!writeBuckyShadow(this,data,k,m))continue;
         if(!shadow&&(info.kind===60||info.kind===61)&&
           !writeContacts(this,data,k,m.uniforms.bodies.value.image))continue;
         const group=p.surface.forMaterial(m);
@@ -314,32 +355,7 @@ class NativeRenderer{
     }
     if(!cam.parent)cam.updateMatrixWorld();
     const view=this.view(cam,overlay?2:g.interior?1:0);
-    const opaque=[],alpha=[],leaves=[],lanterns=[],glows=[],particles=particleState(g);
-    scene.traverseVisible(o=>{
-      // Visiting anglers submit a non-indexed continuous line strip.
-      const line=!shadow&&o.isLine&&o.material?.isLineBasicMaterial&&!o.isLineSegments&&!o.isLineLoop;
-      if((!o.isMesh&&!line)||!cam.layers.test(o.layers)||o===g.weather?.sky||o===g.weather?.water||o===particles?.rain||o===particles?.points)return;
-      const geo=o.geometry;
-      if(!geo.attributes.position?.count||!geo.drawRange.count)return;
-      const instances=o.isInstancedMesh?o.count:1;
-      if(!instances||o.frustumCulled&&!this.frustum.intersectsObject(o))return;
-      if(o.name==='Lights at night'||(geo.attributes.source?.itemSize===4&&geo.attributes.tint)){if(outside)glows.push(o);return}
-      if(geo.attributes.leafOrigin){if(outside)leaves.push(o);return}
-      if(geo.attributes.emitter){if(outside)lanterns.push(o);return}
-      const range=geo.drawRange;
-      const total=(shadow?geo.userData.casterCount:null)??geo.index?.count??geo.attributes.position.count;
-      const add=(m,start=0,length=total)=>{
-        if(!m?.visible)return;
-        const first=Math.max(range.start,start);
-        const count=Math.min(range.start+range.count,start+length,total)-first;
-        if(count<3)return;
-        const sphere=o.boundingSphere||geo.boundingSphere;
-        const z=shadow||!sphere?0:this.center.copy(sphere.center).applyMatrix4(o.matrixWorld).distanceToSquared(cam.position);
-        (!shadow&&m.transparent?alpha:opaque).push({o,g:geo,m,first,count,instances,z,order:o.renderOrder})
-      };
-      if(Array.isArray(o.material))for(const group of geo.groups)add(o.material[group.materialIndex],group.start,group.count);
-      else add(o.material)
-    });
+    const {opaque,alpha,leaves,lanterns,glows}=drawLists(g,scene,cam,this.frustum,this.center,shadow,outside);
     if(shadow){
       const {x,y,z:w}=this.target.viewport;
       if(!this.shadowPass)this.shadowPasses++;
@@ -364,15 +380,17 @@ class NativeRenderer{
       colorAttachments:[ms?{...color,view:ms.color,resolveTarget:this.hdr,storeOp:'discard'}:color],
       timestampWrites:this.timer?.pass(overlay?'cockpit':'scene'),
       depthStencilAttachment:{view:ms?ms.depth:overlay?this.cockpitDepth():this.z,depthLoadOp:'clear',depthClearValue:1,depthStoreOp:ms||outside||trace||this.optics.temporal.active?'store':'discard'}});
-    this.draw(pass,opaque.sort(byDistance),scene,cam,view,false,null,eye);
+    const sort=nativeKernels('draw');
+    this.draw(pass,drawOrder(opaque,false,sort),scene,cam,view,false,null,eye);
     if(outside){
       p.lake.draw(pass,this,g,view,ms?p.lake.high:undefined);
       pass.setPipeline(eye.skyPass);pass.setBindGroup(0,this.page(0).group,[view,0]);pass.setBindGroup(1,p.sky.group);pass.draw(3);
       eye.details.draw(pass,g,leaves,lanterns,view)
     }
-    this.draw(pass,alpha.sort(backToFront),scene,cam,view,false,null,eye);
+    this.draw(pass,drawOrder(alpha,true,sort),scene,cam,view,false,null,eye);
     if(outside&&glows.length)eye.details.drawGlow?.(pass,g,glows,view);
     if(outside)eye.spray.draw(pass,g);
+    if(outside)eye.fireworks.draw(pass,g);
     pass.end();
     if(ms)eye.coverage.resolve(encoder,this.z);
     if(outside)p.contact.render(this,view);
@@ -404,7 +422,8 @@ class NativeRenderer{
     const {encoder,device:d,game:g}=this;
     this.p.fields.update();
     this.p.post.draw(encoder,this.hdr,present?this.context.getCurrentTexture().createView():null,
-      this.optics.u.exposure.value,g.settings.bloom!==false,this.color.width,this.color.height,this.timer,
+      // Rooms are finished at a fixed exposure. The meter only reads outdoors.
+      g.interior?1:this.optics.u.exposure.value,g.settings.bloom!==false,this.color.width,this.color.height,this.timer,
       this.optics.temporal,this.foreground);
     for(const old of this.retire){
       d.queue.writeBuffer(old,0,this.cameraData,0,Math.min(this.views*stride,old.size)/4)

@@ -120,6 +120,19 @@ test('the flock, map and HUD run the relevant hunt checks',()=>{
   includes(select(['public/art/activities/flock.webp']).browser,'flamingo-layout')
 });
 
+test('Bucky Badger mascot files select the bucky and layout checks',()=>{
+  for(const path of ['src/bucky.js','src/bucky-model.js','src/bucky-pose.js','src/bucky-ui.js','src/bucky.css',
+    'public/art/bucky.gz','public/art/bucky.webp']){
+    const plan=select([path]);
+    includes(plan.node,'bucky');
+    includes(plan.browser,'madverse');
+    assert.ok(!plan.world&&!plan.film&&!plan.portable)
+  }
+  const nativePlan=select(['src/native-bucky.js']);
+  includes(nativePlan.node,'bucky native-shadow');
+  assert.deepEqual(select(['tests/bucky.mjs']),{...none,node:'bucky'})
+});
+
 test('only the map and its directory run the directory check',()=>{
   const runs=file=>select([file]).browser.split(' ').includes('directory-ui');
   for(const file of ['src/atlas.js','src/atlas-directory.js','src/atlas-sites.js','src/atlas.css','tests/atlas.mjs'])
@@ -219,11 +232,22 @@ test('new regression checks follow the relevant changed paths and run once',()=>
     includes(select([path]).node,'babcock-turning roadside');
   for(const path of ['src/geo.js','src/lawn-ground.js','src/ground.js','src/roadside.js'])
     includes(select([path]).browser,'crossing-mask');
-  for(const [kind,list] of Object.entries({node:['house-entries','street-finishes','babcock-turning','stadium','slope-windows','west-shore','quay-west'],browser:['crossing-mask']})){
+  for(const [kind,list] of Object.entries({node:['house-entries','street-finishes','babcock-turning','stadium','slope-windows','west-shore','quay-west'],browser:['crossing-mask','renderer-parity']})){
     for(const name of list){
       assert.deepEqual(select(['tests/'+name+'.mjs']),{...none,[kind]:name});
       const count=testJobs(full).flatMap(j=>j[kind].split(' ')).filter(t=>t===name).length;
       assert.equal(count,1)
     }
   }
+});
+
+test('renderer parity runs for native, lighting, optics, sky, water, foliage and indoor edits',()=>{
+  for(const path of [
+    'src/native-renderer.js','src/native-surface.js','src/native-sky.js','src/native-water.js',
+    'src/native-indoor.js','src/light.js','src/optics.js','src/weather.js','src/lake.js',
+    'src/foliage.js','src/rathskeller.js','src/college-visit.js','src/redgym.js','src/bookstore.js','src/indoor-sites.js'
+  ]){
+    includes(select([path]).browser,'renderer-parity')
+  }
+  assert.deepEqual(select(['tests/renderer-parity.mjs']),{...none,browser:'renderer-parity'})
 });

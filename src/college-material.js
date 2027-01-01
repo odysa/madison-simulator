@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {origin,angle,floor} from './college-plan.js';
 import {mat} from './college-frame.js';
+import {hoursGLSL,hourUniforms} from './window-hours.js';
 
 // The ceiling is full of long, bright troffers. They are just a couple
 // of pixels in the diffuse reflection probes. Keep their true floor-plan
@@ -48,7 +49,7 @@ void main(){
   gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
 }`;
 
-const common=`
+const common=hoursGLSL+`
 uniform vec3 roomOrigin;
 uniform vec2 basis;
 uniform float late;
@@ -67,6 +68,8 @@ const float DROP=.402; // how much lower the ceiling is upstairs
 const float DROP=0.;
 #endif
 float sat(float x){return clamp(x,0.,1.);}
+// The room's own tone in the afternoon. It goes with the daylight.
+float lateDay(){return late*(1.-climate.y);}
 float luma(vec3 v){return dot(v,vec3(.23,.71,.06));}
 vec3 square(vec3 v){return v*v;}
 vec3 insidePoint(vec3 p){
@@ -88,10 +91,31 @@ vec3 swatch(vec2 u,vec2 k){
 // Box projection. Wall and ceiling highlights stay fixed in room space,
 // even when the camera moves from one end of a reading room to the other.
 vec3 reflected(vec3 p,vec3 r,float level,float gloss){
+  float bottom=0.,top=3.181-DROP;
+  vec2 grid=vec2(3,2);
   #ifdef HCW_UPPER
+  grid=vec2(3,4);
   vec3 origin=vec3(-33.5,1.6,12.4);
   vec2 lo=vec2(-42.42,.39),hi=vec2(-19.65,51.66),cell=vec2(0.);
-  if(p.x> -24.25&&p.z>16.43){
+  if(p.z>23.&&abs(p.x)<15.){
+    // The stairs reach from the first floor to the third.
+    bottom=-4.16;top=7.06;
+    lo=vec2(p.x<0.?-14.55:5.47,23.55);hi=lo+vec2(9.48,8.91);
+    origin=vec3(p.x<0.?-9.95:10.35,.1,28.);cell=vec2(p.x<0.?1.:2.,3.);
+  }else if(p.x>19.62){
+    if(p.z<23.05){
+      lo=vec2(19.62,4.51);hi=vec2(32.05,23.1);
+      origin=vec3(27.4,1.6,10.2);cell=vec2(2.,2.);
+    }else{
+      lo=vec2(22.86,23.1);hi=vec2(41.58,41.04);
+      origin=vec3(34.9,1.6,31.);cell.y=3.;
+    }
+  }else if(p.x> -14.04){
+    lo=vec2(-14.04,16.7);hi=vec2(14.97,22.94);
+    origin=vec3(.4,1.6,19.2);cell.y=2.;
+    if(p.z<16.7){lo.y=.39;hi.y=16.7;origin=vec3(0.,1.6,5.);cell.x=1.;}
+    if(p.x>14.97)hi.x=19.62;
+  }else if(p.x> -24.25&&p.z>16.43){
     lo=vec2(-24.25,16.43);hi=vec2(-14.04,20.56);
     origin=vec3(-20.4,1.6,18.6);cell=vec2(2.,1.);
   }else if(p.x < -42.42){
@@ -136,12 +160,12 @@ vec3 reflected(vec3 p,vec3 r,float level,float gloss){
   vec2 span=mix(p.xz-lo,hi-p.xz,step(vec2(0.),r.xz));
   vec2 xz=max(span,vec2(.045))/max(abs(r.xz),vec2(.00001));
   float walls=min(xz.x,xz.y);
-  float t=(r.y<0.?p.y:3.181-DROP-p.y)/max(abs(r.y),.00001);
+  float t=(r.y<0.?p.y-bottom:top-p.y)/max(abs(r.y),.00001);
   vec3 d=normalize(p+r*max(.055,min(walls,t))-origin);
   vec2 face=vec2(.5)+vec2(atan(d.x,d.z),2.*asin(clamp(d.y,-1.,1.)))/TAU;
   vec2 safe=vec2(.012,.024);
-  vec3 value=textureLod(probes,(cell+clamp(face,safe,1.-safe))/vec2(3,2),level).rgb;
-  value=square(value)*8.;
+  vec3 value=textureLod(probes,(cell+clamp(face,safe,1.-safe))/grid,level).rgb;
+  value=hourReflection(square(value)*8.,r.y);
   #ifndef HCW_SMALL
     if(r.y>.105&&t<walls&&t<18.){
       vec2 uv=(p.xz+r.xz*t+vec2(49.,1.))/vec2(96.,66.);
@@ -151,7 +175,7 @@ vec3 reflected(vec3 p,vec3 r,float level,float gloss){
       value+=vec3(1.,.955,.887)*sharp;
     }
   #endif
-  return value*mix(vec3(1.),vec3(.997,.909,.844),late);
+  return value*mix(vec3(1.),vec3(.997,.909,.844),lateDay());
 }
 `;
 
@@ -218,6 +242,13 @@ Surface coatAt(int k,vec3 rgb,vec3 p,vec3 n){
     float d=nearEdge(toEdge(t)*size);
     float seam=edge(d,.0041,.00191+aa)*lineCoverage(aa,.0041);
     float rim=edge(d,.0079,.00264+aa)*lineCoverage(aa,.006);
+    #ifndef HCW_UPPER
+    // These blocks are pale. From a few steps away the dark rim would
+    // cancel the light joint and leave a plain wall.
+    float away=smoothstep(.0008,.0026,aa);
+    seam=mix(seam,edge(d,.0041,.00191+aa)*lineCoverage(aa,.0095),away);
+    rim*=1.-away;
+    #endif
     rgb*=1.009+.054*id+.61*sand;
     rgb*=1.-.109*rim;
     rgb=mix(rgb,vec3(.88,.835,.742)*(1.+.219*sand),.74*seam);
@@ -233,7 +264,7 @@ Surface coatAt(int k,vec3 rgb,vec3 p,vec3 n){
     if(!brick)turn=vec2(1.);
     float d=nearEdge(toEdge(t*turn)*(.3048/turn));
     float aa=aaSpan(p.xz),w=brick?.0023:.00123;
-    float joint=edge(d,w,.0011+aa)*lineCoverage(aa,w);
+    float joint=edge(d,w,.0011+aa)*lineCoverage(aa,brick?.0041:.0034);
     float rim=edge(d,w+.00188,.0016+aa)*lineCoverage(aa,w+.0018);
     float index=shaderNoise(id*2.+floor(fract(t)*turn));
     vec3 scuff=swatch(p.xz*vec2(.687,.52),vec2(1,0));
@@ -257,11 +288,13 @@ Surface coatAt(int k,vec3 rgb,vec3 p,vec3 n){
     float join=edge(nearEdge(band),.0028,aaSpan(p.xz))*lineCoverage(aaSpan(p.xz),.003);
     rgb*=1.02+.118*coarse+1.169*pile-.131*join;
     rgb+=vec3(.047,.041,.009)*smoothstep(.14,.283,pile.g);
+    #ifndef HCW_UPPER
     if(p.x>5.29&&p.x<15.03&&p.z<11.8){
       float stripe=fract((p.z+.041)*1.13);
       float weave=smoothstep(.403,.419,stripe)*(1.-smoothstep(.71,.72,stripe));
       rgb=mix(rgb,vec3(.466,.514,.447)+.51*pile,weave*.507);
     }
+    #endif
     bump=pile.g*.001132;
     rough=.972;shine=.005;
   }else if(k==11){
@@ -541,14 +574,14 @@ void main(){
     n=raised(point,n,finish.bump);
   #endif
   vec3 daylight=square(texture2D(sunlight,chart).rgb);
-  float direct=mix(daylight.r,daylight.g,late);
-  float clear=sat(daylight.b*2.42);
+  float direct=dot(daylight.rg,hourPatches());
+  float clear=sat(daylight.b*2.42)*(1.-climate.y);
   vec3 sun=mix(vec3(5.48,5.17,4.42),vec3(5.04,3.61,2.04),late);
-  vec3 ambient=square(texture2D(illumination,chart).rgb)*6.5;
+  vec3 ambient=hourAmbient(square(texture2D(illumination,chart).rgb)*6.5,daylight.b);
   vec3 white=mix(vec3(.955,1.008,1.099),vec3(.974,1.019,1.044),clear);
   white*=mix(vec3(1.),vec3(.867,.755,.643),clear*late);
   vec3 irradiance=ambient*white+direct*sun;
-  float exposure=.925-.075*late;
+  float exposure=.925-.075*lateDay();
   irradiance*=exposure;
   // The broad backscatter at the edges of a recessed fluorescent
   // fitting is smaller than a cell in the diffuse atlas. Recover it
@@ -579,7 +612,7 @@ void main(){
     float vis=smoothstep(.028,1.23,luma(irradiance));
     result+=f*weight*lightbox*(.264+.736*vis);
     if(direct>.0065){
-      vec3 sunRay=insidePoint(mix(vec3(.654203,.601815,.458079),vec3(-.863976,.275637,.421389),late));
+      vec3 sunRay=insidePoint(sundir);
       float shine=pow(max(0.,dot(r,sunRay)),15.+211.*(1.-rough));
       result+=sun*f*direct*weight*shine;
     }
@@ -603,9 +636,10 @@ uniform sampler2D letters;
 // Each has its own baked light, like the walls behind them.
 vec4 sheer(int k,vec3 n,vec3 v){
   vec3 day=square(texture2D(sunlight,chart).rgb);
-  vec3 light=square(texture2D(illumination,chart).rgb)*6.5*mix(vec3(.955,1.008,1.099),vec3(.974,1.019,1.044),sat(day.b*2.42));
-  light+=mix(day.r*vec3(5.48,5.17,4.42),day.g*vec3(5.04,3.61,2.04),late);
-  vec3 c=square(tint.rgb)*max(light,vec3(.014))*(.925-.075*late);
+  vec3 light=hourAmbient(square(texture2D(illumination,chart).rgb)*6.5,day.b);
+  light*=mix(vec3(.955,1.008,1.099),vec3(.974,1.019,1.044),sat(day.b*2.42)*(1.-climate.y));
+  light+=dot(day.rg,hourPatches())*mix(vec3(5.48,5.17,4.42),vec3(5.04,3.61,2.04),late);
+  vec3 c=square(tint.rgb)*max(light,vec3(.014))*(.925-.075*lateDay());
   if(k==46)return vec4(displayRGB(c*1.4),texture2D(letters,st,-.6).r);
   if(k==47){
     // Reeded glass: upright ribs over a pale, blurred room.
@@ -638,11 +672,20 @@ void main(){
   vec3 film=displayRGB(bounce*1.183)+vec3(.024,.047,.054)+.119*dirt;
   float alpha=(outer?.082:.096)+.364*fresnel+.058*dirt.g;
   alpha+=.047*smoothstep(.77,3.2,luma(bounce));
-  gl_FragColor=vec4(clamp(film,vec3(0.),vec3(1.)),alpha);
+  film=clamp(film,vec3(0.),vec3(1.));
+  if(outer){
+    // After dark a window is a mirror. What is bright inside covers the view.
+    // The glass is gray itself, so colors fade in it.
+    vec3 mirror=displayRGB(mix(vec3(luma(bounce)),bounce,.35)*(.075+.7*fresnel));
+    float cover=clamp(luma(mirror),.16,.92);
+    film=mix(film,min(mirror/cover,vec3(1.)),climate.y);
+    alpha=mix(alpha,cover,climate.y);
+  }
+  gl_FragColor=vec4(film,alpha);
 }
 `;
 
-export function collegeMaterials(model,maps,compact,afternoon){
+export function collegeMaterials(model,maps,compact,afternoon,outdoors){
   const [w,h]=model.size;
   const strips=compact?null:stripMap(model);
   const uniforms={
@@ -652,7 +695,7 @@ export function collegeMaterials(model,maps,compact,afternoon){
     late:{value:afternoon?1:0},seconds:{value:0},
     illumination:{value:maps.light},sunlight:{value:maps.sun},probes:{value:maps.probes},
     specimens:{value:maps.matter},prints:{value:maps.prints},bindings:{value:maps.volumes},
-    strips:{value:strips}
+    strips:{value:strips},...hourUniforms(outdoors)
   };
   const defines=compact?{HCW_SMALL:1}:{},second=model.datum!==floor;
   if(second){defines.HCW_UPPER=1;uniforms.letters={value:maps.letters}}

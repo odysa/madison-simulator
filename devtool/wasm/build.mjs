@@ -16,23 +16,7 @@ for(const [kind,feature] of [['scalar','-simd128'],['simd','+simd128']]){
   console.log(kind,bytes.length,'bytes,',gzipSync(bytes,{level:9}).length,'gzip, imports',WebAssembly.Module.imports(module));
 }
 
-// Emit private, ignored copies with the walk and pooled controls.
-// Default npm builds never load, rewrite or package the experimental code.
 const {writeFileSync}=await import('node:fs');
-function fixture(name,patches){
-  let source=readFileSync(cwd+'../../src/'+name+'.js','utf8');
-  for(const [needle,value,count=1] of patches){
-    if(source.split(needle).length!==count+1)throw Error('Baseline changed in '+name+': check '+needle);
-    source=source.replaceAll(needle,value);
-  }
-  writeFileSync(cwd+'dist/'+name+'.mjs',source);
-}
-fixture('walk-surface',[
-  ["from './geo.js'", "from '../../../src/geo.js'"],
-  ['update(w,x,z){','update(w,x,z,paint=writeWalk){'],
-  ['writeWalk(this.data,','paint(this.data,',5]
-]);
-
 // Control for the effect of reusing working sets in WASM. Keep the result
 // transferable. Never reuse an output buffer which could still be on the GPU.
 const control=readFileSync(cwd+'../../src/ray-bvh.js','utf8')

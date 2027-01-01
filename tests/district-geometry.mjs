@@ -98,7 +98,7 @@ for(const b of w.buildings){
       checkStrips(id,m,lod);
       assert(tris>0&&tris<=[9800,2540,1500][lod],b[1]+' LOD '+lod+' '+tris);
       assert(m.tile.every(t=>t> -48||t< -59),b[1]+' tile collision');
-      if(kronEntries[id]||id===37965212)
+      if(kronEntries[id]||id===37965212||id===173710620||id===173710621||id===38953112)
         assert(m.tile.some(t=>t%0.25===.0625),b[1]+' missing rubble finish');
       if(id===39015616)
         assert(m.tile.includes(9.125),b[1]+' missing mosaic finish');
@@ -148,7 +148,7 @@ for(const b of w.buildings.filter(b=>kronEntries[b[0]])){
     }
   })
 }
-for(const [x,z] of [[-751.94,276.62],[-157.44,-1.74],[-262.7,-37.4],[-265.3,-36.2]])
+for(const [x,z] of [[-751.94,276.62],[-157.44,-1.74],[-262.7,-37.4],[-265.3,-36.2],[-915,-80.85],[-975.2,-62.2],[-915.2,-36]])
   assert(!w.onLawn(x,z),'lawn across a landing '+[x,z]);
 assert(budget.every((n,k)=>n<[390000,60000,33000][k]),'district triangles '+budget);
 

@@ -1,3 +1,5 @@
+import {nativeKernels} from './walk-bridge.js';
+import {meshKernel,instanceKernel} from './mesh-kernel.js';
 import {DataUtils} from 'three';
 import {districtStream} from './shadow-proxy.js';
 
@@ -64,10 +66,10 @@ function pack(g){
       bits[k+8]=half(wake.getX(i));bits[k+9]=half(wake.getY(i));
       bits[k+10]=half(wake.getZ(i));bits[k+11]=half(wake.getW(i))
     }else if(a.sampleAt){bits[k+8]=half(a.sampleAt.getX(i));bits[k+9]=half(a.sampleAt.getY(i))}
-    else if(a.jointIds&&a.weights){
-      // No new vertex stream for skinning. Joint IDs index the 15-bone rig,
+    else if((a.jointIds&&a.weights)||(a.skinIndex&&a.skinWeight)){
+      // No new vertex stream for skinning. Joint IDs index up to 16 bones,
       // so two fit exactly in each half. Reuse vertex tint for weights.
-      const ids=a.jointIds,w=a.weights;
+      const ids=a.jointIds||a.skinIndex,w=a.weights||a.skinWeight;
       bits[k+4]=half(w.getX(i));bits[k+5]=half(w.getY(i));bits[k+6]=half(w.getZ(i));
       bits[k+8]=half(ids.getX(i)+16*ids.getY(i));bits[k+9]=half(ids.getZ(i)+16*ids.getW(i));
       bits[k+10]=half(w.getW(i));
@@ -96,6 +98,21 @@ function pack(g){
   }
   return data
 }
+// Consume the result before calling another kernel on this thread.
+export function packVertices(g,cut=false,wasm=nativeKernels('mesh')){
+  return (wasm&&meshKernel(wasm,g.attributes,cut))||(cut?packCutout(g):pack(g))
+}
+export function packInstances(o,wasm=nativeKernels('instances')){
+  const m=o.instanceMatrix,motion=o.geometry?.attributes?.motion,t=motion||o.instanceColor;
+  const packed=wasm&&instanceKernel(wasm,o,t,motion?4:t?3:0);
+  if(packed)return packed;
+  const data=new Float32Array(o.count*20);
+  for(let i=0,j=0;i<o.count;i++,j+=20){
+    for(let k=0;k<16;k++)data[j+k]=m.array[i*16+k];
+    data[j+16]=t?.getX(i)??1;data[j+17]=t?.getY(i)??1;data[j+18]=t?.getZ(i)??1;data[j+19]=motion?.getW(i)??1
+  }
+  return data
+}
 const revision=a=>a.isInterleavedBufferAttribute?a.data.version:a.version;
 export class MeshCache{
   constructor(device){
@@ -110,12 +127,13 @@ export class MeshCache{
     if(this.recording)this.retire.push(buffer);
     else{this.bytes-=buffer.size;buffer.destroy()}
   }
-  upload(buffer,data,usage=GPUBufferUsage.VERTEX,replace=false){
+  upload(buffer,data,usage=GPUBufferUsage.VERTEX,replace=false,capacity=0){
     const size=Math.ceil(data.byteLength/4)*4;
     if(!buffer||replace||buffer.size<size){
       if(buffer)this.discard(buffer);
-      this.bytes+=size;
-      buffer=this.device.createBuffer({size,usage:usage|GPUBufferUsage.COPY_DST})
+      const allocation=Math.max(capacity,size);
+      this.bytes+=allocation;
+      buffer=this.device.createBuffer({size:allocation,usage:usage|GPUBufferUsage.COPY_DST})
     }
     if(size===data.byteLength)this.device.queue.writeBuffer(buffer,0,data);
     else{
@@ -142,11 +160,15 @@ export class MeshCache{
     return r
   }
   indices(g,r){
-    if(g.index&&(r.ref!==g.index||r.rev!==g.index.version)){
-      const a=g.index.array;
+    if(g.index&&(r.ref!==g.index||r.rev!==g.index.version||r.filled<g.index.count)){
+      // Live tree cells can grow into spare capacity without replacing
+      // the index attribute. Its existing prefix never changes.
+      const prefix=g.userData.treeCapacity;
+      const a=prefix?g.index.array.subarray(0,g.index.count):g.index.array;
+      r.filled=a.length;
       r.ref=g.index;r.rev=g.index.version;
       r.format=a.BYTES_PER_ELEMENT===4?'uint32':'uint16';
-      r.index=this.upload(r.index,a.BYTES_PER_ELEMENT===1?new Uint16Array(a):a,GPUBufferUsage.INDEX,r.frame===this.clock)
+      r.index=this.upload(r.index,a.BYTES_PER_ELEMENT===1?new Uint16Array(a):a,GPUBufferUsage.INDEX,r.frame===this.clock,prefix?g.index.array.byteLength:0)
     }
   }
   mesh(g,depthOnly=false,cut=false){
@@ -159,7 +181,7 @@ export class MeshCache{
       this.indices(g,r);
       return {vertex:shared.vertex,depth:shared.depth,index:r.index,format:r.format}
     }
-    const positions=g.attributes.position;
+    const positions=g.attributes.position,reserve=(g.userData.treeCapacity||0)*4;
     const lean=depthOnly&&!r.vertex&&!positions.isInterleavedBufferAttribute&&
       positions.itemSize===3&&positions.array instanceof Float32Array;
     if(r.checked===this.clock&&(r.vertex||lean&&r.cut===cut))return r;
@@ -172,7 +194,8 @@ export class MeshCache{
     if(lean){
       if(dirty){
         if(r.depth&&cut!==r.cut){this.retire.push(r.depth);r.depth=null}
-        r.depth=this.upload(r.depth,cut?packCutout(g):positions.array,GPUBufferUsage.VERTEX,r.frame===this.clock);
+        const data=cut?packVertices(g,true):reserve?positions.array.subarray(0,positions.count*3):positions.array;
+        r.depth=this.upload(r.depth,data,GPUBufferUsage.VERTEX,r.frame===this.clock,reserve*(cut?20:12));
         r.cut=cut;
         r.attrs=Object.entries(cut?g.attributes:{position:positions}).map(([key,ref])=>({key,ref,rev:revision(ref)}))
       }
@@ -183,7 +206,7 @@ export class MeshCache{
       }
       r.attrs=Object.entries(g.attributes).map(([key,ref])=>({key,ref,rev:revision(ref)}));
       r.heightDelta=g.attributes.heightDelta;
-      r.vertex=this.upload(r.vertex,pack(g),GPUBufferUsage.VERTEX,r.frame===this.clock)
+      r.vertex=this.upload(r.vertex,packVertices(g),GPUBufferUsage.VERTEX,r.frame===this.clock,reserve*44)
     }
     this.indices(g,r);
     return r
@@ -192,11 +215,7 @@ export class MeshCache{
     if(!o.isInstancedMesh)return this.identity;
     const r=this.entry(o),m=o.instanceMatrix,motion=o.geometry?.attributes?.motion,t=motion||o.instanceColor;
     if(r.matrix!==m||r.mv!==m.version||r.tint!==t||r.tv!==t?.version||o.count>r.count){
-      const data=new Float32Array(o.count*20);
-      for(let i=0,j=0;i<o.count;i++,j+=20){
-        for(let k=0;k<16;k++)data[j+k]=m.array[i*16+k];
-        data[j+16]=t?.getX(i)??1;data[j+17]=t?.getY(i)??1;data[j+18]=t?.getZ(i)??1;data[j+19]=motion?.getW(i)??1
-      }
+      const data=packInstances(o);
       r.instances=this.upload(r.instances,data,GPUBufferUsage.VERTEX,r.frame===this.clock);
       r.mv=m.version;r.matrix=m;r.tint=t;r.tv=t?.version;r.count=o.count
     }

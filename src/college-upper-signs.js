@@ -16,16 +16,30 @@ const signs={
   notice:[.216,.279,900,[['Prayer and',.0125,.04],['Reflection Space',.0125,.063],['A quiet corner, open to all.',.0062,.105],
     ['Please turn off your devices.',.0062,.125],['Share it when others come.',.0062,.145],['Study at the tables outside.',.0062,.165]]],
   // One board beside the elevator doors on each floor.
-  up:[.78,.52,540,[['Elevator',.05,.07,.05],['2',.05,.185,.05],['Room 2191',.036,.178,.15],['Quiet study',.024,.231,.15],
-    ['Study rooms A–D',.024,.279,.15],['Prayer and Reflection Space',.024,.327,.15],['1',.05,.437,.05],['You are here',.03,.437,.15]]],
+  up:[.78,.52,540,[['Elevator',.05,.07,.05],['2',.05,.185,.05],['Rooms 2191, 2209, 2250',.03,.178,.15],['Quiet study, study rooms A–D',.024,.231,.15],
+    ['Lake seats, Media Lab',.024,.279,.15],['Prayer and Reflection Space',.024,.327,.15],['1',.05,.437,.05],['You are here',.03,.437,.15]]],
   down:[.78,.52,540,[['Elevator',.05,.07,.05],['2',.05,.185,.05],['You are here',.03,.185,.15],
-    ['1',.05,.3,.05],['Exit',.036,.293,.15],['Check Out and Information',.024,.346,.15],['Open Book Café',.024,.394,.15],['Books, computers, group study',.024,.442,.15]]]
+    ['1',.05,.3,.05],['Exit',.036,.293,.15],['Check Out and Information',.024,.346,.15],['Open Book Café',.024,.394,.15],['Books, computers, group study',.024,.442,.15]]],
+  stairsTo:[.167,.5,560,[['STAIRS',.024,.13],['to 2nd &',.0155,.2],['3rd floor',.0155,.232],['ONLY',.0155,.264]]],
+  // On and above the stair doors downstairs. Photos of 2026 show both on
+  // the east side. 1200A follows the plan.
+  stairDoor:[.25,.18,1000,[['STAIRS',.035,.08,.108],['to 2nd & 3rd floor ONLY',.014,.142]]],
+  '1200A':number('1200A'),'1200B':number('1200B'),
+  // The corridor, the stairs and the Media Lab.
+  room2250:[1.5,.2,330,[['Room 2250',.13,.1]]],
+  '2200A':number('2200A'),'2200B':number('2200B'),'2206':number('2206'),
+  '2203':number('2203'),'2205':number('2205'),'2215':number('2215'),'2217':number('2217'),
+  '2252A':number('2252A'),'2252B':number('2252B'),'2256':number('2256'),'2257':number('2257'),'2258':number('2258'),
+  women:[.62,.16,330,[['WOMEN',.1,.08]]],men:[.42,.16,330,[['MEN',.1,.08]]],
+  help:[1.5,.2,330,[['Media Lab',.12,.1]]],
+  gate:[.54,.28,330,[['Floor 3',.05,.085],['is not open',.032,.155],['in this visit',.032,.21]]],
+  level1:[.32,.32,220,[['1',.19,.16]]],level2:[.32,.32,220,[['2',.19,.16]]]
 };
 export const sheetSize=[1024,1024];
 export const spots={};
 let x=4,y=4,row=0;
 for(const [name,[w,h,k]] of Object.entries(signs)){
-  if(name==='up')continue;
+  if(name==='up'||name==='stairDoor'||name.startsWith('1200'))continue;
   const W=Math.round(w*k),H=Math.round(h*k);
   if(x+W+4>sheetSize[0]){x=4;y+=row+6;row=0}
   spots[name]=[x,y,W,H];x+=W+6;row=Math.max(row,H)
@@ -51,14 +65,19 @@ export function drawSigns(canvas){
   for(const [name,[x,y]] of Object.entries(spots))write(c,name,x,y);
   return canvas
 }
-// The board downstairs is a picture of its own, because the first floor
-// and its light are finished.
+// The board downstairs and the sign on the stair doors are pictures of
+// their own, because the first floor and its light are finished.
 export function drawBoard(canvas,name){
-  const [w,h,k]=signs[name],W=canvas.width=Math.round(w*k),H=canvas.height=Math.round(h*k);
+  const board=name==='directory'?'up':name,[w,h,k]=signs[board],W=canvas.width=Math.round(w*k),H=canvas.height=Math.round(h*k);
   const c=canvas.getContext('2d');
-  c.fillStyle='#24344a';c.fillRect(0,0,W,H);
-  c.fillStyle='#c29a5e';c.fillRect(0,0,.012*k,H);
-  c.fillStyle='#4d5a6c';c.fillRect(.05*k,.122*k,W-.1*k,1.5);c.fillRect(.05*k,.38*k,W-.1*k,1.5);
-  c.fillStyle='#eeece4';write(c,name,0,0);
+  const white=board==='stairDoor';
+  c.fillStyle=board==='up'?'#24344a':white?'#eceae4':'#525a60';c.fillRect(0,0,W,H);
+  if(board==='up'){
+    c.fillStyle='#c29a5e';c.fillRect(0,0,.012*k,H);
+    c.fillStyle='#4d5a6c';c.fillRect(.05*k,.122*k,W-.1*k,1.5);c.fillRect(.05*k,.38*k,W-.1*k,1.5)
+  }
+  c.fillStyle=white?'#1c1d1e':'#eeece4';write(c,board,0,0);
+  // Five steps next to the word.
+  if(white)for(let i=0;i<5;i++)c.fillRect((.024+.013*i)*k,(.1-.013*i)*k,.013*k+1,.005*k),c.fillRect((.024+.013*i)*k,(.1-.013*i)*k,.005*k,.013*k);
   return canvas
 }

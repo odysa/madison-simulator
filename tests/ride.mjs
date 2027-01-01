@@ -21,27 +21,29 @@ function follow(name,x,z,length,each,way=1){
   assert.ok(!more,name+' was not ridden to the end')
 }
 
-// W holds the posted limit, Shift opens the throttle, and the bike stops as a motorcycle does. How
+// W opens the throttle, a stick part of the way up holds the posted limit, and the bike stops as a
+// motorcycle does. How
 // fast it is and how hard it brakes is measured in motorcycle-performance.mjs.
 {
   const [s,p]=rider(-160,409,270);
   assert.equal(p.ride.berth(-160,409,270).name,'University Avenue');
-  hold(p,'KeyW',8);near(s.speed,25*mph,.01,'W');
+  hold(p,'Stick',8);near(s.speed,25*mph,.01,'stick');
   assert.equal(p.ride.values.limit,25);
-  // Run on foot stays switched on, but it never takes the motorcycle past the limit.
-  p.keys.add('KeyW');for(let i=0;i<120;i++)p.tick(1/60,true);
-  p.keys.clear();near(s.speed,25*mph,.01,'W with Run switched on');
-  hold(p,'KeyW ShiftLeft',4);const top=s.speed;assert.ok(top>60*mph,'only '+top/mph+' mph with Shift');
-  // Without Shift it rolls off to the limit again, and does not overdo it.
-  let least=99;hold(p,'KeyW',9,()=>{least=Math.min(least,s.speed)});near(s.speed,25*mph,.01,'W after Shift');assert.ok(least>24.9*mph,'rolls off to '+least/mph);
-  hold(p,'KeyW ShiftLeft',2);
+  // Run on foot stays switched on, but it is not for the motorcycle.
+  for(let i=0;i<120;i++)p.tick(1/60,true);
+  near(s.speed,25*mph,.01,'stick with Run switched on');
+  // No sign holds W back.
+  hold(p,'KeyW',4);const top=s.speed;assert.ok(top>60*mph,'only '+top/mph+' mph with W');
+  // The stick rolls off to the limit again, and does not overdo it.
+  let least=99;hold(p,'Stick',9,()=>{least=Math.min(least,s.speed)});near(s.speed,25*mph,.01,'stick after W');assert.ok(least>24.9*mph,'rolls off to '+least/mph);
+  hold(p,'KeyW',2);
   let x=s.x;const v=s.speed;hold(p,'Space',6);
   assert.equal(s.speed,0);assert.ok(Math.abs(s.x-x)<v*v/2/p.ride.bike.braking+.3*v,'Space brakes in '+Math.abs(s.x-x));
-  hold(p,'KeyW',8);x=s.x;hold(p,'KeyS',3);
+  hold(p,'Stick',8);x=s.x;hold(p,'KeyS',3);
   const far=Math.abs(s.x-x);assert.ok(far>9&&far<15,'S brakes in '+far);
   assert.equal(s.speed,0,'S must stop, not reverse');
   // With no key at all the engine slows it down, in its gear, and it comes to a stand.
-  hold(p,'KeyW',8);hold(p,'',2);assert.ok(s.speed>6&&s.speed<10,'coasts at '+s.speed);
+  hold(p,'Stick',8);hold(p,'',2);assert.ok(s.speed>6&&s.speed<10,'coasts at '+s.speed);
   let gear=9;hold(p,'',18,()=>{assert.ok(p.ride.engine.gear<=gear&&p.ride.brake<.3,'shifts up or brakes');gear=p.ride.engine.gear});assert.equal(s.speed,0);
   // A second press walks back, and D turns the same way as ever.
   hold(p,'',.2);x=s.x;hold(p,'KeyS',2);
@@ -57,13 +59,18 @@ function follow(name,x,z,length,each,way=1){
   const stick=boost=>stop(p=>{p.pad=[0,-1];p.stickBoost=boost;hold(p,'',9)});
   const space=stop(p=>hold(p,'Space',7)),far=stick(true);
   near(far,space,.01,'pulled past the rim');near(stop(p=>hold(p,'KeyS ShiftLeft',7)),space,.01,'Shift and S');
-  // Pushed past it, forward or a little aside, it opens the throttle like Shift. Far aside it does not.
+  // Pushed to its rim it opens the throttle like W. Past it, it may also be a little aside, not far.
   const go=(x,y,keys='')=>{const [s,p]=rider(-160,409,270);p.pad=[x,y];p.stickBoost=!keys;hold(p,keys,3);return s.speed};
-  near(go(0,1),go(0,0,'KeyW ShiftLeft'),.01,'pushed past the rim');near(go(.1,.8),go(0,1),1.5,'a little aside');assert.ok(go(.9,.4)<25*mph,'far aside')
-  assert.ok(stick(false)>far+12,'a light pull brakes gently')
+  near(go(0,1),go(0,0,'KeyW'),.01,'pushed past the rim');near(go(0,1),go(0,0,'KeyW ShiftLeft'),.01,'W and Shift');
+  {const [s,p]=rider(-160,409,270);p.pad=[0,1];hold(p,'',3);near(s.speed,go(0,1),.01,'pushed to the rim')}
+  near(go(.1,.8),go(0,1),1.5,'a little aside');assert.ok(go(.9,.4)<25*mph,'far aside')
+  // At its rim it squeezes the brakes like S. Less than that never asks for all they can do.
+  const rim=stick(false),half=stop(p=>{p.pad=[0,-.45];hold(p,'',14)});
+  near(rim,stop(p=>hold(p,'KeyS',9)),.01,'pulled to the rim');assert.ok(rim>far+2&&rim<far*1.35,`S takes ${rim} m, Space ${far} m`);
+  assert.ok(half>far*1.35,'a light pull brakes gently')
 }
-// A thumb that does not push the stick to its rim still reaches the limit.
-for(const [push,part] of [[.7,1],[.31,.5]]){
+// A thumb that does not push the stick to its rim holds the limit, or less.
+for(const [push,part] of [[.88,1],[.5,1],[.25,.5]]){
   const [s,p]=rider(-160,409,270);p.pad=[0,push];
   hold(p,'',8);near(s.speed,25*mph*part,.01,'stick at '+push)
 }
@@ -74,12 +81,24 @@ for(const [push,part] of [[.7,1],[.31,.5]]){
     assert.ok(lean<=45.001);assert.ok(turnRate(v)<=90&&turnRate(v)>=(Math.abs(v)<1?20*Math.abs(v):v<21?15:3.5))
   }
   const [s,p]=rider(-60,560,180);let most=0,early=0;
-  hold(p,'KeyW',4);
+  hold(p,'Stick',4);
   hold(p,'KeyW KeyD',2,t=>{most=Math.max(most,Math.abs(p.ride.lean));if(t<.6)early=most});
   assert.ok(early<=30.01&&most<=45.01,`leans ${early}, ${most}`);
   // W eases off in a held turn, to get round a street corner. Shift does not.
   near(p.ride.most,45,.01,'lean in a held turn');near(p.ride.aim,6.7,.01,'W in a held turn');
-  hold(p,'KeyW ShiftLeft KeyD',.1);assert.equal(p.ride.aim,Infinity,'Shift in a held turn')
+  hold(p,'KeyW ShiftLeft KeyD',.1);assert.equal(p.ride.aim,Infinity,'Shift in a held turn');
+  // Only in town. In a bend at speed the throttle stays open, also when the turn is a long one.
+  const [t,q]=rider(-160,409,270);hold(q,'KeyW',3);assert.ok(t.speed>40*mph);
+  hold(q,'KeyW KeyD',1.5,()=>{assert.equal(q.ride.aim,Infinity,'W in a bend at '+t.speed/mph+' mph')});
+  // A thumb at the rim points aside in a bend, and the throttle stays open. Not in a street corner.
+  for(const [x,y] of [[.5,.866],[.77,.64]]){
+    const [t,q]=rider(-160,409,270);hold(q,'KeyW',3);q.pad=[x,y];
+    hold(q,'',1,()=>{assert.equal(q.ride.aim,Infinity,'the stick in a bend at '+t.speed/mph+' mph')});
+    const [,r]=rider(-160,409,270);hold(r,'Stick',4);r.pad=[x,y];hold(r,'',1);assert.ok(r.ride.aim<=25*mph+.01,'the stick in a street corner')
+  }
+  // Who brakes into a street corner and then opens the throttle gets round it too.
+  const [c,r]=rider(-160,409,270);Object.defineProperty(r.ride,'net',{value:Object.create(net,{outside:{value:()=>0}})});
+  hold(r,'KeyW',2.5);hold(r,'KeyS KeyD',9,()=>c.speed>7);hold(r,'KeyW KeyD',.5);assert.ok(r.ride.aim<7,'W after S in a corner, to '+r.ride.aim)
 }
 // Each one turns on the circle of the real one: held at the lock with no other key, it creeps round on
 // it. The front wheel draws the figure of the makers, the rear wheel stays inside. W gets there too, once
@@ -105,19 +124,19 @@ for(const bike of chosen)for(const [keys,side] of [['KeyD',1],['KeyA',-1],['KeyW
 for(const bike of chosen){
   const [s,p]=rider(-60,560,180,'moto',undefined,bike.id),{lean:[usual,full]}=bike,town=v=>Math.min(full,44+v/2);let most=0,early=0,gain=0,last=0;
   assert.equal(p.ride.bike,bike);near(p.eye,s.foot+bike.eye.y,.001,bike.id+' eyes');
-  hold(p,'KeyW',4,()=>{gain=Math.max(gain,(s.speed-last)*60);last=s.speed});near(gain,4.2,.3,bike.id+' pulls away');
+  hold(p,'Stick',4,()=>{gain=Math.max(gain,(s.speed-last)*60);last=s.speed});near(gain,4.2,.3,bike.id+' pulls away');
   hold(p,'KeyW KeyD',2,t=>{most=Math.max(most,Math.abs(p.ride.lean));if(t<.6)early=most});
   assert.ok(early<=usual+.01&&most<=full+.01&&full>=usual,`${bike.id} leans ${early}, ${most}`);
   near(p.ride.most,town(p.forward),.3,bike.id+' in a held turn');near(p.ride.aim,bike.cornering,.001,bike.id+' in a held turn');
   assert.ok(bike.cornering/(turnRate(bike.cornering,town(bike.cornering))*RAD)<5.47,bike.id+' runs wide in a street corner');
   const [t,q]=rider(-160,409,270,'moto',undefined,bike.id);
-  hold(q,'KeyW ShiftLeft',5);const x=t.x,v=t.speed;assert.ok(v>45*mph,bike.id+' reaches '+v/mph);
+  hold(q,'KeyW',5);const x=t.x,v=t.speed;assert.ok(v>45*mph,bike.id+' reaches '+v/mph);
   hold(q,'Space',8);assert.equal(t.speed,0);assert.ok(Math.abs(t.x-x)<v*v/2/bike.braking+.3*v,bike.id+' brakes in '+Math.abs(t.x-x))
 }
 // With an open throttle into the edge of the street. It scrapes along and loses speed.
 {
   const [s,p]=rider(-160,409,270);
-  hold(p,'KeyW ShiftLeft',6);const before=s.speed;assert.ok(before>60*mph);hold(p,'KeyW ShiftLeft KeyD',3);
+  hold(p,'KeyW',6);const before=s.speed;assert.ok(before>60*mph);hold(p,'KeyW KeyD',3);
   assert.ok(s.speed>5&&s.speed<30*mph,`${s.speed/mph} mph along the edge`)
 }
 // The limit follows the street that is ridden, not the ones that cross it. Hawthorne Court joins
@@ -145,7 +164,7 @@ for(const bike of chosen){
   for(let t=0;t<60&&steer(p,line,run,1/60);t+=1/60)shown.add(p.ride.limit);
   assert.equal(run.i,line.length-1);assert.deepEqual([...shown],[20])
 }
-// Every place where a limit drops along a street. W alone never carries more than a trace over it.
+// Every place where a limit drops along a street. The stick never carries more than a trace over it.
 {
   let drops=0;const r=random(5);
   for(const s of net.pieces)for(const end of [0,1]){
@@ -157,7 +176,7 @@ for(const bike of chosen){
     const back=Math.min(s.length-1,60),f=end?s.length-back:back,off=(s.way?0:s.half/2)*way;
     const [st,p]=rider(s.a+s.u*f-s.v*off,s.b+s.v*f+s.u*off,Math.atan2(s.u*way,-s.v*way)/RAD);
     p.forward=net.cruise(net.find(st.x,st.z,st.yaw,st.foot),st.x,st.z,st.yaw);
-    hold(p,'KeyW',6,()=>{assert.ok(st.speed<=(p.ride.limit+1.5)*mph,`${(st.speed/mph).toFixed(1)} mph past ${p.ride.limit} on ${s.name}`)})
+    hold(p,'Stick',6,()=>{assert.ok(st.speed<=(p.ride.limit+1.5)*mph,`${(st.speed/mph).toFixed(1)} mph past ${p.ride.limit} on ${s.name}`)})
   }
   assert.ok(drops>5,'only '+drops+' places')
 }
@@ -185,8 +204,8 @@ for(const bike of chosen){
 }
 // Along a kerb it still turns away from it.
 {
-  const [s,p]=rider(-2060.7,265.5,270,'moto',undefined,'tourer');hold(p,'KeyW',.55);hold(p,'KeyW KeyD',.27);hold(p,'KeyW',3.58);
-  const was=s.yaw;assert.ok(p.forward>4&&p.forward<8,'along the kerb at '+p.forward);hold(p,'KeyW KeyA',1);
+  const [s,p]=rider(-2060.7,265.5,270,'moto',undefined,'tourer');hold(p,'Stick',.55);hold(p,'Stick KeyD',.27);hold(p,'Stick',3.58);
+  const was=s.yaw;assert.ok(p.forward>4&&p.forward<8,'along the kerb at '+p.forward);hold(p,'Stick KeyA',1);
   assert.ok(wrap((was-s.yaw)*RAD)/RAD>20,'the kerb holds on to it')
 }
 // Round in a corner of the kerb without room either way, and with a thumb that is not quite level.
@@ -197,7 +216,7 @@ for(const [x,z,yaw,id,pad] of [[-2352.8,423.42,170.9,'sport',[1,0]],[-2949.07,33
   assert.ok(turned>=180&&flips<7,`${id} at ${x}, ${z}: ${turned.toFixed()} degrees in ${t.toFixed(1)} s, back and forth ${flips} times`)
 }
 // With the nose against the kerb and the throttle held, steering is enough to get away.
-for(const [x,z,yaw,id,keys] of [[-3472.87,183.5,271.67,'racer','KeyW'],[-3472.87,183.5,271.67,'racer','KeyW ShiftLeft'],[68.45,949.56,3.5,'tourer','KeyW']]){
+for(const [x,z,yaw,id,keys] of [[-3472.87,183.5,271.67,'racer','Stick'],[-3472.87,183.5,271.67,'racer','KeyW'],[-3472.87,183.5,271.67,'racer','KeyW ShiftLeft'],[68.45,949.56,3.5,'tourer','Stick'],[68.45,949.56,3.5,'tourer','KeyW']]){
   const [s,p]=rider(x,z,yaw,'moto',undefined,id);Object.assign(s,{x,z,yaw});hold(p,keys,3);assert.ok(p.speed<.3&&Math.hypot(s.x-x,s.z-z)<1,'not at the kerb');
   hold(p,keys+' KeyD',12,()=>Math.hypot(s.x-x,s.z-z)<4);assert.ok(Math.hypot(s.x-x,s.z-z)>=4,`the ${id} stays at the kerb at ${x}, ${z}`)
 }
@@ -219,18 +238,18 @@ for(const look of [0,180]){
 }
 // Up North Lake Street and right at the corner. State Street is closed, so the motorcycle stays on
 // Lake Street. A rider who keeps steering toward it reads why, one who rides on does not.
-for(const keys of ['KeyW','KeyW KeyD','KeyW ShiftLeft KeyD']){
+for(const keys of ['Stick','KeyW','Stick KeyD','KeyW KeyD','KeyW ShiftLeft KeyD']){
   const [s,p]=rider(216,262,3);
-  hold(p,'KeyW',20,()=>s.z>240);notes.length=0;
-  hold(p,keys,3);
+  hold(p,'Stick',20,()=>s.z>240);notes.length=0;
+  hold(p,keys,4);
   assert.equal(p.ride.street.name,'North Lake Street');assert.ok(s.z<225,'stuck at the corner');
-  assert.deepEqual(notes,keys==='KeyW'?[]:['The motorcycle stays on public streets'],keys)
+  assert.deepEqual(notes,!keys.includes('KeyD')?[]:['The motorcycle stays on public streets'],keys)
 }
 // Highland Avenue is open below the hospital's skywalk. Streets have dead ends. The motorcycle stops
 // there at any speed. Its rider reads why, turns round, back and forth if the
 // street is narrow, and rides away.
 {
-  const speeds=['KeyW','KeyW ShiftLeft'];
+  const speeds=['Stick','KeyW'];
   const leave=(p,text)=>{
     const s=p.state;let angle=0,last=s.yaw;
     hold(p,'KeyD',30,()=>{angle+=wrap((s.yaw-last)*RAD)/RAD;last=s.yaw;return angle<180});
@@ -257,8 +276,8 @@ for(const keys of ['KeyW','KeyW KeyD','KeyW ShiftLeft KeyD']){
       let jolt=0,v=0;notes.length=0;
       hold(p,keys,9,()=>{jolt=Math.max(jolt,v-s.speed);v=s.speed});
       assert.equal(s.speed,0,text+' does not stop');assert.equal(notes.length,1,text+': '+notes);
-      // W knows where a street ends, not that a wall stands across it a little earlier.
-      if(keys==='KeyW')assert.ok(jolt<2.5,text+' does not roll to a stop');
+      // A calm rider knows where a street ends, not that a wall stands across it a little earlier.
+      if(keys==='Stick')assert.ok(jolt<2.5,text+' does not roll to a stop');
       leave(p,text);ends++
     }
   }

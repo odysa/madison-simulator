@@ -1,3 +1,5 @@
+import {nativeKernels} from './walk-bridge.js';
+import {pedestrianBatch} from './traffic-kernel.js';
 import {clamp} from './geo.js';
 import {signalPhase,signalTime} from './road-controls.js';
 import {trafficLanes} from './life-traffic-lanes.js';
@@ -96,7 +98,7 @@ export function yieldGap(v,p,horizon=42,spare=0){
   return a*b<=0||Math.min(Math.abs(a),Math.abs(b))<margin?gap-p.radius-1.28:Infinity
 }
 
-function drive(v,dt,time,people){
+function drive(v,dt,time,people,batch){
   const {lane,bus,s,half,speed}=v;
   const decel=bus?2.14:3.12,accel=bus?1.13:1.93;
   let gap=v.blocked,reason='crossing',nearest;
@@ -134,7 +136,12 @@ function drive(v,dt,time,people){
   // The player's own car or motorcycle: metres to its path, to the vehicle itself once it is
   // straight ahead, and to everything else.
   let close=Infinity,contact=Infinity,room=gap,mine=Infinity;
-  for(const p of people){
+  const pedestrian=batch?.gap(v);
+  if(pedestrian!==undefined){
+    room=Math.min(room,pedestrian);
+    if(pedestrian<gap){gap=pedestrian;reason='yield'}
+  }
+  for(const p of pedestrian===undefined?people:batch.rest){
     // A driver changing lanes has seen the car it goes around, and the ones
     // in the new lane already keep their distance from it.
     if(p.car&&(p.car===v||v.around?.cars.includes(p.car)||p.car.lane===lane))continue;
@@ -230,7 +237,7 @@ export class TrafficFlow{
       return false
     })
   }
-  step(time,dt,people=[]){
+  step(time,dt,people=[],kernels=nativeKernels()){
     this.refill(time);
     const count=Math.ceil(dt/.05);
     for(let i=0;i<count;i++){
@@ -239,7 +246,8 @@ export class TrafficFlow{
       const clock=time-dt*(1-(i+1)/count);
       this.changes.update(clock,dt/count,people);
       const users=people.concat(this.changes.between());
-      for(const v of this.units)drive(v,dt/count,clock,users)
+      const batch=pedestrianBatch(kernels,users,this.units.length);
+      for(const v of this.units)drive(v,dt/count,clock,users,batch)
     }
   }
 }

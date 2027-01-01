@@ -11,6 +11,8 @@ import {webp} from './game-assets.js';
 import {loadSheets} from './texture-loader.js';
 import {BEAMS,climateUniforms,climateField,climateSky} from './climate-shader.js';
 import {BAKED_SUN} from './climate.js';
+import {welcomeFountain} from './alumni-park-site.js';
+import {alumniPoolShader} from './hagenah-water.js';
 
 export async function getImage(path,compact=false){
   return webp((compact?'art/compact/':'art/')+path+'.webp')
@@ -59,6 +61,7 @@ ${readBlocker}
 uniform vec3 sun;
 uniform float texel;
 uniform float time;
+uniform float fountainTime;
 uniform float shadeOn;
 uniform float haze;
 uniform float highQuality;
@@ -83,17 +86,20 @@ vec3 clearSky(vec3 ray){
   vec3 a=textureLod(skyDome,vec2(u+drift,v),.02).rgb;
   float vivid=1.-smoothstep(.54,.89,a.r);
   a*=mix(vec3(1.,1.013,1.),vec3(.879,1.014,1.058),vivid);
+  // Align baked sky dome clear-day zenith and sunset warmth with the
+  // physical atmospheric scattering model in native-sky.js.
+  a=mix(a,a*vec3(1.16,1.22,1.14)+vec3(.035,.055,.065),(1.-late)*vivid*.5);
   if(late>.01){
     float horizon=1.-smoothstep(.0,.36,ray.y);
     float side=sat(dot(ray,sun));
     float disc=smoothstep(.999947,.999993,side);
-    a*=mix(vec3(.96,.995,1.026),vec3(1.21,1.001,.817),horizon*(.49+.51*side));
-    a=mix(a,vec3(1.,.936,.781),.164*pow(side,15.));
+    a*=mix(vec3(.88,.76,.74),vec3(1.16,.88,.68),horizon*(.49+.51*side));
+    a=mix(a,vec3(1.,.88,.72),.2*pow(side,15.));
     a+=vec3(.64,.49,.33)*disc
       +vec3(.138,.097,.044)*pow(side,487.);
-    a=mix(a,vec3(.974,.814,.663),horizon*.213);
+    a=mix(a,vec3(.96,.76,.60),horizon*.32);
   }
-  a=mix(a,mix(vec3(.812,.864,.916),vec3(.991,.821,.659),late),.327*(1.-smoothstep(.0,.14,v)));
+  a=mix(a,mix(vec3(.812,.864,.916),vec3(.96,.77,.62),late),.327*(1.-smoothstep(.0,.14,v)));
   return a;
 }
 vec3 skybox(vec3 ray){return climateSkyAt(climate.x>=.85||climate.y>=1.?vec3(0.):clearSky(ray),ray);}
@@ -213,9 +219,14 @@ const objFrag=common+physicallyBased+closeSurface+relief+`
 varying vec3 vP,vN,vColor;
 varying vec2 vUv;
 varying float vTile;
+${alumniPoolShader}
 void main(){
   float id=floor(vTile+.5);
   vec3 n=normalize(vN),base=vColor;
+  if(id==${welcomeFountain.tile}.){
+    gl_FragColor=vec4(fogged(alumniFountainPool(normalize(VIEW_EYE-vP),n),vP),1.);
+    return;
+  }
   float glossy=0.;
   float roughLayer=-1.,strength=.864,gloss=.454;
   vec2 matUV=vUv;
@@ -342,7 +353,7 @@ export class Light {
       rayReflection:{value:null},rayViewport:{value:new T.Vector4(0,0,0,0)},
       rayAtlas:{value:null},rayMoving:{value:new T.Vector2()},rayHeader:{value:new T.Vector4(0,0,0,0)},
       skyField:field,probeRect:rect,microContrast:{value:1},
-      palette:{value:palette},closeTex:{value:options.closeTex},reliefMap:{value:options.reliefMap},skyDome:{value:options.skies},sun:{value:this.sun},time:{value:0},sunVP:{value:new T.Matrix4()},
+      palette:{value:palette},closeTex:{value:options.closeTex},reliefMap:{value:options.reliefMap},skyDome:{value:options.skies},sun:{value:this.sun},time:{value:0},fountainTime:{value:0},sunVP:{value:new T.Matrix4()},
       shadows:{value:null},blockers:{value:null},texel:{value:0},shadeOn:{value:1},haze:{value:.00114},highQuality:{value:1},
       skyTurn:{value:new T.Vector2()},climate:{value:new T.Vector4(0,0,0,0)},foliageYear:{value:new T.Vector4(0,0,0,0)},
       keyLight:{value:new T.Vector4(0,0,0,0)},dusk:{value:new T.Vector4(0,1,0,0)},

@@ -2,6 +2,7 @@ import {frameWGSL,shadowWGSL} from './native-shader.js';
 import {skyWGSL} from './native-sky.js';
 import {vertexBuffers} from './native-mesh.js';
 import {gaugesWGSL} from './native-motorcycle-dash.js';
+import {models,liveryWGSL} from './native-livery.js';
 
 // The seat lives in camera space. Only light queries and reflected rays
 // follow the player's world heading. Colours enter the shared HDR image
@@ -125,26 +126,7 @@ fn rearward(r:vec3f,at:vec3f,uv:vec2f,sh:f32)->vec3f{
   let edge=1.-.35*smoothstep(.43,.50,max(q.x,q.y));
   return mix(c,vec3f(.49,.58,.67)*(1.-.9*frame.climate.w),.06)*edge*edge;
 }
-`+gaugesWGSL+`
-fn enamel(base:vec3f,p:vec3f)->vec3f{
-  let x=abs(p.x);
-  let model=moto.dials.z;
-  if(model==0.&&x>.045&&p.z>-.22&&p.z<.16&&p.y>.69&&base.g>.3){
-    let h=p.y+.225*p.z;
-    let e=max(.0002,fwidth(h));
-    let stripe=smoothstep(.793-e,.793+e,h)*(1.-smoothstep(.8075-e,.8075+e,h));
-    let band=mix(vec3f(.055,.053,.058),vec3f(.96,.63,.13),stripe);
-    return mix(base,band,smoothstep(.784-e,.784+e,h)*(1.-smoothstep(.8225-e,.8225+e,h)));
-  }
-  if(model==1.&&base.r<.12&&p.y>.94&&x<.25){
-    let h=p.xy/.0062;
-    let c=vec2f(h.x+fract(floor(h.y)*.5),h.y);
-    let w=max(fwidth(h.x),fwidth(h.y));
-    let hole=1.-smoothstep(.26-w*.6,.30+w*.6,length(fract(c)-.5));
-    return base*mix(1.7,mix(2.,.25,hole),1.-smoothstep(.35,.8,w));
-  }
-  return base;
-}
+`+gaugesWGSL+liveryWGSL+`
 fn polished(r:vec3f,sh:f32,rough:f32)->vec3f{
   let noise=grain(r.xz*.08+.05*r.y);
   let t=r.y+.051*(noise.r-.5);
@@ -171,6 +153,8 @@ fn polished(r:vec3f,sh:f32,rough:f32)->vec3f{
   let shine=polished(r,sh,.45);
   let silver=mix(shine,vec3f(dot(shine,vec3f(.3,.59,.11))),.72);
   let base=select(vec3f(.1,.1,.106),i.tint,front);
+  let dx=dpdx(i.local);
+  let dy=dpdy(i.local);
   let day=daylight(N,sh);
   var c=base*day;
   if(id<0){
@@ -185,7 +169,7 @@ fn polished(r:vec3f,sh:f32,rough:f32)->vec3f{
     c=gauge(face,vec2f(i.uv.x,1.-i.uv.y)*moto.panel.xy)*(.94-.12*frame.climate.w);
     c+=shine*(.03+.22*fres)+glare*.10*pow(sun,40.);
   }else if(id==1){
-    c=mix(enamel(base,i.local)*day,shine,.07+.50*fres)+glare*(.62*pow(sun,170.)+.06*pow(sun,22.));
+    c=mix(livery(i32(moto.dials.z),base,i.local,dx,dy)*day,shine,.07+.50*fres)+glare*(.62*pow(sun,170.)+.06*pow(sun,22.));
   }else{
     if(id==21||id==5){
       c=mix(c,base*(.05+silver*1.08),select(.70,.92,id==21));
@@ -238,7 +222,6 @@ fn polished(r:vec3f,sh:f32,rough:f32)->vec3f{
 }
 `;
 
-const models=['sport','tourer','vfour','racer','cruiser'];
 const blend={color:{srcFactor:'src-alpha',dstFactor:'one-minus-src-alpha'},alpha:{srcFactor:'zero',dstFactor:'one'}};
 const depth=view=>({view,depthLoadOp:'clear',depthClearValue:1,depthStoreOp:'discard'});
 

@@ -1,9 +1,11 @@
+import {nativeKernels} from './walk-bridge.js';
 import {BEAMS} from './climate-shader.js';
 import {RAD,clamp,inPolygon} from './geo.js';
 import {HEAD} from './road-lamps.js';
 import {lampTexture,paintLamps} from './lamp-field.js';
 import {NightGlow} from './night-glow.js';
 import {litLenses} from './signals.js';
+import {alumniParkSpots,alumniPoleLights} from './alumni-park-site.js';
 
 const STRIDE=9,GLOW_RANGE=230,SIGNAL_RANGE=170,BEAM_RANGE=95;
 const WARM=[1,.76,.47],WHITE=[1,.94,.82],TAIL=[1,.1,.05];
@@ -59,6 +61,12 @@ export function lampHeads(tiles){
   }
   return heads
 }
+export function campusHeads(tiles,world){
+  return [...lampHeads(tiles),...stageSpots(world),...alumniPoleLights(world)]
+}
+export function campusField(heads,world){
+  return [...heads,...windowSpill(world),...alumniParkSpots(world)]
+}
 export class NightLights{
   constructor(scene,world,light,life,cars){
     Object.assign(this,{world,life,cars,u:light.u});
@@ -66,8 +74,8 @@ export class NightLights{
     this.x=this.z=Infinity;this.still=[];this.signals=[]
   }
   begin(){
-    this.heads=[...lampHeads(this.life.street.tiles),...stageSpots(this.world)];
-    const field=paintLamps([...this.heads,...windowSpill(this.world)],this.world.bounds,(x,z)=>this.world.altitude(x,z));
+    this.heads=campusHeads(this.life.street.tiles,this.world);
+    const field=paintLamps(campusField(this.heads,this.world),this.world.bounds,(x,z)=>this.world.altitude(x,z),nativeKernels('lamps'));
     this.u.lampMap.value=lampTexture(field);this.u.lampRect.value.set(...field.rect)
   }
   gather(x,z){

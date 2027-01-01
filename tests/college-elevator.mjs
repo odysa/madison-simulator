@@ -3,11 +3,11 @@
 import assert from 'node:assert/strict';
 import {launch} from './screen.mjs';
 import {atChair} from './indoor-seats.mjs';
-const {MOBILE,WIDTH,HEIGHT,TAG}=process.env,phone=MOBILE==='1',tag=TAG||'elevator-';
+const {MOBILE,WIDTH,HEIGHT,TAG,RENDERER='webgl2'}=process.env,phone=MOBILE==='1',tag=TAG||'elevator-';
 const url=new URL(process.env.URL||'http://127.0.0.1:5174/');
 for(const [k,v] of [['inside','college'],['quality','performance'],['rt','off'],['light','morning']])url.searchParams.set(k,v);
 process.env.URL=url.href;
-const {browser,page,errors,key,shot}=await launch(Number(WIDTH)||(phone?390:1190),Number(HEIGHT)||(phone?844:720),phone);
+const {browser,page,errors,key,shot}=await launch(Number(WIDTH)||(phone?390:1190),Number(HEIGHT)||(phone?844:720),phone,RENDERER);
 const wait=(fn,arg)=>page.waitForFunction(fn,arg,{timeout:60000});
 const hit=q=>phone?page.locator(q).first().tap():page.locator(q).first().click();
 const ride=()=>phone?hit('#door'):key('Enter');
@@ -18,7 +18,7 @@ const state=()=>page.evaluate(()=>{
   indoors.update();g.render(.01,{force:true});
   return {up:s.foot===r?.upper,down:s.foot===r?.floor,eye:p.eye-s.foot,area:document.querySelector('#area').textContent,
     door:document.querySelector('#door').textContent,here:tour.view(),clear:!!r&&!r.blocked(s.x,s.z,.3,s.foot),
-    calls:g.renderer.info.render.calls,tris:g.renderer.info.render.triangles,error:g.renderer.getContext().getError()}
+    calls:g.renderer.info.render.calls,tris:g.renderer.info.render.triangles,error:(g.renderer.getContext?.().getError()??0)}
 });
 // Walk to the doors the way a visitor would, by holding a key.
 async function toDoors(i){

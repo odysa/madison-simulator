@@ -4,7 +4,6 @@ import {terrain} from '../../src/henry.js';
 import {specialTile} from './bridge.mjs';
 import {sameTerrain,levels,places,identical,check} from './verify.mjs';
 import {WalkField} from '../../src/walk-surface.js';
-import {WalkField as Adapted} from './dist/walk-surface.mjs';
 
 export function coverage(w,kit){
   const [west,north,east,south]=w.bounds;
@@ -32,7 +31,7 @@ export function coverage(w,kit){
     }
   }
   const a=new WalkField();
-  const checks=names.map(key=>({key,walk:new Adapted(),method:kit[key].paint}));
+  const checks=names.map(key=>({key,walk:new WalkField(),method:kit[key].paint}));
   for(const {x,z} of places){
     const X=Math.round(x/8)*8,Z=Math.round(z/8)*8;
     const steps=[X];

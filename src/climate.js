@@ -3,7 +3,7 @@ import {madisonDate,madisonParts,sunAt,sunTimes,later} from './madison-time.js';
 import {SEASONS,seasonOf,snowCover} from './seasons.js';
 
 export const ENABLE_SEASON_WEATHER=false;
-export const DEFAULT_CLIMATE={season:'fall',weather:'clear',time:'morning'};
+export const DEFAULT_CLIMATE={season:'fall',weather:'clear',time:'auto'};
 export const WEATHERS={
   clear:{label:'Clear',cloud:0,fog:0,wet:0,wind:1},
   cloudy:{label:'Cloudy',cloud:.92,fog:.0002,wet:0,wind:.91},
@@ -31,6 +31,13 @@ const BURIED=.4;
 
 const step=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t)};
 export const choice=(options,value,fallback)=>value==='auto'||Object.hasOwn(options,value)?value:fallback;
+export function savedTimeChoice(stored={}){
+  // Saves from when morning was the default wrote time:'morning' on any persist.
+  // Migrate unmarked morning saves to live Madison time unless explicitly chosen.
+  const raw=stored?.time??(stored?.afternoon===true?'afternoon':undefined);
+  if(raw==='morning'&&stored?.timePicked!==true)return DEFAULT_CLIMATE.time;
+  return choice(TIMES,raw,DEFAULT_CLIMATE.time);
+}
 
 function moment(time,season,now){
   if(time==='auto'&&season==='auto')return now;

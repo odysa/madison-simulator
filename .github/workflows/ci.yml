@@ -102,7 +102,7 @@ jobs:
           done
 
       - name: Use Chrome on the runner or the pinned Playwright Chromium
-        if: env.BROWSER_TESTS || matrix.portable
+        if: env.BROWSER_TESTS || matrix.portable || strategy.job-index == 0
         run: |
           if ! chrome=$(command -v google-chrome); then
             npx playwright install --no-shell chromium
@@ -111,6 +111,15 @@ jobs:
           test -x "$chrome"
           echo "CHROME=$chrome" >> "$GITHUB_ENV"
           echo "CHROME_PATH=$chrome" >> "$GITHUB_ENV"
+
+      - name: Check module boundaries, contracts and the Pages build
+        if: strategy.job-index == 0
+        run: |
+          npm run check:imports
+          npm run check:contracts
+          npm run build:pages
+          npm run report:pages
+          node tests/pages-build.mjs
 
       - name: Verify standalone portable package
         if: matrix.portable

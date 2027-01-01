@@ -1,5 +1,10 @@
 // Only these spellings may be shared or restored from a bookmark.
 // An invalid or ambiguous request follows normal device selection.
+/**
+ * @param {URL} url
+ * @param {(url: URL) => void} replace
+ * @returns {'webgpu'|'webgl2'|null}
+ */
 export function rendererOption(url,replace){
   const values=url.searchParams.getAll('renderer');
   if(!values.length)return null;

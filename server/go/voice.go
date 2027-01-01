@@ -167,11 +167,32 @@ func (w *world) handleVoice(p *player, data []byte, now time.Time) bool {
 	binary.LittleEndian.PutUint32(out[0:4], uint32(p.id))
 	copy(out[4:], data)
 
+	// When in a team, always deliver voice to all teammates regardless of distance
+	// or interior/floor. Default voiceScope ("team") keeps voice strictly private
+	// to the team; only "all" also broadcasts to nearby non-teammates within 35 m.
+	if p.team != nil {
+		for _, q := range p.team.members {
+			if q == p || !q.voiceEnabled || q.seq == 0 {
+				continue
+			}
+			if !q.allowSpeaker(p.id, 0, now) {
+				continue
+			}
+			q.queueVoice(out)
+		}
+		if p.voiceScope != "all" {
+			return true
+		}
+	}
+
 	c := p.voiceCell
 	for x := c.x - 1; x <= c.x+1; x++ {
 		for z := c.z - 1; z <= c.z+1; z++ {
 			for _, q := range w.voiceGrid[cell{x, z, c.interior}] {
 				if q == p || !q.voiceEnabled || q.seq == 0 {
+					continue
+				}
+				if p.team != nil && q.team == p.team {
 					continue
 				}
 				dy := p.y - q.y

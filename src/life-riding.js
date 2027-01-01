@@ -1,11 +1,38 @@
 import {clamp,PI,mix} from './geo.js';
 
+// The optional builder is only passed by the campus lanePoint caller.
+// Do not replace custom courses or callbacks. Bound the number of
+// scratch samples. The course owns its data after construction.
+const failed=new WeakSet();
+function buildCourse(wasm,route,rider,n,step){
+  if(!wasm?.riding_path||failed.has(wasm)||!rider.ride||!(rider.lane>0))return;
+  const {line,length,shore}=route;
+  if(n<3||n>16384||!Number.isSafeInteger(n)||line.length<2||line.length>8192)return;
+  try{
+    const input=wasm.riding_line(line.length);
+    const data=new Float64Array(wasm.memory.buffer,input,line.length*3);
+    let k=0;
+    for(const p of line){data[k++]=p.x;data[k++]=p.z;data[k++]=p.s}
+    const out=wasm.riding_path(n,step,length,rider.lane,rider.speed,!!shore);
+    const rows=new Float64Array(wasm.memory.buffer,out,n*10);
+    const path=[];
+    for(let i=0;i<rows.length;i+=10)path.push({
+      x:rows[i],z:rows[i+1],s:rows[i+2],span:rows[i+3],dx:rows[i+4],dz:rows[i+5],
+      curve:rows[i+6],speed:rows[i+7],time:rows[i+8],dt:rows[i+9]
+    });
+    const last=path[n-1];
+    return {path,step,length:last.s+last.span,duration:last.time+last.dt}
+  }catch{failed.add(wasm)}
+}
+
 // Reparameterize the two bike lanes in metres. The inner and outer lanes
 // differ in length at corners, and a rider has to slow before a turnaround.
 export class RidingCourse{
-  constructor(route,rider,point){
+  constructor(route,rider,point,wasm){
     const period=2*(route.length+PI*rider.lane);
     const n=Math.ceil(period/.518),step=period/n;
+    const course=buildCourse(wasm,route,rider,n,step);
+    if(course){Object.assign(this,course);return}
     const raw=Array.from({length:n},(_,i)=>point(route,rider,i*step));
     const path=this.path=[];
     for(let i=0;i<n;i++){

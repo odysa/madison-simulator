@@ -55,6 +55,14 @@ export class FriendRoom{
     this.carsSupported=false;this.cars={};
     this.localAudioTrack=null;
     this.onAudioTrack=null;
+    this.teamSupported=typeof RTCPeerConnection==='function';
+    this.teamId='';
+    this.teamMembers=new Set();
+    this.voiceScope='team';
+    this.remoteVoiceScopes=new Map();
+    this.pendingTeamOut=new Map();
+    this.pendingTeamIn=new Map();
+    this.onTeamEvent=null;
     this.onHide=()=>this.leave(true);
     // A hidden tab asks for news every 7 s. Catch up on the way back.
     this.onShow=()=>{if(!document.hidden)this.schedule(0)}
@@ -162,16 +170,223 @@ export class FriendRoom{
   // Use the latest reported position, not the delayed avatar interpolation.
   // Stationary direct peers send a heartbeat every 950 ms. Fail closed on
   // missed updates, reconnects and unlocated peers, keeping pose links alive.
+  // Teammates always receive audio regardless of distance or interior; when in
+  // a team with default "team" scope, non-teammates never receive audio on the wire.
   routeVoice(input,now=performance.now()){
     const {state,interior}=input||{};
     const local=state&&this.status==='live'&&this.localAudioTrack?
       {x:state.x,z:state.z,y:state.foot??0,interior}:null;
+    const inTeam=this.teamMembers.size>=2;
     for(const [id,link] of this.connections){
       const peer=this.peers.get(id);
-      const last=peer?.motion.samples.at(-1);
-      const track=local&&last&&now-peer.voiceAt<2200&&voiceMix(local,last).audible?
-        this.localAudioTrack:null;
+      let send=false;
+      if(local){
+        if(inTeam&&this.teamMembers.has(id)){
+          send=true
+        }else if(!inTeam||this.voiceScope==='all'){
+          const last=peer?.motion.samples.at(-1);
+          send=!!(last&&now-peer.voiceAt<2200&&voiceMix(local,last).audible)
+        }
+      }
+      const track=send?this.localAudioTrack:null;
       if(link.localTrack!==track)link.setAudioTrack(track)
+    }
+  }
+  selfDisplayName(){
+    return this.profile?.name||identities[this.seat]?.name||'Friend'
+  }
+  memberList(){
+    if(this.teamMembers.size<2)return [];
+    const out=[];
+    for(const id of this.teamMembers){
+      const name=id===this.id?this.selfDisplayName():(this.peers.get(id)?.name||'Friend');
+      out.push({id,name})
+    }
+    return out
+  }
+  emitTeamState(){
+    this.onTeamEvent?.({
+      teamEvent:'state',
+      teamId:this.teamMembers.size>=2?this.teamId:'',
+      scope:this.voiceScope,
+      members:this.memberList()
+    })
+  }
+  pruneTeamInvites(now=performance.now()){
+    for(const [id,inv] of this.pendingTeamOut){
+      if(now>=inv.expires){
+        this.pendingTeamOut.delete(id);
+        this.onTeamEvent?.({teamEvent:'inviteResult',target:id,status:'expired'})
+      }
+    }
+    for(const [id,inv] of this.pendingTeamIn){
+      if(now>=inv.expires)this.pendingTeamIn.delete(id)
+    }
+  }
+  flushPeerTeam(id){
+    const link=this.connections.get(id);
+    if(!link?.open)return;
+    const now=performance.now();
+    this.pruneTeamInvites(now);
+    const out=this.pendingTeamOut.get(id);
+    if(out&&!out.sent&&now<out.expires){
+      if(link.sendTeam({team:'inv',n:this.selfDisplayName()}))out.sent=true
+    }
+    if(this.teamMembers.size>=2&&this.teamMembers.has(id)){
+      link.sendTeam({team:'sync',t:this.teamId,m:[...this.teamMembers],s:this.voiceScope})
+    }else if(this.teamMembers.size>=2){
+      link.sendTeam({team:'scope',s:this.voiceScope})
+    }
+  }
+  sendTeamInvite(targetId){
+    const id=String(targetId);
+    if(this.closed||!this.teamSupported||!id||id===this.id||!this.peers.has(id))return false;
+    const now=performance.now();
+    this.pruneTeamInvites(now);
+    if(this.teamMembers.size>=2&&this.teamMembers.has(id)){
+      this.onTeamEvent?.({teamEvent:'inviteResult',target:id,status:'accepted'});
+      return true
+    }
+    if(this.pendingTeamOut.has(id)){
+      this.onTeamEvent?.({teamEvent:'inviteResult',target:id,status:'busy'});
+      return false
+    }
+    this.enableDirect();
+    const inv={expires:now+20000,sent:false};
+    this.pendingTeamOut.set(id,inv);
+    const link=this.connections.get(id);
+    if(link?.open&&link.sendTeam({team:'inv',n:this.selfDisplayName()}))inv.sent=true;
+    this.onTeamEvent?.({teamEvent:'inviteResult',target:id,status:'sent'});
+    return true
+  }
+  respondTeamInvite(fromId,accept){
+    const id=String(fromId);
+    const now=performance.now();
+    this.pruneTeamInvites(now);
+    const inv=this.pendingTeamIn.get(id);
+    if(!inv||now>=inv.expires){
+      this.pendingTeamIn.delete(id);
+      this.onTeamEvent?.({teamEvent:'inviteResult',target:id,status:'expired'});
+      return false
+    }
+    this.pendingTeamIn.delete(id);
+    const link=this.connections.get(id);
+    if(!accept){
+      link?.sendTeam({team:'dec'});
+      return true
+    }
+    if(!this.peers.has(id)){
+      this.onTeamEvent?.({teamEvent:'inviteResult',target:id,status:'offline'});
+      return false
+    }
+    const wasInTeam=this.teamMembers.size>=2;
+    if(!this.teamId)this.teamId=[this.id,id].sort().join(':');
+    this.teamMembers.add(this.id);
+    this.teamMembers.add(id);
+    if(!wasInTeam)this.voiceScope='team';
+    const members=[...this.teamMembers];
+    link?.sendTeam({team:'acc',t:this.teamId,m:members,s:this.voiceScope});
+    for(const [peerId,peerLink] of this.connections){
+      if(peerId===id)continue;
+      if(this.teamMembers.has(peerId))peerLink.sendTeam({team:'sync',t:this.teamId,m:members,s:this.voiceScope});
+      else peerLink.sendTeam({team:'scope',s:this.voiceScope})
+    }
+    this.emitTeamState();
+    this.routeVoice(this.read());
+    return true
+  }
+  leaveTeam(){
+    if(this.teamMembers.size<2)return false;
+    for(const [peerId,link] of this.connections){
+      if(this.teamMembers.has(peerId))link.sendTeam({team:'leave'});
+      else link.sendTeam({team:'scope',s:'all'})
+    }
+    this.teamId='';
+    this.teamMembers.clear();
+    this.voiceScope='team';
+    this.emitTeamState();
+    this.routeVoice(this.read());
+    return true
+  }
+  setVoiceScope(scope){
+    const next=scope==='all'?'all':'team';
+    this.voiceScope=next;
+    for(const link of this.connections.values()){
+      link.sendTeam({team:'scope',s:next})
+    }
+    this.emitTeamState();
+    this.routeVoice(this.read());
+    return true
+  }
+  handlePeerTeam(fromId,msg){
+    const now=performance.now();
+    this.pruneTeamInvites(now);
+    const peer=this.peers.get(fromId);
+    if(!peer)return;
+    if(msg.team==='inv'){
+      const name=typeof msg.n==='string'&&msg.n.trim()?msg.n.trim().slice(0,32):peer.name;
+      this.pendingTeamIn.set(fromId,{expires:now+20000,name});
+      this.onTeamEvent?.({teamEvent:'invite',from:fromId,name,expiresMs:20000});
+      return
+    }
+    if(msg.team==='dec'){
+      if(this.pendingTeamOut.delete(fromId)){
+        this.onTeamEvent?.({teamEvent:'inviteResult',target:fromId,status:'declined'})
+      }
+      return
+    }
+    if(msg.team==='scope'){
+      const s=msg.s==='all'?'all':'team';
+      this.remoteVoiceScopes.set(fromId,s);
+      this.onTeamEvent?.({teamEvent:'peerScope',id:fromId,scope:s});
+      return
+    }
+    if(msg.team==='leave'){
+      this.remoteVoiceScopes.delete(fromId);
+      this.onTeamEvent?.({teamEvent:'peerScope',id:fromId,scope:'all'});
+      if(this.teamMembers.delete(fromId)){
+        if(this.teamMembers.size<2){this.teamMembers.clear();this.teamId='';this.voiceScope='team'}
+        this.emitTeamState();
+        this.routeVoice(this.read())
+      }
+      return
+    }
+    if(msg.team==='acc'||msg.team==='sync'){
+      if(msg.s==='team'||msg.s==='all'){
+        this.remoteVoiceScopes.set(fromId,msg.s);
+        this.onTeamEvent?.({teamEvent:'peerScope',id:fromId,scope:msg.s});
+      }
+      const list=Array.isArray(msg.m)?msg.m.filter(id=>typeof id==='string'&&(id===this.id||this.peers.has(id))):[];
+      if(msg.team==='acc'){
+        if(!this.pendingTeamOut.delete(fromId)&&!this.teamMembers.has(fromId))return;
+        const wasInTeam=this.teamMembers.size>=2;
+        if(typeof msg.t==='string'&&msg.t)this.teamId=this.teamId||msg.t;
+        else if(!this.teamId)this.teamId=[this.id,fromId].sort().join(':');
+        this.teamMembers.add(this.id);
+        this.teamMembers.add(fromId);
+        for(const id of list)this.teamMembers.add(id);
+        if(!wasInTeam)this.voiceScope='team';
+        this.onTeamEvent?.({teamEvent:'inviteResult',target:fromId,status:'accepted'});
+        const members=[...this.teamMembers];
+        for(const [peerId,link] of this.connections){
+          if(this.teamMembers.has(peerId))link.sendTeam({team:'sync',t:this.teamId,m:members,s:this.voiceScope});
+          else link.sendTeam({team:'scope',s:this.voiceScope})
+        }
+        this.emitTeamState();
+        this.routeVoice(this.read());
+        return
+      }
+      if(list.includes(this.id)&&list.length>=2){
+        const before=this.teamMembers.size;
+        const same=before===list.length&&list.every(id=>this.teamMembers.has(id));
+        if(!same){
+          this.teamMembers=new Set(list);
+          if(typeof msg.t==='string'&&msg.t)this.teamId=msg.t;
+          if(before<2)this.voiceScope='team';
+          this.emitTeamState();
+          this.routeVoice(this.read())
+        }
+      }
     }
   }
   links(snapshot){
@@ -198,7 +413,7 @@ export class FriendRoom{
         this.peers.set(id,peer)
       }
       const custom=this.profile&&profile(map[id]);
-      Object.assign(peer,identities[seat],{seat,age,
+      Object.assign(peer,identities[seat],{seat,age,direct:!!frame[11],
         name:custom?.name||identities[seat].name,character:custom?.character||undefined});
       if(frame[0]>(peer.motion.samples.at(-1)?.seq??-1))peer.voiceAt=now-age;
       peer.motion.receive(frame,now,false,age);
@@ -210,6 +425,8 @@ export class FriendRoom{
       let link=this.connections.get(id);
       if(!link){
         link=new RoomLink({remote:id,iceServers:this.iceServers,
+          onOpen:()=>{if(!this.closed&&this.connections.get(id)===link)this.flushPeerTeam(id)},
+          team:msg=>{if(!this.closed&&this.connections.get(id)===link)this.handlePeerTeam(id,msg)},
           onTrack:(stream,track)=>{
             if(!this.closed&&this.connections.get(id)===link)this.onAudioTrack?.(id,stream,track)
           },
@@ -235,7 +452,16 @@ export class FriendRoom{
       if(id>this.id&&!link.open&&now>=link.retry)link.start(this.seq)
     }
     for(const id of this.peers.keys())if(!seen.has(id)){
-      this.disconnect(id);this.peers.delete(id)
+      this.disconnect(id);this.peers.delete(id);
+      this.pendingTeamIn.delete(id);
+      if(this.pendingTeamOut.delete(id)){
+        this.onTeamEvent?.({teamEvent:'inviteResult',target:id,status:'offline'})
+      }
+      this.remoteVoiceScopes.delete(id);
+      if(this.teamMembers.delete(id)){
+        if(this.teamMembers.size<2){this.teamMembers.clear();this.teamId='';this.voiceScope='team'}
+        this.emitTeamState()
+      }
     }
     for(const s of snapshot.incoming)this.connections.get(s[0])?.handle(s,s[0]>this.id);
     this.since=snapshot.now;
@@ -320,6 +546,8 @@ export class FriendRoom{
     this.connections.clear();this.peers.clear();this.outgoing.length=0;this.fast=0;this.profile=this.activity=undefined;
     this.carsSupported=false;this.cars={};this.carCommand=undefined;
     this.localAudioTrack=null;
+    this.teamId='';this.teamMembers.clear();this.voiceScope='team';
+    this.remoteVoiceScopes.clear();this.pendingTeamOut.clear();this.pendingTeamIn.clear();
     this.change(this)
   }
   leave(beacon=false){

@@ -1,0 +1,17 @@
+#bucky-talk{position:absolute;inset:0;pointer-events:none;z-index:4}
+#bucky-talk p{
+  position:absolute;left:0;top:0;margin:0;width:max-content;max-width:min(320px,74vw);
+  padding:8px 15px;border-radius:16px;background:#fffaf0;color:#221914;
+  font-size:15px;font-weight:650;line-height:1.3;text-align:center;text-wrap:balance;
+  border:1.5px solid #c5050c38;
+  box-shadow:0 2px 5px #190b0029,0 6px 18px #190b0038
+}
+#bucky-talk p[hidden],#bucky-talk p.offscreen{display:none}
+#bucky-talk p::after{
+  content:"";position:absolute;left:var(--tail,50%);top:calc(100% - 1px);
+  margin-left:-7px;border:7px solid transparent;border-top-color:#fffaf0;border-bottom:0
+}
+@media(max-width:665px),(max-height:540px){
+  #bucky-talk p{font-size:13.5px;padding:7px 12px;max-width:min(240px,68vw)}
+}
+body:has(dialog[open],#photo:not([hidden]),#world-chat:not([hidden])) #bucky-talk{display:none}

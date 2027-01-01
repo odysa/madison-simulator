@@ -67,11 +67,51 @@ function project(out,side,layer,specimens,texels){
   }
 }
 
-export function shootField(palette){
+// Upload only the thirteen specimen alpha planes, shared across the nine
+// projections. Keep the same JS shoot construction and branch step counts.
+function projectField(wasm,out,side,data,width){
+  if(!wasm||data.length<61*width*width*4)return false;
+  try{
+    const n=width*width*13,ptr=wasm.shoot_masks(n);
+    const masks=new Uint8Array(wasm.memory.buffer,ptr,n);
+    for(let j=0,k=48*width*width*4+3;j<n;j++,k+=4)masks[j]=data[k];
+    for(let i=0;i<9;i++){
+      const {leaves,wood,scale}=makeShoot(Math.floor(i/3),i%3,true);
+      const X=scale[0]*side,Y=scale[1]*side,mid=side*.5;
+      const pos=wasm.shoot_geometry(wood.length,leaves.length);
+      const input=new Float64Array(wasm.memory.buffer,pos,wood.length*6+leaves.length*11);
+      let k=0;
+      for(const {p,q,radius} of wood){
+        const dx=(q[0]-p[0])*X,dy=(q[1]-p[1])*Y;
+        input[k++]=p[0]*X+mid;input[k++]=p[1]*Y;input[k++]=dx;input[k++]=dy;
+        input[k++]=.58+radius*X;input[k++]=Math.max(1,Math.ceil(2*Math.hypot(dx,dy)))
+      }
+      for(const {origin:p,blade,half,normal,tile,kept} of leaves){
+        const sign=normal[2]<0?-.48:.48;
+        input[k++]=mid+p[0]*X;input[k++]=p[1]*Y;
+        input[k++]=(blade[0]-p[0])*X;input[k++]=(blade[1]-p[1])*Y;
+        input[k++]=2*half[0]*X;input[k++]=2*half[1]*Y;
+        input[k++]=clamp(.67+.75*blade[2]+.081*normal[1]);
+        input[k++]=bite(.5+normal[0]*sign);input[k++]=bite(.5+normal[1]*sign);
+        input[k++]=tile-48;input[k++]=kept?1:0
+      }
+      const bytes=4*side*side,start=wasm.shoot_project(side,width,wood.length);
+      out.set(new Uint8Array(wasm.memory.buffer,start,bytes),i*bytes)
+    }
+    wasm.shoot_release();
+    return true
+  }catch{
+    // The JS silhouette accumulates alpha, so restart with clear layers.
+    out.fill(0);
+    return false
+  }
+}
+
+export function shootField(palette,wasm){
   const {data,width}=palette.image;
   const size=width<512?128:256;
   const pixels=new Uint8Array(9*size*size*4);
-  for(let i=0;i<9;i++)project(pixels,size,i,data,width);
+  if(!projectField(wasm,pixels,size,data,width))for(let i=0;i<9;i++)project(pixels,size,i,data,width);
   const field=new T.DataArrayTexture(pixels,size,size,9);
   field.minFilter=T.LinearMipmapLinearFilter;
   field.magFilter=T.LinearFilter;

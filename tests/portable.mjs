@@ -252,16 +252,16 @@ try{
       console.log('Verified offline start, timer and return to free sailing.')
     }else{
       assert.equal(await page.locator('#area').textContent(),'Memorial Union Terrace');
-      // The motorcycle waits in the nearest lane and rides at the limit.
+      // The motorcycle waits in the nearest lane and pulls away.
       await page.keyboard.press('7');
       await page.waitForSelector('#limit:visible');
       await page.keyboard.down('w');
-      // W reaches the posted speed, which can be just 20 mph by the Terrace.
-      const atLimit=()=>{
+      // W goes past the posted speed, which can be just 20 mph by the Terrace.
+      const pastLimit=()=>{
         const limit=Number(document.querySelector('#limit strong').textContent);
-        return limit>=20&&Number(document.querySelector('#speed b').textContent)===limit
+        return limit>=20&&Number(document.querySelector('#speed b').textContent)>limit
       };
-      await page.waitForFunction(atLimit);
+      await page.waitForFunction(pastLimit);
       await page.keyboard.up('w');
       // The others are packed too. Each one's shapes are asked for when it is chosen.
       const missing=[];page.on('console',m=>{if(/^No (view|picture)/.test(m.text()))missing.push(m.text().slice(0,300))});
@@ -273,7 +273,7 @@ try{
         await page.waitForTimeout(700)
       }
       await page.keyboard.down('w');
-      await page.waitForFunction(atLimit);
+      await page.waitForFunction(pastLimit);
       await page.keyboard.up('w');
       assert.deepEqual(missing,[],'Shapes of a motorcycle are missing offline')
     }

@@ -10,7 +10,7 @@ import {mkdirSync,writeFileSync} from 'node:fs';
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const directory=fileURLToPath(new URL('./results/',import.meta.url));
 const smoke=process.argv.includes('--smoke');
-const scope=process.argv.includes('--transfer')?'transfer':process.argv.includes('--ground')?'ground':process.argv.includes('--cpu')?'cpu':process.argv.includes('--rays')?'rays':'all';
+const scope=process.argv.includes('--walk')?'walk':process.argv.includes('--transfer')?'transfer':process.argv.includes('--ground')?'ground':process.argv.includes('--cpu')?'cpu':process.argv.includes('--rays')?'rays':'all';
 const tag=process.env.TAG||[scope,smoke?'smoke':'run'].join('-');
 if(!/^[a-zA-Z0-9_-]+$/.test(tag))throw Error('Invalid output file name');
 mkdirSync(directory,{recursive:true});

@@ -1,6 +1,10 @@
+import {indexTrees} from './tree-index.js';
+import {indexFootprints} from './footprint-kernel.js';
+import {indexRoadways} from './roadway-kernel.js';
 import {rendererOption} from './renderer-option.js';
 import * as T from 'three';
 import {createSpray} from './hagenah-water.js';
+import {createFireworks} from './fireworks.js';
 import {BusRide} from './bus-ride.js';
 import {BusRiders} from './bus-riders.js';
 import {SolidTraffic} from './solid-traffic.js';
@@ -13,12 +17,16 @@ import {exposureAt} from './irradiance.js';
 import {Weather} from './weather.js';
 import {breathe,prepareScenery} from './scenery-build.js';
 import {WorldStream} from './stream.js';
+import {nativeKernels} from './walk-bridge.js';
 import {prepareFacades} from './landmark-surfaces.js';
 import {DistrictQueue} from './district-client.js';
 import districtURL from './district-worker.js?worker&url';
 import {Terrace} from './terrace.js';
+import {AlumniPark} from './alumni-park.js';
+import {PicnicPoint} from './picnic-point.js';
 import {Lake} from './lake.js';
 import {Wildlife} from './wildlife.js';
+import {Bucky} from './bucky.js';
 import {drive} from './ramp.js';
 import {Woodland,woodlandAssets} from './woodland.js';
 import {Landscape} from './landscape.js';
@@ -65,7 +73,11 @@ export class Runtime{
     // Select one renderer per visit. Never probe WebGL on a WebGPU visit.
     this.nativeRequested=backend!=='webgl2'&&!!navigator.gpu;
     if(!this.nativeRequested)this.openGL();
-    this.scene=new T.Scene();this.camera=new T.PerspectiveCamera(64,innerWidth/innerHeight,.065,11200);
+    // Campus coordinates never move. Updating this identity matrix each
+    // pass forces Three to multiply every static descendant's world matrix.
+    // Leave world propagation on for new objects and all moving parents.
+    this.scene=new T.Scene();this.scene.matrixAutoUpdate=false;
+    this.camera=new T.PerspectiveCamera(64,innerWidth/innerHeight,.065,11200);
     this.shadowEye=new T.Vector3();
     this.scale=1;this.time=12;this.frame=0;this.average=0;this.handling=0;
     this.q=this.quality();
@@ -124,6 +136,7 @@ export class Runtime{
     this.districts=null;this.lakeData=null
   }
   async initialize(inside){
+    nativeKernels(); // Overlap compilation with fetching the survey and light bake.
     // Keep WebKit and low-memory phones below their texture budget even
     // when deviceMemory is unavailable. Larger hardware uses full atlases.
     const ram=navigator.deviceMemory||4;
@@ -155,11 +168,15 @@ export class Runtime{
   }
   async build(world,bounce,afternoon,threaded,inside){
     this.world=world;this.audio.world=world;world.texturedShore=true;
+    indexRoadways(world,nativeKernels('roads'));
+    indexTrees(world,nativeKernels('treeIndex'));
+    indexFootprints(world,nativeKernels('footprints'));
     if(this.settings.summerPiers)world.setPiers(true);
     await breathe();
     const light=this.light=new Light(this.renderer,null,this.q,world,bounce,{compact:this.compact,afternoon});
     light.software=this.software;
     this.spray=createSpray(this.scene,light);
+    this.fireworks=createFireworks(this.scene,light,this.audio);
     plantMaterials(light);
     this.rays=new RayWorld(this);
     this.optics=this.native?.optics??new Optics(this.renderer,light.sun,this.software,this.compact,light);
@@ -172,6 +189,8 @@ export class Runtime{
       await breathe()
     }
     this.terrace=await prepareScenery(Terrace,this.scene,world,light);
+    this.alumniPark=new AlumniPark(this.scene,world,light);
+    this.picnicPoint=new PicnicPoint(this.scene,world,light);
     drive(this.scene,world,light);
     await breathe();
     // Piers, seated guests and street furniture are also used in the
@@ -180,7 +199,10 @@ export class Runtime{
     world.moorings=this.lake.moored;
     world.sailFleet=this.lake.fleet;
     await breathe();
-    if(!inside)this.wildlife=new Wildlife(this.scene,world,light);
+    if(!inside){
+      this.wildlife=new Wildlife(this.scene,world,light);
+      this.bucky=new Bucky(this.scene,world,light);
+    }
     this.life=new CampusLife(this.scene,world,light);
     this.precipitation=new Precipitation(this.scene,light);
     this.player=new Player(world,this.state,this.audio,this.toast);
@@ -229,11 +251,12 @@ export class Runtime{
   async finishOutside([woods,florets]){
     const {world,light,scene}=this;
     if(this.software)florets.texture.anisotropy=1;
-    plantDetails(light,woods);
+    plantDetails(light,woods,nativeKernels('textures'));
     await breathe();
     this.weather??=new Weather(scene,world,light,await this.lakeData);
     this.lakeData=null;
     this.wildlife??=new Wildlife(scene,world,light);
+    this.bucky??=new Bucky(scene,world,light);
     if(!this.kayak)await this.vehicles();
     this.leaves=new Drift(scene,world,light);
     this.landscape=new Landscape(scene,world,light);
@@ -397,7 +420,10 @@ export class Runtime{
       else this.stream.lastBuilt=null;
     }
     // The passenger camera and cabin must use the same pose for this frame.
-    if(!this.interior)this.hotdog?.update(player,dt,!this.outdoors,this.friends?.room?.peers?.values(),this.friends?.room?.hotdog);
+    if(!this.interior){
+      this.hotdog?.wear(this.character);
+      this.hotdog?.update(player,dt,!this.outdoors,this.friends?.room?.peers?.values(),this.friends?.room?.hotdog);
+    }
     const flying=drone.flying,{x,z}=flying?drone:this.state;
     force=force||this.force||save;this.force=false;
     this.time+=dt;this.frame++;
@@ -427,6 +453,7 @@ export class Runtime{
     this.pilot.update(camera,this.time,dt,q);
     this.bagsCourt?.update();
     if(this.interior){
+      this.fireworks?.update(camera,this.time,0,this.canvas.height,this.settings.reduce,false,this.canvas.width);
       this.interior.tick?.(this.time,dt,camera);
       this.interior.people?.tick(this.time,dt,camera,q,walker);
       light.u.time.value=this.time;
@@ -447,6 +474,7 @@ export class Runtime{
     const settling=target>meter.value?1.304:2.897;
     meter.value+=((force&&!save)?1:1-Math.exp(-dt*settling))*(target-meter.value);
     this.spray.update(camera,this.time,this.canvas.height,this.settings.reduce);
+    this.fireworks?.update(camera,this.time,dt,this.canvas.height,this.settings.reduce,true,this.canvas.width);
     this.leaves.update(x,z,this.settings.reduce||light.u.foliageYear.value.w>0);
     if(this.native){
       this.precipitation.update(null,q);
@@ -470,6 +498,8 @@ export class Runtime{
       this._wakeX=x;this._wakeZ=z
     }
     const tables=this.terrace.update(x,z);
+    this.alumniPark?.update(x,z);
+    this.picnicPoint?.update(x,z);
     const moto=this.state.mode==='moto'?player.ride.body:undefined;
     const street=this.life.update(camera,this.time,dt,q,moto,walker);
     this.solidTraffic.makeWay(dt);
@@ -478,6 +508,14 @@ export class Runtime{
     this.nightLights.update(camera,this.state,!this.thirdPerson.active&&!this.drone.flying);
     this.lake.update(this.time,camera);
     this.wildlife.update(camera,this.time,dt,q);
+    const buckyEligible=!this.interior&&!flying&&!photo&&!this.fishing?.busy&&!player.chair&&
+      (this.state.mode==='walk'||this.state.mode==='bike'||this.state.mode==='recumbent');
+    const buckyShadow=this.bucky?.update(dt,{x,z},{
+      x:this.state.x,z:this.state.z,y:player.eye,
+      eligible:buckyEligible,
+      mode:this.state.mode,
+      gesture:this.friends?.gestures?.pose||null
+    },this.software)||false;
     const planted=this.landscape.update(x,z,q,force,photo||flying?0:moto?.speed);
     this.woodland.update(x,z,q,force);
     const signs=this.signs.update(x,z,q);
@@ -492,7 +530,7 @@ export class Runtime{
     // Sailing uses the world camera. Never draw an outgoing cockpit
     // overlay across the dinghy, even on an immediate B-key switch.
     if(this.state.mode==='sail'||this.state.mode==='hotdog')this.kayak.raising=this.recumbent.raising=this.bike.raising=this.moto.raising=0;
-    for(const ride of [this.bike,this.recumbent,this.kayak,this.moto])ride.wear(this.character);
+    for(const ride of [this.bike,this.recumbent,this.kayak,this.moto])ride?.wear(this.character);
     const hideCockpit=photo||flying||outside;
     // Seen from behind, the unseen cockpit still leaves its wake.
     const trailing=this.thirdPerson.active&&!photo&&!this.pilot.dancing;
@@ -513,7 +551,7 @@ export class Runtime{
     const shaded=flying?this.shadowEye.set(x,drone.ground(x,z),z):
       this.state.mode==='hotdog'?this.shadowEye.set(x,this.state.foot??0,z):camera.position;
     perf?.beginPass('shadow');
-    const redraw=force||changed||tables||street||planted||signs||curbs||bridge;
+    const redraw=force||changed||tables||street||planted||signs||curbs||bridge||buckyShadow;
     if(this.native){renderer.begin();renderer.shadows(shaded,redraw)}
     else light.updateShadow(scene,shaded,redraw);
     perf?.endPass('shadow');

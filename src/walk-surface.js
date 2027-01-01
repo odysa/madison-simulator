@@ -69,7 +69,7 @@ export class WalkField{
     this.origin=new T.Vector2(Infinity,Infinity);
     this.u={walkField:{value:t},walkCorner:{value:this.origin},walkMix:{value:1}}
   }
-  update(w,x,z){
+  update(w,x,z,paint=writeWalk){
     if(Math.abs(x-this.origin.x-side/2)<=8&&Math.abs(z-this.origin.y-side/2)<=8)return false;
     const a=Math.round(x/8)*8,b=Math.round(z/8)*8;
     const X=a-side/2,Z=b-side/2;
@@ -82,12 +82,12 @@ export class WalkField{
     if(Math.abs(dx)<res&&Math.abs(dz)<res){
       const change=4*(dx+dz*res);
       this.data.copyWithin(Math.max(0,-change),Math.max(0,change));
-      if(dz<0)writeWalk(this.data,roads,X,Z,0,0,res,-dz);
-      if(dz>0)writeWalk(this.data,roads,X,Z,0,res-dz,res,res);
+      if(dz<0)paint(this.data,roads,X,Z,0,0,res,-dz);
+      if(dz>0)paint(this.data,roads,X,Z,0,res-dz,res,res);
       const first=Math.max(0,-dz),last=res-Math.max(0,dz);
-      if(dx<0)writeWalk(this.data,roads,X,Z,0,first,-dx,last);
-      if(dx>0)writeWalk(this.data,roads,X,Z,res-dx,first,res,last)
-    }else writeWalk(this.data,roads,X,Z);
+      if(dx<0)paint(this.data,roads,X,Z,0,first,-dx,last);
+      if(dx>0)paint(this.data,roads,X,Z,res-dx,first,res,last)
+    }else paint(this.data,roads,X,Z);
     this.origin.set(X,Z);
     this.texture.needsUpdate=true;
     return true

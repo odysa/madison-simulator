@@ -1,4 +1,5 @@
 import {gymViewWGSL} from './native-gym-view.js';
+import {hoursWGSL} from './window-hours.js';
 import {frameWGSL} from './native-shader.js';
 import {enamelWGSL} from './native-architecture.js';
 import {vertexBuffers} from './native-mesh.js';
@@ -35,6 +36,7 @@ export const outlookWGSL=`diagnostic(off, derivative_uniformity);
 ${frameWGSL}
 struct Model {model:mat4x4f, base:vec4f, params:vec4f, extra:vec4f}
 @group(0) @binding(1) var<uniform> obj:Model;
+${hoursWGSL}
 @group(1) @binding(0) var repeating:sampler;
 @group(1) @binding(1) var clamped:sampler;
 @group(1) @binding(2) var palette:texture_2d_array<f32>;
@@ -69,9 +71,10 @@ fn within(p:vec3f)->bool{
 }
 // The authored window materials output display values. Convert before
 // storing into the native linear HDR target, just like the baked walls.
-fn linear(c:vec3f)->vec4f{return vec4f(c*c,1.);}
-fn haze(color:vec3f,dist:f32)->vec3f{
-  let fog=mix(vec3f(.76,.841,.935),vec3f(.894,.791,.668),obj.extra.x);
+fn linear(c:vec3f)->vec4f{return vec4f(ink(c),1.);}
+fn ink(c:vec3f)->vec3f{return select(c*c,develop(c),obj.extra.w>.5);}
+fn haze(color:vec3f,dist:f32,ray:vec3f)->vec3f{
+  let fog=hourAir(mix(vec3f(.76,.841,.935),vec3f(.894,.791,.668),obj.extra.x),vec3f(ray.x,0.,ray.z));
   return mix(color,fog,min(.561,max(0.,dist-16.)*.00178));
 }
 
@@ -108,7 +111,7 @@ fn daylight(d:vec3f)->vec3f{
     c*=mix(vec3f(1.,1.012,1.),vec3f(.887,1.013,1.058),1.-smoothstep(.52,.91,c.r));
   }
   c=mix(c,mix(vec3f(.821,.892,.967),vec3f(.996,.84,.681),late),.381*(1.-smoothstep(0.,.131,h)));
-  return c+vec3f(.297,.229,.137)*pow(side,51.)+vec3f(.963,.813,.528)*pow(side,819.);
+  return hourAir(c+(vec3f(.297,.229,.137)*pow(side,51.)+vec3f(.963,.813,.528)*pow(side,819.))*hourSun(),d);
 }
 fn scan(uv:vec2f,cell:vec2f)->vec3f{
   let pitch=vec2f(.25,.5);
@@ -123,7 +126,7 @@ fn ripple(uv:vec2f)->f32{return scan(uv,vec2f(1.,0.)).g-.592;}
   let top=field.r*.088496+coarse*.00109;
   let bottom=-field.b*.02672;
   let air=daylight(d);
-  var view=air;
+  var view=air+hourStars(d);
   if(d.y<bottom+.002){
     let path=min(7200.,frame.eyeTime.y/max(.0007,-d.y));
     let p=d.xz*path+frame.eyeTime.xz;
@@ -132,19 +135,19 @@ fn ripple(uv:vec2f)->f32{return scan(uv,vec2f(1.,0.)).g-.592;}
     let g=ripple(p*vec2f(.047,.138)+phase*.16);
     let n=.74*f+.56*g+.039*sin(p.y*3.4+f*41.+obj.extra.z);
     let sky=daylight(normalize(vec3f(d.x,-d.y+n*.553+.142,d.z)));
-    let deep=mix(vec3f(.105,.303,.369),vec3f(.206,.332,.344),obj.extra.x);
+    let deep=hourTint(mix(vec3f(.105,.303,.369),vec3f(.206,.332,.344),obj.extra.x));
     var water=mix(sky*.767,deep,saturate(.387-.84*d.y+n*1.27));
-    water+=vec3f(.651,.722,.69)*pow(saturate(n*3.28),3.);
+    water+=vec3f(.651,.722,.69)*pow(saturate(n*3.28),3.)*(1.-.93*hourNight());
     water=mix(water,air,.25*smoothstep(117.,1321.,path));
     view=mix(view,water,1.-smoothstep(bottom-.0009,bottom+.0001,d.y));
   }
   if(d.y<top+.0017&&d.y>bottom-.0016){
     let wood=1.-smoothstep(bottom,top,d.y);
     var color=mix(vec3f(.284,.344,.364),vec3f(.215,.282,.254),wood)+.012*coarse;
-    color=mix(color,air,.232+.471*field.g);
+    color=mix(hourTint(color),air,.232+.471*field.g);
     view=mix(view,color,smoothstep(bottom-.0013,bottom,d.y)*(1.-smoothstep(top,top+.0017,d.y)));
   }
-  return linear(min(vec3f(1.),view*1.114+vec3f(.042,.057,.076)));
+  return linear(min(vec3f(1.),view*mix(1.114,1.,hourNight())+vec3f(.042,.057,.076)*(1.-hourNight())));
 }
 
 // Register the two neighbouring views at the measured fork of each tree.
@@ -169,9 +172,29 @@ fn ripple(uv:vec2f)->f32{return scan(uv,vec2f(1.,0.)).g-.592;}
   let p=v.p+vec3f(off.x,0.,off.y);
   return View(project(p),p,v.uv,v.coat,region,lean);
 }
-fn leaf(cell:vec2f,uv:vec2f,library:bool)->vec4f{
+// Street trees a few steps from the desks, as in college-outlook.js.
+fn single(p:vec2f)->vec3f{
+  let k=vec2f(168.,204.);
+  let q=p*k;
+  let c=floor(q);
+  var best=vec3f(0.,0.,.7);
+  var top=0.;
+  for(var j=-1;j<2;j++){for(var i=-1;i<2;i++){
+    let id=c+vec2f(f32(i),f32(j));
+    let a=hourHash(id);let b=hourHash(id+31.7);let h=fract(a*7.3+b*3.1);
+    let d=q-id-.1-.8*vec2f(a,b);
+    let t=a*19.+b*7.;
+    let e=vec2f(d.x*cos(t)+d.y*sin(t),d.y*cos(t)-d.x*sin(t));
+    let side=abs(e.y)/max(.001,.46*(1.-e.x*e.x));
+    if(abs(e.x)<1.&&side<1.&&h>top){top=h;best=vec3f(-d/k,.86+.3*b+.07*sign(e.y)-.1*side);}
+  }}
+  return best;
+}
+fn leaf(cell:vec2f,uv:vec2f,library:bool,near:f32,du:vec2f,dv:vec2f)->vec4f{
   let lower=select(vec2f(.011,.007),vec2f(.009,.005),library);
   let st=clamp(uv,lower,1.-lower);
+  let k=vec2f(.0625,.125);
+  if(near>.01){return textureSampleGrad(specimens,clamped,(cell+st)*k,du*k*.72,dv*k*.72);}
   return textureSampleBias(specimens,clamped,(cell+st)*vec2f(.0625,.125),select(-.686,-.47,library));
 }
 @fragment fn leaves(i:View)->@location(0) vec4f{
@@ -193,16 +216,26 @@ fn leaf(cell:vec2f,uv:vec2f,library:bool)->vec4f{
   let next=cell+vec2f(select(1.,-7.,(cell.x%8.)>6.5),0.);
   let bend=clamp(i.warp.xy,vec2f(-.058),vec2f(.058))*fork*(1.-.431*cover);
   let shift=bend*smoothstep(.023,.341,spread)+.046*cover*spread*vec2f(i.axis.z,i.axis.z-1.);
-  let a=leaf(cell,q+vec2f(shift.x,0.),library);
-  let b=leaf(next,q+vec2f(shift.y,0.),library);
+  let du=dpdx(q);let dv=dpdy(q);
+  let near=select(0.,cover*(1.-smoothstep(.16,.5,fwidth(q.y)*226.)),library);
+  var twig=q;
+  var shade=1.;
+  if(near>.01){
+    let bark=leaf(cell,q+vec2f(shift.x,0.),library,near,du,dv);
+    let close=near*smoothstep(.13,.23,max(bark.r,max(bark.g,bark.b))-min(bark.r,min(bark.g,bark.b))+max(0.,.15-bark.a)*2.);
+    let s=single(q);twig+=s.xy*close;shade=mix(1.,s.z,close);
+  }
+  let a=leaf(cell,twig+vec2f(shift.x,0.),library,near,du,dv);
+  let b=leaf(next,twig+vec2f(shift.y,0.),library,near,du,dv);
   let region=select(.107*sin(38.*q.x),.123*sin(dot(q,vec2f(31.,14.))),library)*sin(q.y*27.);
   let texel=mix(a,b,smoothstep(.178,.822,i.axis.z+region*cover));
   if(texel.a<select(.269+.146*cover,.327,library)){discard;}
   var rgb=texel.rgb/texel.a*i.coat.rgb;
   let dist=distance(i.p,frame.eyeTime.xyz);
   if(library){
-    rgb*=.901+.237*smoothstep(.055,.812,q.y);
-    return linear(haze(rgb*1.086+vec3f(.024,.027,.034),dist));
+    rgb*=shade*(.901+.237*smoothstep(.055,.812,q.y));
+    let lamps=textureSampleLevel(survey,clamped,(i.p.xz+vec2f(218.,56.))/vec2f(216.,184.),0.).a*(1.-smoothstep(3.,10.,i.p.y-3.));
+    return linear(haze(hourSurface(rgb*1.086+vec3f(.024,.027,.034),rgb,lamps),dist,i.p-frame.eyeTime.xyz));
   }
   rgb=mix(vec3f(dot(rgb,vec3f(.24,.68,.08))),rgb,.942)*(.728+.397*q.y);
   rgb=mix(rgb,vec3f(.741,.777,.813),min(.446,.00133*dist));
@@ -256,10 +289,11 @@ fn orient(p:vec3f,yaw:f32,heel:f32,trim:f32)->vec3f{
     let curl=1.-smoothstep(.038,.174,abs(edge-.408+.037*chop));
     let stern=(1.-smoothstep(.05,.322,i.uv.x))*(1.-smoothstep(.037,.381,edge));
     let foam=max(curl*(1.-i.uv.x),stern)*(.267+.152*chop);
-    return vec4f(.857,.872,.759,max(0.,foam));
+    return vec4f(ink(hourTint(vec3f(.926,.934,.871))),max(0.,foam));
   }
   let alpha=.297*(1.-smoothstep(1.,12.,-i.p.y))*(1.+.41*chop);
-  return vec4f(i.coat.rgb*i.coat.rgb,alpha);
+  let c=hourTint(i.coat.rgb);
+  return vec4f(ink(c),alpha);
 }
 fn face(axis:vec3f,v:vec3f)->vec3f{return normalize(select(axis,-axis,dot(axis,v)<0.));}
 @fragment fn sails(i:View)->@location(0) vec4f{
@@ -267,14 +301,14 @@ fn face(axis:vec3f,v:vec3f)->vec3f{return normalize(select(axis,-axis,dot(axis,v
   let d=i.p-frame.eyeTime.xyz;
   let v=-normalize(d);
   let n=face(i.axis.xyz,v);
-  let sun=mix(vec3f(1.,.941,.829),vec3f(1.127,.79,.48),obj.extra.x);
+  let sun=mix(vec3f(1.,.941,.829),vec3f(1.127,.79,.48),obj.extra.x)*hourSun();
   let incidence=dot(n,frame.dir.xyz);
   let through=mix(max(0.,incidence),abs(incidence),smoothstep(1.72,4.528,i.p.y)*.562);
   var color=i.coat.rgb*(vec3f(.691,.736,.812)+(.116+.681*through)*sun);
   color+=sun*.227*pow(max(0.,dot(reflect(-v,n),frame.dir.xyz)),42.);
   color*=.728+.317*smoothstep(-.06,.52,i.p.y);
-  let air=mix(vec3f(.834,.91,.992),vec3f(.932,.854,.791),obj.extra.x);
-  return linear(mix(color,air,min(.391,length(d)*.00078)));
+  let air=hourAir(mix(vec3f(.834,.91,.992),vec3f(.932,.854,.791),obj.extra.x),vec3f(d.x,0.,d.z));
+  return linear(mix(hourTint(color),air,min(.391,length(d)*.00078)));
 }
 
 @vertex fn landVertex(v:Vertex)->View{
@@ -293,10 +327,14 @@ fn facing(p:vec3f,a:vec2f,b:vec2f,top:f32)->f32{
   let limit=min(min(end.x,end.y),(top-p.y)/sun.y);
   return smoothstep(-.094,.338,limit-gap);
 }
-fn pane(n:vec3f,v:vec3f,q:vec2f)->vec3f{
+// The share of a surface that shines by itself after dark.
+var<private> shine:f32=0.;
+fn pane(n:vec3f,v:vec3f,q:vec2f,at:vec3f)->vec3f{
   let f=abs(fract(q)-.5);
+  let bar=smoothstep(.442,.489,max(f.x,f.y));
   let blue=mix(vec3f(.199,.226,.238),vec3f(.49,.574,.642),saturate(reflect(-v,n).y+.214));
-  return mix(blue,vec3f(.204,.194,.166),smoothstep(.442,.489,max(f.x,f.y)));
+  shine=(1.-bar)*hourNight();
+  return mix(hourPane(blue,floor(q)+floor(at.xz*.021),fract(q.y)),vec3f(.204,.194,.166),bar);
 }
 fn terrace(i:View,id:i32,n:vec3f,v:vec3f,dist:f32)->vec3f{
   let p=i.p;let q=i.uv;
@@ -332,7 +370,7 @@ fn terrace(i:View,id:i32,n:vec3f,v:vec3f,dist:f32)->vec3f{
     let stripe=scan(u.yx*vec2f(.681,2.32),vec2f(0.)).g;
     col=vec3f(.35,.29,.229)*(.072+grain*.931+stripe*.688);
   }else if(id==18||id==19||(id<= -13&&id>= -15)||id== -1){
-    col=pane(n,v,q);
+    col=pane(n,v,q,p);
   }else if(id<0||id==46){
     let weather=scan(vec2f(p.x+p.z,p.y)*.242,vec2f(1.,0.)).g;
     if(id== -33||id== -34||id== -41){col*=vec3f(.626,.411,.319);}
@@ -444,10 +482,12 @@ fn parkStreet(i:View,k:i32,normal:vec3f,v:vec3f,dist:f32)->vec3f{
     rgb*=1.+1.79*(scan(p.xz*1.868,vec2f(3.,0.))-.592);
   }else if(k==204){
     let q=fract(st);
-    if(q.x>.26&&q.x<.763&&q.y>.221&&q.y<.823){rgb=pane(n,v,q*vec2f(4.,3.));}
+    if(q.x>.26&&q.x<.763&&q.y>.221&&q.y<.823){rgb=pane(n,v,q*vec2f(4.,3.),pos);}
     else{rgb*=1.+grain*.433;}
   }else if(k==205||k==18||k==19||k== -1||(k<= -13&&k>= -15)){
-    rgb=pane(n,v,st);
+    rgb=pane(n,v,st,pos);
+  }else if(k==218){
+    shine=hourNight();rgb=mix(rgb,vec3f(1.3,1.17,.9),shine);
   }else if(k==212){
     return vec3f(.994,.969,.901);
   }else if(k== -38){
@@ -466,8 +506,8 @@ fn parkStreet(i:View,k:i32,normal:vec3f,v:vec3f,dist:f32)->vec3f{
     rgb*=1.+pigment(st*vec2f(.71,.61)).r*1.47;
   }
   let late=obj.extra.x;
-  let shadow=textureSampleLevel(survey,clamped,(pos.xz+vec2f(218.,56.))/vec2f(216.,184.),0.).rgb;
-  var exposed=mix(shadow.r,shadow.g,late);
+  let shadow=textureSampleLevel(survey,clamped,(pos.xz+vec2f(218.,56.))/vec2f(216.,184.),0.);
+  var exposed=select(shadow.g,shadow.r,frame.dir.x>0.)*hourSun();
   var ambient=1.-.53*(1.-shadow.b);
   if(pos.z> -42.&&pos.y<24.54){
     let hall=facing(pos,vec2f(-151.6,6.),vec2f(-62.3,39.12),26.12);
@@ -494,12 +534,14 @@ fn parkStreet(i:View,k:i32,normal:vec3f,v:vec3f,dist:f32)->vec3f{
   }
   let sky=mix(vec3f(.674,.711,.777),vec3f(.627,.628,.63),late);
   let solar=mix(vec3f(.836,.73,.57),vec3f(1.038,.685,.409),late);
+  let own=rgb;
+  let lamps=shadow.a*(1.-smoothstep(2.5,8.5,pos.y-3.))*(.62+.38*abs(n.y));
   rgb*=sky*(.886+.111*n.y)*ambient+.857*solar*exposed*saturate(dot(n,frame.dir.xyz));
   rgb+=vec3f(.034,.043,.057)*ambient;
   rgb+=solar*exposed*.142*pow(max(0.,dot(reflect(-v,n),frame.dir.xyz)),52.);
   rgb*=1.132;
   rgb=min(rgb,vec3f(.821))+.179*(1.-exp(min(vec3f(0.),(.821-rgb)/.179)));
-  return haze(rgb,dist);
+  return haze(mix(hourSurface(rgb,own,lamps),own,shine),dist,-v);
 }
 @fragment fn grounds(i:View)->@location(0) vec4f{
   let k=i32(floor(i.coat.w+.5));

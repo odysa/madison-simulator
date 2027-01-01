@@ -92,9 +92,9 @@ fn skyModel(dir:vec3f,lakeMode:bool)->vec3f{
   let mie=.36*pow(1.64-1.6*mu,-1.5);
   let direct=mix(vec3f(1.,.97,.92),vec3f(1.,.52,.23),dusk);
   let scatter=depth.rgb*(1.+mu*mu)*1.82+depth.a*direct*mie;
-  var radiance=(vec3f(1.)-exp(-scatter))*mix(vec3f(1.),vec3f(.71,1.,1.44),(1.-night)*(1.-.7*horizon));
+  var radiance=(vec3f(1.)-exp(-scatter))*mix(vec3f(1.),vec3f(.64,.86,1.38),(1.-night)*(1.-.7*horizon));
   radiance=mix(radiance,vec3f(.67,.77,.89),.73*(1.-night)*horizon*horizon);
-  radiance+=dusk*mix(vec3f(.013,.028,.12),vec3f(.61,.17,.045)*(.29+.71*max(mu,0.)),horizon);
+  radiance+=dusk*mix(vec3f(.013,.028,.12),vec3f(.56,.22,.08)*(.29+.71*max(mu,0.)),horizon);
   radiance+=night*mix(vec3f(.001,.003,.010),vec3f(.009,.021,.057),horizon);
   if(!lakeMode && night>.1 && y>.04 && over<.95){
     let s=dir.xz/(1.+y)*172.;

@@ -12,7 +12,8 @@ const spraySize=width=>Math.min(1.76,.267+.393*width);
 
 // The woody base enters layer 35 at 210 of 512 texels. Put this point
 // exactly on a branch even when the shoot is rolled to show its underside.
-function fin(batch,root,U,V,F,len,breadth,roll,tone,droop=.22){
+export function fin(batch,root,U,V,F,len,breadth,roll,tone,droop=.22){
+  if(batch.fin)return batch.fin(root,U,V,F,len,breadth,roll,tone,droop);
   const end=plus(plus(root,U,len),F,-len*droop*.32);
   const n=unit(plus(U,up,.642));
   const split=.41016,i=batch.tile.length;
@@ -35,7 +36,8 @@ function fin(batch,root,U,V,F,len,breadth,roll,tone,droop=.22){
 // Natural-scale 3D pine-needle fascicle tufts along the bough.
 // Each needle is a slender 10-18 cm tapered 3D blade (tile 35.25) that fades
 // in smoothly via alpha-to-coverage as the viewer approaches 32 -> 18 m.
-function fascicles(batch,root,U,x,y,len,breadth,tone,seed){
+export function fascicles(batch,root,U,x,y,len,breadth,tone,seed){
+  if(batch.tuft)return batch.tuft(root,U,x,y,len,breadth,tone,seed);
   const r=random(seed);
   const whorls=3;
   for(let w=0;w<whorls;w++){

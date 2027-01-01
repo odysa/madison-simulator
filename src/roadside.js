@@ -1,5 +1,9 @@
+import {nearbyTrees} from './tree-index.js';
 import * as T from 'three';
-import {Batch,shade} from './mesh.js';
+import {shade,fixedLocal} from './mesh.js';
+import {staticBatch} from './panel-batch.js';
+import {nativeKernels} from './walk-bridge.js';
+import {traceCurbs} from './curb-kernel.js';
 import {clamp,dist,wayTo} from './geo.js';
 import {SurfaceBridges} from './creek.js';
 import {Railroad} from './railroad.js';
@@ -86,10 +90,15 @@ function courtField(p,field,X,Z,step,stride){
     if(dist<field[index])field[index]=dist
   }
 }
-function trace(roads,x,z,court){
+function trace(roads,x,z,court,access,behind,wasm){
   const X=x-pad*step,Z=z-pad*step;
-  field.fill(5);
-  if(court)courtField(court,field,X,Z,step,stride);
+  if(court){
+    field.fill(5);
+    courtField(court,field,X,Z,step,stride)
+  }
+  const result=traceCurbs(wasm,roads,access,behind,X,Z,court&&field);
+  if(result)return result;
+  if(!court)field.fill(5);
   for(const t of roads){
     const r=t.r+2.15;
     const left=Math.max(0,Math.floor((Math.min(t.a,t.c)-r-X)/step));
@@ -161,8 +170,8 @@ function deckAhead(x,z,nx,nz,y){
 }
 function grade(w,a,access){
   const {x,z,nx,nz}=a;
-  let clearance=2;
-  for(const t of access){
+  let clearance=a.gap??2;
+  if(a.gap===undefined)for(const t of access){
     if(w.behindCurb?.has(t.p))continue;
     // A sidewalk running parallel to the road keeps its curb. Crosswalks,
     // driveways, rail crossings and paths receive a flush apron.
@@ -906,17 +915,17 @@ function stairWall(m,w,p){
   }
 }
 
-function build(w,light,x,z,fine,bars,street){
+export function buildRoadside(w,light,x,z,fine,bars,street,wasm=nativeKernels('curbs')){
   const {roads,access}=lines(w,x,z);
   const court=babcockCourt(w,x,z);
   if(!roads.length&&!court)return null;
-  const chains=trace(roads,x,z,court);
+  const chains=trace(roads,x,z,court,access,w.behindCurb,wasm);
   const cross=access.filter(t=>t.k===5&&dist(t.p[0],t.p[1],t.p.at(-2),t.p.at(-1))>3.55);
-  const m=new Batch(),placed=[];
+  const m=staticBatch(wasm),placed=[];
   m.shadow=[];m.ink=true;
   if(fine){
     m.trees=[];
-    for(const t of w.treesGrid.near(x+16,z+16,33)){
+    for(const t of nearbyTrees(w,x+16,z+16,33,32,0,true)){
       if(!t[3]&&Math.abs(t[0]-x-16)<32&&Math.abs(t[1]-z-16)<32)m.trees.push(t)
     }
   }
@@ -932,7 +941,7 @@ function build(w,light,x,z,fine,bars,street){
   }
   if(fine)paint(m,w,x,z,roads,access);
   if(!m.idx.length)return null;
-  const mesh=m.mesh(street,false);
+  const mesh=(m.finish?.()??m).mesh(street,false);
   mesh.name='Madison curbs and streetwork';
   if(m.shadow.length){
     const g=new T.BufferGeometry();
@@ -948,7 +957,7 @@ function build(w,light,x,z,fine,bars,street){
 
 export class Roadside {
   constructor(scene,world,light){
-    this.group=new T.Group();
+    this.group=fixedLocal(new T.Group());
     this.group.name='Roadside';
     scene.add(this.group);
     this.bridges=new SurfaceBridges(scene,light.solid,world);
@@ -1003,8 +1012,8 @@ export class Roadside {
       const {x:a,z:b,key,fine}=this.jobs.shift();
       const old=this.active.get(key);
       if(old)this.remove(key,old);
-      const mesh=build(this.world,this.light,a,b,fine,this.bars,this.street);
-      if(mesh)this.group.add(mesh);
+      const mesh=buildRoadside(this.world,this.light,a,b,fine,this.bars,this.street);
+      if(mesh)this.group.add(fixedLocal(mesh));
       this.active.set(key,{mesh,fine});
       if(mesh||old?.mesh)changed=true;
     }while(this.jobs.length&&(jump||performance.now()-start<1.8));

@@ -1,6 +1,7 @@
 import {Box3,Frustum,Matrix4,Vector3} from 'three';
 import {local} from './college-plan.js';
 import {mat} from './college-frame.js';
+import {crop} from './college-upper-sight.js';
 
 // Propagate visibility through the glass doorways, including the clear
 // spaces on either side of each door. A deliberately generous overlap
@@ -85,7 +86,9 @@ export function views(hall,outside,screens=[]){
   }
   const frame=new Frustum(),clip=new Matrix4();
   let active=all,eye;
-  function cull(camera){
+  // From the stairs the hall is seen through a door, which takes up only
+  // the part `view` of the picture.
+  function cull(camera,view){
     if(!camera?.isPerspectiveCamera){
       active=all;eye=null;outside.visible=true;
       for(const {mesh} of walls)mesh.visible=true;
@@ -96,6 +99,7 @@ export function views(hall,outside,screens=[]){
     clip.copy(camera.projectionMatrix);
     clip.elements[0]*=.954;clip.elements[5]*=.954;
     clip.multiply(camera.matrixWorldInverse).multiply(hall.matrixWorld);
+    if(view)crop(clip,view);
     frame.setFromProjectionMatrix(clip,camera.coordinateSystem,camera.reversedDepth);
     tmp.setFromMatrixPosition(camera.matrixWorld);
     eye=local(tmp.x,tmp.z);

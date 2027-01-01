@@ -10,7 +10,9 @@ import {vertexBuffers} from './native-mesh.js';
 import {createSurface,surfaceWGSL} from './native-surface.js';
 import {createSky,skyWGSL,createPost} from './native-sky.js';
 import {createOutlook} from './native-outlook.js';
+import {createCollegeRoom} from './native-college.js';
 import {createSpray} from './native-spray.js';
+import {createNativeFireworks} from './native-fireworks.js';
 import {createWeather} from './webgpu-weather.js';
 import {clusterWGSL,maxEmitters} from './webgpu-clusters.js';
 
@@ -43,7 +45,7 @@ export async function pipelines(d,game,format){
   }
   function pipelineDescriptor(label,bind,vertex,fragment,compare='less-equal',write=true,blend,constants,count=1){
     const depthOnly=!fragment||fragment==='cut';
-    const cover=count===4&&[2,3,4,5,20,21].includes(constants?.surfaceKind);
+    const cover=count===4&&[3,4,5,20,21].includes(constants?.surfaceKind);
     return {label,layout:bind,
       multisample:{count,alphaToCoverageEnabled:cover},
       vertex:{module,entryPoint:vertex,constants,buffers:vertex==='triangle'?[]:
@@ -63,8 +65,8 @@ export async function pipelines(d,game,format){
     // unspecialized uber-shader expands to ~467 KB MSL and crashes Apple M3's
     // Metal compiler. Pre-warm common finite opaque/transparent kinds in
     // parallel, and lazily compile any remaining specialized kind on demand.
-    const hot=[0,1,2,3,4,5,7,8,9,10,11,12,13,14,19,20,21,24,25,26,27,28,29];
-    const clearKinds=full?[0,8,9,10,11,12,13,15,16,17,18,24,25,30,60,61]:[0];
+    const hot=[0,1,2,3,4,5,7,8,9,10,11,12,13,14,19,20,21,24,25,26,27,28,29,31,32,66];
+    const clearKinds=full?[0,8,9,10,11,12,13,15,16,17,18,24,25,30,60,61,67]:[0];
     const variants=hot.map(surfaceKind=>
       pipeline('Surface '+surfaceKind,main,'vertex','fragment','less-equal',true,undefined,{surfaceKind},count)
         .then(program=>{specialized[surfaceKind]=program})
@@ -73,13 +75,14 @@ export async function pipelines(d,game,format){
       variants.push(pipeline('Transparent '+surfaceKind,main,'vertex','fragment','less-equal',false,alpha,{surfaceKind},count)
         .then(program=>{glass[surfaceKind]=program}))
     }
-    variants.push(createOutlook(d,main,alpha,count).then(views=>Object.assign(specialized,views)));
-    const [skyPass,spray,details,waterfront]=await Promise.all([
+    for(const create of [createOutlook,createCollegeRoom])
+      variants.push(create(d,main,alpha,count).then(views=>Object.assign(specialized,views)));
+    const [skyPass,spray,fireworks,details,waterfront]=await Promise.all([
       d.createRenderPipelineAsync({label:'Sky',layout:make(sky.layout),multisample:{count},
         vertex:{module:skyModule,entryPoint:'triangle'},
         depthStencil:{format:'depth24plus',depthWriteEnabled:false,depthCompare:'less-equal'},
         fragment:{module:skyModule,entryPoint:'atmosphere',targets:[{format:'rgba16float'}]}}),
-      createSpray(d,count),createDetails(d,game,surface,layout,lighting,module,count),
+      createSpray(d,count),createNativeFireworks(d,count),createDetails(d,game,surface,layout,lighting,module,count),
       createWaterfront(d,main,alpha,count),...variants
     ]);
     function getPipeline(kind,transparent){
@@ -94,7 +97,7 @@ export async function pipelines(d,game,format){
       }
       return program
     }
-    return {opaque:specialized[0],transparent:glass[0],skyPass,spray,details,waterfront,specialized,glass,getPipeline}
+    return {opaque:specialized[0],transparent:glass[0],skyPass,spray,fireworks,details,waterfront,specialized,glass,getPipeline}
   }
   const wantHigh=wantsCoverage(game);
   let high,pending;
@@ -144,7 +147,7 @@ export async function pipelines(d,game,format){
   return {layout,fields,snackDepth,contact,lake,rayReceiver,clear,shadow,lean,leaves,cutLean,sky,surface,post,weather,cluster,receivers,
     ...base,get high(){return high},prepareHigh,
     destroy(){
-      for(const r of [contact,lake,base.details,base.spray,fields,lights,bins,view,sky,surface,post,weather,
-        high?.coverage,high?.details,high?.spray])r?.destroy()
+      for(const r of [contact,lake,base.details,base.spray,base.fireworks,fields,lights,bins,view,sky,surface,post,weather,
+        high?.coverage,high?.details,high?.spray,high?.fireworks])r?.destroy()
     }}
 }

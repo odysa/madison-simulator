@@ -125,7 +125,7 @@ export function source(){
 }
 
 export function generate({folder,samples=448,inspect=false,write=false,
-  room=collegeModel(true),program=source(),stem='hcw-'}){
+  room=collegeModel(true),program=source(),stem='hcw-',probeSheet='1536x512'}){
   const {env}=process,work=resolve(folder);
   mkdirSync(work,{recursive:true});
   const cmd=(name,args)=>execFileSync(name,args,{cwd:work,stdio:'inherit',
@@ -153,7 +153,7 @@ export function generate({folder,samples=448,inspect=false,write=false,
   }
   webp('diffuse','light',room.size.join('x'),96);
   webp('sun','sun',room.size.join('x'),96);
-  webp('probes','probes','1536x512',94);
+  webp('probes','probes',probeSheet,94);
   console.log('Library sheets:',work)
 }
 

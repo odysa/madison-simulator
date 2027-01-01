@@ -27,13 +27,13 @@ export function shelf(m,l,r,y,back,d,tint,up=true,tile=0){
 function end(m,x,y,h,front,back,tint,tile){
   m.quad([x,y,front],[x,y,back],[x,h,back],[x,h,front],tint,tile,Math.abs(front-back)/3,(h-y)/3,0,y/3)
 }
-export function blade(m,x,width,y,h,d,tint,tile=CUT_STONE,back=0){
+export function blade(m,x,width,y,h,d,tint,tile=CUT_STONE,back=0,rightBack=back){
   const l=x-width/2,r=x+width/2;
   face(m,l,r,y,h,tint,tile,d);
-  if(m.buildingLod||d<=back)return;
+  if(m.buildingLod)return;
   const occluded=shade(tint,.811);
-  end(m,l,y,h,back,d,occluded,tile);
-  end(m,r,y,h,d,back,occluded,tile)
+  if(d>back)end(m,l,y,h,back,d,occluded,tile);
+  if(d>rightBack)end(m,r,y,h,d,rightBack,occluded,tile)
 }
 export function belt(m,l,r,y,h,d,tint,tile=CUT_STONE,back=0){
   face(m,l,r,y,h,tint,tile,d);

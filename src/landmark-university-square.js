@@ -2,8 +2,9 @@
 // retail podium. Street study, 333 East Campus Mall and its cantilevered flag:
 // https://news.wisc.edu/content/uploads/2021/06/CAVR_tour_guides21_8316.jpg
 // https://news.wisc.edu/content/uploads/2024/08/Aerial-Southeast-neighborhood-2023-10-22JM-4476.jpg
-import {capitals,ENAMEL,GRANITE,PAINTED_SASH,CUT_STONE,LOUVRES} from './landmark-surfaces.js';
+import {capitals,ENAMEL,GRANITE,PAINTED_SASH,CUT_STONE,LOUVRES,MILK_GLASS} from './landmark-surfaces.js';
 import {facade,threshold,face,glazing,blade,belt,recess,doors,canopy,graniteBase,shelf,sign} from './landmark-corridor-kit.js';
+import {entrance} from './street-kit.js';
 
 const cream=0xdfd1b8,steel=0xabadab,slate=0x4f5555,silver=0xd5d3c8,
   red=0x8b1b28,copper=0xb57558,glass=0xa6c6d5,brick=0xf4dcd1;
@@ -23,14 +24,17 @@ function bladeFlag(m,x){
   for(const side of [-1,1]){
     m.at(...location,old[3]+side*Math.PI/2);
     m.panel(0,0,.021,1.634,6.372,0xfef9ed,CUT_STONE);
-    const from=m.pos.length;
+    const first=m.tile.length;
     capitals(m,'WISCONSIN',-.856,0,.043,4.166,.453,red);
-    const p=m.point(0,0,.043);
-    for(let j=from;j<m.pos.length;j+=3){
-      const u=(m.pos[j]-p[0])*m.cos+(m.pos[j+2]-p[2])*m.sin,v=m.pos[j+1]-p[1];
-      const a=m.point(-v,u,.043);
-      m.pos[j]=a[0];m.pos[j+1]=a[1];m.pos[j+2]=a[2]
-    }
+    const p=m.point(0,0,.043),{x:ox,y,z,cos,sin}=m;
+    const rotate=(m,end)=>{
+      for(let j=first*3;j<3*end;j+=3){
+        const u=(m.pos[j]-p[0])*cos+(m.pos[j+2]-p[2])*sin,v=m.pos[j+1]-p[1];
+        m.pos[j]=ox-v*cos-.043*sin;m.pos[j+1]=y+u;m.pos[j+2]=z-v*sin+.043*cos
+      }
+    };
+    if(m.editVertices)m.editVertices(first,'rotate',[...p,cos,sin,ox,y,z,.043],rotate);
+    else rotate(m,m.tile.length);
     for(let k=0;k<20;k++){
       const a=k*Math.PI/10,b=a+Math.PI/10;
       const at=t=>[Math.cos(t)*.684,2.104+Math.sin(t)*.831,.049];
@@ -45,8 +49,8 @@ function studentServices(m,{len:a,level,foot}){
   const g=level(a/2),near=!m.buildingLod,back=near?-1.381:0;
   const l=.998,r=a-.997,c=a*.5;
   face(m,0,a,foot,g,slate,GRANITE);
-  blade(m,l*.5,l,g,platform,.119,cream,10,back);
-  blade(m,r+l*.5,l,g,platform,.119,cream,10,back);
+  blade(m,l*.5,l,g,platform,.119,cream,10,0,back);
+  blade(m,r+l*.5,l,g,platform,.119,cream,10,back,0);
   glazing(m,l,r,g,g+4.265,back,6,3,0xdde2da,PAINTED_SASH);
   glazing(m,l,r,g+4.265,platform,back,6,2,glass,PAINTED_SASH);
   doors(m,c,g-.035,back,2,steel);
@@ -57,8 +61,9 @@ function studentServices(m,{len:a,level,foot}){
   bladeFlag(m,l*.607);
   address(m,l*.5,g+2.685,.183,.39,red);
   address(m,c,g+2.872,back+.16,.278,cream);
-  for(const x of [.501,a-.501]){
-    blade(m,x,1.064,foot,g+.478,.155,steel,GRANITE,back);
+  for(const [k,x] of [.501,a-.501].entries()){
+    const w=1.033,px=k?a-w*.5:w*.5;
+    blade(m,px,w,foot,g+.478,.155,steel,GRANITE,k?back:0,k?0:back);
     for(let y=1.345;y<11.7;y+=1.564)face(m,x-.478,x+.478,y,y+.037,slate,0,.136)
   }
 }
@@ -83,7 +88,11 @@ function arcade(m,i,{len:a,level,foot}){
     const entry=j===entryIndex,sill=G+(entry?0:.422);
     graniteBase(m,l,r,foot,sill);
     glazing(m,l,r,sill,4.23,back,5,2,0xd4dcd7);
-    if(entry)doors(m,x,G,back,2,steel);
+    if(entry){
+      doors(m,x,G,back,2,steel);
+      if(i===7)entrance(m,'Fresh Madison Market',x,G,back);
+      else if(i===1)entrance(m,'University Square',x,G,back)
+    }
     if(!near)continue;
     for(let q=1;q<5;q++){
       const u=l+q*dx/5;
@@ -92,31 +101,41 @@ function arcade(m,i,{len:a,level,foot}){
     if(entry)threshold(m,level,l,r,back,1.95,sill);
     else shelf(m,l,r,sill,back,.008,0xb2ada3,true,10);
     belt(m,l,r,3.252,3.339,back+.141,steel,ENAMEL,back);
-    if(!entry){
-      face(m,l,r,.581,.788,0x373431,ENAMEL,back+.027);
-      if(j%3===1){
-        m.panel(x,2.06,back+.081,1.648,1.961,j%2?0x68232b:0x2c4642,ENAMEL);
-        capitals(m,'MADISON',x,2.64,back+.1,1.433,.165,0xf9f3eb);
-        m.panel(x,1.597,back+.109,1.5,.058,copper,ENAMEL);
-        for(let k=0;k<9;k++){
-          const h=.164+.555*Math.abs(Math.sin(31*j+5.45*k));
-          m.panel(x+(k-4)*.148,1.608+h*.5,back+.112,.139,h,0xd8c89f,CUT_STONE)
-        }
-      }
-    }
+    // Warm recessed interior ceiling lightbar for realistic evening retail glow.
+    m.panel(x,3.16,back+.06,dx-.58,.085,0xffe4ad,MILK_GLASS);
+    if(!entry)face(m,l,r,.581,.788,0x373431,ENAMEL,back+.027)
   }
   glazing(m,0,a,4.23,platform,back,n*5,4,glass,PAINTED_SASH);
   for(let k=0;k<=n;k++){
+    const leftBack=k===0?0:back,rightBack=k===n?0:back;
     const x=k===0?.268:k===n?a-.268:k*dx;
-    blade(m,x,.536,foot,platform,.09,steel,10,back);
-    if(near)blade(m,x,.609,foot,level(x)+.504,.138,0x928b7d,GRANITE,back)
+    blade(m,x,.536,foot,platform,.09,steel,10,leftBack,rightBack);
+    if(near){
+      const w=k===0||k===n?.5725:.609,px=k===0?w*.5:k===n?a-w*.5:x;
+      blade(m,px,w,foot,level(x)+.504,.138,0x928b7d,GRANITE,leftBack,rightBack)
+    }
   }
   belt(m,0,a,8.438,8.782,.218,slate,ENAMEL,back);
   if(near){
-    canopy(m,0,a,4.187,back,1.794,copper,0xd89e79,.467);
-    if(i===7||i===26||i===1){
-      const name=i===7?'FRESH MADISON MARKET':'UNIVERSITY SQUARE';
-      sign(m,name,(entryIndex+.5)*dx,4.516,1.751,Math.min(a,8.726),i===7?0x364632:0x473c35,0xf6f0dd,.336)
+    // Copper retail arcade canopy: bottom = 3.954 m (>= 2.65 m), top = 4.421 m.
+    // All tenant signs sit cleanly above at y = 4.78 m (bottom = 4.48 m >= 4.421 + 0.05 m).
+    canopy(m,.004,a-.004,4.187,back,1.794,copper,0xd89e79,.467);
+    if(i===7){
+      sign(m,'FRESH MADISON MARKET',(entryIndex+.5)*dx,4.78,1.751,Math.min(a,8.8),0x214a32,0xf6f0dd,.336);
+      if(n>=4)sign(m,'DELI  GROCERY',(n-1.5)*dx,4.78,1.751,Math.min(dx*1.5,6.8),0x2d4a38,0xf6f0dd,.30)
+    }else if(i===1){
+      const tenants=[
+        [0.8,'LUCKY APARTMENTS',0x2b2826,0xf4d896,6.8],
+        [2.6,'UW CREDIT UNION',0x1d3557,0xf6f0dd,7.2],
+        [entryIndex+.5,'UNIVERSITY SQUARE',0x473c35,0xf6f0dd,8.6],
+        [n-1.2,'CAMPUS CAFE',0x3a261e,0xf4ddb0,6.2]
+      ];
+      for(const [bayIdx,label,bg,fg,w] of tenants){
+        const sx=bayIdx*dx;
+        if(sx-w/2>.2&&sx+w/2<a-.2)sign(m,label,sx,4.78,1.751,w,bg,fg,.32)
+      }
+    }else if(i===26){
+      sign(m,'UNIVERSITY SQUARE',(entryIndex+.5)*dx,4.78,1.751,Math.min(a,8.726),0x473c35,0xf6f0dd,.336)
     }
     for(let q=1;q<n;q++)m.tube([q*dx,5.896,.115],[q*dx,4.392,1.581],.042,.042,slate,4)
   }else face(m,0,a,4.008,4.492,copper,ENAMEL,.151)

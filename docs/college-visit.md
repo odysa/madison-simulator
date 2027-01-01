@@ -2,11 +2,11 @@
 
 Enter Helen C. White Hall from the covered courtyard facing Observatory Drive. In the game the doors open onto the first floor. Walk straight past the information desk for a seat overlooking Lake Mendota. Turn right just beyond the gates to find Open Book Café on the lake side of room 1250, or turn left for the Ethnic Studies Collection and the tall ranges of the Main Collection.
 
-The elevator beside room 1191 goes to the second floor. Stand in front of its doors and press **Enter**, or tap the button on a phone. The ride ends in a small lobby, facing the open doors of room 2191, the quiet study room. The same elevator brings you back. Two links start upstairs, one at [the entrance of room 2191](https://odysa.github.io/madverse/?mode=walk&inside=college&start=second-floor) and one at [the Prayer and Reflection Space](https://odysa.github.io/madverse/?mode=walk&inside=college&start=reflection-space).
+The elevator beside room 1191 goes to the second floor. Stand in front of its doors and press **Enter**, or tap the button on a phone. The ride ends in a small lobby, facing the open doors of room 2191, the quiet study room. The same elevator brings you back. You can also climb. Two sets of stairs begin behind the double doors marked **Stairs**, west and east of the information desk. Walk up to a door and it opens. Two links start upstairs, one at [the entrance of room 2191](https://odysa.github.io/madverse/?mode=walk&inside=college&start=second-floor) and one at [the Prayer and Reflection Space](https://odysa.github.io/madverse/?mode=walk&inside=college&start=reflection-space).
 
 ## What the visit covers
 
-On the first floor the visit connects the public areas of 1209, 1193, 1191, 1250 and 1250A. It includes the three student services areas, checkout, course reserves, a tool lending desk, the west elevator lobby, two collections of books in the west wing, the reading room and café in the east wing, and the vending area. The stair doors, restrooms, staff areas, reserved classroom 1193D and spaces behind service counters are closed in this visit. The west elevator is the only way up. It rides between these two floors only.
+On the first floor the visit connects the public areas of 1209, 1193, 1191, 1250 and 1250A. It includes the three student services areas, checkout, course reserves, a tool lending desk, the west elevator lobby, two collections of books in the west wing, the reading room and café in the east wing, and the vending area. The restrooms, staff areas, reserved classroom 1193D and spaces behind service counters are closed in this visit. The west elevator and both stairs lead to the second floor. The real stairs go on to the third. A gate with a sign stands there, because the third floor is not part of the visit.
 
 The room layout follows the public plan. The dimensions, lighting and furniture are estimates. Photos span different years and show changing arrangements. The booths sit on two steps as in the reference, so the game treats them as furniture and keeps the walking floor level. The books, screen content, posters, shelf labels and café boards are original set dressing. The three hot drinks and their prices match the game's menu. For current menus, hours, accessible routes, or study-room reservations, use the university sites below.
 
@@ -16,9 +16,9 @@ From the lobby two glass doors lead past a copier into room 2191, which fills th
 
 The Prayer and Reflection Space is a corner in the northwest of room 2191, behind low partitions. The library opened it in 2014 as a pilot. The game puts no reader there, and one chair is free for you. The mats are rolled up and no prayer direction is marked, because none can be seen in the photos. Dances are switched off there. Waving still works.
 
-Study rooms 2191A to D can be seen through their doors. They are booked in advance, so they stay closed. The second-floor corridor 2209, room 2250, the restrooms and the stairs are left for later, behind closed doors.
+Study rooms 2191A to D can be seen through their doors. They are booked in advance, so they stay closed. East of the lobby, corridor 2209 runs past the doors of both stairs to the Media Lab. Oak tables stand along its south wall. Between the glass study rooms 2203 to 2217 it opens to a large space with tables and armchairs at the lake windows. Media Lab 2250 has a help desk, rows of computers, a round table for the DesignLab and the glass studios 2252A and B. It looks east to North Park Street. The study rooms, studios, restrooms and staff rooms stay closed.
 
-There are 173 chairs upstairs. Twelve people read there, each alone, which leaves 161 free seats. The armchairs, pods, booths, sofas and stools are furniture only.
+There are 342 seats upstairs, counting the pods, egg chairs and armchairs. Step up to those from the front. Twenty-one people read or work there, which leaves 321 free seats. One more stands at the help desk. The booths, sofas and stools are furniture only.
 
 ### What is measured and what is an estimate
 
@@ -27,6 +27,10 @@ There are 173 chairs upstairs. Twelve people read there, each alone, which leave
 | Walls and rooms | Library plan of March 2026, fitted to the grid of the first floor | Inner walls within about 0.7 m, 2.5 m at worst |
 | Second floor above the first | 4.16 m | Estimate. The library publishes no heights. This is the storey height already drawn on the outside of the building |
 | Ceiling of room 2191 | 2.82 m | Estimate from five photos, which give 2.79 to 2.85 m. The scale comes from the 24-inch ceiling tiles and the wall blocks |
+| Stairs | 28 risers of 14.9 cm from floor to floor, treads 34.9 cm deep, two turns around an open well | The plan gives the depth of a tread and the shape of the well. The number of risers follows from the storey height. The direction of the climb, railings, walls and lights are estimates, because no public photo shows the inside |
+| Corridor 2209 | Tan tile, blue carpet, oak tables, glass fronts | Plan for the walls and study rooms. A 2021 library photo for the tile and the white wall by the elevator |
+| Seats at the lake windows | Seven tables and eight armchairs | Estimate. A 2021 library photo shows tables at these windows, but not how many |
+| Media Lab 2250 | Rows, help desk and studios | The library's 2022 drawing, which differs from the 2026 plan by up to 5.4 m at the studios. Colors follow a 2026 library photo. The round table and equipment are estimates |
 | Prayer and Reflection Space | 2.46 m wide and 3.53 m long inside, partitions 1.79 m high | Two photos of 2024. Good to about 0.2 m in width and 0.5 m in length |
 | Tables north of the entrance | Placed from photos of October 2024 | Good to about 0.6 to 0.9 m |
 | Tables south of the entrance, 14 of the 16 grey carrels, one of the four long tables in the middle bay | Same furniture, own arrangement | Estimate |
@@ -73,7 +77,7 @@ The campus grid measures metres east and south. Heading is in degrees clockwise 
 
 The floor, collision grid, map and camera all use the same transform in `src/college-plan.js`. The local X axis follows the long lakeside wall. The café worktop is 1.04 m above the floor. The checkout desk is 1.033 m high. Each attendant stands 40 cm behind the edge. A reach of 41.8 cm lets the hands rest on the worktop. Only the café accepts orders.
 
-Both floors use the same X and Z. `src/college-upper-plan.js` holds the second floor's walls, heights and elevator. As in the Red Gym, pass the foot height as the last argument to `floorAt(x,z,foot)`, `areaAt(x,z,foot)` and `blocked(x,z,radius,foot)`. Friends on the other floor are hidden, with their shadow, name and map pin. **Meet** takes you to the floor they are on. The room services know one College Library, so the public campus counts both floors together when it picks the nearest 100 people.
+Both floors use the same X and Z. `src/college-upper-plan.js` holds the second floor's walls, heights and elevator. As in the Red Gym, pass the foot height as the last argument to `floorAt(x,z,foot)`, `areaAt(x,z,foot)` and `blocked(x,z,radius,foot)`. `src/college-stairs-plan.js` adds the steps, and keeps a visitor on the stair instead of the floor above or below it. Friends on the other floor are hidden, with their shadow, name and map pin. **Meet** takes you to the floor they are on. The room services know one College Library, so the public campus counts both floors together when it picks the nearest 100 people.
 
 ## The Observatory Drive court
 
@@ -91,11 +95,15 @@ node tests/white-geometry.mjs
 
 `createCollege` in `src/college-visit.js` assembles the model and reads six local WebP sheets. A room can borrow the outdoor sky, tree and palette textures. Closing the visit frees the local sheets, reflection and shadow data, materials and meshes. Compact displays use smaller artwork and skip the sharpest reflections.
 
-The second floor is a model of its own in `src/college-upper.js` and its two companions for furniture and signs, with 17 geometry batches and 90,447 triangles. `src/college-upstairs.js` loads its three light sheets, about 0.5 MB together, on the first ride up. All other textures are shared with the first floor. If a sheet does not arrive, the player stays on the first floor, reads a short message and can try again. A link that starts upstairs then opens the first floor in front of the elevator. Once loaded, both floors stay ready until the player leaves the building. Only the floor under the player's feet is drawn. The device draws the letters on the signs with its own fonts, so there is no picture to load for them. The board beside the elevator is the only object the second floor adds to the first one. It is a separate mesh, so the first-floor model and its light stay as they were.
+The second floor is a model of its own in `src/college-upper.js` and its two companions for furniture and signs, with 40 geometry batches and 180,985 triangles. The corridor and the Media Lab are in `src/college-upper-east.js`, the stairs in `src/college-stairs.js`. `src/college-upstairs.js` loads the three light sheets, about 1.1 MB together, on the first ride up or when the visitor comes within 6 m of a stair door. That door stays shut until they are there. If they do not arrive, the game tries again every five seconds while the visitor waits. All other textures are shared with the first floor. If a sheet does not arrive, the player stays on the first floor, reads a short message and can try again. A link that starts upstairs then opens the first floor in front of the elevator. Once loaded, both floors stay ready until the player leaves the building. `src/college-upper-sight.js` draws only what can be seen: the rooms of one floor through their openings, and from the stairs both floors, each through its own door. `src/college-stair-doors.js` cuts the two doors out of the finished first floor, so its light did not have to change. The device draws the letters on the signs with its own fonts, so there is no picture to load for them. The board beside the elevator and the stair doors are separate meshes, so the first-floor model and its light stay as they were.
 
-The geometry and shelf contents are deterministic. Each lit surface receives a separate patch in the light atlas, with 2,887,943 samples across the first floor and 1,005,167 across the second. An offline Embree solve samples the finite ceiling fixtures, daylight through the exterior glass, contact occlusion, two diffuse bounces and both solar directions. It also records six reflection probes for each floor. At runtime the shader projects the probes into the local room and adds the reflections of individual ceiling strips. Switching the time of day keeps the scene in place. Near a table or counter, the shader uses the animated wrist and finger positions to shade the surface below the hand. It also adds contact shadows under cups smaller than one sample in the light atlas.
+The geometry and shelf contents are deterministic. Each lit surface receives a separate patch in the light atlas, with 2,887,943 samples across the first floor and 2,407,628 across the second. An offline Embree solve samples the finite ceiling fixtures, daylight through the exterior glass, contact occlusion, two diffuse bounces and both solar directions. It also records six reflection probes for the first floor and twelve for the second with its stairs. At runtime the shader projects the probes into the local room and adds the reflections of individual ceiling strips. Switching the time of day keeps the scene in place. Near a table or counter, the shader uses the animated wrist and finger positions to shade the surface below the hand. It also adds contact shadows under cups smaller than one sample in the light atlas.
 
 The view outside the glass uses reduced versions of the campus elevations, terrain, October trees and the distant shore. The distant shore follows the same 64 m USGS elevation grid as the outdoor scene, sampled from the north reading windows. Twelve sailboats follow the outdoor scene's courses and anchorages. Thirty-four more boats fill the nearby piers. The arch, loading door and roof visible from the north study tables belong to the Water Science and Engineering Laboratory. Changing the pier setting swaps the seasonal decks in the window view while the player stays seated. The reduced scene omits street traffic, outdoor visitors and distant activity. Indoor visibility tests use the four main openings, full-height walls, the backs of the tall ranges and the actual window apertures.
+
+The hour comes from the outdoor scene, so the clock button works during a visit. The light sheets hold a clear morning and a clear late afternoon. `src/window-hours.js` fades the sun patches with the sun and takes the sky's share out of the room light after dark, using the share of visible sky in the sun sheet. What is left is the light of the ceiling lamps. A second bake with dark windows checked this: on surfaces that see the sky the error (RMS) falls from 50 to 10 of 255, so there are no extra sheets to load. Outside, the sky, water, boats, trees and buildings get darker, seven street lamps and about half of the windows across the street are lit, and the glass reflects the room. The brightness of the night view and which windows are lit are estimates. The fireworks over the lake are not in the window view. The Rathskeller and the Red Gym still show their baked daylight at night.
+
+Both renderers draw the same finishes. `src/college-material.js` is the WebGL 2 version and `src/native-college.js` follows it line by line for WebGPU. Change both together. `tests/renderer-parity.mjs` compares the two, with the entrance as one of its full scenes. WebGPU leaves out the shading under hands and cups.
 
 The committed sheets are sufficient to run the game. Rebuild the art only after changing the artwork or its fonts. Rebuild the lighting after any change to geometry, material numbers, chart density, lamp positions or the average colours in the artwork. The order of the geometry batches matters even when the atlas dimensions stay the same. Three wide posters hang in tall frames. `src/indoor-mat.js` cuts a plain mat around each of them after the light charts are packed, in the average colour the bake already uses for that poster. That step needs no new lighting.
 
@@ -118,20 +126,30 @@ node tests/college-contacts.mjs
 node tests/college-visit.mjs
 node tests/college-berths.mjs
 node tests/college-upper.mjs
+node tests/college-stairs.mjs
+node tests/college-hours.mjs
 INSIDE=college node tests/portable.mjs
 INSIDE=college START=second-floor node tests/portable.mjs
 ```
 
 On the first floor these check the entrance on the outdoor terrain, all four clearance radii, walks to 22 destinations, 184 chairs, seated visitors, hand clearance at both counters, the surfaces beneath 27 drinks, the window apertures, the courtyard roof and stairs, light patch separation, complete teardown, and the moorings and sailing routes in both pier configurations. The 14 seats reserved for conversations leave 170 available. The access test checks the route to every available seat and the ability to stand up or meet a friend beside it.
 
-`tests/college-upper.mjs` does the same for the second floor. It rides the elevator both ways, walks to every room and to each of the 161 free seats, and finds a place for a friend beside each of them. It checks that no solid piece can be walked through, that the readers' hands rest on their tables and that all signs fit their boards. It also traces about 275,000 lines of sight from standing and sitting eyes to prove that no gap lets you see out of the model.
+`tests/college-upper.mjs` does the same for the second floor. It rides the elevator both ways, walks to every room and to each of the 321 free seats, and finds a place for a friend beside each of them. It checks that no solid piece can be walked through, that the readers' hands rest on their tables and that all signs fit their boards. It also traces about 595,000 lines of sight from standing and sitting eyes to prove that no gap lets you see out of the model.
+
+`tests/college-stairs.mjs` walks and runs up and down both stairs, tries every edge, the gate and the shut doors, sends a friend along, and checks that nothing touches a visitor on the steps. It looks for gaps with both floors and the open doors in one model, and for both stairs on the small map.
+
+`tests/college-hours.mjs` checks that the rooms use the hour of the outdoor scene, that WebGPU knows every finish and uses the same numbers as WebGL 2, and that the numbers above the stair doors are there.
 
 With the development server running, a browser test rides the elevator with the keyboard, or by touch with `MOBILE=1`. It cuts the first download on purpose, tries again, takes a seat, opens the map, photo mode and the pause menu, rides three more times, leaves the building from the second floor and follows a link that starts upstairs.
 
 ```sh
 URL=http://127.0.0.1:5174/ node tests/college-elevator.mjs
 URL=http://127.0.0.1:5174/ MOBILE=1 WIDTH=375 HEIGHT=812 node tests/college-elevator.mjs
+URL=http://127.0.0.1:5174/ node tests/college-climb.mjs
+URL=http://127.0.0.1:5174/ STAIRS=B MOBILE=1 WIDTH=375 HEIGHT=812 node tests/college-climb.mjs
 ```
+
+The last two climb the west and the east stairs, first with the download cut off. Add `RENDERER=webgpu` to run any of them with WebGPU.
 
 ```sh
 OMP_NUM_THREADS=1 node tests/college-sight.mjs --inspect

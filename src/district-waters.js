@@ -1,16 +1,17 @@
-import {CUT_STONE,ENAMEL,IRON_SASH,PAINTED_SASH,GLASS,BRONZE,MILK_GLASS,LOUVRES,GRANITE,PAVING,capitals} from './landmark-surfaces.js';
-import {TILE_ROOF,SPLIT_STONE} from './building-masonry.js';
+import {CUT_STONE,ENAMEL,IRON_SASH,PAINTED_SASH,GLASS,BRONZE,MILK_GLASS,LOUVRES,GRANITE,PAVING,OAK,capitals} from './landmark-surfaces.js';
+import {TILE_ROOF,SEAM_ROOF,SPLIT_STONE} from './building-masonry.js';
 import {hipRoof,arch} from './landmark-kit.js';
-import {streetWindows} from './building-reveals.js';
 import {blade,lobbyDoor} from './district-kit.js';
+import {lakeStone} from './district-houses.js';
 import {crest} from './landmark-corridor-kit.js';
 import {front,banks,watersPoint,mail,planters,sign,landing,branches,rampY} from './district-waters-site.js';
 
-// Waters sits across four different roof levels on the bluff. The
-// lowest bedroom wings facing Lake Mendota are a full ten metres
-// below the ridge on Observatory Drive. Preserve every outside edge.
+// Elizabeth Waters Residence Hall (1940). Sits across four stepped roof
+// levels cascading down the Observatory Hill bluff to Lake Mendota.
+// Preserve every outside edge and Observatory Drive entrance / ramp geometry.
 const wall=0xf0ddc1,stone=0xe3d4b9,trim=0xd9c3a4,bronze=0x554e41;
-const red=[1.29,.623,.481],angle=.08301,c=Math.cos(angle),s=Math.sin(angle);
+const cream=0xf2e4cc,soffit=0xd0b48a,copper=0x5e8f7b,plinth=0xc9b89c;
+const red=[1.12,.51,.38],angle=.08301,c=Math.cos(angle),s=Math.sin(angle);
 const east=(x,z)=>[-651.045+c*x-s*z,-26.374+s*x+c*z];
 
 // Pairs of wood casements sit deep within the stone lintels. The end
@@ -99,15 +100,182 @@ function portal(m,a,lod){
   m.panel(a/2,18.421,.23,a,.261,trim,CUT_STONE)
 }
 
+// Lightweight pitched roof dormer facing north (-z in Waters local space) toward Lake Mendota.
+function northDormer(m,x,z,h,w,rise,lod){
+  if(lod)return;
+  const hw=w*.5,over=.32,d=3.1,R=h+rise,low=h-.16;
+  // Front limestone gable + cream casement window (facing -z)
+  m.tri([x+hw,h,z],[x-hw,h,z],[x,R,z],wall,9);
+  m.quad([x+hw,h-1.15,z],[x-hw,h-1.15,z],[x-hw,h,z],[x+hw,h,z],stone,CUT_STONE);
+  m.quad([x+hw*.48,h-1.02,z-.05],[x-hw*.48,h-1.02,z-.05],[x-hw*.48,h-.06,z-.05],[x+hw*.48,h-.06,z-.05],0xd8cbbb,PAINTED_SASH,2,1);
+  // Two sloped copper-trimmed terracotta cheek planes
+  for(const side of [-1,1]){
+    const a=x+side*(hw+over);
+    const f=z-over,bk=z+d;
+    if(side>0)m.quad([a,low,bk],[x,R,bk],[x,R,f],[a,low,f],copper,SEAM_ROOF,w/2,d/2);
+    else m.quad([a,low,f],[x,R,f],[x,R,bk],[a,low,bk],copper,SEAM_ROOF,w/2,d/2);
+    if(!lod){
+      const p=side>0?a:x,q=side>0?x:a,yp=side>0?low:R,yq=side>0?R:low;
+      m.quad([p,yp-.14,f],[q,yq-.14,f],[q,yq,f],[p,yp,f],cream)
+    }
+  }
+}
+
+// Terracotta hipped wing roof with cream fascia, timber soffit, copper ridge and dormers.
+function wingHip(m,x,z,w,d,h,r,taper,dormerXs,lod){
+  const over=.56,W=w+over*2,D=d+over*2,drop=over*r*2/Math.min(w,d);
+  hipRoof(m,x,h-drop,z,W,D,r+drop,red,TILE_ROOF,taper);
+  if(!lod){
+    const eaveY=h-drop;
+    const a=x-W*.5,b=x+W*.5,t=z-D*.5,f=z+D*.5;
+    m.quad([a,eaveY-.16,f],[b,eaveY-.16,f],[b,eaveY+.02,f],[a,eaveY+.02,f],cream);
+    m.quad([b,eaveY-.16,t],[a,eaveY-.16,t],[a,eaveY+.02,t],[b,eaveY+.02,t],cream);
+    m.quad([a,eaveY-.16,t],[a,eaveY-.16,f],[a,eaveY+.02,f],[a,eaveY+.02,t],cream);
+    m.quad([b,eaveY-.16,f],[b,eaveY-.16,t],[b,eaveY+.02,t],[b,eaveY+.02,f],cream);
+    m.quad([a,eaveY-.16,t],[b,eaveY-.16,t],[b,eaveY-.16,f],[a,eaveY-.16,f],soffit,OAK);
+    const ridgeLen=Math.max(1,W-D*taper);
+    m.box(x,h+r+.04,z,ridgeLen,.14,.22,copper,SEAM_ROOF);
+    if(dormerXs)for(const dx of dormerXs)northDormer(m,dx,z-d*.5+.7,h+1.05,2.55,1.25,lod)
+  }
+}
+
+// Limestone arched dining arcade along the north courtyard pavilion (tier Court, h=6.023).
+function courtyardArcade(m,a,low,h,lod,centerBay){
+  m.panel(a*.5,(h+low)*.5,0,a,h-low,wall,9);
+  m.panel(a*.5,h-.20,.08,a,.38,stone,CUT_STONE);
+  m.panel(a*.5,h+.04,.13,a,.11,trim,CUT_STONE);
+  const bays=Math.max(2,Math.round(a/3.35)),step=a/bays;
+  const springY=h-1.62,rad=Math.min(1.05,step*.36);
+  for(let k=0;k<bays;k++){
+    const cx=(k+.5)*step,isDoor=centerBay&&k===Math.floor(bays*.5);
+    const openingW=rad*2,openingLo=Math.max(low+.35,2.15);
+    // Recessed stone bay backing + arched glazing or courtyard double doors
+    if(isDoor&&!lod){
+      lobbyDoor(m,cx,openingLo+.04,.04,2,lod,'',.94);
+      m.box(cx,openingLo+.04,.26,openingW+.55,.16,.55,stone,CUT_STONE);
+      m.box(cx,openingLo-.10,.50,openingW+.82,.14,.42,trim,CUT_STONE)
+    }else{
+      m.panel(cx,(openingLo+springY)*.5,.035,openingW,springY-openingLo,0xd2c4ae,PAINTED_SASH,2,2);
+      m.panel(cx,openingLo-.05,.09,openingW+.26,.14,trim,CUT_STONE)
+    }
+    if(!lod){
+      arch(m,cx,springY,.065,rad,.24,stone,10);
+      for(let j=0;j<6;j++){
+        const p=t=>[cx+rad*Math.cos(t),springY+rad*Math.sin(t),.045];
+        m.tri([cx,springY,.045],p(j*Math.PI/6),p((j+1)*Math.PI/6),0xc8b9a3,PAINTED_SASH)
+      }
+    }
+    if(!lod&&k>0)blade(m,k*step,openingLo-.1,h-.38,.36,.16,stone,CUT_STONE)
+  }
+  if(!lod){
+    blade(m,.22,low,h-.38,.44,.16,stone,CUT_STONE);
+    blade(m,a-.22,low,h-.38,.44,.16,stone,CUT_STONE)
+  }
+}
+
+// Lean lakeside limestone wing elevation with paired casements, belt courses and stone trim.
+function lakesideWing(m,a,low,h,levels,pairedSide,lod){
+  const count=Math.max(1,Math.round(a/3.45));
+  m.panel(a*.5,(h+low)*.5,0,a,h-low,wall,137,count,levels);
+  if(lod)return;
+  const step=(h-low)/levels;
+  // Horizontal dressed limestone floor belt courses and shadow line.
+  for(let k=1;k<levels;k++){
+    const fy=low+k*step;
+    m.panel(a*.5,fy,.055,a,.22,stone,CUT_STONE);
+    if(!lod)m.panel(a*.5,fy-.13,.04,a,.06,0x6e6353)
+  }
+  if(!lod&&!pairedSide&&a>12){
+    // Projecting stone quoins / corner pilasters and rhythmic vertical stone piers.
+    blade(m,.26,low,h-.25,.52,.13,stone,CUT_STONE);
+    blade(m,a-.26,low,h-.25,.52,.13,stone,CUT_STONE);
+    const bay=a/count;
+    for(let j=3;j<count;j+=3)blade(m,j*bay,low,h-.25,.30,.12,stone,CUT_STONE);
+    for(let k=0;k<levels;k++){
+      const wy=low+(k+.52)*step;
+      m.panel(a*.5,wy-.84,.072,a-.6,.10,trim,CUT_STONE)
+    }
+  }
+}
+
+// Courtyard sun-terrace stone parapet & bronze railing atop the 1-storey dining pavilion (h=6.023).
+function courtTerrace(m,y,lod){
+  if(lod)return;
+  m.at(-651.045,y+6.023,-26.374,angle);
+  const railH=.98;
+  // North terrace rim segments following vertices 21(67.9,30.4)->22(81.7,30.5)->23(81.7,28.7)->24(94.0,28.8)->25(93.9,30.5)->26(107.6,30.5)
+  const segs=[
+    [[68.1,30.55],[81.55,30.65]],
+    [[81.85,30.55],[81.85,28.95]],
+    [[81.85,28.95],[93.85,29.05]],
+    [[93.85,29.05],[93.85,30.65]],
+    [[94.05,30.65],[107.4,30.65]]
+  ];
+  for(const [a,b] of segs){
+    const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+    const cx=(a[0]+b[0])*.5,cz=(a[1]+b[1])*.5,ang=Math.atan2(dz,dx);
+    // Low stone curb wall + bronze top rail + intermediate stone piers
+    const nx=-dz/len,nz=dx/len;
+    const p0=[a[0]+nx*.14,0,a[1]+nz*.14],p1=[b[0]+nx*.14,0,b[1]+nz*.14];
+    const q0=[a[0]-nx*.14,0,a[1]-nz*.14],q1=[b[0]-nx*.14,0,b[1]-nz*.14];
+    m.quad(p0,p1,[p1[0],.46,p1[2]],[p0[0],.46,p0[2]],stone,CUT_STONE);
+    m.quad(q1,q0,[q0[0],.46,q0[2]],[q1[0],.46,q1[2]],stone,CUT_STONE);
+    m.quad([p0[0],.46,p0[2]],[p1[0],.46,p1[2]],[q1[0],.46,q1[2]],[q0[0],.46,q0[2]],trim,CUT_STONE);
+    m.tube([a[0],railH,a[1]],[b[0],railH,b[1]],.042,.042,bronze,lod?3:5);
+    m.tube([a[0],.72,a[1]],[b[0],.72,b[1]],.026,.026,bronze,lod?3:4);
+    if(!lod){
+      const n=Math.max(1,Math.round(len/3.5));
+      for(let k=0;k<=n;k++){
+        const u=a[0]+dx*k/n,v=a[1]+dz*k/n;
+        if(k===0||k===n){
+          m.box(u,.58,v,.44,1.16,.44,stone,CUT_STONE);
+          m.box(u,1.20,v,.54,.10,.54,trim,CUT_STONE)
+        }else{
+          m.tube([u,.46,v],[u,railH,v],.032,.032,bronze,4)
+        }
+      }
+    }
+  }
+  // Warm bronze carriage lantern bollards at the central projecting terrace corners
+  if(!lod)for(const [lx,lz] of [[81.85,28.95],[93.85,29.05]]){
+    m.box(lx,1.42,lz,.24,.34,.24,bronze,ENAMEL);
+    m.box(lx,1.42,lz,.18,.24,.26,0xffe0a4,MILK_GLASS);
+    m.box(lx,1.62,lz,.30,.08,.30,copper,SEAM_ROOF)
+  }
+  m.at()
+}
+
 function roofs(m,y,lod){
   m.at(-651.045,y,-26.374,angle);
-  hipRoof(m,87.694,15.56,42.416,57.053,15.656,2.975,red,TILE_ROOF,.958);
-  // Central stone attic, flanked by the two taller service enclosures.
+  // Central ridge terracotta hip roof + north lakefront dormers
+  wingHip(m,87.694,42.416,57.053,15.656,15.656,2.975,.958,
+    [65.5,74.8,100.6,110.0],lod);
+  // Central stone attic + refined copper-capped service turrets
   m.box(87.791,17.018,47.064,12.498,3.093,8.557,wall,9,3.7,true);
   m.box(87.795,18.538,47.091,12.656,.189,8.818,stone,CUT_STONE);
   for(const x of [79.256,96.357]){
-    m.box(x,18.218,37.974,4.952,3.287,6.285,wall,9,3.9,true);
-    hipRoof(m,x,19.812,37.974,5.19,6.522,.838,red,TILE_ROOF,.91)
+    m.box(x,18.18,37.974,4.952,3.20,6.285,wall,9,3.9,true);
+    m.box(x,19.82,37.974,5.24,.22,6.56,stone,CUT_STONE);
+    if(!lod)m.panel(x,18.65,34.81,2.6,1.25,0x645b4f,LOUVRES);
+    hipRoof(m,x,19.91,37.974,5.32,6.64,1.38,copper,SEAM_ROOF,.82)
+  }
+  // Stepped cascading terracotta hip roofs on all four flanking residential wings
+  wingHip(m,51.0,24.85,33.2,13.5,12.317,2.38,.90,[42.2,51.0,59.8],lod);
+  wingHip(m,124.65,25.35,33.5,13.1,12.317,2.38,.90,[115.8,124.6,133.5],lod);
+  wingHip(m,20.0,6.9,33.6,13.2,8.155,2.28,.90,[11.2,20.0,28.8],lod);
+  wingHip(m,155.75,7.25,33.7,13.3,8.155,2.28,.90,[146.9,155.8,164.6],lod);
+  // Oxidized copper standing-seam pavilion caps on the stepped mid-level knuckles & end bays
+  hipRoof(m,34.5,10.871,16.6,8.8,8.2,1.65,copper,SEAM_ROOF,.76);
+  hipRoof(m,141.2,10.871,17.2,8.6,8.2,1.65,copper,SEAM_ROOF,.76);
+  if(lod<2){
+    hipRoof(m,1.5,8.155,6.75,3.4,7.6,1.15,copper,SEAM_ROOF,.72);
+    hipRoof(m,174.4,8.155,7.3,3.4,7.8,1.15,copper,SEAM_ROOF,.72)
+  }
+  // Stone chimneys punctuating the stepped lakeside wings
+  if(!lod)for(const [cx,cz,ch] of [[44.5,27.2,15.6],[131.2,27.6,15.6],[14.0,9.4,11.4],[161.8,9.8,11.4]]){
+    m.box(cx,ch-1.6,cz,1.15,3.2,.92,wall,9,2.2,true);
+    m.box(cx,ch+.05,cz,1.32,.16,1.08,stone,CUT_STONE);
+    if(!lod)for(const d of [-.24,.24])m.box(cx+d,ch+.24,cz,.26,.24,.28,0x594538)
   }
   // The pale louvered rooftop screen stands above the east door.
   m.box(98.79,17.858,45.65,3.151,4.316,3.173,0xe0d0af,LOUVRES);
@@ -261,7 +429,7 @@ function terrace(m,w,lod){
 }
 
 export function waters(m,b,w,lod){
-  const y=b[3],p=b[6][0];
+  const y=b[3],p=b[6][0],start=m.tile.length;
   const extra=[...east(67.89,35.483),...east(107.556,35.483)];
   const outline=p.concat(extra);
   // Split into closed plates at the transitions marked by the survey.
@@ -281,8 +449,9 @@ export function waters(m,b,w,lod){
     for(let j=0;j<ring.length;j++)other.set(ring[j]*64+ring[(j+1)%ring.length],h)
   }
   for(const [h,bottom,n,ring] of tiers){
+    const isCourt=h===6.023;
     const points=ring.flatMap(i=>[outline[i*2],outline[i*2+1]]);
-    m.flat([points],y+h,0xada497,10,3.63);
+    m.flat([points],y+h,isCourt?0xd9ccb4:0xada497,isCourt?PAVING:10,isCourt?1.65:3.63);
     for(let j=0,k=ring.length-1;j<ring.length;k=j,j++){
       const i=ring[j],x=outline[i*2],z=outline[i*2+1];
       const dx=outline[ring[k]*2]-x,dz=outline[ring[k]*2+1]-z;
@@ -294,15 +463,16 @@ export function waters(m,b,w,lod){
       if((i===46||i===0)&&lod!==2){side(m,length,i===46,lod);continue}
       const floor=pairedSide??Math.min(bottom-1,w.altitude(x,z)-y-.791,w.altitude(x+dx,z+dz)-y-.791);
       const low=pairedSide??bottom;
+      if(isCourt&&length>5.5){
+        courtyardArcade(m,length,floor,h,lod,i===24);
+        continue
+      }
       if(length<2.769||h-low<2.85){
         m.panel(mid,(h+floor)/2,0,length,h-floor,wall,9)
       }else{
-        if(low>floor+.01)m.panel(mid,(low+floor)/2,0,length,low-floor,0xbcaa91,9);
-        const count=Math.max(1,Math.round(length/3.454)),levels=pairedSide?Math.max(1,Math.round((h-low)/3.252)):n;
-        if(!lod&&!pairedSide&&length>10){
-          streetWindows(m,x,z,a,length,y+low,y+h,wall,9,1,count,levels,1,null);
-          m.at(x,y,z,a)
-        }else m.panel(mid,(h+low)/2,0,length,h-low,wall,137,count,levels)
+        if(low>floor+.01)m.panel(mid,(low+floor)/2,0,length,low-floor,plinth,9);
+        const levels=pairedSide?Math.max(1,Math.round((h-low)/3.252)):n;
+        lakesideWing(m,length,low,h,levels,pairedSide,lod)
       }
       if(lod!==2){
         m.panel(mid,h-.188,.094,length,.341,stone,CUT_STONE);
@@ -311,6 +481,8 @@ export function waters(m,b,w,lod){
     }
     m.at()
   }
+  lakeStone(m,start);
+  courtTerrace(m,y,lod);
   roofs(m,y,lod);
   terrace(m,w,lod)
 }

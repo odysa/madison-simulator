@@ -34,8 +34,10 @@ export function besideChair(room,p,chair,r=.097){
   // or pass through a wall to get to a chair in the next room.
   const dx=p.x-chair.x,dz=p.z-chair.z,d=Math.hypot(dx,dz),a=chair.yaw*Math.PI/180;
   if(room.beside)return room.beside(p,chair,dx,dz,d);
-  if(d<.405||d>1.41||!together(room,p,chair)||dx*Math.sin(a)-dz*Math.cos(a)>.239*d)return false;
-  for(let h=.346+r;h<=d+.074;h+=.075){
+  const ahead=dx*Math.sin(a)-dz*Math.cos(a);
+  // Armchairs are the other way about: they are open only at the front.
+  if(d<.405||d>1.41||!together(room,p,chair)||(chair.front?ahead<.5*d:ahead>.239*d))return false;
+  for(let h=(chair.front?.43:.346)+r;h<=d+.074;h+=.075){
     const t=Math.min(1,h/d);
     if(room.blocked(chair.x+t*dx,chair.z+t*dz,r,ground(room,chair)))return false
   }

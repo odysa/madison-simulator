@@ -142,9 +142,7 @@ function canopy(m,y){
     -620.81,577.655,-621.224,562.623,-628.136,558.645];
   m.at();
   m.flat([p],y+eave,0x958779,10,4.143);
-  const start=m.tile.length;
-  m.flat([p],y+cover,0xf6d1a3,12,2.916);
-  for(let j=start;j<m.tile.length;j++)m.ns[j*3+1]=-1;
+  m.flat([p],y+cover,0xf6d1a3,12,2.916,[0,-1,0]);
   for(let k=0;k<p.length/2;k++){
     const span=facade(m,p,k,y);
     m.panel(span/2,(cover+eave)/2,0,span,eave-cover,0x51494b,ENAMEL);

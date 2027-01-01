@@ -2,7 +2,168 @@
 // Local room coordinates: x in [-3.65, +3.65] (SW -> NE), z in [0.0, 21.0] (front -> rear),
 // y = 0 at finished floor (world y = 5.48m), ceiling at y = 3.55m.
 import * as T from 'three';
-import {floor, pose, Walkable} from './fugu-plan.js';
+import {angle, floor, origin, pose, Walkable} from './fugu-plan.js';
+
+const fuguVertex = `
+varying vec3 vWorld;
+varying vec3 vNorm;
+varying vec2 vUv;
+void main() {
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vWorld = wp.xyz;
+  vNorm = normalize(mat3(modelMatrix) * normal);
+  vUv = uv;
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}`;
+
+// Mirrors native-surface.js fuguLit() + native-sky.js develop() verbatim so
+// WebGL 2 and WebGPU match across Fugu's offscreen roomFinish pass.
+const fuguFragment = `
+uniform vec3 baseColor;
+uniform float opacity;
+uniform vec2 roughMetal;
+uniform vec3 emissiveCol;
+uniform float hasEmMap;
+uniform float hasMap;
+uniform vec2 uvRepeat;
+uniform sampler2D map;
+varying vec3 vWorld;
+varying vec3 vNorm;
+varying vec2 vUv;
+
+vec3 shoulder(vec3 c) {
+  float peak = max(c.r, max(c.g, c.b));
+  if (peak <= 0.844) return c;
+  vec3 knee = vec3(0.844);
+  vec3 rolled = min(c, knee) + 0.156 * (vec3(1.0) - exp(-max(c - knee, vec3(0.0)) / 0.156));
+  float ratio = max(rolled.r, max(rolled.g, rolled.b)) / peak;
+  return mix(c * ratio, rolled, 0.63 + 0.257 * smoothstep(0.887, 1.51, peak));
+}
+
+vec3 linearToSrgb(vec3 c) {
+  vec3 lo = 12.92 * c;
+  vec3 hi = 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - vec3(0.055);
+  return mix(lo, hi, step(vec3(0.0031308), c));
+}
+
+vec3 fuguLit(vec3 point, vec3 n, vec3 view, vec3 albedo, float rough, float metal) {
+  const float c = ${Math.cos(angle).toFixed(8)};
+  const float s = ${Math.sin(angle).toFixed(8)};
+  vec3 d = point - vec3(${origin.x.toFixed(4)}, ${floor.toFixed(4)}, ${origin.z.toFixed(4)});
+  vec3 p = vec3(d.x * c + d.z * s, d.y, d.z * c - d.x * s);
+  vec3 ln = vec3(n.x * c + n.z * s, n.y, n.z * c - n.x * s);
+  vec3 lv = vec3(view.x * c + view.z * s, view.y, view.z * c - view.x * s);
+  vec3 diff = albedo * (1.0 - metal);
+  vec3 amb = vec3(0.72, 0.536, 0.397);
+  vec3 hemi = mix(vec3(0.025, 0.012, 0.007), vec3(0.58, 0.374, 0.215), 0.5 * ln.y + 0.5);
+  vec3 lit = diff * (amb + hemi) * 0.31831;
+  float r = max(0.08, rough);
+  float a2 = r * r * r * r;
+  float nv = max(0.001, clamp(dot(ln, lv), 0.0, 1.0));
+  vec3 f0 = mix(vec3(0.04), albedo, metal);
+  vec4 pos[6];
+  pos[0] = vec4(0.1, 2.5, 3.2, 11.0);
+  pos[1] = vec4(-1.4, 2.35, 7.2, 11.0);
+  pos[2] = vec4(1.8, 2.45, 7.6, 9.0);
+  pos[3] = vec4(-1.0, 2.35, 12.6, 11.0);
+  pos[4] = vec4(0.0, 2.25, 18.6, 10.0);
+  pos[5] = vec4(0.0, 1.55, 19.6, 6.5);
+  vec3 col[6];
+  col[0] = vec3(4.5, 1.76, 0.48);
+  col[1] = vec3(5.2, 1.36, 0.28);
+  col[2] = vec3(4.2, 2.71, 1.28);
+  col[3] = vec3(5.2, 1.28, 0.24);
+  col[4] = vec3(4.4, 3.28, 1.96);
+  col[5] = vec3(0.19, 1.52, 2.16);
+  for (int idx = 0; idx < 6; idx++) {
+    vec3 toL = pos[idx].xyz - p;
+    float dist = length(toL);
+    float range = pos[idx].w;
+    if (dist >= range) continue;
+    vec3 l = toL / max(0.001, dist);
+    float nl = clamp(dot(ln, l), 0.0, 1.0);
+    if (nl <= 0.0) continue;
+    float ratio = dist / range;
+    float fade = clamp(1.0 - ratio * ratio * ratio * ratio, 0.0, 1.0);
+    float atten = fade * fade / pow(max(dist, 0.25), 1.5);
+    vec3 irr = col[idx] * atten * nl;
+    vec3 h = normalize(lv + l);
+    float nh = clamp(dot(ln, h), 0.0, 1.0);
+    float denom = nh * nh * (a2 - 1.0) + 1.0;
+    float spec = a2 / (3.14159 * denom * denom);
+    vec3 fres = f0 + (1.0 - f0) * pow(1.0 - clamp(dot(h, lv), 0.0, 1.0), 5.0);
+    lit += diff * irr * 0.31831 + min(vec3(3.0), spec * fres * irr / (0.26 + 3.5 * max(nl, nv)));
+  }
+  vec3 refl = reflect(-lv, ln);
+  vec3 env = mix(vec3(0.07, 0.04, 0.025), vec3(0.34, 0.21, 0.12), smoothstep(-0.3, 0.8, refl.y));
+  vec3 fresEnv = f0 + (1.0 - f0) * pow(1.0 - nv, 4.0) * (1.0 - 0.65 * r);
+  lit += env * fresEnv * (metal * 0.75 + (1.0 - r) * 0.28);
+  return lit;
+}
+
+void main() {
+  vec3 view = normalize(cameraPosition - vWorld);
+  vec3 n = normalize(vNorm);
+  if (dot(n, view) < 0.0) n = -n;
+  vec3 texLin = vec3(1.0);
+  if (hasMap > 0.5) {
+    vec4 texel = texture2D(map, vUv * uvRepeat);
+    texLin = texel.rgb * texel.rgb;
+  }
+  vec3 albedo = baseColor * texLin;
+  vec3 em = emissiveCol * mix(vec3(1.0), texLin, hasEmMap);
+  vec3 color = max(fuguLit(vWorld, n, view, albedo, roughMetal.x, roughMetal.y) + em, vec3(0.0));
+  float y = dot(color, vec3(0.2126, 0.7152, 0.0722));
+  color *= mix(vec3(0.951, 0.99, 1.057), vec3(1.015, 1.0, 0.987), smoothstep(0.08, 0.54, y));
+  vec3 s = linearToSrgb(shoulder(color));
+  s += 0.16 * s * (vec3(1.0) - s) * (s * 2.0 - vec3(0.867));
+  gl_FragColor = vec4(s, opacity);
+}`;
+
+function createFuguMaterial({
+  color = 0xffffff,
+  map = null,
+  roughness = 0.5,
+  metalness = 0.0,
+  emissive = 0x000000,
+  emissiveIntensity = 0.0,
+  emissiveMap = null,
+  transparent = false,
+  opacity = 1.0
+}) {
+  const baseColor = new T.Color(color);
+  const emColor = new T.Color(emissive);
+  const tex = map || emissiveMap || null;
+  const rx = tex ? Math.max(1, Math.min(15, Math.round(tex.repeat.x))) : 1;
+  const ry = tex ? Math.max(1, Math.min(15, Math.round(tex.repeat.y))) : 1;
+  const uniforms = {
+    baseColor: { value: baseColor },
+    opacity: { value: opacity },
+    roughMetal: { value: new T.Vector2(roughness, metalness) },
+    emissiveCol: { value: emColor.clone().multiplyScalar(emissiveIntensity) },
+    hasEmMap: { value: emissiveMap ? 1.0 : 0.0 },
+    hasMap: { value: tex ? 1.0 : 0.0 },
+    uvRepeat: { value: new T.Vector2(rx, ry) }
+  };
+  if (tex) uniforms.map = { value: tex };
+  const m = new T.ShaderMaterial({
+    uniforms,
+    vertexShader: fuguVertex,
+    fragmentShader: fuguFragment,
+    transparent,
+    depthWrite: !transparent,
+    side: T.FrontSide
+  });
+  m.color = baseColor;
+  m.opacity = opacity;
+  m.roughness = roughness;
+  m.metalness = metalness;
+  m.emissive = emColor;
+  m.emissiveIntensity = emissiveIntensity;
+  m.emissiveMap = emissiveMap;
+  m.userData = { fugu: true };
+  return m;
+}
 
 export function buildFuguRoom(textures, compact = false) {
   const group = new T.Group();
@@ -21,37 +182,38 @@ export function buildFuguRoom(textures, compact = false) {
   const mat = m => { materials.push(m); return m; };
 
   // Shared materials
-  const mFloor = mat(new T.MeshStandardMaterial({ map: textures.floorTile, roughness: 0.52, metalness: 0.08 }));
-  const mWalnut = mat(new T.MeshStandardMaterial({ map: textures.walnut, roughness: 0.42, metalness: 0.05 }));
-  const mDarkWood = mat(new T.MeshStandardMaterial({ color: 0x261710, roughness: 0.48, metalness: 0.05 }));
-  const mBrick = mat(new T.MeshStandardMaterial({ map: textures.brick, roughness: 0.86, metalness: 0.02 }));
-  const mPlaster = mat(new T.MeshStandardMaterial({ color: 0x4b1d1b, roughness: 0.82 }));
-  const mCreamWall = mat(new T.MeshStandardMaterial({ color: 0x3b2c26, roughness: 0.85 }));
-  const mCeiling = mat(new T.MeshStandardMaterial({ color: 0x1a1716, roughness: 0.92 }));
-  const mLeather = mat(new T.MeshStandardMaterial({ map: textures.leather, roughness: 0.46, metalness: 0.04 }));
-  const mCrimson = mat(new T.MeshStandardMaterial({ color: 0x8e1920, roughness: 0.38, metalness: 0.08 }));
-  const mGold = mat(new T.MeshStandardMaterial({ color: 0xd9ad52, roughness: 0.3, metalness: 0.72 }));
-  const mIron = mat(new T.MeshStandardMaterial({ color: 0x232427, roughness: 0.45, metalness: 0.65 }));
-  const mSteel = mat(new T.MeshStandardMaterial({ color: 0xbac0c4, roughness: 0.28, metalness: 0.82 }));
-  const mGranite = mat(new T.MeshStandardMaterial({ color: 0x252427, roughness: 0.25, metalness: 0.14 }));
-  const mCeramic = mat(new T.MeshStandardMaterial({ color: 0xf2ece0, roughness: 0.22, metalness: 0.04 }));
-  const mRedCeramic = mat(new T.MeshStandardMaterial({ color: 0xa8201a, roughness: 0.26, metalness: 0.06 }));
-  const mChiliOil = mat(new T.MeshStandardMaterial({ color: 0xb81c0c, roughness: 0.18, metalness: 0.05, emissive: 0x2b0502, emissiveIntensity: 0.35 }));
-  const mRicePaper = mat(new T.MeshStandardMaterial({ color: 0xf7e7c8, roughness: 0.7, emissive: 0x6b4520, emissiveIntensity: 0.22 }));
-  const mGlass = mat(new T.MeshStandardMaterial({ color: 0xc8dce3, roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.24 }));
-  const mWindowGlass = mat(new T.MeshStandardMaterial({ color: 0x8ca2ae, roughness: 0.14, metalness: 0.15, transparent: true, opacity: 0.32 }));
-  const mLantern = mat(new T.MeshStandardMaterial({
+  const std = opts => mat(createFuguMaterial(opts));
+  const mFloor = std({ map: textures.floorTile, roughness: 0.52, metalness: 0.08 });
+  const mWalnut = std({ map: textures.walnut, roughness: 0.42, metalness: 0.05 });
+  const mDarkWood = std({ color: 0x261710, roughness: 0.48, metalness: 0.05 });
+  const mBrick = std({ map: textures.brick, roughness: 0.86, metalness: 0.02 });
+  const mPlaster = std({ color: 0x4b1d1b, roughness: 0.82 });
+  const mCreamWall = std({ color: 0x3b2c26, roughness: 0.85 });
+  const mCeiling = std({ color: 0x1a1716, roughness: 0.92 });
+  const mLeather = std({ map: textures.leather, roughness: 0.46, metalness: 0.04 });
+  const mCrimson = std({ color: 0x8e1920, roughness: 0.38, metalness: 0.08 });
+  const mGold = std({ color: 0xd9ad52, roughness: 0.3, metalness: 0.72 });
+  const mIron = std({ color: 0x232427, roughness: 0.45, metalness: 0.65 });
+  const mSteel = std({ color: 0xbac0c4, roughness: 0.28, metalness: 0.82 });
+  const mGranite = std({ color: 0x252427, roughness: 0.25, metalness: 0.14 });
+  const mCeramic = std({ color: 0xf2ece0, roughness: 0.22, metalness: 0.04 });
+  const mRedCeramic = std({ color: 0xa8201a, roughness: 0.26, metalness: 0.06 });
+  const mChiliOil = std({ color: 0xb81c0c, roughness: 0.18, metalness: 0.05, emissive: 0x2b0502, emissiveIntensity: 0.35 });
+  const mRicePaper = std({ color: 0xf7e7c8, roughness: 0.7, emissive: 0x6b4520, emissiveIntensity: 0.22 });
+  const mGlass = std({ color: 0xc8dce3, roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.24 });
+  const mWindowGlass = std({ color: 0x8ca2ae, roughness: 0.14, metalness: 0.15, transparent: true, opacity: 0.32 });
+  const mLantern = std({
     map: textures.lantern, color: 0xffd2b0, emissive: 0xff5e22, emissiveMap: textures.lantern,
     emissiveIntensity: 1.35, roughness: 0.55
-  }));
-  const mWarmGlow = mat(new T.MeshStandardMaterial({ color: 0xfff0d0, emissive: 0xffb85c, emissiveIntensity: 1.8, roughness: 0.3 }));
-  const mNeonRed = mat(new T.MeshStandardMaterial({ color: 0xff5a4a, emissive: 0xff2c1f, emissiveIntensity: 2.2, roughness: 0.2 }));
-  const mMenuBoard = mat(new T.MeshStandardMaterial({ map: textures.menuBoard, emissive: 0xffe4be, emissiveMap: textures.menuBoard, emissiveIntensity: 0.55, roughness: 0.4 }));
-  const mPlaque = mat(new T.MeshStandardMaterial({ map: textures.plaque, emissive: 0xffd088, emissiveMap: textures.plaque, emissiveIntensity: 0.25, roughness: 0.35 }));
-  const mInkArt = mat(new T.MeshStandardMaterial({ map: textures.inkArt, roughness: 0.75 }));
-  const mAquariumBg = mat(new T.MeshStandardMaterial({ map: textures.aquarium, emissive: 0x249ec4, emissiveMap: textures.aquarium, emissiveIntensity: 0.85, roughness: 0.3 }));
-  const mGreenPlant = mat(new T.MeshStandardMaterial({ color: 0x2b6e3c, roughness: 0.75 }));
-  const mBambooPot = mat(new T.MeshStandardMaterial({ color: 0x7c2d23, roughness: 0.45 }));
+  });
+  const mWarmGlow = std({ color: 0xfff0d0, emissive: 0xffb85c, emissiveIntensity: 1.8, roughness: 0.3 });
+  const mNeonRed = std({ color: 0xff5a4a, emissive: 0xff2c1f, emissiveIntensity: 2.2, roughness: 0.2 });
+  const mMenuBoard = std({ map: textures.menuBoard, emissive: 0xffe4be, emissiveMap: textures.menuBoard, emissiveIntensity: 0.55, roughness: 0.4 });
+  const mPlaque = std({ map: textures.plaque, emissive: 0xffd088, emissiveMap: textures.plaque, emissiveIntensity: 0.25, roughness: 0.35 });
+  const mInkArt = std({ map: textures.inkArt, roughness: 0.75 });
+  const mAquariumBg = std({ map: textures.aquarium, emissive: 0x249ec4, emissiveMap: textures.aquarium, emissiveIntensity: 0.85, roughness: 0.3 });
+  const mGreenPlant = std({ color: 0x2b6e3c, roughness: 0.75 });
+  const mBambooPot = std({ color: 0x7c2d23, roughness: 0.45 });
 
   const add = (g, m, x, y, z, rx = 0, ry = 0, rz = 0) => {
     const mesh = new T.Mesh(g, m);
@@ -125,7 +287,7 @@ export function buildFuguRoom(textures, compact = false) {
   box(1.26, 1.04, 0.68, mWalnut, 2.55, 0.52, 2.35);
   box(1.34, 0.06, 0.76, mGranite, 2.55, 1.06, 2.35);
   // Stacked brown paper takeout bags & laminated menus on host podium
-  const mKraft = mat(new T.MeshStandardMaterial({ color: 0xb88b58, roughness: 0.85 }));
+  const mKraft = std({ color: 0xb88b58, roughness: 0.85 });
   box(0.24, 0.28, 0.18, mKraft, 2.25, 1.23, 2.32, 0.12);
   box(0.22, 0.24, 0.16, mKraft, 2.52, 1.21, 2.42, -0.18);
   box(0.24, 0.04, 0.32, mCrimson, 2.86, 1.11, 2.26, 0.08);
@@ -313,7 +475,7 @@ export function buildFuguRoom(textures, compact = false) {
   // POS Register terminal at z = 7.6 (where player interacts with counter!)
   box(0.34, 0.1, 0.42, mIron, 2.02, 1.14, 7.6);
   box(0.04, 0.24, 0.32, mIron, 2.02, 1.32, 7.6, 0);
-  const mScreen = mat(new T.MeshStandardMaterial({ color: 0x9fd8ff, emissive: 0x3b86c4, emissiveIntensity: 0.9 }));
+  const mScreen = std({ color: 0x9fd8ff, emissive: 0x3b86c4, emissiveIntensity: 0.9 });
   box(0.02, 0.18, 0.26, mScreen, 2.05, 1.33, 7.6);
 
   // Tea / Boba & Drink Station on south end of counter (z = 8.9 .. 10.2)
@@ -328,8 +490,8 @@ export function buildFuguRoom(textures, compact = false) {
     box(0.04, 0.03, 5.3, mWarmGlow, 3.6, sy - 0.035, 7.6);
   }
   // Tsingtao (green), sake (white/blue), and amber spirit bottles lined on back bar shelves
-  const mGreenBottle = mat(new T.MeshStandardMaterial({ color: 0x1e6b35, roughness: 0.18, metalness: 0.1 }));
-  const mAmberBottle = mat(new T.MeshStandardMaterial({ color: 0x8f4518, roughness: 0.2, metalness: 0.1 }));
+  const mGreenBottle = std({ color: 0x1e6b35, roughness: 0.18, metalness: 0.1 });
+  const mAmberBottle = std({ color: 0x8f4518, roughness: 0.2, metalness: 0.1 });
   for (let i = 0; i < 18; i++) {
     const bz = 5.15 + i * 0.28;
     const bm = i % 3 === 0 ? mGreenBottle : i % 3 === 1 ? mCeramic : mAmberBottle;
@@ -397,7 +559,7 @@ export function buildFuguRoom(textures, compact = false) {
   const fishColors = [0xffc44d, 0xff7b3b, 0xffe48f, 0x6ce5ff, 0xff9b5e];
   fishColors.forEach((fc, fi) => {
     const fg = new T.Group();
-    const fMat = mat(new T.MeshStandardMaterial({ color: fc, emissive: fc, emissiveIntensity: 0.35, roughness: 0.3 }));
+    const fMat = std({ color: fc, emissive: fc, emissiveIntensity: 0.35, roughness: 0.3 });
     const body = new T.Mesh(geo(new T.SphereGeometry(fi === 0 ? 0.095 : 0.065, 10, 8)), fMat);
     body.scale.set(1.35, 0.95, 0.85);
     fg.add(body);
@@ -427,7 +589,7 @@ export function buildFuguRoom(textures, compact = false) {
   box(0.7, 1.02, 2.65, mWalnut, 3.25, 0.51, 18.4);
   box(0.84, 0.06, 2.75, mSteel, 3.2, 1.04, 18.4);
   // Stainless pass-through frame & warm kitchen backdrop
-  const mKitchenGlow = mat(new T.MeshStandardMaterial({ color: 0xffd7a0, emissive: 0xffa64d, emissiveIntensity: 0.75, roughness: 0.5 }));
+  const mKitchenGlow = std({ color: 0xffd7a0, emissive: 0xffa64d, emissiveIntensity: 0.75, roughness: 0.5 });
   add(geo(new T.PlaneGeometry(2.4, 1.15)), mKitchenGlow, 3.62, 1.66, 18.4, 0, -Math.PI / 2, 0);
   // Hanging heat lamps above kitchen pass
   for (const hz of [17.75, 18.4, 19.05]) {

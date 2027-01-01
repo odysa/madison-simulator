@@ -85,7 +85,7 @@ try{
       const walk=stream.walk;
       const [X,Z]=walk.origin.toArray();
       walk.origin.set(Infinity,Infinity);
-      walk.update(world,X+32,Z+32);
+      walk.update(world,X+32,Z+32,lab.paint);
       compare(original,walk.data,'pavement');
       rays.stop();
       rays.update(true);

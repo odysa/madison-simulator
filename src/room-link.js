@@ -16,8 +16,8 @@ function gathering(pc){
   })
 }
 export class RoomLink {
-  constructor({remote,send,receive,activity,onTrack,localTrack=null,iceServers}){
-    Object.assign(this,{remote,signal:send,receive,activity,onTrack,localTrack,iceServers});
+  constructor({remote,send,receive,activity,team,onOpen,onTrack,localTrack=null,iceServers}){
+    Object.assign(this,{remote,signal:send,receive,activity,team,onOpen,onTrack,localTrack,iceServers});
     this.generation=0;
     this.retry=0;
     this.last=0;
@@ -82,16 +82,17 @@ export class RoomLink {
     if(pc!==this.pc||this.channel||c.label!=='poses-v1'){c.close();return}
     this.channel=c;
     this.sentActivity=0;
-    c.onopen=()=>this.requestAudio();
-    if(this.open)this.requestAudio();
+    c.onopen=()=>{this.requestAudio();this.onOpen?.()};
+    if(this.open){this.requestAudio();this.onOpen?.()}
     c.onmessage=e=>{
-      if(typeof e.data!=='string'||e.data.length>210||c!==this.channel)return;
+      if(typeof e.data!=='string'||e.data.length>512||c!==this.channel)return;
       let frame;
       try{frame=JSON.parse(e.data)}catch{return}
       if(frame==='voice-v1')this.offerAudio();
-      else if(validSample(frame)){this.last=performance.now();this.receive(frame)}
+      else if(e.data.length<=210&&validSample(frame)){this.last=performance.now();this.receive(frame)}
       else if(validActivity(frame?.activity)&&Number.isInteger(frame.seq)&&frame.seq>0&&frame.seq<=2147483647&&
         Object.keys(frame).length===2)this.activity?.(frame.activity,frame.seq)
+      else if(frame&&typeof frame.team==='string')this.team?.(frame)
     }
   }
   async describe(pc,generation,description){
@@ -147,5 +148,12 @@ export class RoomLink {
       }catch{this.close()}
     }
     return false
+  }
+  sendTeam(payload){
+    if(!this.open||this.channel.bufferedAmount>=4096)return false;
+    try{
+      this.channel.send(JSON.stringify(payload));
+      return true
+    }catch{this.close();return false}
   }
 }

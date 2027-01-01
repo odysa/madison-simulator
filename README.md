@@ -6,7 +6,7 @@
 
 Explore the University of Wisconsin–Madison on a sunny October day. Walk up Bascom Hill, ride along the lakeshore, cast a lure from the Terrace, or sail past the Memorial Union. Pick any of 17 landmarks, including Picnic Point and Camp Randall Stadium, or search for a building or classroom.
 
-Pick a **Quick play** card to start bowling, cornhole, five field goals at Camp Randall or the Bascom Hill flamingo hunt. The **Games** button or **6** opens the full list from the title screen or while exploring. In an online visit, choose a game from the same menu to stay connected. Bowling, cornhole, field goals and pool support local play on one device.
+Pick a **Quick play** card to start bowling, cornhole, five field goals at Camp Randall or the Bascom Hill flamingo hunt. The **Games** button or **6** opens the full list from the title screen or while exploring. In an online visit, choose a game from the same menu to stay connected. Bowling, cornhole, field goals, badminton and pool support local play on one device.
 
 On the **Campus map**, choose **Games** to see the venues, or search for a game by name. Pick the game on the location card to start playing. **Set route** keeps you on campus and shows the way there. For cornhole, follow it to [Lakefront Green in Alumni Park](https://odysa.github.io/madverse/?start=alumni-park&mode=walk).
 
@@ -84,29 +84,31 @@ These are original courses for Madverse, inspired by [fleet racing on Lake Mendo
 
 ## Ride a motorcycle
 
-[Start on University Avenue](https://odysa.github.io/madverse/?start=avenue&mode=moto) or choose **Moto** wherever you are. You get on in the nearest clear lane within 200 m, and the game names the street. Hold **W** to ride at the posted limit, or **W** and **Shift** for full throttle, close to the top speed of the real motorcycle where the street is long enough. Regent Street, eastward from its west end, is. **S** brakes and **Space** brakes hard. Once you have stopped, hold **S** again to back up. Steer with **A** and **D**. Dragging the view only looks around. The sign beside your speed shows the limit.
+[Start on University Avenue](https://odysa.github.io/madverse/?start=avenue&mode=moto) or choose **Moto** wherever you are. You get on in the nearest clear lane within 200 m.
 
-The motorcycle keeps to about 51 miles of public streets and alleys. State Street, Library Mall, paths, service drives and parking lots are closed to it. It brakes by itself for cars and people in its way, at dead ends and at the edge of the map. It does not slow down for a bend with an open throttle. That is up to you. On the map it gets an arrow for now, without a route or **Follow**. After a beer in the game you read a friendly hint to walk instead, and you can still ride.
+- Hold **W** for full throttle. No speed limit holds you back, and the gears change by themselves. Regent Street, eastward from its west end, is long enough to get close to top speed.
+- **S** brakes, gently at first and fully after about a second. **Space** brakes hard at once. After a stop, hold **S** again to back up.
+- Steer with **A** and **D**. In a street corner that you enter below 30 mph, **W** eases off to get you round, unless you hold **Shift** too.
+- Press **C**, or tap the standing person, to see the motorcycle and its rider from outside.
+- Press **7** or tap **Moto** once more to choose another one. That page also lists all controls. The main ones show for three seconds whenever you get on.
 
-There are five motorcycles: a lime green sport bike with two cylinders, a candy red touring machine with cases, a tall screen and six cylinders, a red sport bike with four cylinders in a V, a white, blue and red sport bike with four in a row, and a dark red cruiser with a lot of chrome and a big twin. Each has its own shape, handlebars, dash, sound and way of riding. They have the power, gears, brakes and top speed of the real ones, as far as makers and road tests tell:
+They pull, brake and turn like the real ones, as far as makers and road tests tell:
 
-| Motorcycle | Power at the crank | 0–60 mph | Top speed | Turning circle |
-| --- | --- | --- | --- | --- |
-| Kawasaki Ninja 650 KRT | 67 hp | 3.5 s | 120 mph | 5.6 m |
-| Honda Gold Wing Tour | 125 hp | 4.2 s (estimate) | 112 mph | 6.8 m |
-| Ducati Panigale V4 R | 206 hp | 3.1 s (estimate) | 186 mph (estimate) | 7.3 m (estimate) |
-| BMW S 1000 RR | 205 hp | 3.2 s | 188 mph | 6.9 m (estimate) |
-| Harley-Davidson Fat Boy | 103 hp | 3.9 s (estimate) | 118 mph | 6.2 m |
+| Motorcycle | Power | 0–60 mph | Top speed | 60–0 mph | Turning circle |
+| --- | --- | --- | --- | --- | --- |
+| Kawasaki Ninja 650 KRT | 67 hp | 3.5 s\* | 120 mph | 132 ft\* | 5.6 m |
+| Honda Gold Wing Tour | 125 hp | 4.2 s\* | 112 mph | 127 ft\* | 6.8 m |
+| Ducati Panigale V4 R | 206 hp | 3.1 s\* | 186 mph\* | 129 ft\* | 7.3 m\* |
+| BMW S 1000 RR | 205 hp | 3.2 s | 188 mph | 125 ft | 6.9 m\* |
+| Harley-Davidson Fat Boy | 103 hp | 3.9 s\* | 118 mph | 130 ft\* | 6.2 m |
 
-Ducati writes the power of its American version as 208.4 hp, in metric horsepower. The 197 mph it is known for belong to the European version, which has about 10 hp more. The 4.2 s of the Gold Wing are those of the one with an automatic. Nobody has timed the manual one you ride here. All times count from the first foot on, as on a drag strip.
+\* Estimate, or the road test of a sister model. Power is at the crank. Times count from the first foot on, stops from fully applied brakes.
 
-Every dash shows your speed, the gear, the revs, the limit and the time, and the gears change by themselves. The mirrors show the street behind you, with the cars on it. People who walk there are missing unless you have just passed them. On **Performance** and on slow computers the mirrors show an imagined street. The engine follows the sound switch, and **Reduce motion** keeps the motorcycle upright and the view steady.
+The motorcycles keep to about 51 miles of public streets and alleys. State Street, Library Mall, paths, service drives and parking lots are closed to them. They brake by themselves for cars and people in their way, at dead ends and at the edge of the map. In a fast bend or right after one, that can come too late. None of them turns on the spot: hold **A** or **D** at a stop to go round. On the map you get an arrow for now, without a route or **Follow**.
 
-Press **C**, or tap the standing person on a phone, to see the motorcycle and its rider from outside. Drag to look at it from every side, also from low beside the engine. The mouse wheel brings you closer or further away. The rider leans into bends, looks where the bend goes, puts the left foot down at a stop and lies down behind the screen with an open throttle. The bars turn, and the brake light comes on.
+The dash shows your speed, gear, revs, the limit and the time. The mirrors show the street behind you, and an imagined one on **Performance** and on slow computers. **Reduce motion** keeps the motorcycle upright and the view steady.
 
-No motorcycle turns on the spot. Hold **A** or **D** at a stop and the rider goes round at walking pace on the smallest circle of the real one. Where the street is too narrow, they back up and go on, until you let go. The circles are those of the front wheel. Kawasaki and Honda publish theirs. The Fat Boy's is the width it needed in a road test, the Panigale's follows from the steering angle in its manual, and the BMW's from a road test of the first version.
-
-Press **7** or tap **Moto** once more to choose a motorcycle, also on the title screen. While you ride, the pause menu names the one you are on and opens the same list. All of them follow the same rules. Your choice stays in this browser. A link can name one too, like `?start=avenue&mode=moto&bike=tourer`. The others are `sport`, `vfour`, `racer` and `cruiser`.
+Your choice stays in this browser. A link can name one too, like `?start=avenue&mode=moto&bike=tourer`. The others are `sport`, `vfour`, `racer` and `cruiser`.
 
 ## Go fishing
 
@@ -166,6 +168,14 @@ Each side throws four bags. A bag on the board scores one, a bag through the hol
 
 The [Wisconsin Union’s Backyard Games](https://union.wisc.edu/events-and-activities/event-calendar/event/backyard-games) include cornhole at the Terrace. The lawn and teal finish follow [UW’s October 2022 Family Weekend photo](https://news.wisc.edu/family-weekend-a-time-to-share-campus-fun/familyweekend_terrace22_5818/). Board dimensions, the casual 15-foot spacing and cancellation scoring draw on the [American Cornhole Association’s rules](https://www.playcornhole.org/pages/rules). The lane position, throws, wind and one-inning format are game estimates. The campus backdrop stays still during a round.
 
+## Play badminton at the Nick
+
+[Start a match](https://odysa.github.io/madverse/?start=nick&mode=walk&badminton=1) or walk to the Dayton Street doors of the Nicholas Recreation Center and press **Enter**. Hold **J**, **K** or **L** for a high, soft or hard shot and let go as the two rings meet. Use the arrow keys or **WASD** to aim. Your player runs to the shuttle unless you choose **You run**. On a phone, use the stick and three round buttons, or swipe the court.
+
+Play the computer at three levels, practice against a feeder or share a keyboard or tablet with a friend. A game goes to 11, 15 or 21 under the [Laws of Badminton](https://extranet.bwf.sport/docs/document-system/81/1466/1470/Section%204.1%20-%20Laws%20of%20Badminton%20-%2004%20January%202027%20V6.0.pdf) in force from January 2027. **Esc** pauses. You can leave and finish the match later in this visit.
+
+RecWell put open badminton on [Courts 7 and 8](https://recwell.wisc.edu/2022/10/19/temp-nick-closures/) for a week in October 2022. The game opens a court in that hall on Level 3. The rest of the building stays closed. The hall follows the [floor maps](https://recwell.wisc.edu/wp-content/uploads/sites/659/2021/06/Nick-Floor-Maps.pdf) and [published photos](https://onwisconsin.uwalumni.com/welcome-to-the-nick/), without the names and team marks on its walls. The ceiling height, the lamps and three badminton courts across each basketball court are estimates. The shuttle follows [measured flights](https://orbi.uliege.be/bitstream/2268/182286/1/1367-2630_17_6_063001.pdf) to about half a meter. Player speed, reach and the three computer levels are tuned for the game.
+
 ## Take a seat on the Terrace
 
 [Start at a lakeside table](https://odysa.github.io/madverse/?start=terrace&sit=1). On foot, walk up behind a free sunburst chair and look towards its seat. Press **X** or tap **Sit down**. Look around, unpack a snack with **I** or wave to friends with **Y**. Press **X** again or start walking to stand up.
@@ -198,13 +208,13 @@ The [Union’s pool room](https://union.wisc.edu/sites/default/files/image/2025-
 
 [Enter the library](https://odysa.github.io/madverse/?start=open-book&mode=walk&inside=college) or [start in the courtyard](https://odysa.github.io/madverse/?start=open-book&mode=walk). Inside Helen C. White Hall, follow the signs right to Open Book Café. Press **O** near the counter for a hot drink. Go left from the entrance to browse the shelves, or walk past the information desk toward Lake Mendota. Press **X** at an empty chair. There are 170 free seats across the first floor.
 
-Take the elevator beside room 1191 to the second floor. Press **Enter** at its doors, or tap the button on a phone. Room 2191 is the big quiet study room, with 161 more free seats at its tables and carrels. The Prayer and Reflection Space is in its northwest corner. You can also [start upstairs](https://odysa.github.io/madverse/?mode=walk&inside=college&start=second-floor).
+Take the elevator beside room 1191 to the second floor. Press **Enter** at its doors, or tap the button on a phone. Room 2191 is the big quiet study room, with 161 more free seats at its tables and carrels. The Prayer and Reflection Space is in its northwest corner. Two staircases lead up as well. East of the elevator are seats at the lake windows and the Media Lab, with 160 more free seats. You can also [start upstairs](https://odysa.github.io/madverse/?mode=walk&inside=college&start=second-floor). After dark the lamps stay on and the windows [show the night](https://odysa.github.io/madverse/?mode=walk&inside=college&start=second-floor&light=night).
 
 | The reading room | Open Book Café |
 | --- | --- |
 | ![Two readers at a table overlooking Lake Mendota on a sunny fall morning](docs/screenshots/college.jpg) | ![Curved booths and the coffee counter in Open Book Café](docs/screenshots/open-book.jpg) |
 
-The [library model and sources](docs/college-visit.md) cover rooms 1191, 1193, 1209, 1250 and 1250A on the first floor and room 2191 on the second. The outside stairs lead to an elevated walkway. The second-floor corridor, room 2250 and the inside stairs are closed for now.
+The [library model and sources](docs/college-visit.md) cover rooms 1191, 1193, 1209, 1250 and 1250A on the first floor, and rooms 2191, 2209 and 2250 and both stairs to the second. The outside stairs lead to an elevated walkway. The third floor is closed.
 
 ## Climb the Red Gym stairs
 
@@ -274,6 +284,8 @@ A landmark card on the map has a link button. It copies a public starting locati
 
 Choose **Settings → Season**, **Weather** and **Time of day** to change the scene without leaving the current view. Each has fixed choices and **Auto (Madison now)**. Auto time follows the clock and the calculated sun position in Madison. Auto weather and season use the calendar and live conditions from [Open-Meteo](https://open-meteo.com/), and fall back to a clear sky if the report can’t be loaded. The downloaded file never asks for the report. The clock under the place name always shows Madison time. New visits start with all three on Auto. After dark, street lamps stand where the [City of Madison’s open data](https://data-cityofmadison.opendata.arcgis.com/) records them. Their heights, the lit windows and the light around buildings are estimates.
 
+The three banners between Bascom Hall’s columns change every day at midnight in Madison, so three days show all three designs. They are redrawn from photographs: the giant W, the badger’s face ([2014 photo](https://www.politifact.com/factchecks/2023/dec/05/jodi-emerson/is-erasing-others-chalk-messages-forbidden-on-univ/)) and All Ways Forward ([2016](https://news.wisc.edu/rise-and-shine/)). The real banners stay up for weeks at a time. The daily change is a game choice, and the exact hanging height is an estimate.
+
 Links accept `light=` (`sunrise`, `morning`, `noon`, `afternoon`, `sunset`, `night` or `auto`), `season=` (`spring`, `summer`, `fall`, `winter` or `auto`) and `weather=` (`clear`, `cloudy`, `rain`, `snow`, `fog` or `auto`). For example, `?start=lakeshore&mode=bike&light=afternoon` shares the ride under the lower western sun. Season dates, leaf color and snow cover are estimates. The two baked sets of light, tree and sky data load on demand, and the one closest to the sun’s direction is used.
 
 The single file includes the scenery, map, sounds, fonts and game code. Gameplay works offline. The external reference links in **About** require a connection. **About** also has offline downloads for the credits, seven processed files of the campus, and the bus routes and times.
@@ -308,13 +320,14 @@ The regular bike cruises at 16 mph and reaches 23 mph with Shift. The recumbent 
 | Go inside or step out / sit down or stand up | Enter / X |
 | Hunt clue / collect a nearby flamingo | C during the hunt, on foot or on a cycle |
 | Play pool / aim / power / shoot | U by a table / ← → / ↑ ↓ / Space |
+| Badminton: high, soft, hard / aim / pause | Hold and release J, K, L / WASD or arrow keys / Esc |
 | Fish / tackle & log / cast, reel or strike | J / L / Space |
 | Launch or land a drone | U. Fly with W / A / S / D, turn with ← / →, tilt with Page Up / Page Down, go up or down with E / Q and hold Shift to go faster. |
 | Photo mode | P, then use the wheel or 1–8× zoom slider. Enter saves a PNG. |
 | Selective focus | In photo mode, click a subject or use L to focus at the center. L again restores full depth of field. |
 | Pause / controls / fullscreen | Esc / H / F |
 
-On a touch screen, drag the left stick to move or steer. Drag past the stick to go faster. Tap **Run** to switch between walking and running, indoors or outside. Swipe the scene to look around or tap the ground to move. The minimap opens the larger map. Tap any travel icon to switch modes. Tap the double arrow to jump. Tap the drone to launch it, then fly with the stick and the up and down buttons. In a car, push the stick up to drive at the posted limit and past its rim to go faster. On the motorcycle, push the stick up to ride at the posted limit and pull it down to brake. Push it past its rim for full throttle, or pull it past its rim to brake hard.
+On a touch screen, drag the left stick to move or steer. Drag past the stick to go faster. Tap **Run** to switch between walking and running, indoors or outside. Swipe the scene to look around or tap the ground to move. The minimap opens the larger map. Tap any travel icon to switch modes. Tap the double arrow to jump. Tap the drone to launch it, then fly with the stick and the up and down buttons. In a car, push the stick up to drive at the posted limit and past its rim to go faster. On the motorcycle, push the stick all the way up for full throttle or halfway to ride at the posted limit, and pull it down to brake. Pull it past its rim to brake hard.
 
 ### Choose your character
 
@@ -536,6 +549,8 @@ Run `URL=http://127.0.0.1:5174/ node tests/activities.mjs` with Vite to check th
 
 Run `node tests/flamingo-hunt.mjs`, `node tests/flamingo-flock.mjs`, `node tests/flamingo-map.mjs` and `node tests/flamingo-trail.mjs` for progress, rendering, map markers and the seven approaches. With Vite running, use `node tests/flamingo-layout.mjs`, `node tests/flamingo-live.mjs` and `MOBILE=1 node tests/flamingo-live.mjs` for the journal and full trail. The live test advances the guide between frames.
 
+Run `node tests/badminton-score.mjs`, `node tests/badminton-flight.mjs`, `node tests/badminton-sim.mjs`, `node tests/badminton-opponent.mjs` and `node tests/badminton-entry.mjs` for scoring, shuttle flight, calls, the computer levels and the way to the doors. With Vite running, `node tests/badminton-layout.mjs` checks 27 screen sizes and plays whole games with keys and touch.
+
 Run `node --test tests/pool-sim.mjs tests/pool-opponent.mjs` for billiards physics, shot planning and rules. With the same Vite server, use `node tests/pool-view.mjs` for rendering, `node tests/pool-layout.mjs` for controls, and `node tests/pool-live.mjs` for the indoor visit, practice rack, opponent, fouls, two-player turns and exit. Use `MOBILE=1` for touch input. After packaging, run `POOL=1 npm run test:portable` to play a shot offline.
 
 ## Record your own campus tour
@@ -613,15 +628,15 @@ The State Street pedestrian mall connects the shops with broad concrete sidewalk
 
 ## Graphics and testing
 
-The game defaults to WebGPU. Use `?renderer=webgl2` to select WebGL 2, or `?renderer=webgpu` to request WebGPU explicitly. If WebGPU is unavailable or initialization fails, the game falls back to WebGL 2. Losing a live device reloads the page in WebGL 2. Each visit uses one graphics API for the world, motorcycle cockpit, mirrors and games.
+The game defaults to WebGPU. Use `?renderer=webgl2` to select WebGL 2, or `?renderer=webgpu` to request WebGPU explicitly. If WebGPU is unavailable or initialization fails, the game falls back to WebGL 2. Losing a live device reloads the page in WebGL 2. Each visit uses one graphics API for the world, motorcycle cockpit, mirrors and games, except badminton, which opens a WebGL 2 canvas while you play.
 
 A link can add `&quality=high` after the starting point to try the highest setting without changing the browser’s saved preference. Links also accept `balanced`, `performance` and `auto`. **Auto** adapts the pixel budget. **Performance** is intended for lower-power devices. **Balanced** enables water reflections and additional close-up lighting detail. **High** adds longer draw distances, more foliage and higher shadow resolution. Both renderers use temporal antialiasing on Balanced and High, including indoors. On full hardware profiles, High adds 4× multisampling on WebGPU and 2× or 4× on WebGL 2. Foliage uses sample coverage to soften cutout edges. Software rendering is much slower than hardware acceleration. On constrained phones, the compact texture set is chosen at startup across all settings.
 
 **Settings → Ray tracing** adds nearby reflections, one bounce of diffuse light and short contact shadows on WebGPU and WebGL 2. Try the Terrace on High with [WebGPU](https://odysa.github.io/madverse/?renderer=webgpu&start=terrace&quality=high&rt=on) or [WebGL 2](https://odysa.github.io/madverse/?renderer=webgl2&start=terrace&quality=high&rt=on). Both accept `rt=on`, `rt=off` and `rt=auto`. Auto enables tracing on Balanced and High with hardware acceleration and the full texture set. Switching it off keeps the ordinary water reflections and shadow maps.
 
-Both backends can use the district worker to prepare terrain ahead of you with WebAssembly. If a tile arrives late, the game builds it immediately in JavaScript. Custom grades and landings keep their original sampler. A separate worker selects nearby triangles and builds the ray acceleration structure with WebAssembly SIMD. Both workers can fall back to JavaScript.
+The ray worker selects triangles, packs their materials and builds the static reflection tree with WebAssembly SIMD. The district worker prepares nearby terrain meshes along the direction of travel. If a terrain result arrives late, the game builds that tile immediately in JavaScript. Custom grades and landings keep their original sampler. The district worker also generates lake textures and partitions large buildings. Both the client and worker can expand building panels and middle-distance tree crowns in batches. An asynchronous client module paints pavement, prepares leaf textures and bus routes, packs distant crowns, selects visible shoots and ground vegetation, refits dynamic reflection data and checks pedestrian conflicts in dense traffic. JavaScript handles updates while the module loads and when a kernel fails.
 
-For comparisons, append `&selection=off` to either link for JavaScript triangle selection with the SIMD tree, or `&wasm=off` to disable both workers’ WASM paths. See [the worker benchmarks](devtool/wasm/README.md#production-workers) for rebuild commands and tests.
+For comparisons, use `?rt=on&selection=off` for JavaScript triangle selection with the SIMD tree, `?walkWasm=off` for JavaScript pavement updates, or `?wasm=off` to disable all WASM paths. Use `?wasm=all` to try the additional grass tint, woodland alpha and Temin Path kernels. JavaScript remains available when the browser blocks WASM. See [the WASM benchmarks](devtool/wasm/README.md) for rebuild commands and test coverage.
 
 When the outdoor scene first opens in WebGL 2, the game checks whether the graphics driver can link the detailed facade shader. If the driver rejects it, the same walls, entrances and window meshes use simpler shading and reflections. Run `node tests/facade-fallback.mjs` against the development server to simulate this failure and verify two districts.
 

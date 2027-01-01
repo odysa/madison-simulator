@@ -103,12 +103,16 @@ function badger(m,b,w,lod){
     lettering(m,i===0?"MADISON'S HAPPIEST CORNER":i===4?'DIVINE WINES':'SPIRITS',
       (l+r)/2,2.369,1.031,(r-l)*.794,.169,cream);
     if(!lod){
-      const from=m.pos.length;
+      const first=m.tile.length,level=2.928+b[3],{sin,cos}=m;
       lettering(m,words,L/2,2.928,.595,L*.881,.324,cream);
-      for(let j=from;j<m.pos.length;j+=3){
-        const dz=(2.928+b[3]-m.pos[j+1])*1.166;
-        m.pos[j]-=m.sin*dz;m.pos[j+2]+=m.cos*dz
-      }
+      const lean=(m,end)=>{
+        for(let j=3*first;j<3*end;j+=3){
+          const dz=(level-m.pos[j+1])*1.166;
+          m.pos[j]-=sin*dz;m.pos[j+2]+=cos*dz
+        }
+      };
+      if(m.editVertices)m.editVertices(first,'lean',[level,1.166,sin,cos],lean);
+      else lean(m,m.tile.length);
       for(let k=0;k<3;k++){
         const x=start+(k+.5)*(L-start)/3;
         m.panel(x,.481,.225,(L-start)/3-.086,.662,[0x966044,0x34758a,0x305673][k]);

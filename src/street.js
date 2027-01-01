@@ -1,3 +1,5 @@
+import {staticBatch} from './panel-batch.js';
+import {nativeKernels} from './walk-bridge.js';
 import * as T from 'three';
 import {musicSeats,musicSeat} from './hamel-seats.js';
 import {courtArt,courtProps} from './union-court-art.js';
@@ -7,14 +9,14 @@ import {lakeshoreFixtures} from './lakeshore-fields.js';
 import {fieldFixture,fieldWire} from './lakeshore-fixtures.js';
 import {courtFurniture} from './white-site.js';
 import {selleryPosts,selleryHoop,selleryGlass} from './district-sellery.js';
-import {Batch,shade} from './mesh.js';
+import {Batch,shade,fixedLocal} from './mesh.js';
 import {PI, TAU, RAD, bbox, clamp, closest, dist, Grid, inPolygon, random, wayTo} from './geo.js';
-import {lamp as mallLamp,planter as mallPlanter,furnishMall,shelter} from './mall-furniture.js';
+import {lamp as mallLamp,planter as mallPlanter,uspsBox,cafeTable,fourLakes,furnishMall,shelter} from './mall-furniture.js';
 import {car} from './life-motor.js';
 import {blockBody} from './car-shape.js';
 import {parkAlongStreets} from './street-parking.js';
 import {placeCarts,foodCart,cartPrint} from './food-carts.js';
-import {finish,STOP} from './life-enamel.js';
+import {finish,fadingFinish,STOP} from './life-enamel.js';
 import {StreetShadows} from './life-shadows.js';
 import {tourer,parkBicycle} from './commuter.js';
 import {completeSignals,crossing,setSignalClock} from './signals.js';
@@ -242,10 +244,11 @@ function rack(m,o,lod,world){
     const dx=-Math.sin(heading),dz=Math.cos(heading);
     if(!lod)for(const s of [-1,1])o.wheels.push({x:X+s*.524*dx,z:Z+s*.524*dz,a:heading});
     const rear=world.altitude(X-.524*dx,Z-.524*dz),front=world.altitude(X+.524*dx,Z+.524*dz);
-    const begin=m.pos.length,grade=(front-rear)/1.048;
+    const begin=m.tile.length,grade=(front-rear)/1.048;
     m.at(X,(front+rear)*.5,Z,heading);
     bicycle(m,rental?0xca2433:paint[Math.floor(r()*paint.length)],lod);
-    for(let i=begin;i<m.pos.length;i+=3)m.pos[i+1]+=grade*((m.pos[i]-X)*dx+(m.pos[i+2]-Z)*dz)
+    if(m.gradeVertices)m.gradeVertices(begin,X,Z,dx,dz,grade);
+    else for(let i=3*begin;i<m.pos.length;i+=3)m.pos[i+1]+=grade*((m.pos[i]-X)*dx+(m.pos[i+2]-Z)*dz)
   }
 }
 // West Dayton at North Bassett. The taper and upper straps match
@@ -325,12 +328,14 @@ function lots(w,tiles){
     }
   }
 }
-function renderProps(group,surface,lod,world,small){
-  const m=new Batch();
+export function renderProps(group,surface,lod,world,small,wasm=nativeKernels('props'),fades={keep:surface,detail:surface}){
+  // Small props exist only in the two nearer levels. Batch them apart so
+  // they dissolve in before their cell reaches the 48 / 76 m detail edge.
+  const m=staticBatch(wasm),fine=staticBatch(wasm);
   let glass,panes,wire;
   for(const o of group){
-    m.at(o.x,o.y,o.z,o.a);
-    if(o.musicSeat){if(lod<2)musicSeat(m,lod);continue}
+    m.at(o.x,o.y,o.z,o.a);fine.at(o.x,o.y,o.z,o.a);
+    if(o.musicSeat){if(lod<2)musicSeat(fine,lod);continue}
     switch(o.kind){
       case 'union-court': courtArt(m,world,lod); break;
       case 'sports-field':
@@ -351,6 +356,9 @@ function renderProps(group,surface,lod,world,small){
         break;
       case 'mall-pot': mallPlanter(m,o,lod); break;
       case 'mall-light': mallLamp(m,lod); break;
+      case 'usps-box': uspsBox(m,lod); break;
+      case 'cafe-table': if(lod<2)cafeTable(m,lod); break;
+      case 'four-lakes': fourLakes(m,lod); break;
       case 'bus_shelter': glass=shelter(m,o,lod,world); break;
       case 'touring': tourer(m,lod); break;
       case 'street_lamp': lantern(m,lod,o.side); break;
@@ -360,16 +368,22 @@ function renderProps(group,surface,lod,world,small){
       case 'stop': stopSign(m); break;
       case 'bus_stop': bus(m); break;
       case 'flagpole': pole(m); break;
-      case 'car': if(lod<2)car(m,o,lod); break;
-      case 'bench': if(lod<2)bench(m,lod,o.color);break;
-      case 'waste_basket': if(lod<2)basket(m,lod);break;
+      case 'car': if(lod<2)car(fine,o,lod); break;
+      case 'bench': if(lod<2)bench(fine,lod,o.color);break;
+      case 'waste_basket': if(lod<2)basket(fine,lod);break;
       case 'bicycle_parking': case 'bicycle_rental':
-        if(lod<2)rack(m,o,lod,world);break;
-      case 'picnic_table': if(lod<2)picnic(m);break
+        if(lod<2)rack(fine,o,lod,world);break;
+      case 'picnic_table': if(lod<2)picnic(fine);break
     }
   }
-  if(!m.idx.length)return null;
-  const obj=m.mesh(surface,lod<2);
+  const solid=m.idx.length?(m.finish?.()??m).mesh(fades.keep,lod<2):null;
+  const loose=fine.idx.length?(fine.finish?.()??fine).mesh(fades.detail,true):null;
+  if(!solid&&!loose)return null;
+  const obj=solid||loose;
+  if(solid&&loose){
+    loose.name='Campus furnishings detail';obj.add(loose);
+    obj.geometry.addEventListener('dispose',()=>loose.geometry.dispose())
+  }
   if(glass)attachPane(obj,glass);
   if(wire)attachPane(obj,fieldWire(wire));
   if(panes){
@@ -456,7 +470,7 @@ function postStops(w,tiles,add){
 // centers or steep grades before registering any solid footprint.
 // Seat, tabletop or rim heights of the models below. Posts stay solid.
 const JUMPABLE={bench:.49,picnic_table:.81,waste_basket:1.07,bicycle_parking:1.05,
-  bicycle_rental:1.05,'mall-pot':.48};
+  bicycle_rental:1.05,'mall-pot':.48,'usps-box':1.22,'cafe-table':.75};
 // Room for people to pass a lamp post on a walk.
 const LAMP_CLEARANCE=.4;
 // Buses turn close around two corners of Highland Avenue. The signal and the
@@ -469,7 +483,7 @@ function gather(w){
     for(const [p,q,u,v] of SET_BACK)if(dist(x,z,p,q)<.2){x+=u;z+=v}
     const y=w.altitude(x,z),wide=kind==='bench'||kind==='picnic_table',
       rack=kind==='bicycle_parking'||kind==='bicycle_rental';
-    const r=kind==='utility-pole'?.164:kind==='mall-pot'?.555:kind==='mall-light'?.167:rack?.436:kind==='picnic_table'?.64:wide?.277:kind==='waste_basket'?.287:.099;
+    const r=kind==='utility-pole'?.164:kind==='mall-pot'?.555:kind==='mall-light'?.167:kind==='usps-box'?.32:kind==='cafe-table'?.62:rack?.436:kind==='picnic_table'?.64:wide?.277:kind==='waste_basket'?.287:.099;
     if(y<.35||w.collide(x,z,r+.05)||!clearOfTraffic(w,x,z,r))return;
     const height=JUMPABLE[kind];
     const extent=wide?.695:rack?.86:0;
@@ -562,11 +576,17 @@ function gather(w){
   return tiles
 }
 
+export function streetReach(q){
+  const range=[110,176,215][q]||176,detail=q===0?48:76;
+  return {keep:range-8,detail:detail-8}
+}
 export class Street{
   constructor(scene,world,light){
-    this.group=new T.Group();this.group.name='Street life';scene.add(this.group);
+    this.group=fixedLocal(new T.Group());this.group.name='Street life';scene.add(this.group);
     this.surface=finish(light);this.world=world;
     this.surface.street=this; // so that bus-fleet.js finds it
+    // Twins of the street finish that dissolve near their streaming edges.
+    this.fades={keep:fadingFinish(this.surface),detail:fadingFinish(this.surface)};
     this.contact=new StreetShadows(this.group,world);
     this.tiles=gather(world);this.compact=!!light.compact;
     this.visible=new Map();
@@ -575,8 +595,8 @@ export class Street{
   build(key,items,lod){
     const old=this.visible.get(key)?.mesh;
     if(old){this.group.remove(old);old.geometry.dispose()}
-    const mesh=renderProps(items,this.surface,lod,this.world,this.compact||!this.q);
-    if(mesh)this.group.add(mesh);
+    const mesh=renderProps(items,this.surface,lod,this.world,this.compact||!this.q,undefined,this.fades);
+    if(mesh)this.group.add(fixedLocal(mesh));
     this.visible.set(key,{mesh,lod,items})
   }
   parkedCars(x,z,r){return [...this.tiles.near(x,z,r)].filter(o=>o.kind==='car')}
@@ -611,6 +631,11 @@ export class Street{
       if(this.q!==q&&this.surface.uniforms.cartPrint.value)cartPrint(this.surface,this.compact||!q);
       const grid=this.tiles,s=grid.step,range=[110,176,215][q]||176;
       this.x=x;this.z=z;this.q=q;
+      // A cell is re-ranked after 8 m of travel, so anything inside these
+      // radii is always resident at its current level.
+      const reach=streetReach(q);
+      this.fades.keep.uniforms.propFade.value=reach.keep;
+      this.fades.detail.uniforms.propFade.value=reach.detail;
       const keep=new Set();this.todo=[];
       for(let i=Math.floor((x+Math.min(0,u)-range)/s);i<=Math.floor((x+Math.max(0,u)+range)/s);i++){
         for(let j=Math.floor((z+Math.min(0,v)-range)/s);j<=Math.floor((z+Math.max(0,v)+range)/s);j++){
@@ -632,8 +657,10 @@ export class Street{
     const start=performance.now();
     while(this.todo.length&&(jump||performance.now()-start<1.75)){
       const {key,items,lod,d}=this.todo.shift();
+      // A downgrade can run after the frame that scheduled it. Its
+      // previous close-up contact shadows must leave in this frame too.
+      if(!lod||this.visible.get(key)?.lod===0)rebatch=true;
       this.build(key,items,lod);
-      if(!lod)rebatch=true;
       if(d<45)shadows=true
     }
     if(rebatch)this.contact.update(this.visible);

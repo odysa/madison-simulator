@@ -96,16 +96,17 @@ function neighbors(b,w,compact){
   }
 }
 
+export const posts=[[-54.885,17.86],[-54.57,43.632],[-54.94,73.67],
+  [-121.28,77.864],[-142.04,78.065],[-164.21,60.61],[-167.27,32.44]];
 function lamps(b,w){
   // Observatory Drive and North Park Street are seen at a shallow
   // angle through the southern and eastern windows.
-  for(const [x,z] of [[-54.885,17.86],[-54.57,43.632],[-54.94,73.67],
-    [-121.28,77.864],[-142.04,78.065],[-164.21,60.61],[-167.27,32.44]]){
+  for(const [x,z] of posts){
     const y=ground(w,x,z);
     b.cyl(x,y+.319,z,.146,.94,0x393a3a,7,.112);
     b.cyl(x,y+3.128,z,.073,5.13,0x3b3d3e,8,.048);
     b.cyl(x,y+5.773,z,.116,.263,0x383637,8,.231);
-    b.cyl(x,y+6.056,z,.199,.512,0xd4c499,8,.218);
+    b.cyl(x,y+6.056,z,.199,.512,0xd4c499,8,.218,218);
     b.cyl(x,y+6.407,z,.288,.232,0x2d3337,8,.054)
   }
 }

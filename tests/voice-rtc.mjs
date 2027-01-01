@@ -42,7 +42,35 @@ try{
       }
       for(const l of links)l.close()
     }
+    // One-way listen-by-default: speaker (either leader or follower) opens mic while
+    // listener keeps mic OFF; listener must receive remote audio track & RTP packets,
+    // and later toggling listener's mic ON upgrades cleanly to bidirectional RTP.
+    for(const speakerIdx of [0,1]){
+      const listenerIdx=1-speakerIdx;
+      const receivedTracks=[null,null];
+      const links=ids.map((id,i)=>new RoomLink({remote:ids[1-i],iceServers:[],
+        onTrack:(stream,track)=>{receivedTracks[i]={stream,track}},
+        send:([,gen,type,sdp])=>links[1-i].handle([id,gen,type,sdp],i===1)
+      }));
+      await links[0].start(1);
+      await wait(()=>links.every(l=>l.pc?.remoteDescription&&l.pc.signalingState==='stable'));
+      await wait(()=>links.every(l=>l.open));
+      // Only speaker opens mic; listener has no local track (mic OFF).
+      await links[speakerIdx].setAudioTrack(tracks[speakerIdx]);
+      await wait(()=>!!receivedTracks[listenerIdx]&&links.every(l=>l.pc.signalingState==='stable'));
+      await wait(async()=>[...await links[listenerIdx].pc.getStats()].some(([,s])=>
+        s.type==='inbound-rtp'&&s.kind==='audio'&&s.packetsReceived>2));
+      if(links[listenerIdx].audioSender?.track)throw Error('Listener mic track must stay null');
+      // Listener later opens mic -> upgrades cleanly to bidirectional RTP.
+      await links[listenerIdx].setAudioTrack(tracks[listenerIdx]);
+      await wait(async()=>[...await links[speakerIdx].pc.getStats()].some(([,s])=>
+        s.type==='inbound-rtp'&&s.kind==='audio'&&s.packetsReceived>2));
+      // Listener closes mic again -> stays connected and still receives speaker audio.
+      await links[listenerIdx].setAudioTrack(null);
+      if(!links[listenerIdx].open||links[listenerIdx].audioSender.track)throw Error('Listener mute failed');
+      for(const l of links)l.close()
+    }
     await ctx.close();
   },['a'.repeat(24),'b'.repeat(24)]);
-  console.log('Chromium negotiated bidirectional audio for early and simultaneous activation with RTP in both directions.')
+  console.log('Chromium negotiated 1-way listen-only + upgrade and bidirectional audio with RTP verified.')
 }finally{await browser.close()}

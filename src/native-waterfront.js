@@ -217,13 +217,13 @@ fn visitingWake(i:Point)->vec4f{
 fn floatingLeaf(i:Point)->vec4f{
   let st=i.uv;
   let p=i.world;
-  let tile=i32(i.coat.w);
+  let tile=i32(round(i.coat.w));
   let leaf=textureSample(colors,repeating,st,tile);
   let radius=log2(f32(textureDimensions(colors).x)*.029);
   let edge=textureSampleLevel(colors,repeating,st,tile,radius).a;
   let grad=vec2f(dpdx(edge),dpdy(edge));
   var n=normalize(cross(dpdx(p),dpdy(p)));
-  if((leaf.a<.036&&edge<.065)||hash(floor(vec2f(i.coat.w,p.x*.5)))<frame.foliageYear.w){discard;}
+  if((leaf.a<.036&&edge<.065)||hash(floor(vec2f(f32(tile),p.x*.5)))<frame.foliageYear.w){discard;}
   if(n.y<0.){n=-n;}
   let view=normalize(frame.eyeTime.xyz-p);
   let sh=visibility(p,n);

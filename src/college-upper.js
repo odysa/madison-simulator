@@ -1,71 +1,23 @@
-import {C,mat,half,pi,sides,Library} from './college-frame.js';
-import {upper,ceiling,upperFloor,west,lobby,gate,alcove} from './college-upper-plan.js';
+import {C,mat,half,pi,sides} from './college-frame.js';
+import {west,lobby,gate,alcove} from './college-upper-plan.js';
 import {slab,duct,post,alarm,detector,exitSign,utility} from './college-structure.js';
 import {copier,outlet} from './college-fixtures.js';
-import {chair,laptop,drink,stackBook} from './college-study.js';
+import {chair} from './college-study.js';
 import {shelf} from './college-stacks.js';
-import {signSize,signUV} from './college-upper-signs.js';
+import {signSize} from './college-upper-signs.js';
+import {H,T,tile,glow,cream,black,silver,columns,UpperLibrary,strips,wall,pier,sill,glazing,darkGlass,conduit,painted,closed,glassGate,floorBox,work} from './college-upper-kit.js';
+import {centerParts,labParts} from './college-upper-east.js';
+import {stairParts} from './college-stairs.js';
 import {flipPair,longTable,highTable,counter,stool,tallCarrel,greyCarrel,booth,highBack,pebble,ringSofa,
   pod,eggChair,armchair,sideTable,board,cornPlant,pairSize,longSize,tucked} from './college-upper-furniture.js';
 
 // Same kit and grid as the first floor. Heights count from the second
 // floor, so y=0 is its carpet.
-const room='2191',H=ceiling,T=.0915,tile=.6096;
-const cream=0xd1cfbe,black=0x232427,door=0x7e6245,tan=0xb0a083,silver=0xb9bcbd;
-export class UpperLibrary extends Library{
-  constructor(bake=false){
-    super(bake,{stage:upperFloor(),datum:upper,ceiling});
-    this.backs=[];this.film=[];this.readers=[]
-  }
-  // Chair backs are full of holes, and letters, blinds and frosted glass
-  // are see-through. Each kind waits for one page of its own.
-  pierced(draw){this.backs.push([...this.origin,this.a,draw])}
-  sheer(draw){this.film.push([...this.origin,this.a,draw])}
-  letter(name,x,y,z,c=0xefeee8){
-    const [w,h]=signSize(name);
-    this.sheer(()=>this.face(x,y,z,w,h,c,mat.letter,signUV(name)))
-  }
-  finish(){
-    this.section('west','Chair backs · 2191');this.target.pierced=true;
-    for(const [x,y,z,a,draw] of this.backs)this.at(x,y,z,a,draw);
-    const {panes}=this;this.panes=[];
-    this.section('west','Glazing · 2191');this.target.glass=true;
-    for(const {u,v,t,w,h,a,outer} of panes)
-      this.at(u,v,t,a,()=>this.face(0,0,0,w,h,0xeaf5fc,outer?mat.pane:mat.inner));
-    for(const [x,y,z,a,draw] of this.film)this.at(x,y,z,a,draw);
-    return super.finish()
-  }
-}
-
-// Fluorescent rows run north to south over every third tile. They are
-// continuous in the west. Farther east a gap follows every second fixture.
-export const glow=.68;
-const columns=[[-33.8,3.5],[-34.3,13.5],[-24.4,13.3],[-24.5,3.5],[-33.8,23.1],[-33.8,32.8],[-33.8,42.6],[-43,32.8]];
-function strips(m,l,n,r,s,extra=0){
-  for(let k=-75;k<-22;k+=3){
-    const x=(k+.5)*tile;
-    if(x-.2<l||x+.2>r)continue;
-    const cuts=columns.filter(([u,v])=>Math.abs(u-x)<.6&&v>n&&v<s).map(p=>p[1]).sort((a,b)=>a-b);
-    let a=Math.ceil((n+.32)/tile)*tile;
-    for(const cut of [...cuts,s+.18]){
-      const b=Math.floor((cut-.5)/tile)*tile,apart=x>-36&&n<1;
-      const count=apart?Math.floor((b-a)/(6*tile)+.34):Math.ceil((b-a)/3.6576-.01);
-      const d=apart?4*tile:(b-a)/count,step=apart?6*tile:d;
-      for(let i=0;i<count;i++){
-        const z=a+d*.5+i*step;
-        m.box(x,H-.012,z,.335,.024,d,0xada79d,mat.paint,16);
-        m.quad([x-.15,H-.041,z-d*.497],[x+.15,H-.041,z-d*.497],[x+.15,H-.041,z+d*.497],[x-.15,H-.041,z+d*.497],0xfffcf3,mat.panel);
-        for(const e of sides)m.box(x+e*.158,H-.033,z,.016,.02,d,0xe4dfcf,mat.paint,16);
-        // The solver reads a fixture's length from its strength.
-        for(const e of extra?[1,extra]:[1])m.lamp(x,H-.051,z,e*glow*d,0xfff9f0,.588,2,7.53)
-      }
-      a=Math.ceil((cut+.5)/tile)*tile
-    }
-  }
-}
+const room='2191';
 function finishes(m){
   m.section('west','Finishes · 2191');
-  for(const [l,n,r,s] of [...west,lobby,study])slab(m,l,n,r,s,0x8d8984,mat.plank);
+  for(const [l,n,r,s] of [...west,study])slab(m,l,n,r,s,0x8d8984,mat.plank);
+  slab(m,...lobby,0xd1bb98,mat.quarry);
   m.target.slabEnd=m.target.vertices;
   for(const [l,n,r,s] of west)strips(m,l,n,r,s,n===16.43?.3:0);
   strips(m,...lobby,1);
@@ -74,69 +26,6 @@ function finishes(m){
   for(const [x,z] of [[-32.9,9.8],[-37.2,25.3],[-29.6,30.1],[-36,39.6],[-22.86,18.7],[-44.5,8.5]])detector(m,x,z)
 }
 
-// One plane facing the visitor. Ends run into the next wall. A 'c' closes
-// an end that stays in sight. Painted walls have a black base.
-const painted=c=>({c,f:mat.column});
-function wall(m,x,z,X,Z,{c=tan,f=mat.block,ends='..',both=false}={}){
-  m.along(x,z,X,Z,w=>{
-    const l=-w*.5-(ends[0]==='.'?T:0),r=w*.5+(ends[1]==='.'?T:0);
-    m.quad([l,0,T],[r,0,T],[r,H,T],[l,H,T],c,f,[l,0,r-l,H]);
-    if(both)m.quad([r,0,-T],[l,0,-T],[l,H,-T],[r,H,-T],c,f,[-r,0,r-l,H]);
-    if(ends[0]==='c')m.quad([l,0,-T],[l,0,T],[l,H,T],[l,H,-T],c,f);
-    if(ends[1]==='c')m.quad([r,0,T],[r,0,-T],[r,H,-T],[r,H,T],c,f);
-    if(f===mat.column)m.box((l+r)*.5,.04,0,r-l,.08,2*T+.012,0x1d1e20,mat.rubber,both?32:34);
-    m.block((l+r)*.5,0,r-l,2*T)
-  })
-}
-function pier(m,x,z,w,d,c=tan,f=mat.block){m.block(x,z,w,d);m.box(x,H*.5,z,w,H,d,c,f,48)}
-const sill=.7;
-// Black frames from a low sill to the ceiling, with the heater cabinet
-// inside. `blinds` lists how far each mini-blind is let down.
-function glazing(m,x,z,X,Z,n,{blinds=[],tone=0x1d1e20}={}){
-  const head=2.44;
-  m.along(x,z,X,Z,w=>{
-    const step=w/n,mid=(sill+H)*.5,open=H-sill;
-    m.box(0,sill*.5,-.02,w+2*T,sill,.12,black,mat.gloss,34);
-    m.box(0,sill+.015,.09,w+2*T,.03,.26,black,mat.poly,2);
-    // The end posts fill the corner up to the face of the next wall.
-    for(let i=1;i<n;i++)m.box(i*step-w*.5,mid,0,.064,open,.14,C.frame,mat.gloss,48);
-    for(const s of sides)m.box(s*(w*.5+.017),(.6+H)*.5,.01,.144,H-.6,.16,C.frame,mat.gloss,48);
-    for(const [y,h] of [[head,.05],[H-.03,.06]])m.box(0,y,0,w,h,.11,C.frame,mat.gloss,2);
-    for(let i=0;i<n;i++){
-      const u=(i+.5)*step-w*.5,down=blinds[i];
-      if(down===sill){
-        // Let all the way down and shut.
-        const l=u-step*.5+.03,r=l+step-.06;
-        m.quad([l,sill,.06],[r,sill,.06],[r,H,.06],[l,H,.06],0x191a1c,mat.rubber,[.35,l,.35,r,H*.5,r,H*.5,l]);
-        continue
-      }
-      m.pane(u,mid,0,step,open,true);
-      if(down){
-        m.sheer(()=>m.face(u,(down+H-.05)*.5,.082,step-.07,H-.05-down,tone,mat.blind));
-        m.box(u,H-.075,.085,step-.066,.05,.03,tone,mat.poly,2);
-        m.box(u,down,.082,step-.07,.018,.022,tone,mat.poly,2)
-      }
-    }
-    m.box(0,.3,.26,w-.02,.6,.44,black,mat.paint,2);
-    m.box(0,.612,.26,w-.02,.024,.43,0x232427,mat.rubber,2);
-    m.block(0,.215,w,.53)
-  })
-}
-// Staff rooms behind tinted glass stay dark, so the glass is a glossy
-// panel with an oak rail across it.
-function darkGlass(m,x,z,X,Z){
-  m.along(x,z,X,Z,w=>{
-    const n=Math.round(w/1.5);
-    m.box(0,H*.5,.02,w+2*T,H,.02,0x1b2024,mat.gloss,50);
-    for(let i=0;i<=n;i++)m.box((i/n-.5)*w,H*.5,.045,.08,H,.11,C.frame,mat.gloss,50);
-    for(const y of [.03,H-.03])m.box(0,y,.045,w,.06,.1,C.frame,mat.gloss,2);
-    m.box(0,.87,.08,w,.3,.07,0xb98348,mat.ash,2);
-    m.block(0,.03,w,.16)
-  })
-}
-function conduit(m,...points){
-  for(let i=1;i<points.length;i++)m.rod(points[i-1],points[i],.011,0xe2dfd2,mat.gloss,5)
-}
 const study=[-36.81,51.66,-24.25,57.08];
 function envelope(m){
   m.section('west','2191 · windows');
@@ -223,31 +112,6 @@ function envelope(m){
     m.side(x,z,a,()=>m.box(0,2.24,T+.004,.115,.17,.008,0xdcd8c8,mat.poly,2));
   outlet(m,-24.36,.36,31.5,half);outlet(m,-42.31,.36,16.2,-half)
 }
-// A closed leaf in a black frame, front to +z.
-function closed(m,w,{steel=false,light=false,over=true,leaves=1}={}){
-  const h=2.25,z=T,W=w-.12,c=steel?0x26272a:door,f=steel?mat.gloss:mat.grain;
-  m.block(0,0,w,2*T+.1);
-  for(const s of sides)m.box(s*(w*.5-.03),H*.5,0,.06,H,2*T+.05,0x1d1e20,mat.gloss,48);
-  m.box(0,h+.022,0,W,.044,2*T+.05,0x1d1e20,mat.gloss);
-  if(over)m.box(0,(h+.044+H)*.5,z-.02,W+.02,H-h-.044,.045,c,f,2);
-  // Nothing shines through the joints of a door without a room behind it.
-  if(!light)m.box(0,H*.5,z-.06,W+.02,H,.01,0x121315,mat.poly,50);
-  for(let i=0;i<leaves;i++){
-    const L=W/leaves,u=(i-(leaves-1)*.5)*L,side=leaves>1&&i===0?1:-1,g=u+side*(L*.5-.19);
-    if(light){
-      // A narrow light beside the handle shows the room behind.
-      const [a,b,lo,up]=[g-.085,g+.085,.86,2.02],l=u-L*.5-.01,r=u+L*.5+.01;
-      m.box((l+a)*.5,h*.5,z-.02,a-l,h,.045,c,f,48);m.box((b+r)*.5,h*.5,z-.02,r-b,h,.045,c,f,48);
-      m.box(g,lo*.5,z-.02,b-a,lo,.045,c,f,12);m.box(g,(up+h)*.5,z-.02,b-a,h-up,.045,c,f,12);
-      m.pane(g,(lo+up)*.5,z-.02,b-a,up-lo)
-    }else m.box(u,h*.5,z-.02,L-.006,h,.045,c,f,2);
-    const x=u+side*(L*.5-.055);
-    m.box(x,1.02,z+.008,.05,.2,.01,C.satin,mat.nickel,2);
-    m.rod([x,1.04,z+.01],[x,1.04,z+.07],.011,C.satin,mat.nickel);
-    m.box(x-side*.05,1.04,z+.07,.13,.02,.018,C.satin,mat.nickel);
-    if(steel)m.box(u,.95,z+.03,L*.8,.05,.05,C.satin,mat.nickel)
-  }
-}
 // Study rooms A to D. Their front is a painted wall with walnut doors, as
 // in the library's photographs. A light in each door shows the room.
 const rooms=[['A',-26.97,-24.25,-25.73,4],['B',-29.95,-26.97,-28.9,4],['C',-32.89,-29.95,-32.07,4],['D',-36.81,-32.89,-35.35,6]];
@@ -300,34 +164,18 @@ function entry(m){
   m.section('west','2191 · elevator lobby');
   const [l,n,r,s]=lobby;
   wall(m,r,s,-24.25,s);
-  wall(m,l,n,r,n);
+  const white=painted(0xe3e1d8),women=-15.8;
+  wall(m,l,n,women-.55,n,{...white,ends:'.c'});wall(m,women+.55,n,r,n,{...white,ends:'c.'});
+  m.side(women,n,0,()=>closed(m,1.1));
+  // A steel guard protects the corner where carts turn.
+  m.box(r+T+.004,.75,n+T-.03,.012,1.3,.07,C.satin,mat.nickel);m.box(r+T-.03,.75,n+T+.004,.07,1.3,.012,C.satin,mat.nickel);
   wall(m,gate,16.43,gate,n,{ends:'..'});
   utility(m,-20.669,s,pi,'elevator',1.485);
   // The shared doors show floor 1. Here the car has come up.
   m.side(-20.669,s,pi,()=>{m.box(0,2.312,.214,.3,.12,.006,C.dark,mat.gloss,2);m.letter('floor2',0,2.312,.2185,0xff9c60)});
   m.side(-18.95,s,pi,()=>directory(m,0,1.62,T+.012,'down'));
-  // The rest of the floor stays behind these doors.
-  m.along(r,n,r,s,w=>{
-    m.box(0,H*.5,0,w+2*T,H,.02,0x1d1e20,mat.gloss,50);
-    closed(m,w-.3,{steel:true,leaves:2})
-  });
   // Black frame with "Room 2191" over two glass leaves that stand open.
-  m.along(gate,s,gate,n,w=>{
-    const a=w*.5-.05,b=.92;
-    for(const e of sides){
-      m.box(e*a,H*.5,0,.1,H,.12,C.frame,mat.gloss,48);
-      m.box(e*b,1.04,0,.07,2.08,.12,C.frame,mat.gloss,48);
-      m.box(e*(a+b)*.5,.1,0,a-b,.2,.09,C.frame,mat.gloss);
-      m.pane(e*(a+b)*.5,1.14,0,a-b-.05,1.88);
-      m.block(e*(a+b)*.5,0,a-b+.12,.12);
-      m.side(e*(b-.05),-.05,-half,()=>leaf(m,.88))
-    }
-    m.box(0,2.21,0,w,.27,.13,0x1d1e20,mat.gloss);
-    m.box(0,H-.03,0,w,.06,.12,C.frame,mat.gloss);
-    m.pane(0,2.55,0,w-.12,.42);
-    m.letter('room2191',0,2.21,.068);
-    m.side(0,0,pi,()=>m.letter('room2191',0,2.21,.068))
-  });
+  glassGate(m,gate,s,gate,n,'room2191');
   // The inner frame has no doors.
   m.along(-24.25,20.51,-24.25,17.96,w=>{
     for(const e of sides){m.box(e*(w*.5-.05),H*.5,0,.1,H,.2,C.frame,mat.gloss,48);m.block(e*(w*.5-.05),0,.1,.2)}
@@ -336,14 +184,6 @@ function entry(m){
   });
   copier(m,-23.1,16.98,0)
 }
-function leaf(m,w){
-  m.block(w*.5,0,w,.06);
-  for(const u of [.035,w-.035])m.box(u,1.02,0,.07,2.04,.05,C.frame,mat.gloss,48);
-  for(const [y,h] of [[.1,.18],[1.99,.09]])m.box(w*.5,y,0,w-.13,h,.05,C.frame,mat.gloss);
-  m.pane(w*.5,1.07,0,w-.13,1.78);
-  for(const s of sides)m.box(w*.5,1,s*.045,w-.1,.22,.03,0x7e6245,mat.grain)
-}
-
 function reflection(m){
   m.section('west','Prayer and Reflection Space');
   // Partition 1.79 m high: walnut below, a fabric band and frosted glass.
@@ -392,19 +232,6 @@ function reflection(m){
   pebble(m,-43.4,10.55,.6);pebble(m,-42.1,10.5,.4);
   eggChair(m,-41.6,8.55,pi*.72);eggChair(m,-42.1,6.45,pi*.66);
   floorBox(m,-41,10.55)
-}
-function floorBox(m,x,z){
-  m.box(x,.003,z,.31,.006,.25,0x7e8184,mat.nickel,32);m.flat(x,.0065,z,.25,.19,0x57565a,mat.carpet)
-}
-
-// A reader's things: an open notebook, a laptop or a book and a cup.
-function work(m,x,z,a,kind,y){
-  m.at(x,0,z,a,()=>{
-    if(kind==='laptop')laptop(m,0,y,-.42,0,'notesUI');
-    else if(kind==='book'){m.card('page',0,y+.004,-.4,.33,.25);stackBook(m,.34,y,-.36,.2,0x384e69,'mapbook',.16)}
-    else{m.card('notes',0,y+.004,-.4,.2,.28);stackBook(m,-.33,y,-.38,-.14,0x7b3840,'text',.165)}
-    if(kind!=='book')drink(m,.34,y,-.42,kind==='notes')
-  })
 }
 // Two-table groups. Positions come from one wide photograph of the north
 // half and one of the south half. The rows south of the entrance are the
@@ -487,7 +314,9 @@ function carrels(m){
     if(style)work(m,x,z+(a?-.51:.51),a,'laptop',.74)
   }
 }
-export const parts=[finishes,envelope,studyRooms,entry,reflection,...pairParts,windowTables,middleBay,corner,soft,carrels];
+export const parts=[finishes,envelope,studyRooms,entry,reflection,...pairParts,windowTables,middleBay,corner,soft,carrels,
+  ...centerParts,...labParts,...stairParts];
+export {UpperLibrary,glow};
 export function upperModel(bake=false){
   const m=new UpperLibrary(bake);
   for(const part of parts)part(m);

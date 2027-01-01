@@ -2,18 +2,14 @@
 // with a black blade inside it on the fairing, the side case and the trunk,
 // the gaps between the panels, the mesh in the side opening and all lamps.
 // Points are [z,y] in meters as seen from the side.
+import {tourer} from './motorcycle-decals.js';
 const num=v=>{const s=v.toFixed(4).replace(/0+$/,'');return s.endsWith('.')?s+'0':s},at=([a,b])=>`vec2(${num(a)},${num(b)})`;
 const steps=(points,make)=>points.slice(1).map((p,i)=>make(at(points[i]),at(p))).join('');
 // Distance to a broken line, or to the edge of an area, then below zero inside.
 const line=(name,points)=>`float ${name}(vec2 p){float d=9.;${steps(points,(a,b)=>`d=min(d,ownTo(p,${a},${b}));`)}return d;}`;
 const area=(name,points)=>`float ${name}(vec2 p){float d=9.,s=1.;${steps([...points,points[0]],(a,b)=>`ownEdge(p,${a},${b},d,s);`)}return d*s;}`;
 
-const nose=[[.184,.876],[.284,.898],[.378,.914],[.483,.919],[.577,.897],[.686,.869],[.715,.854],[.745,.822],[.718,.790],[.636,.719],[.554,.643],[.513,.621],[.378,.617],[.170,.618]];
-const noseIn=[[.184,.876],[.354,.876],[.554,.866],[.624,.857],[.668,.844],[.693,.819],[.665,.784],[.612,.731],[.536,.673]];
-const box=[[-1.191,.569],[-1.083,.668],[-1.060,.676],[-.786,.665],[-.760,.653],[-.683,.548],[-.692,.539],[-.862,.487],[-1.037,.434],[-1.066,.436],[-1.261,.475]];
-const boxIn=[[-.809,.650],[-.758,.547],[-.920,.493],[-1.042,.455],[-1.165,.471]];
-const top=[[-1.366,.843],[-1.205,.837],[-1.099,.837],[-1.041,.840],[-1.016,.849],[-.901,.978],[-1.041,.972],[-1.205,.960],[-1.246,.942],[-1.325,.886]];
-const topIn=[[-1.304,.853],[-1.205,.853],[-1.064,.860],[-1.046,.872],[-.967,.963]];
+const {nose,noseIn,box,boxIn,top,topIn}=tourer;
 const back=a=>[...a].reverse();
 
 export const paint=`
@@ -31,12 +27,12 @@ ${area('ownBoxBlade',[...box.slice(4),...back(boxIn)])}
 ${line('ownTop',top)}
 ${line('ownTopIn',topIn)}
 ${area('ownTopBlade',[...top.slice(0,6),...back(topIn)])}
-${area('ownHollow',[[-.510,.542],[-.553,.536],[-.571,.477],[-.540,.490]])}
-${line('ownRim',[[-1.092,.706],[-.775,.701],[-.712,.690],[-.664,.643],[-.627,.580],[-.608,.538]])}
-${line('ownLid',[[-.885,1.033],[-1.05,1.027],[-1.165,1.009],[-1.283,.953],[-1.402,.860],[-1.440,.855]])}
-${line('ownPocket',[[0,0],[.108,.004],[.122,.020],[.130,.080],[.124,.098],[.100,.105]])}
-${line('ownCatch',[[.036,.106],[.027,.092],[0,.0925]])}
-${line('ownFuel',[[0,-.015],[.060,-.020],[.075,-.036],[.072,-.054],[.045,-.110],[.022,-.130],[0,-.134]])}
+${area('ownHollow',tourer.hollow)}
+${line('ownRim',tourer.rim)}
+${line('ownLid',tourer.lid)}
+${line('ownPocket',tourer.pocket)}
+${line('ownCatch',tourer.catch)}
+${line('ownFuel',tourer.fuel)}
 const vec3 ownInk=vec3(.052,.052,.055),ownSilver=vec3(.56,.545,.535),ownSeam=vec3(.045,.008,.014);
 // A line of the given half width that fades instead of flickering far away.
 float ownStroke(float d,float e,float w){return (1.-smoothstep(w-e,w+e,d))*min(1.,w/e*1.2);}

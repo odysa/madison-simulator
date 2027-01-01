@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {nativeKernels} from './walk-bridge.js';
 import {uploadInstances} from './foliage-upload.js';
 
 // Keep enough margin to reuse a patch across a short camera movement.
@@ -6,6 +7,50 @@ import {uploadInstances} from './foliage-upload.js';
 // 2 * sqrt(1 - dot²) times the distance to the point, including roll.
 const travel=.75,alignment=.999;
 const turn=2*Math.sqrt(1-alignment*alignment);
+
+// Send one camera per refresh. This arena is independent of the tree
+// canopy's planes and may grow as denser patches arrive.
+const failed=new WeakSet(),views=new WeakMap();
+function prepare(wasm,frustum){
+  if(!wasm||failed.has(wasm))return;
+  try{
+    // Profilers can wrap exports from the same module. The scratch
+    // region belongs to the underlying memory, even across wrappers.
+    let cache=views.get(wasm.memory);
+    if(!cache)views.set(wasm.memory,cache={});
+    cache.wasm=wasm;
+    if(cache.planes?.buffer!==wasm.memory.buffer){
+      const ptr=wasm.ground_planes();
+      cache.planes=new Float64Array(wasm.memory.buffer,ptr,24)
+    }
+    const {planes}=cache;
+    for(let i=0;i<6;i++){
+      const p=frustum.planes[i];
+      p.normal.toArray(planes,i*4);
+      planes[i*4+3]=p.constant
+    }
+    return cache
+  }catch{failed.add(wasm)}
+}
+
+function visible(cache,view,positions,count,radius,limit){
+  const {wasm}=cache;
+  if(failed.has(wasm))return;
+  try{
+    // Reserve both slices together. Another kernel can detach views
+    // via memory.grow between passes, never while a patch is consumed.
+    if(cache.origins?.buffer!==wasm.memory.buffer||cache.origins.length<positions.length){
+      const capacity=2**Math.ceil(Math.log2(count));
+      const input=wasm.ground_origins(capacity),output=wasm.ground_ids();
+      cache.origins=new Float32Array(wasm.memory.buffer,input,capacity*3);
+      cache.ids=new Uint32Array(wasm.memory.buffer,output,capacity+1)
+    }
+    cache.origins.set(positions);
+    const {x,y,z}=view.eye;
+    wasm.ground_select(count,x,y,z,view.mirror,radius,limit,turn);
+    return cache.ids
+  }catch{failed.add(wasm)}
+}
 
 // An 8 or 16 metre patch has a large bounding sphere compared to a leaf.
 // An intersecting sphere may put thousands of offscreen leaves through the
@@ -40,7 +85,7 @@ export function patchView(mesh,kind,q){
     box.expandByPoint(p.fromArray(d,k))
   }
   const center=box.getCenter(p),extent=box.getSize(new T.Vector3()).multiplyScalar(.5);
-  let ordered=true;
+  let ordered=true,positions;
   // Bound the entire curved blade, including contact projection, wind,
   // slope, the screen's jitter guard band and the last live tuft vertex.
   const radius=(lawn?1.35:.67)+travel;
@@ -50,16 +95,30 @@ export function patchView(mesh,kind,q){
   const set=n=>{if(lawn)mesh.count=n;else geometry.instanceCount=n};
   const patch={
     source:data.data,count,kind,compacted:false,
-    apply(view){
+    apply(view,cache){
       const state=view?(view.region?.(center,extent,radius,reach)??0):1;
       patch.compacted=!!view;
       if(state<0){set(0);return}
       if(state>0&&ordered){set(count);return}
+      // Cache only XYZ, only for dense patches actually cut by a view.
+      // Do not duplicate every matrix or move tint data through WASM.
+      let ids;
+      if(!state&&cache&&count>=96){
+        if(!positions){
+          positions=new Float32Array(3*count);
+          for(let j=0,k=offset;j<positions.length;j+=3,k+=16){
+            positions[j]=d[k];positions[j+1]=d[k+1];positions[j+2]=d[k+2]
+          }
+        }
+        ids=visible(cache,view,positions,count,radius,reach*reach)
+      }
       // Shrinking a draw leaves the unused slots intact. Re-expanding
       // can reuse those slots too if their source IDs still match.
       let next=0,first=-1,end=0;
-      for(let i=0,k=offset;i<count;i++,k+=16){
-        if(state===0&&!view.sees(d[k],d[k+1],d[k+2],radius,reach*reach))continue;
+      const n=ids?ids[0]:count,test=!ids&&state===0;
+      for(let j=0,k=offset;j<n;j++,k+=16){
+        const i=ids?ids[j+1]:j;
+        if(test&&!view.sees(d[k],d[k+1],d[k+2],radius,reach*reach))continue;
         if(selected[next]!==i){
           selected[next]=i;
           data.copy(i,next);if(tint)tint.copy(i,next);
@@ -84,7 +143,7 @@ export class GroundView{
     this.projection=new T.Matrix4();
     this.changed=true
   }
-  render(cells,cam,mirror){
+  render(cells,cam,mirror,wasm){
     // A resize or zoom can reveal new instances without moving the camera.
     const reuse=mirror===this.mirror&&this.projection.equals(cam.projectionMatrix)&&
       cam.position.distanceToSquared(this.eye)<travel*travel&&
@@ -100,9 +159,11 @@ export class GroundView{
       this.frustum.setFromProjectionMatrix(this.mat.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
       this.mirror=mirror
     }
+    if(!cells.size)return;
+    const native=prepare(wasm===undefined?nativeKernels('ground'):wasm,this.frustum);
     for(const node of cells.values()){
       const patch=node?.userData.patch;
-      if(patch&&(!reuse||!patch.compacted))patch.apply(this)
+      if(patch&&(!reuse||!patch.compacted))patch.apply(this,native)
     }
   }
   // -1 outside both views, +1 fully inside one, 0 for per-instance tests.

@@ -9,8 +9,45 @@ export const gravelWalk=([,width,surface,name])=>
 
 export const side=516;
 export const pixels=4;
-export function shoulderField(roads,x,z){
+const failed=new WeakSet();
+function pathMap(wasm,roads,x,z){
+  if(!wasm||failed.has(wasm))return;
+  try{
+    let n=0;
+    for(const road of roads)if(gravelWalk(road))n+=Math.max(0,road[4].length/2-1);
+    const ptr=wasm.path_lines(n);
+    const input=new Float64Array(wasm.memory.buffer,ptr,5*n);
+    let k=0;
+    for(const road of roads){
+      if(!gravelWalk(road))continue;
+      const points=road[4];
+      for(let i=2;i<points.length;i+=2){
+        input[k++]=points[i-2];input[k++]=points[i-1];
+        input[k++]=points[i];input[k++]=points[i+1];
+        input[k++]=road[1]*.5+2.36
+      }
+    }
+    const out=wasm.path_field(x,z);
+    if(!out)return null;
+    const [addr,offset,length]=new Uint32Array(wasm.memory.buffer,out,3);
+    const map=new Uint8Array(side*side);
+    map.set(new Uint8Array(wasm.memory.buffer,addr+offset,length),offset);
+    return map
+  }catch{failed.add(wasm)}
+}
+export function shoulderField(roads,x,z,wasm){
   if(x>=-128||z>=128||!roads.some(gravelWalk))return null;
+  let map=pathMap(wasm,roads,x,z);
+  if(map===undefined)map=pathJS(roads,x,z);
+
+  if(!map)return null;
+  const t=new T.DataTexture(map,side,side,T.RedFormat,T.UnsignedByteType);
+  t.magFilter=T.LinearFilter;t.minFilter=T.LinearFilter;
+  t.unpackAlignment=1;t.name='Temin Path shoulder';t.needsUpdate=true;
+  return t
+}
+
+function pathJS(roads,x,z){
   let map;
   for(const road of roads){
     if(!gravelWalk(road))continue;
@@ -39,9 +76,5 @@ export function shoulderField(roads,x,z){
       }
     }
   }
-  if(!map)return null;
-  const t=new T.DataTexture(map,side,side,T.RedFormat,T.UnsignedByteType);
-  t.magFilter=T.LinearFilter;t.minFilter=T.LinearFilter;
-  t.unpackAlignment=1;t.name='Temin Path shoulder';t.needsUpdate=true;
-  return t
+  return map
 }

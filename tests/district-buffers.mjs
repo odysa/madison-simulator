@@ -21,7 +21,7 @@ const device={
   queue:{writeBuffer(buffer,offset,data){
     assert(live.has(buffer)&&offset+data.byteLength<=buffer.size);
     if(buffer.usage&GPUBufferUsage.VERTEX)vertexBytes+=data.byteLength;
-    buffer.bits=new Uint16Array(data.buffer.slice(0))
+    buffer.bits=new Uint16Array(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength))
   }}
 };
 function fakeDistrict(){

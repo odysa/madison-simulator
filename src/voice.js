@@ -1,6 +1,6 @@
 // Proximity voice session controller for Friend Rooms (WebRTC) and
 // Public Campus (server-enforced 16 kHz mu-law binary WebSocket).
-// Strictly opt-in: microphone is never requested until the player opens their mic.
+// Listens automatically on join; microphone is never requested until the player opens their mic.
 import {
   SpatialVoiceMixer,
   VOICE_FRAME_SAMPLES,
@@ -9,10 +9,23 @@ import {
   packVoiceFrame
 } from './voice-spatial.js';
 
-const VAD_ON=0.018;
-const VAD_OFF=0.011;
-const VAD_HOLD_MS=320;
+const VAD_FLOOR_INIT=0.0025;
+const VAD_FLOOR_MIN=0.0008;
+const VAD_FLOOR_MAX=0.012;
+const VAD_FLOOR_DOWN=0.12;
+const VAD_FLOOR_UP=0.025;
+const VAD_ON_MIN=0.0055;
+const VAD_ON_RATIO=2.4;
+const VAD_OFF_MIN=0.0032;
+const VAD_OFF_RATIO=1.6;
+const VAD_HOLD_MS=650;
+const PREROLL_FRAMES=2;
+const PROBE_SAMPLES=1024;
 const MIC_ON_TOAST='Mic on · Only people nearby (within 35 m) can hear you';
+const MIC_ON_TEAM_TOAST='Mic on · Team voice only (outsiders cannot hear you)';
+const MIC_ON_ALL_TOAST='Mic on · Team + nearby players (within 35 m) can hear you';
+export const TEAM_INVITE_MS=20000;
+export const TEAM_MAX_SIZE=8;
 
 const WORKLET_NAME='madverse-voice-capture';
 const WORKLET_CODE=`
@@ -81,8 +94,11 @@ export class VoiceController{
     this.room=null;
     this.mode='off'; // 'off' | 'listen' | 'open'
     this.deafened=false;
+    this.micUnavailable=false;
     this.speaking=false;
     this.vadUntil=0;
+    this.noiseFloor=VAD_FLOOR_INIT;
+    this.preRoll=[];
     this.seq=0;
     this.stream=null;
     this.micTrack=null;
@@ -93,33 +109,292 @@ export class VoiceController{
     this.micAnalyser=null;
     this.captureNode=null;
     this.silentSink=null;
-    this.probe=new Float32Array(256);
+    this.probe=new Float32Array(PROBE_SAMPLES);
     this.mutedPeers=new Set();
     this.speakingPeers=new Set();
     this.pendingStreams=new Map();
     this.enabling=null;
+    this.listenInit=null;
+    this.listenTried=false;
+    this.listenAudioCtx=null;
+    this.unlockBound=null;
+    this.teamId=0;
+    this.teamMembers=new Map();
+    this.voiceScope='team';
+    this.pendingInvites=[];
+    this.outgoingInvites=new Map();
+    this.remoteScopes=new Map();
     this.onMuteSync=null;
   }
   get enabled(){return this.mode!=='off'}
   get micOpen(){return this.mode==='open'&&!this.deafened}
   get volume(){return this.mixer.volume}
   get active(){return !!this.room&&!this.room.closed}
+  get unsupported(){return !!(this.room?.public&&this.room.voiceSupported===false)}
   get supported(){
     if(!this.active)return false;
     return this.room.public?this.room.voiceSupported!==false:typeof RTCPeerConnection==='function'
+  }
+  get teamSupported(){
+    if(!this.active)return false;
+    return this.room.public?this.room.teamSupported===true:this.room.teamSupported!==false
+  }
+  get inTeam(){return this.teamMembers.size>=2}
+  get currentInvite(){
+    this.pruneExpiredInvites(performance.now(),false);
+    return this.pendingInvites[0]||null
+  }
+  get micOnToast(){
+    if(!this.inTeam)return MIC_ON_TOAST;
+    return this.voiceScope==='all'?MIC_ON_ALL_TOAST:MIC_ON_TEAM_TOAST
+  }
+  isTeammate(id){
+    const key=String(id);
+    if(!this.inTeam)return false;
+    if(this.room?.id!==undefined&&key===String(this.room.id))return false;
+    return this.teamMembers.has(key)
+  }
+  isInvitePending(id){
+    const exp=this.outgoingInvites.get(String(id));
+    return !!exp&&performance.now()<exp
+  }
+  pruneExpiredInvites(now=performance.now(),notifyOnChange=true){
+    let changed=false;
+    if(this.pendingInvites.length){
+      const next=this.pendingInvites.filter(inv=>now<inv.expiresAt);
+      if(next.length!==this.pendingInvites.length){
+        this.pendingInvites=next;
+        changed=true
+      }
+    }
+    if(this.outgoingInvites.size){
+      for(const [id,exp] of this.outgoingInvites){
+        if(now>=exp){this.outgoingInvites.delete(id);changed=true}
+      }
+    }
+    if(changed&&notifyOnChange)this.notify();
+    return changed
+  }
+  handleTeamEvent(event){
+    if(!event||!this.active)return;
+    const now=performance.now();
+    this.pruneExpiredInvites(now,false);
+    if(event.teamEvent==='invite'){
+      const from=String(event.from);
+      if(this.isTeammate(from))return;
+      const durationMs=Math.max(1000,Math.min(60000,Number(event.expiresMs)||TEAM_INVITE_MS));
+      const existing=this.pendingInvites.find(inv=>inv.from===from);
+      if(existing){
+        existing.name=event.name||existing.name;
+        existing.receivedAt=now;
+        existing.expiresAt=now+durationMs;
+        existing.durationMs=durationMs;
+      }else{
+        this.pendingInvites.push({
+          from,
+          name:event.name||'Player '+from,
+          receivedAt:now,
+          expiresAt:now+durationMs,
+          durationMs
+        })
+      }
+      this.notify();
+      return
+    }
+    if(event.teamEvent==='inviteResult'){
+      const target=String(event.target);
+      const name=this.room?.peers?.get(target)?.name||('Player '+target);
+      if(event.status==='sent'){
+        this.outgoingInvites.set(target,now+TEAM_INVITE_MS);
+        this.toast('Team invite sent to '+name,2200,'UsersRound');
+      }else{
+        this.outgoingInvites.delete(target);
+        if(event.status==='declined')this.toast(name+' declined your team invite',2400,'UsersRound');
+        else if(event.status==='full')this.toast('Team is full (max '+TEAM_MAX_SIZE+')',2400,'UsersRound');
+        else if(event.status==='offline')this.toast(name+' is no longer available',2200,'UsersRound');
+        else if(event.status==='expired'){
+          this.pendingInvites=this.pendingInvites.filter(inv=>inv.from!==target);
+        }
+      }
+      this.notify();
+      return
+    }
+    if(event.teamEvent==='peerScope'){
+      const id=String(event.id);
+      if(event.scope==='team'||event.scope==='all')this.remoteScopes.set(id,event.scope);
+      else this.remoteScopes.delete(id);
+      return
+    }
+    if(event.teamEvent==='state'){
+      const wasInTeam=this.inTeam;
+      const prevSize=this.teamMembers.size;
+      const nextMembers=new Map();
+      if(Array.isArray(event.members)&&event.members.length>=2){
+        for(const m of event.members){
+          const id=String(m.id);
+          nextMembers.set(id,{id,name:m.name||this.room?.peers?.get(id)?.name||('Player '+id)})
+        }
+      }
+      this.teamMembers=nextMembers;
+      this.teamId=nextMembers.size>=2?event.teamId:0;
+      this.voiceScope=event.scope==='all'?'all':'team';
+      // Clear any pending invites involving current teammates.
+      for(const id of nextMembers.keys()){
+        this.outgoingInvites.delete(id);
+        this.pendingInvites=this.pendingInvites.filter(inv=>inv.from!==id)
+      }
+      if(!wasInTeam&&this.inTeam){
+        this.toast('Teamed up · Private team voice on',2800,'Lock');
+      }else if(wasInTeam&&!this.inTeam&&prevSize>=2){
+        this.toast('Returned to nearby proximity voice',2400,'UsersRound');
+      }
+      this.notify()
+    }
+  }
+  sendTeamInvite(targetId){
+    if(!this.teamSupported)return false;
+    const key=String(targetId);
+    if(!key||this.isTeammate(key)||this.isInvitePending(key))return false;
+    const ok=this.room.sendTeamInvite?.(key)??false;
+    if(ok&&!this.outgoingInvites.has(key)){
+      this.outgoingInvites.set(key,performance.now()+TEAM_INVITE_MS);
+      this.notify()
+    }
+    return ok
+  }
+  acceptInvite(fromId){
+    const inv=fromId?this.pendingInvites.find(i=>i.from===String(fromId)):this.currentInvite;
+    if(!inv)return false;
+    this.pendingInvites=this.pendingInvites.filter(i=>i!==inv);
+    const ok=this.room?.respondTeamInvite?.(inv.from,true)??false;
+    this.notify();
+    return ok
+  }
+  declineInvite(fromId){
+    const inv=fromId?this.pendingInvites.find(i=>i.from===String(fromId)):this.currentInvite;
+    if(!inv)return false;
+    this.pendingInvites=this.pendingInvites.filter(i=>i!==inv);
+    const ok=this.room?.respondTeamInvite?.(inv.from,false)??false;
+    this.notify();
+    return ok
+  }
+  leaveTeam(){
+    if(!this.inTeam)return false;
+    const ok=this.room?.leaveTeam?.()??false;
+    this.notify();
+    return ok
+  }
+  setVoiceScope(scope){
+    if(!this.active)return false;
+    const next=scope==='all'?'all':'team';
+    if(next===this.voiceScope&&this.inTeam)return true;
+    this.voiceScope=next;
+    this.room?.setVoiceScope?.(next);
+    if(this.inTeam){
+      this.toast(
+        next==='all'
+          ?'Team + Nearby · People within 35 m can also hear you'
+          :'Team voice only · Outsiders cannot hear you',
+        2600,
+        next==='all'?'Globe':'Lock'
+      );
+    }
+    this.notify();
+    return true
+  }
+  toggleScope(){
+    if(!this.inTeam)return false;
+    return this.setVoiceScope(this.voiceScope==='all'?'team':'all')
+  }
+  installUnlockListeners(){
+    if(this.unlockBound||typeof window==='undefined'||typeof window.addEventListener!=='function')return;
+    const onGesture=()=>this.unlockAudio();
+    this.unlockBound=onGesture;
+    window.addEventListener('pointerdown',onGesture,{passive:true,capture:true});
+    window.addEventListener('keydown',onGesture,{passive:true,capture:true});
+  }
+  removeUnlockListeners(){
+    if(!this.unlockBound||typeof window==='undefined'||typeof window.removeEventListener!=='function')return;
+    window.removeEventListener('pointerdown',this.unlockBound,{capture:true});
+    window.removeEventListener('keydown',this.unlockBound,{capture:true});
+    this.unlockBound=null;
+  }
+  unlockAudio(){
+    if(!this.active||this.mode==='off'||this.deafened||this.audio?.enabled===false){
+      this.removeUnlockListeners();
+      return
+    }
+    const ctx=this.mixer.ctx;
+    if(ctx&&ctx.state==='suspended'){
+      ctx.resume().then(()=>{
+        if(this.mixer.ctx?.state==='running')this.removeUnlockListeners();
+      }).catch(()=>{});
+    }
+    for(const entry of this.mixer.peers.values()){
+      entry.sink?.play?.().catch(()=>{});
+    }
+    if(!ctx||ctx.state==='running')this.removeUnlockListeners();
+  }
+  flushPendingStreams(){
+    if(!this.pendingStreams.size||!this.mixer.ctx)return;
+    for(const [id,stream] of this.pendingStreams){
+      if(this.mixer.peers.get(id)?.stream!==stream){
+        this.mixer.attachStream(id,stream);
+      }
+    }
+  }
+  activateListen(){
+    if(!this.active||this.mode==='off'||this.deafened||this.audio?.enabled===false||this.unsupported)return;
+    const room=this.room;
+    if(!this.mixer.ctx){
+      const audioCtx=this.audio?.ctx||null;
+      if(this.listenInit&&this.listenAudioCtx===audioCtx)return;
+      if(this.listenTried&&this.listenAudioCtx===audioCtx)return;
+      this.listenAudioCtx=audioCtx;
+      this.listenTried=true;
+      const pending=this.listenInit=Promise.resolve(this.mixer.ensureContext()).then(ctx=>{
+        if(this.listenInit===pending)this.listenInit=null;
+        if(!ctx||this.room!==room||!this.active||this.mode==='off'||this.deafened||this.audio?.enabled===false)return;
+        this.flushPendingStreams();
+        if(ctx.state==='suspended')this.installUnlockListeners();
+        else this.removeUnlockListeners();
+        this.mixer.setMuted(false);
+      }).catch(()=>{
+        if(this.listenInit===pending)this.listenInit=null;
+      });
+      if(this.mixer.ctx){
+        this.flushPendingStreams();
+        if(this.mixer.ctx.state==='suspended')this.installUnlockListeners();
+      }
+      return
+    }
+    this.flushPendingStreams();
+    if(this.mixer.ctx.state==='suspended'){
+      this.mixer.resume();
+      if(this.mixer.ctx.state==='suspended')this.installUnlockListeners();
+      else this.removeUnlockListeners();
+    }else{
+      this.removeUnlockListeners();
+    }
   }
   attach(room){
     if(this.room===room)return;
     this.detach();
     if(!room||room.closed)return;
     this.room=room;
+    this.mode='listen';
+    this.micUnavailable=false;
+    this.listenInit=null;
+    this.listenTried=false;
+    this.listenAudioCtx=null;
+    room.onTeamEvent=event=>this.handleTeamEvent(event);
     if(room.public){
       room.onVoice=(senderId,seq,payload)=>this.receiveWorldVoice(senderId,seq,payload);
     }else{
       room.onAudioTrack=(id,stream)=>{
         if(stream){
           this.pendingStreams.set(String(id),stream);
-          if(this.mode!=='off')this.mixer.attachStream(id,stream);
+          if(this.mode!=='off'&&this.audio?.enabled!==false)this.mixer.attachStream(id,stream);
         }else{
           this.pendingStreams.delete(String(id));
           this.mixer.removePeer(id);
@@ -127,21 +402,36 @@ export class VoiceController{
         }
       };
     }
+    this.syncAudioState();
     this.notify()
   }
   detach(){
     const room=this.room;
     this.room=null;
     this.enabling=null;
+    this.listenInit=null;
+    this.listenTried=false;
+    this.listenAudioCtx=null;
+    this.removeUnlockListeners();
     this.stopMic();
     this.speaking=false;
     this.vadUntil=0;
+    this.noiseFloor=VAD_FLOOR_INIT;
+    this.preRoll.length=0;
     this.mode='off';
     this.deafened=false;
+    this.micUnavailable=false;
     this.mutedPeers.clear();
     this.speakingPeers.clear();
     this.pendingStreams.clear();
+    this.teamId=0;
+    this.teamMembers.clear();
+    this.voiceScope='team';
+    this.pendingInvites=[];
+    this.outgoingInvites.clear();
+    this.remoteScopes.clear();
     if(room){
+      room.onTeamEvent=null;
       if(room.public){
         room.onVoice=null;
         room.setVoiceListen?.(false);
@@ -164,23 +454,41 @@ export class VoiceController{
       this.audio?.enabled!==false&&
       (typeof document==='undefined'||!document.hidden)
   }
+  peerWantsDirect(){
+    const peers=this.room?.peers;
+    if(!peers)return false;
+    for(const peer of peers.values()){
+      if(peer?.direct)return true
+    }
+    return false
+  }
   syncAudioState(){
     const hidden=typeof document!=='undefined'&&document.hidden;
     const soundOff=this.audio?.enabled===false;
+    const unsupported=this.unsupported;
     const receiveMuted=this.mode==='off'||this.deafened||soundOff||hidden;
+    const listening=this.active&&!receiveMuted&&!unsupported;
     this.mixer.setDeafened(this.deafened);
-    this.mixer.setMuted(receiveMuted);
-    this.audio?.setVoiceDuck?.(!receiveMuted);
+    this.mixer.setMuted(receiveMuted||unsupported);
+    this.audio?.setVoiceDuck?.(listening);
     if(this.room?.public){
       this.room.setVoiceListen?.(!receiveMuted);
+    }else if(listening&&!this.room.direct&&this.peerWantsDirect()){
+      this.room.enableDirect?.();
+    }
+    if(listening){
+      this.activateListen();
+    }else{
+      this.removeUnlockListeners();
     }
     const open=this.canTransmit();
+    if(!open)this.preRoll.length=0;
     const nextSpeaking=this.computeLocalSpeaking(performance.now());
     if(this.micTrack){
       this.micTrack.enabled=open;
     }
     if(this.rtcGate&&this.mixer.ctx){
-      this.rtcGate.gain.setTargetAtTime(nextSpeaking?1:0,this.mixer.ctx.currentTime,0.01)
+      this.rtcGate.gain.setTargetAtTime(open?1:0,this.mixer.ctx.currentTime,0.015)
     }
     if(nextSpeaking!==this.speaking){
       this.speaking=nextSpeaking;
@@ -190,12 +498,30 @@ export class VoiceController{
   computeLocalSpeaking(now){
     return this.canTransmit()&&now<this.vadUntil
   }
+  updateVad(rms,now){
+    const vadOn=Math.max(VAD_ON_MIN,this.noiseFloor*VAD_ON_RATIO);
+    const vadOff=Math.max(VAD_OFF_MIN,this.noiseFloor*VAD_OFF_RATIO);
+    const active=now<this.vadUntil;
+    const triggered=rms>=vadOn||(rms>=vadOff&&active);
+    if(triggered){
+      this.vadUntil=now+VAD_HOLD_MS;
+    }
+    if(rms<this.noiseFloor){
+      this.noiseFloor+=(rms-this.noiseFloor)*VAD_FLOOR_DOWN;
+    }else if(!triggered||rms<=VAD_FLOOR_MAX){
+      this.noiseFloor+=(Math.min(rms,VAD_FLOOR_MAX)-this.noiseFloor)*VAD_FLOOR_UP;
+    }
+    if(this.noiseFloor<VAD_FLOOR_MIN)this.noiseFloor=VAD_FLOOR_MIN;
+    else if(this.noiseFloor>VAD_FLOOR_MAX)this.noiseFloor=VAD_FLOOR_MAX;
+    return this.computeLocalSpeaking(now)
+  }
   async setMode(next){
     if(!this.active)return false;
     if(next!=='off'&&next!=='listen'&&next!=='open')return false;
     if(next==='off'){
       this.enabling=null;
       this.mode='off';
+      this.micUnavailable=false;
       this.deafened=false;
       this.speaking=false;
       this.vadUntil=0;
@@ -219,10 +545,11 @@ export class VoiceController{
       this.deafened=false;
       if(next==='listen'){
         this.speaking=false;
-        this.vadUntil=0
+        this.vadUntil=0;
+        this.preRoll.length=0
       }
       this.syncAudioState();
-      if(next==='open'&&!wasOpen)this.toast(MIC_ON_TOAST,2800,'Mic');
+      if(next==='open'&&!wasOpen)this.toast(this.micOnToast,2800,'Mic');
       this.notify();
       return true
     }
@@ -252,17 +579,21 @@ export class VoiceController{
       if(!current())return false;
       if(hasMic){
         this.mode='open';
+        this.micUnavailable=false;
         this.deafened=false;
         if(!targetRoom.public){
           targetRoom.setLocalAudioTrack?.(this.rtcTrack||this.micTrack);
         }
-        this.toast(MIC_ON_TOAST,2800,'Mic');
+        this.toast(this.micOnToast,2800,'Mic');
       }else{
         this.mode='listen';
         this.deafened=false;
-        if(!targetRoom.public)targetRoom.enableDirect?.();
+        if(!targetRoom.public&&this.audio?.enabled!==false)targetRoom.enableDirect?.();
         if(next==='open'){
+          this.micUnavailable=true;
           this.toast('Microphone unavailable · Listening to nearby voice',2800,'Headphones');
+        }else{
+          this.micUnavailable=false;
         }
       }
       this.syncAudioState();
@@ -296,6 +627,7 @@ export class VoiceController{
     if(next){
       this.speaking=false;
       this.vadUntil=0;
+      this.preRoll.length=0;
       this.speakingPeers.clear();
     }
     this.syncAudioState();
@@ -345,7 +677,7 @@ export class VoiceController{
       this.micTrack=track;
       this.micSource=ctx.createMediaStreamSource(stream);
       this.micAnalyser=ctx.createAnalyser();
-      this.micAnalyser.fftSize=256;
+      this.micAnalyser.fftSize=PROBE_SAMPLES;
       this.micSource.connect(this.micAnalyser);
       if(!targetRoom.public&&typeof ctx.createMediaStreamDestination==='function'){
         const gate=ctx.createGain();
@@ -428,18 +760,29 @@ export class VoiceController{
     }
   }
   onCapturedFrame(samples){
-    if(!this.room?.public||!this.canTransmit())return;
-    const now=performance.now();
-    const rms=rmsOf(samples);
-    if(rms>=VAD_ON||(rms>=VAD_OFF&&now<this.vadUntil)){
-      this.vadUntil=now+VAD_HOLD_MS;
+    if(!this.room?.public||!this.canTransmit()){
+      this.preRoll.length=0;
+      return
     }
-    const tx=this.computeLocalSpeaking(now);
+    const now=performance.now();
+    const wasTx=this.speaking;
+    const tx=this.updateVad(rmsOf(samples),now);
     if(tx!==this.speaking){
       this.speaking=tx;
       this.notify()
     }
-    if(!tx)return;
+    if(!tx){
+      this.preRoll.push(new Float32Array(samples));
+      if(this.preRoll.length>PREROLL_FRAMES)this.preRoll.shift();
+      return
+    }
+    if(!wasTx&&this.preRoll.length){
+      const buffered=this.preRoll.splice(0);
+      for(const frame of buffered)this.sendCapturedFrame(frame);
+    }
+    this.sendCapturedFrame(samples)
+  }
+  sendCapturedFrame(samples){
     this.seq=(this.seq+1)&0xffff;
     const packet=packVoiceFrame(this.seq,encodeUlaw(samples));
     if(packet)this.room.sendVoice(packet)
@@ -449,6 +792,7 @@ export class VoiceController{
     if(typeof document!=='undefined'&&document.hidden)return;
     const key=String(senderId);
     if(this.mutedPeers.has(key))return;
+    if(!this.mixer.ctx)this.activateListen();
     this.mixer.pushPacket(key,seq,payload)
   }
   stopMic(){
@@ -475,18 +819,18 @@ export class VoiceController{
       }
       this.stream=null
     }
-    this.micTrack=null
+    this.micTrack=null;
+    this.preRoll.length=0;
+    this.noiseFloor=VAD_FLOOR_INIT
   }
   update(listenerPose,peerPoses,roomObj=null){
     if(!this.active)return;
     const now=performance.now();
+    this.pruneExpiredInvites(now,true);
     // In Friend Rooms, run Open Mic VAD from the mic AnalyserNode each frame.
     if(!this.room.public&&this.mode==='open'&&this.micAnalyser&&this.canTransmit()){
       this.micAnalyser.getFloatTimeDomainData(this.probe);
-      const rms=rmsOf(this.probe);
-      if(rms>=VAD_ON||(rms>=VAD_OFF&&now<this.vadUntil)){
-        this.vadUntil=now+VAD_HOLD_MS;
-      }
+      this.updateVad(rmsOf(this.probe),now);
     }
     this.syncAudioState();
     if(this.mode==='off'){
@@ -496,18 +840,31 @@ export class VoiceController{
     this.mixer.setListener(listenerPose);
     const seen=new Set();
     let changed=false;
+    const selfId=this.room?.id!==undefined?String(this.room.id):null;
+    const updateOne=(key,pose,teammate)=>{
+      seen.add(key);
+      const privateOutsider=!teammate&&!this.room.public&&this.remoteScopes.get(key)==='team';
+      const res=this.mixer.updatePeer(key,listenerPose,pose,{
+        muted:this.mutedPeers.has(key)||privateOutsider,
+        deafened:this.deafened,
+        room:roomObj,
+        teammate
+      });
+      const was=this.speakingPeers.has(key);
+      if(res.speaking&&!was){this.speakingPeers.add(key);changed=true}
+      else if(!res.speaking&&was){this.speakingPeers.delete(key);changed=true}
+    };
     if(peerPoses){
       for(const [id,pose] of peerPoses){
         const key=String(id);
-        seen.add(key);
-        const res=this.mixer.updatePeer(key,listenerPose,pose,{
-          muted:this.mutedPeers.has(key),
-          deafened:this.deafened,
-          room:roomObj
-        });
-        const was=this.speakingPeers.has(key);
-        if(res.speaking&&!was){this.speakingPeers.add(key);changed=true}
-        else if(!res.speaking&&was){this.speakingPeers.delete(key);changed=true}
+        updateOne(key,pose,this.isTeammate(key))
+      }
+    }
+    // Always keep distant or indoor teammates active in the mixer even outside peerPoses.
+    if(this.inTeam){
+      for(const key of this.teamMembers.keys()){
+        if(key===selfId||seen.has(key))continue;
+        updateOne(key,null,true)
       }
     }
     for(const id of [...this.speakingPeers]){

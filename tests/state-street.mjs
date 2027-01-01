@@ -6,6 +6,9 @@ import {readFileSync} from 'node:fs';
 import {registerHooks} from 'node:module';
 import * as T from 'three';
 import {Campus} from '../src/geo.js';
+import {Batch} from '../src/mesh.js';
+import {building} from '../src/architecture.js';
+import {MIN_AWNING_CLEARANCE} from '../src/street-kit.js';
 import {streetCenter,onStateMall} from '../src/state-street.js';
 import {Terrace} from '../src/terrace.js';
 import {Street} from '../src/street.js';
@@ -81,4 +84,63 @@ for(const mode of ['walk','bike','recumbent'])for(const shop of shops){
   for(const start of points){go(start,shop,mode);go(shop,start,mode)}
 }
 assert.equal(trips,126);
-console.log({trees,lights,pots,trips,meters:Math.round(meters)})
+
+// Verify State Street awning pedestrian clearance (>= 2.65 m above local grade),
+// zero fascia sign occlusion (awningTop <= signBottom - 0.04 m, signTop <= beltBottom),
+// and presence/LOD falloff of Target (610 State), The Towers on State (502 N Frances),
+// realistic 7-Eleven (673 State), and The Four Lakes bronze badger sculpture in Frances Plaza.
+let checkedAwnings=0,checkedSignedAwnings=0;
+for(const b of world.buildings){
+  if(b.x<200||b.x>900||b.z<180||b.z>300)continue;
+  const batch=new Batch();
+  batch.awnings=[];
+  batch.doors=[];
+  building(batch,b,world,0);
+  for(const aw of batch.awnings){
+    checkedAwnings++;
+    const clearance=aw.awningBottom-aw.grade;
+    assert(clearance>=MIN_AWNING_CLEARANCE-1e-6,
+      `Low awning on building ${b[0]} (${aw.name}): ${clearance.toFixed(3)} m < ${MIN_AWNING_CLEARANCE} m`);
+    if(aw.signBottom!=null){
+      checkedSignedAwnings++;
+      assert(aw.awningTop<=aw.signBottom-.04+1e-6,
+        `Awning occludes sign on building ${b[0]} (${aw.name}): awningTop=${aw.awningTop.toFixed(3)}, signBottom=${aw.signBottom.toFixed(3)}`);
+      assert(aw.signTop<=aw.beltBottom+1e-6,
+        `Belt crowds sign on building ${b[0]} (${aw.name}): signTop=${aw.signTop.toFixed(3)}, beltBottom=${aw.beltBottom.toFixed(3)}`)
+    }
+  }
+}
+assert(checkedAwnings>=40&&checkedSignedAwnings>=25,
+  `Expected State Street awning audit coverage, got ${checkedAwnings}/${checkedSignedAwnings}`);
+
+for(const [id,label,doorName] of [
+  [245018516,'Target (610 State St)','Target'],
+  [102316970,'The Towers on State (502 N Frances St)','Urban Outfitters'],
+  [102377604,'7-Eleven (673 State St)','7-Eleven']
+]){
+  const b=world.buildings.find(x=>x[0]===id);
+  assert(b,`Missing OSM building ${id} (${label})`);
+  const tris=[];
+  for(let lod=0;lod<3;lod++){
+    const batch=new Batch();
+    batch.doors=[];
+    building(batch,b,world,lod);
+    const t=batch.idx.length/3;
+    assert(t>0&&t<[12000,5000,2500][lod],`${label} LOD ${lod} triangles out of budget: ${t}`);
+    tris.push(t);
+    if(lod===0)assert(batch.doors.some(d=>d.name===doorName),`${label} missing door ${doorName}`)
+  }
+  assert(tris[0]>tris[1]&&tris[1]>tris[2],`${label} LOD falloff broken: ${tris}`)
+}
+
+// Verify The Four Lakes bronze badger & granite sculpture in Frances Plaza.
+let fourLakesCount=0;
+for(const items of street.tiles.cells.values())for(const item of items){
+  if(item.kind!=='four-lakes')continue;
+  fourLakesCount++;
+  assert(Math.hypot(item.x-338.2,item.z-249.0)<1,'Four Lakes moved out of Frances Plaza');
+  assert.equal(world.collide(item.x,item.z,.08),'furniture','Four Lakes missing collision')
+}
+assert.equal(fourLakesCount,1,'Missing Four Lakes sculpture in Frances Plaza');
+
+console.log({trees,lights,pots,trips,meters:Math.round(meters),checkedAwnings,checkedSignedAwnings,fourLakesCount})

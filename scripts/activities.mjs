@@ -12,7 +12,7 @@ for(const {id,race,trip} of activityList){
   const src=still?'public/art/counters/'+still+'.webp':'docs/screenshots/'+id+'.jpg';
   const dest=dir+'/'+id+'.webp';
   // Games use an in-engine render. No source still is needed.
-  if(id==='pool'||id==='bags'||id==='bowling'||id==='fieldgoal'||race||trip||id==='flock'){
+  if(id==='pool'||id==='bags'||id==='bowling'||id==='fieldgoal'||id==='badminton'||race||trip||id==='flock'){
     total+=statSync(dest).size;
     continue
   }

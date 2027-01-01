@@ -1,5 +1,7 @@
-import {flattenToWall} from './building-morph.js';
+import {flattenToWall,wallCursor} from './building-morph.js';
 import {ecbId,skywalkId} from './ecb-site.js';
+import {warfId} from './warf-site.js';
+import {warfTower} from './district-warf.js';
 import {engineeringCenters,engineeringBridge} from './ecb-building.js';
 import {highlandLink} from './highland-link.js';
 import {highlandSkywalk} from './highland-skywalk.js';
@@ -10,7 +12,8 @@ import {loftsId} from './art-lofts-site.js';
 import {artLofts} from './district-art-lofts.js';
 import {educationId} from './education-site.js';
 import {educationalSciences} from './district-education.js';
-import {Batch,shade} from './mesh.js';
+import {shade} from './mesh.js';
+import {facadeBatch} from './panel-batch.js';
 import {facadeMesh,CUT_STONE,ENAMEL} from './landmark-surfaces.js';
 import {streetFrontages,streetWindows} from './building-reveals.js';
 import {academicDoors} from './directory-doors.js';
@@ -38,14 +41,17 @@ import {babcockHall} from './landmark-babcock.js';
 import {veterinaryNorth} from './district-veterinary.js';
 import {grainger} from './landmark-grainger.js';
 import {morgridge} from './district-morgridge.js';
-import {dejopeFront} from './district-lakeshore.js';
+import {dejopeFront,dejopePodium} from './district-lakeshore.js';
 import {apartments} from './district-apartments.js';
-import {kronshage,slichter,lakeStone} from './district-houses.js';
-import {courts} from './district-courts.js';
+import {kronshage,holtCenter,slichter,lakeStone} from './district-houses.js';
+import {leopold,elmHall} from './district-elm.js';
+import {courts,carsonGulley} from './district-courts.js';
 import {agriculture} from './district-agriculture.js';
 import {chazen,elvehjem} from './district-chazen.js';
 import {rennebohm} from './district-rennebohm.js';
 import {rennebohmId} from './rennebohm-site.js';
+import {hslc} from './district-hslc.js';
+import {hslcId} from './hslc-site.js';
 import {greenhouse} from './district-greenhouse.js';
 import {athletic} from './district-athletics.js';
 import {fieldHouse} from './district-field-house.js';
@@ -60,6 +66,7 @@ import {waters} from './district-waters.js';
 import {waterScience} from './district-water-science.js';
 import {hasler} from './district-hasler.js';
 import {bakke} from './district-bakke.js';
+import {nick,nickId} from './district-nick.js';
 import {levy} from './district-levy.js';
 import {chemistryId,shainDoor} from './chemistry-site.js';
 import {chemistryLobby} from './district-chemistry.js';
@@ -85,14 +92,17 @@ import {lutherId} from './luther-site.js';
 import {olive} from './landmark-oliv.js';
 import {northModels} from './henry-north.js';
 import {gorhamModels} from './henry-gorham.js';
+import {stateStorefrontModels} from './street-storefronts.js';
+import {universityAveModels} from './street-university-ave.js';
 import {fuguExterior} from './fugu-exterior.js';
 import {luckysId} from './street-luckys-site.js';
 import {luckys} from './street-luckys.js';
 import {presHouseApartments,presHouseChapel} from './landmark-pres-house.js';
+import {isGreekMansion,greekRowHouse,dressGreekRow} from './greek-row.js';
 
 const streetLandmarks=new Map([
   [eastStop,eastCanopy],[lutherId,luther],
-  ...northModels,...gorhamModels,[1059739111,olive],
+  ...northModels,...gorhamModels,...stateStorefrontModels,...universityAveModels,[1059739111,olive],
   [338130757,presHouseApartments],[360719077,presHouseChapel],
   [880849781,ovation],[425416196,globe],[102378509,fuguExterior],
   [98799451,overture],[102744378,frances],[102737839,gritty],
@@ -101,7 +111,7 @@ const streetLandmarks=new Map([
   [37516017,stockPavilion],
   [38856035,babcockHall],
   [37749302,hasler],[37749299,waterScience],
-  [1391651477,morgridge],[1531310168,levy],[916831421,bakke],
+  [1391651477,morgridge],[1531310168,levy],[916831421,bakke],[nickId,nick],
   [153060483,grainger],[153060489,vilas],[-2075103,mosse],
   [153630414,witte],[39201164,chadbourne],[153640713,sellery],[153063316,universitySquare],
 ]);
@@ -228,14 +238,19 @@ function buildFacade(m,b,w,lod){
   if(district==='village'||district==='eagle'||district==='heights')return apartments(m,b,w,lod,district);
   if(district==='greenhouse')return greenhouse(m,b,w,lod);
   if(district==='ashlar')return kronshage(m,b,w,lod);
+  if(id===38226215&&rings[0].length===52)return holtCenter(m,b,w,lod);
+  if(id===193571969&&rings[0].length===44)return leopold(m,b,w,lod);
+  if(id===37970663||id===37550632||id===37862321||id===37862322)return elmHall(m,b,w,lod);
   const streetBuilding=streetLandmarks.get(id);
   if(id===middletonId&&rings[0].length===8)return middleton(m,b,w,lod);
   if(id===173710620&&rings[0].length===72||id===173710621&&rings[0].length===76)return courts(m,b,w,lod);
+  if(id===38953112&&rings[0].length===32)return carsonGulley(m,b,w,lod);
   if(id===37257115&&rings[0].length===16)return wendtCommons(m,b,w,lod);
   if(id===1543013592&&rings[0].length===50)return athletic(m,b,w,lod);
   if(id===175346220&&rings[0].length===40)return fieldHouse(m,b,w,lod);
   if(id===nielsenId&&rings[0].length===32)return nielsen(m,b,w,lod);
   if(id===ecbId&&rings[0].length===40)return engineeringCenters(m,b,lod);
+  if(id===warfId&&rings[0].length===36)return warfTower(m,b,w,lod);
   if(id===skywalkId&&rings[0].length===8)return engineeringBridge(m,b,lod);
   if(id===highlandLink&&rings[0].length===8)return highlandSkywalk(m,lod);
   if(id===luckysId&&rings[0].length===80){
@@ -246,6 +261,7 @@ function buildFacade(m,b,w,lod){
   if(id===484383229&&rings[0].length===52)return hamel(m,lod);
   if(id===weeksId&&rings[0].length===22&&rings[1]?.length===14)return weeksHall(m,b,w,lod);
   if(id===rennebohmId&&rings[0].length===58)return rennebohm(m,b,w,lod);
+  if(id===hslcId&&rings[0].length===86)return hslc(m,b,w,lod);
   if(id===295708135&&rings[0].length===46)return chazen(m,b,w,lod);
   if(id===loftsId&&rings[0].length===26)return artLofts(m,b,lod);
   if(id===educationId&&rings[0].length===44)return educationalSciences(m,b,w,lod);
@@ -267,10 +283,18 @@ function buildFacade(m,b,w,lod){
     specialBuilding(m,b,w,lod);
     m.at();return
   }
+  if(isGreekMansion(id)){
+    const from=m.tile.length;
+    greekRowHouse(m,b,w,lod);
+    markWindows(m,id,start);
+    (m.street||=[]).push([from,m.tile.length]);
+    m.at();return
+  }
   const spec=district||rises[id]||academicDoors[id]&&id!==101606150||hasLandmark(id)||historicIds(id)?null:streetSpec(b,w);
   if(spec){
     const from=m.tile.length;
     dressed(m,b,w,lod,spec);
+    dressGreekRow(m,b,w,lod,spec);
     markWindows(m,id,start);
     (m.street||=[]).push([from,m.tile.length]);
     m.at();return
@@ -313,9 +337,9 @@ function buildFacade(m,b,w,lod){
       if(useCustomFace(id,midX,midZ))continue;
       if(id===56997838&&p===rings[0]&&i===10){engineeringFront(m,b,w,lod);continue}
       if(id===37965212&&p===rings[0]&&i===14){slichter(m,b,w,lod);continue}
-      if(id===173709889&&p===rings[0]&&dejopeFront(m,b,i/2,lod))continue;
+      if(id===173709889&&p===rings[0]&&(dejopeFront(m,b,i/2,lod)||dejopePodium(m,b,w,i/2,lod)))continue;
       if(langdon&&p===rings[0]&&langdon(m,b,w,i/2))continue;
-      let trimStart=m.pos.length;
+      let trimStart=wallCursor(m);
       let floor=Math.min(w.altitude(x,z),w.altitude(X,Z),w.altitude(midX,midZ),base)-.91;
       const wall=(lo,hi,co,mt,rep=3,out=0)=>{
         let u=x+nx*out,v=z+nz*out,U=X+nx*out,V=Z+nz*out;
@@ -356,7 +380,7 @@ function buildFacade(m,b,w,lod){
           windowBand(m,A,B,base,div,tint,128,count,n-1);
           windowBand(m,A,B,div,top,tint,131,count,1)
         }else windowBand(m,A,B,base,top,tint,material,count,n);
-        trimStart=m.pos.length;
+        trimStart=wallCursor(m);
         if(near&&!cut&&a>3.88&&historic&&n>0){
           // Extruded jambs and projecting sills on the historic low floors.
           const rows=Math.min(n,3),H=(top-base)/n;
@@ -381,7 +405,7 @@ function buildFacade(m,b,w,lod){
         }
       }
       if(near)flattenToWall(m,trimStart,x,z,nx,nz);
-      trimStart=m.pos.length;
+      trimStart=wallCursor(m);
       if(a>1.1&&(near||decorated&&!simple)){
         wall(top-.46,top-.28,0x84776b,0,1,.048);
         wall(top-.28,top+.12,tile===7?0xb4866f:0xe4d9c7,0,1,.107);
@@ -407,8 +431,9 @@ function buildFacade(m,b,w,lod){
   if(id===37965212)lakeStone(m,start);
   m.at()
 }
-export function cityBlock(items,w,light,lod){
-  const b=new Batch();
-  for(const item of items)building(b,item,w,lod);
-  return facadeMesh(b,w,light,lod)
+export function blockBatch(items,w,lod,wasm){
+  return facadeBatch(items,w,lod,wasm,building)
+}
+export function cityBlock(items,w,light,lod,wasm){
+  return facadeMesh(blockBatch(items,w,lod,wasm),w,light,lod,wasm)
 }

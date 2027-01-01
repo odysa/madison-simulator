@@ -135,10 +135,47 @@ function catalogue(world){
   return data
 }
 
+function treeRow(t,ground,identity,world,{rows,bits,paint}){
+  // Slot zero is temporary for standalone unsurveyed specimens.
+  const k=world.trees?.[t.id]===t?9*(t.id+1):0;
+  if(!k||!rows[k+2]||rows[k]!==Math.fround(ground-.64)){
+    const a=layout(t,ground,identity(t),world);
+    rows[k]=a.base;rows[k+1]=a.top;rows[k+2]=a.width;rows[k+3]=a.index;
+    rows[k+4]=a.dx;rows[k+5]=a.dz;
+    // White is 192, leaving room for sunlit and highly saturated tips.
+    const p=(k+6)*4;
+    paint[p]=Math.round(a.r*192);
+    paint[p+1]=Math.round(a.g*192);
+    paint[p+2]=Math.round(a.b*192);
+    paint[p+3]=127+Math.round(a.turn*127);
+    bits[k+7]=a.flanks;bits[k+8]=a.span
+  }
+  return k
+}
+
+// The surveyed 48 m tile lists and their elevation field are immutable.
+// Share each measurement with distantStand, including its packed bytes.
+export function forestRecords(trees,world,identity){
+  const book=catalogue(world);
+  book.tiles??=new WeakMap();
+  let result=book.tiles.get(trees);
+  if(result)return result;
+  const positions=new Float32Array(trees.length*11);
+  result=new Int32Array(positions.buffer);
+  for(let i=0;i<trees.length;i++){
+    const t=trees[i],p=11*i;
+    const k=treeRow(t,world.altitude(t[0],t[1]),identity,world,book);
+    positions[p]=t[0];positions[p+1]=t[1];
+    for(let j=0;j<9;j++)result[p+2+j]=book.bits[k+j]
+  }
+  book.tiles.set(trees,result);
+  return result
+}
+
 export function distantStand(trees,world,light,identity){
   const group=new T.Group(),n=trees.length;
   if(!n)return group;
-  const {rows,bits,paint}=catalogue(world);
+  const book=catalogue(world),{rows,bits}=book;
   const positions=new Float32Array(12*n),normals=new Float32Array(12*n);
   const colors=new Int32Array(4*n),tiles=new Float32Array(4*n);
   const uv=new Uint8Array(8*n),words=new Int32Array(8*n);
@@ -147,20 +184,7 @@ export function distantStand(trees,world,light,identity){
   let maxWidth=0;
   for(let i=0;i<n;i++){
     const t=trees[i],x=t[0],z=t[1],ground=world.altitude(x,z);
-    // Slot zero is temporary for standalone unsurveyed specimens.
-    const k=world.trees?.[t.id]===t?9*(t.id+1):0;
-    if(!k||!rows[k+2]||rows[k]!==Math.fround(ground-.64)){
-      const a=layout(t,ground,identity(t),world);
-      rows[k]=a.base;rows[k+1]=a.top;rows[k+2]=a.width;rows[k+3]=a.index;
-      rows[k+4]=a.dx;rows[k+5]=a.dz;
-      // White is 192, leaving room for sunlit and highly saturated tips.
-      const p=(k+6)*4;
-      paint[p]=Math.round(a.r*192);
-      paint[p+1]=Math.round(a.g*192);
-      paint[p+2]=Math.round(a.b*192);
-      paint[p+3]=127+Math.round(a.turn*127);
-      bits[k+7]=a.flanks;bits[k+8]=a.span
-    }
+    const k=treeRow(t,ground,identity,world,book);
     const j=4*i;
     maxWidth=Math.max(maxWidth,rows[k+2]);
     for(let v=j;v<j+4;v++){

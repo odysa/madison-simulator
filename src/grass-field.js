@@ -34,8 +34,11 @@ function encode(data,k,source){
   for(let i=0;i<area;i++)data[4*i+k]=clamp(Math.round(127.5+(source[i]-mean)*scale),0,255);
 }
 
-export function grassField(){
-  if(pattern)return pattern;
+export function grassBands(wasm){
+  if(wasm?.lawn_field)try{
+    const ptr=wasm.lawn_field();
+    return new Uint8Array(wasm.memory.buffer,ptr,area*4).slice()
+  }catch{/* Generate the same four seeded bands below. */}
   const data=new Uint8Array(area*4),r=random(7481273);
   let source=new Float32Array(area),soft=new Float32Array(area);
   const tmp=new Float32Array(area);
@@ -50,7 +53,12 @@ export function grassField(){
     [source,soft]=[soft,source];
   }
   encode(data,0,source);
-  const t=pattern=new T.DataTexture(data,side,side);
+  return data
+}
+
+export function grassField(wasm){
+  if(pattern)return pattern;
+  const t=pattern=new T.DataTexture(grassBands(wasm),side,side);
   t.name='Grass growth and thatch';
   t.wrapS=t.wrapT=T.RepeatWrapping;
   t.magFilter=T.LinearFilter;t.minFilter=T.LinearMipmapLinearFilter;
@@ -79,7 +87,7 @@ const ease=t=>t*t*(3-2*t);
 // Each quality tier shares one swatch. Bake this into its existing colour
 // attribute once so the near mesh needs no extra texture reads or lights.
 const shaded=new WeakSet(),cell=new Float32Array(8);
-function shadeShoots(geometry){
+export function shadeShoots(geometry){
   if(shaded.has(geometry))return;
   const {uv,tint}=geometry.attributes;
   for(let i=0;i<tint.count;i++){
@@ -91,13 +99,58 @@ function shadeShoots(geometry){
   shaded.add(geometry)
 }
 
+const patches=new WeakMap(),failed=new WeakSet();
+function prepareGrass(wasm,data){
+  let cache=patches.get(wasm.memory);
+  if(!cache||cache.map!==data){
+    const ptr=wasm.lawn_map();
+    new Uint8Array(wasm.memory.buffer,ptr,data.length).set(data);
+    patches.set(wasm.memory,cache={map:data})
+  }
+  return cache
+}
+
+export function reserveMeadow(wasm,capacity){
+  const cache=prepareGrass(wasm,grassField(wasm).image.data);
+  cache.roots=cache.tint=null;
+  return wasm.lawn_buffer(capacity)
+}
+export function shadeMeadow(wasm,n){
+  wasm.lawn_tint(a,b,c,d,n)
+}
+
+function tintPatch(wasm,roots,tint,count,data){
+  // A live 4 m meadow contains at most 81, 144 or 196 roots. The
+  // opt-in replay must also cover the partially populated edge cells.
+  if(!wasm||failed.has(wasm)||count<1||count>131072||
+    !(roots instanceof Float32Array)||!(tint instanceof Float32Array))return false;
+  try{
+    const capacity=roots.length/16;
+    if(!Number.isInteger(capacity)||capacity<count||capacity>131072||capacity*3!==tint.length)return false;
+    const cache=prepareGrass(wasm,data);
+    // Same matrix and tint capacities throughout a quality tier, even
+    // for partially populated cells. Copy the unused tail back unchanged.
+    if(cache.roots?.buffer!==wasm.memory.buffer||cache.roots.length!==roots.length){
+      const ptr=wasm.lawn_buffer(capacity);
+      cache.roots=new Float32Array(wasm.memory.buffer,ptr,roots.length);
+      cache.tint=new Float32Array(wasm.memory.buffer,ptr+roots.byteLength,tint.length)
+    }
+    cache.roots.set(roots);
+    cache.tint.set(tint);
+    wasm.lawn_tint(a,b,c,d,count);
+    tint.set(cache.tint);
+    return true
+  }catch{failed.add(wasm);return false}
+}
+
 // Tinted once when a patch streams in. No new vertices, per-frame work
 // or change to the position, height or wind motion of an individual stem.
-export function colorGrass(mesh){
+export function colorGrass(mesh,wasm){
   if(!mesh)return mesh;
   shadeShoots(mesh.geometry);
-  const data=grassField().image.data;
+  const data=grassField(wasm).image.data;
   const roots=mesh.instanceMatrix.array,tint=mesh.instanceColor.array;
+  if(tintPatch(wasm,roots,tint,mesh.count,data))return mesh;
   for(let i=0,j=12,k=0;i<mesh.count;i++,j+=16,k+=3){
     const x=roots[j],y=roots[j+1],z=roots[j+2];
     sample(data,x*a-z*b,x*b+z*a,cell,0);

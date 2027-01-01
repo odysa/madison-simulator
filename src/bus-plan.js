@@ -3,17 +3,43 @@
 // (second, metre, speed). Between two points the bus drives by one formula
 // that the script and the game share.
 import {vehicles} from './bus-chassis.js';
+import {nativeKernels} from './walk-bridge.js';
 export const STEP=.2;            // seconds between two steps of the script
 const FAST=8,SLOWER=1.1,LATER=1.5;
 const more=v=>v<FAST?1:.7;       // m/s2 when speeding up
 /** The highest share of the speed limit in a stored drive. */
 export const MOST=1.01;
 
+// A changed leg needs one profile. Preserve the same per-metre speed
+// lookup (including bends and bridge approaches), then solve in one pass.
+// No retained view into shared memory, including after another line opens.
+const failed=new WeakSet();
+function profile(wasm,line,a,va,vb,time,n,h,need){
+  if(!wasm?.drive_profile||failed.has(wasm)||n>16384||!(h>0)||!Number.isFinite(need)||
+     !(time>0)||!Number.isFinite(time))return;
+  try{
+    // line.limit can lazily expand the route, growing the same memory.
+    const first=line.limit(a);
+    const ptr=wasm.drive_limits(n),memory=wasm.memory.buffer;
+    const limits=new Float64Array(memory,ptr,n+1);
+    limits[0]=first;
+    for(let i=1;i<=n;i++)limits[i]=line.limit(a+i*h);
+    if(memory!==wasm.memory.buffer)return;
+    const out=wasm.drive_profile(va,vb,h,need,time,MOST);
+    const values=new Float64Array(wasm.memory.buffer,out,2*(n+1)+1);
+    const f=values.at(-1);
+    if(!Number.isFinite(f))return;
+    return {a,h,n,V:values.slice(0,n+1),T:values.slice(n+1,-1),f}
+  }catch{failed.add(wasm)}
+}
+
 /** A drive from metre a with speed va to metre b with speed vb in exactly
  *  `time` seconds: one share c of the speed limit, found by halving, and
  *  never quicker up or down than a bus, unless the two ends ask for it. */
-export function drive(line,a,va,b,vb,time){
+export function drive(line,a,va,b,vb,time,wasm=nativeKernels('bus')){
   const n=Math.max(4,Math.ceil(b-a)),h=(b-a)/n,need=(vb*vb-va*va)/(2*(b-a));
+  const native=profile(wasm,line,a,va,vb,time,n,h,need);
+  if(native)return native;
   const down=Math.max(SLOWER,-need),up=v=>Math.max(more(v),need);
   const V=new Float64Array(n+1),limit=new Float64Array(n+1);
   // most and least: what still fits to the speed at both ends

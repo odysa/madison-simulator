@@ -40,18 +40,19 @@ try{
     await page.goto(server.resolvedUrls.local[0]+'outlook.html');
     const pipelines=await page.evaluate(async()=>{
       const {createOutlook}=await import('/src/native-outlook.js');
+      const {createCollegeRoom}=await import('/src/native-college.js');
       const d=await (await navigator.gpu.requestAdapter()).requestDevice();
       try{
         const alpha={color:{srcFactor:'src-alpha',dstFactor:'one-minus-src-alpha'},
           alpha:{srcFactor:'zero',dstFactor:'one'}};
         const entries=[];
         for(const count of [1,4]){
-          entries.push(Object.keys(await createOutlook(d,'auto',alpha,count)).map(Number))
+          entries.push(Object.keys({...await createOutlook(d,'auto',alpha,count),...await createCollegeRoom(d,'auto',alpha,count)}).map(Number))
         }
         return entries
       }finally{d.destroy()}
     });
-    for(const ids of pipelines)assert.deepEqual(ids,[80,81,82,83,84,85,86,87,88]);
+    for(const ids of pipelines)assert.deepEqual(ids,[80,81,82,83,84,85,86,87,88,90,91,92]);
     assert.deepEqual(errors,[]);
     console.log('Indoor window and lamp pipelines passed at 1x and 4x')
   }

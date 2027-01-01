@@ -63,6 +63,7 @@ const budgets=[
   [37965574,[4000,1020,810],[CIVIC_STONE,PAINTED_SASH]],
   [-18858953,[2520,790,289],[IRON_SASH]],
   [153630414,[7400,1450,530],[GLASS,IRON_SASH]],
+  [153063316,[6800,1200,480],[GLASS,IRON_SASH,PAINTED_SASH]],
   [295708135,[4000,400,240],[]]
 ];
 
@@ -85,7 +86,8 @@ for(const [id,budget,expected] of budgets){
       let panels=0;
       for(let i=0;i<opening.count;i++){
         if(!opening.getW(i))continue;
-        assert([GLASS,IRON_SASH,PAINTED_SASH,-26].includes(tile.getX(i)));
+        const t=tile.getX(i);
+        assert([GLASS,IRON_SASH,PAINTED_SASH,-26].includes(t)||(t>=100&&t-Math.round(t)===.25));
         for(let j=1;j<4;j++){
           assert.equal(opening.getZ(i),opening.getZ(i+j),'seed discontinuity');
           assert.equal(opening.getW(i),opening.getW(i+j),'height discontinuity')
@@ -173,6 +175,28 @@ for(const [id,budget,expected] of budgets){
           assert(door?.tile===GLASS&&door.depth>1.1,'recessed Witte entrance '+i)
         }
       }
+    }
+    if(id===153063316&&!lod){
+      // Corner piers on recessed fronts stop their exterior returns at z=0
+      // so they are never coplanar with the adjacent curtain walls (faces 23 & 25).
+      for(const [faceIdx,samples] of [[25,[.82,.91,.97]],[23,[.03,.09,.18]]]){
+        const i=faceIdx*2,j=(i+ring.length-2)%ring.length;
+        const dx=ring[j]-ring[i],dz=ring[j+1]-ring[i+1],len=Math.hypot(dx,dz);
+        const nx=-dz/len,nz=dx/len;
+        for(const f of samples)for(const y of [2.0,3.6,6.0,9.5]){
+          const x=ring[i]+dx*f,z=ring[i+1]+dz*f;
+          ray.set(new T.Vector3(x+nx*.917,b[3]+y,z+nz*.917),new T.Vector3(-nx,0,-nz));
+          ray.far=3;
+          const hits=ray.intersectObject(mesh,false);
+          assert(hits.length>=1,'missing University Square curtain wall '+[faceIdx,f,y]);
+          assert.equal(tile.getX(hits[0].face.a),IRON_SASH,'occluded University Square glazing '+[faceIdx,f,y]);
+          const coplanar=hits.filter(h=>Math.abs(h.distance-hits[0].distance)<.02);
+          assert.equal(coplanar.length,1,'coplanar wall behind University Square glazing '+[faceIdx,f,y])
+        }
+      }
+      // Interior jambs of the 333 East Campus Mall recessed entrance remain intact.
+      const jamb=cast([80.7,b[3]+3.0,492.5],[0,0,-1],3);
+      assert(jamb&&jamb.depth>1.7&&jamb.depth<2.0,'missing 333 East Campus Mall recessed jamb')
     }
     if(id===295708135&&!lod){
       // Recessed window quads use only the aperture subrectangle, carried

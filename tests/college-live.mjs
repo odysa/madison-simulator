@@ -75,7 +75,7 @@ async function mount(lib,settings){
   const start=performance.now();
   const visit=await createCollege({scene,renderer,world,light,compact,afternoon});
   const ms=Math.round(performance.now()-start);
-  const room={...visit,floor,scene,tables,attendants:[0,13]};
+  const room={...visit,floor,scene,tables,attendants:[0,13,7]};
   const life=empty?null:new People(new T.Scene(),world,light);
   const people=life?new IndoorPeople(room,life):null;
   const root=scene.children[0];

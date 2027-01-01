@@ -1,3 +1,4 @@
+import {nearbyTrees} from './tree-index.js';
 import {treeMaterial} from './tree-fade.js';
 import {writeBlocker} from './penumbra.js';
 import * as T from 'three';
@@ -10,6 +11,9 @@ import {fitProjections,shootSlope} from './shoot.js';
 import {leafOptics,leafModel} from './leaf-optics.js';
 import {physicallyBased} from './surface.js';
 import {conifer} from './twig-conifer.js';
+import {branchBatch} from './branch-batch.js';
+import {barkBatch} from './bark-batch.js';
+import {sprayBatch} from './spray-batch.js';
 import {hardwood} from './botany.js';
 import { Batch,rgb,shade,unit,vec,plus,cross } from './mesh.js';
 import { common,material,cutoutMaterial,getImage } from './light.js';
@@ -362,13 +366,13 @@ export function plantMaterials(light){
   light.plants=treeMaterial(cutoutMaterial(u,vert,frag));
   light.plantDepth=material(u,vert,depthFrag)
 }
-export function plantDetails(light,image){
+export function plantDetails(light,image,wasm){
   if(!light.plants)plantMaterials(light);
   const u=light.plants.uniforms,palette=light.u.palette.value;
   const trees=u.trees.value=new T.Texture(image);
   trees.needsUpdate=true;
-  u.shoots.value=shootField(palette);
-  u.tissue.value=leafOptics(palette)
+  u.shoots.value=shootField(palette,wasm);
+  u.tissue.value=leafOptics(palette,wasm)
 }
 // Each spray is placed on an independently oriented plane attached to
 // a branch. Canopy normals vary continuously across the tree volume.
@@ -449,40 +453,46 @@ function youngTip([x,z],tips,world){
   if(best)tips.push(best)
 }
 
-export function stand(trees,world,light,lod,collect=null){
+export function stand(trees,world,light,lod,collect=null,wasm){
   if(lod>=2)return distantStand(trees,world,light,identity);
   const g=new T.Group();
   // Reserve a typical broadleaf's vertex count. Taller specimens or
   // especially dense stands grow these buffers as the sprays are added.
-  const crown=lod===0?new Batch():new StandBatch(trees.length*1224);
-  const trunk=lod===0?new Batch():new StandBatch(trees.length*492);
+  const sprays=sprayBatch(wasm,trees.length,lod===0);
+  const crown=sprays??(lod===0?new Batch():new StandBatch(trees.length*1224));
+  const trunk=lod===0?barkBatch(wasm,trees.length):branchBatch(wasm,trees.length,StandBatch);
   for(const t of trees){
     const ground=world.altitude(t[0],t[1]);
     if(t[3])conifer(t,ground,lod,trunk,crown,world,identity(t));
     else {
-      const tips=[],traits=identity(t),first=crown.tile.length;
+      const tips=[],traits=identity(t),first=crown.tile.length,command=sprays?.count;
       const quality=light.u?.highQuality?.value??0;
       // A small spreading maple can put its entire crown in the
       // close-up range. Keep the individual leaves on outer tips and
       // use folded shoots for the shaded interior of that tree.
       const layered=quality>.5&&!t.crownScale&&!t.outerTipsOnly;
       hardwood(t,ground,lod,trunk,crown,traits,tips,world,layered);
-      fitProjections(crown,first);
+      if(!sprays)fitProjections(crown,first);
       if(lod===0){
-        if(layered)enrollLaterals(crown,tips,first,ground);
+        if(layered){
+          if(sprays)sprays.laterals(tips,command,first,ground);
+          else enrollLaterals(crown,tips,first,ground)
+        }
         else if(t.crownScale)youngTip(t,tips,world);
         if(collect)collect(t,traits.species,tips);
         else registerTree(g,t,traits.species,tips,light)
       }
     }
   }
-  if(crown.idx.length){
-    const obj=crown.mesh(light.plants,true);
+  if(sprays?sprays.count:crown.idx.length){
+    const geo=sprays?(sprays.expand()??sprays.replay(lod===0?new Batch():new StandBatch(trees.length*1224))):crown.geometry();
+    const obj=new T.Mesh(geo,light.plants);
+    obj.layers.enable(1);
     if(lod===0)g.userData.folds=obj.geometry.getAttribute('position');
     obj.userData.depth=light.plantDepth;
     g.add(trimTree(obj))
   }
-  if(trunk.idx.length)g.add(trimTree(trunk.mesh(light.solid)));
+  if(trunk.idx.length||trunk.hasBranches?.())g.add(trimTree(trunk.mesh(light.solid)));
   return g
 }
 
@@ -556,7 +566,7 @@ export class Drift{
     if(still||Math.hypot(this.x-x,this.z-z)<8)return;
     this.x=x;this.z=z;
     const b=new Batch();
-    for(const tree of this.w.treesGrid.near(x,z,45)){
+    for(const tree of nearbyTrees(this.w,x,z,45,39,.35,true)){
       const [u,v,h,pine]=tree;
       if(pine||Math.hypot(u-x,v-z)>39+h*.35)continue;
       const {species,wide,s}=identity(tree),r=random(s+332);

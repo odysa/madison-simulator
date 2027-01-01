@@ -16,8 +16,15 @@ export function rider(x,z,yaw,mode='moto',around,bike){
   p.ride.engine.running=true;p.ride.engine.reset();
   return [s,p]
 }
+// Stick is no key but a thumb that pushes the stick halfway up. That holds the posted limit.
+const push=(p,keys)=>{
+  p.keys.clear();for(const k of keys.split(' '))if(k&&k!=='Stick')p.keys.add(k);
+  const up=keys.includes('Stick')?.55:0;
+  if(up||p.thumb)p.pad=[p.pad[0],up];
+  return p.thumb=up
+};
 export function hold(p,keys,seconds,each,dt=1/60){
-  p.keys.clear();for(const k of keys.split(' '))if(k)p.keys.add(k);
+  push(p,keys);
   for(let t=0;t<seconds;t+=dt){p.tick(dt);if(each?.(t)===false)break}
 }
 // The way straight on from a piece of street, in its right-hand lane.
@@ -42,13 +49,14 @@ export function onward(s,way,oneWay=true){
   return next
 }
 export const bearing=([[a,b],[c,d]])=>Math.atan2(c-a,b-d)/RAD;
-// Hold W and steer along a line as a visitor would. Returns false at its end.
-export function steer(p,line,run,dt,keys='KeyW'){
+// Ride at the limit, or with these keys, and steer along a line as a visitor would. Returns false at its end.
+export function steer(p,line,run,dt,keys='Stick'){
   const s=p.state;
   while(run.i<line.length-1&&Math.hypot(line[run.i][0]-s.x,line[run.i][1]-s.z)<5+s.speed)run.i++;
   const [x,z]=line[run.i];
-  p.keys.clear();for(const k of keys.split(' '))p.keys.add(k);
-  p.pad=[clamp(4*wrap(Math.atan2(x-s.x,s.z-z)-s.yaw*RAD),-1,1),0];
+  // A thumb that goes far aside is at the rim. In a fast bend that would open the throttle.
+  const up=push(p,keys),aside=up&&p.forward>13?.7:1;
+  p.pad=[clamp(4*wrap(Math.atan2(x-s.x,s.z-z)-s.yaw*RAD),-aside,aside),up];
   p.tick(dt);
   return run.i<line.length-1
 }

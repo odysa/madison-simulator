@@ -1,4 +1,6 @@
 import * as T from 'three';
+import {selectLights} from './emitter-kernel.js';
+import {nativeKernels} from './walk-bridge.js';
 
 // WebGL2: build conservative lists without reading the depth buffer back
 // to the CPU. The gather shader chooses a slice from actual visible depth.
@@ -36,12 +38,17 @@ export class ClusterLight{
     this.sx=new Float64Array(X+1);this.sy=new Float64Array(Y+1);
     this.center=new T.Vector3();this.list=[];
   }
-  update(game,cam,w,h,deviceBins=false){
+  update(game,cam,w,h,deviceBins=false,wasm){
     const {uniforms:u,ids,counts,list,values,center}=this;
     this.candidates=this.rejected=this.count=this.overflow=this.max=0;u.clusterCount.value=0;
     const night=game?.light.u.twilight?.value??game?.light.u.climate.value.y;
     if(!night||!game.q)return;
     list.length=0;
+    if(deviceBins){
+      if(wasm===undefined)wasm=nativeKernels('emitters');
+      const count=selectLights(wasm,this,game,cam,w,h,night);
+      if(count!==undefined){this.count=count;return}
+    }
     const e=cam.position,p=cam.projectionMatrix.elements;
     const {sx,sy}=this;
     if(!deviceBins){axisBounds(sx,X,p[0],p[8]);axisBounds(sy,Y,p[5],p[9])}

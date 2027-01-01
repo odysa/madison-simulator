@@ -5,8 +5,8 @@ export const scales=[8,2,.5,.25],steps=[2,4,8,16];
 
 // Keep the JS sampler for custom grades and the quay landings. Normals
 // sample beyond the tile boundary, so include a 1.5 metre margin.
-export function specialTile(w,x,z){
-  const touches=(west,north,east,south)=>x<=east+1.5&&z<=south+1.5&&x+129.5>=west&&z+129.5>=north;
+export function specialTile(w,x,z,size=128){
+  const touches=(west,north,east,south)=>x<=east+1.5&&z<=south+1.5&&x+size+1.5>=west&&z+size+1.5>=north;
   return touches(-42,-20,144,60)||touches(-309,177,-295,197)||
     !!(w.east&&touches(terrain.west,terrain.north,terrain.east,terrain.south))
 }
@@ -25,15 +25,10 @@ export function terrainGeometry(packet){
 
 // Use the same 2 m seam on the CPU fallback and the prefetched tile.
 // The CPU arrays stay growable for the additional surveyed quay joints.
-export function stitchTerrain(w,x,z,step,scale,core){
+export function stitchTerrain(w,x,z,step,scale){
   const n=128/step,m=n+1;
-  // The worker uses Rust's lattice as the immutable core. Only the outer
-  // row needs new samples. Use transferable arrays of the final size.
-  const extra=step>2?4*(n-1)+4*n*(step/2-1):0;
-  const size=m*m+extra;
-  const positions=core?new Float32Array(3*size):[],normals=core?new Float32Array(3*size):[];
-  const uv=core?new Float32Array(2*size):[],indices=[];
-  let count=0,clip=core?.clip??false;
+  const positions=[],normals=[],uv=[],indices=[];
+  let count=0,clip=false;
   const dto=scale*128+4;
   const vertex=(i,j)=>{
     const X=x+i*step,Z=z+j*step;
@@ -47,18 +42,12 @@ export function stitchTerrain(w,x,z,step,scale,core){
     normals[3*k]=nx/d;normals[3*k+1]=3/d;normals[3*k+2]=nz/d;
     uv[2*k]=(i*step*scale+2)/dto;uv[2*k+1]=(j*step*scale+2)/dto;
   };
-  if(core){
-    count=m*m;
-    positions.set(core.position);normals.set(core.normal);uv.set(core.uv)
-  }else{
-    let above=false;
-    for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){
-      vertex(i,j);
-      if(positions[positions.length-2]>0)above=true
-    }
-    if(!above)return
+  let above=false;
+  for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){
+    vertex(i,j);
+    if(positions[positions.length-2]>0)above=true
   }
-  let cursor=0;
+  if(!above)return;
   // A dense perimeter replaces vertical skirts. Split only the outer row
   // of coarse cells. Emit all extra edge samples on the same world lattice.
   for(let j=1;j<=n;j++)for(let i=1;i<=n;i++){
@@ -79,17 +68,8 @@ export function stitchTerrain(w,x,z,step,scale,core){
       edge(k-1,k,i-1,j,1,0,j===n);
       edge(k,k-m,i,j,0,-1,i===n);
       edge(k-m,k-m-1,i,j-1,-1,0,j===1)
-    }else if(core){
-      // Rust emits six indices per dry quad, in row order. Keep only
-      // interior quads, advancing over those just replaced with fans.
-      const a=core.index;
-      while(a[cursor]<k-m-1)cursor+=6;
-      if(a[cursor]===k-m-1){
-        indices.push(a[cursor],a[cursor+1],a[cursor+2],a[cursor+3],a[cursor+4],a[cursor+5]);
-        cursor+=6
-      }
     }else if(Math.max(positions[3*(k-m-1)+1],positions[3*(k-m)+1],positions[3*(k-1)+1],positions[3*k+1])>0)
       indices.push(k-m-1,k-1,k-m,k-1,k,k-m)
   }
-  return {position:positions,normal:normals,uv,index:core?new Uint16Array(indices):indices,clip,step}
+  return {position:positions,normal:normals,uv,index:indices,clip,step}
 }

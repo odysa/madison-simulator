@@ -7,9 +7,9 @@ import {Campus,Grid} from './geo.js';
 import {porticoRings} from './portico-floor.js';
 import {stand} from './foliage.js';
 import {registerTree} from './near-canopy.js';
-import {Batch} from './mesh.js';
-import {building} from './architecture.js';
+import {blockBatch} from './architecture.js';
 import {facadeMesh,facadeDetail} from './landmark-surfaces.js';
+import {blockNormals} from './block-kernel.js';
 import {registerGlazing} from './building-glazing.js';
 import {subdivide} from './partitions.js';
 import {horizonGeometry,skylineHeights} from './horizon.js';
@@ -68,9 +68,13 @@ export function lakeSeed(world,compact){
   const {trees,treesGrid,shore}=world;
   return {trees,treesGrid,shore,compact,backdrop:skylineHeights(world)}
 }
-export function lakePacket(world,seed,transfer){
+function waterMaps(compact){
+  const wave=slopes();
+  return {waves:wave.image.data,bed:gravel(compact).image.data,focus:convergence(wave).image.data}
+}
+export function lakePacket(world,seed,transfer,prepared){
   const {compact,trees,treesGrid,shore,backdrop}=seed;
-  const wave=slopes(),waves=wave.image.data,bed=gravel(compact).image.data,focus=convergence(wave).image.data;
+  const {waves,bed,focus}=prepared??waterMaps(compact);
   transfer.push(waves.buffer,bed.buffer,focus.buffer);
   if(!backdrop)return {waves,bed,focus};
   const lake=Object.assign(Object.create(world),{
@@ -86,14 +90,18 @@ export function unpackLake(packet){
 // Only for newly built, static city blocks, after glazing and subdivision.
 // Each partition owns its indices but shares the same vertex attributes.
 // Keep positions and UVs exact for bounds, shadow proxies and ray queries.
-export function compactBlock(root){
+export function compactBlock(root,wasm){
   if(!root)return;
   const parts=root.isMesh?[root]:root.children;
   const {normal,tint,tile}=parts[0].geometry.attributes;
   const packed={};
   if(normal.array instanceof Float32Array){
-    const src=normal.array,dst=new Int16Array(src.length);
-    for(let i=0;i<src.length;i++)dst[i]=Math.round(Math.max(-1,Math.min(1,src[i]))*32767);
+    const src=normal.array;
+    let dst=blockNormals(wasm,src);
+    if(!dst){
+      dst=new Int16Array(src.length);
+      for(let i=0;i<src.length;i++)dst[i]=Math.round(Math.max(-1,Math.min(1,src[i]))*32767)
+    }
     packed.normal=new T.BufferAttribute(dst,3,true)
   }
   // Some authored tints exceed one. Native half floats keep the extra
@@ -110,14 +118,13 @@ export function compactBlock(root){
   }
   for(const part of parts)Object.assign(part.geometry.attributes,packed)
 }
-function packBlock(items,w,lod,transfer){
-  const batch=new Batch();
-  for(const b of items)building(batch,b,w,lod);
+function packBlock(items,w,lod,transfer,wasm,panels){
+  const batch=blockBatch(items,w,lod,panels?wasm:null);
   if(!batch.idx.length)return null;
   const mesh=batch.mesh(dummy);
-  if(lod<2)registerGlazing(mesh,lod===0);
-  const parts=lod===0?subdivide(mesh,26):mesh;
-  compactBlock(parts);
+  if(lod<2)registerGlazing(mesh,lod===0,panels?wasm:null);
+  const parts=lod===0?subdivide(mesh,26,wasm):mesh;
+  compactBlock(parts,panels?wasm:null);
   const meshes=parts===mesh?[mesh]:parts.children;
   const list=packAttributes(meshes[0].geometry,transfer);
   const cells=meshes.map(o=>packIndices(o.geometry,transfer));
@@ -172,7 +179,7 @@ export function groupStands(groups){
   return root
 }
 const dummy=new T.MeshBasicMaterial(),leaves=new T.MeshBasicMaterial();
-function packTrees(items,w,lod,quality,transfer){
+function packTrees(items,w,lod,quality,transfer,wasm){
   const l={solid:dummy,plants:leaves,u:{highQuality:{value:quality}}};
   const trees=[];
   function collect(t,species,tips){
@@ -192,7 +199,7 @@ function packTrees(items,w,lod,quality,transfer){
     transfer.push(data.buffer);
     trees.push({pos:[t[0],t[1]],species,data})
   }
-  const node=stand(items,w,l,lod,collect);
+  const node=stand(items,w,l,lod,collect,wasm);
   const meshes=node.children.map(({geometry:g,material:m})=>({
     plant:m===l.plants,attr:packAttributes(g,transfer),data:packIndices(g,transfer)
   }));
@@ -224,11 +231,16 @@ function unpackStand(packet,l,lod){
   }
   return node
 }
-export function districtPacket({kind,lod,items,quality},w,transfer){
-  if(kind==='b')return packBlock(items,w,lod,transfer);
+export function districtPacket({kind,lod,items,quality},w,transfer,wasm,panels=true,refresh){
+  if(kind==='b')return packBlock(items,w,lod,transfer,wasm,panels);
   const groups=standGroups(items,lod);
   const sections=[];
-  for(const list of groups||[items])sections.push(packTrees(list,w,lod,quality,transfer));
+  for(const list of groups||[items]){
+    // One close cell can contain multiple 16 m sections. An allocation
+    // in any previous section can invalidate the worker's survey view.
+    if(sections.length)refresh?.();
+    sections.push(packTrees(list,w,lod,quality,transfer,wasm))
+  }
   return {sections,grouped:!!groups}
 }
 export function drawDistrict(job,packet,w,light){

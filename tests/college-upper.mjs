@@ -16,8 +16,9 @@ import {pose as decode,sample} from '../src/room-wire.js';
 import {collegeModel} from '../src/college-model.js';
 import {upperModel} from '../src/college-upper.js';
 import {storeys} from '../src/college-visit.js';
+import {stairAt} from '../src/college-stairs-plan.js';
 import {alcove,upper} from '../src/college-upper-plan.js';
-import {floor,local,pose,spawn,exits,counters,staff} from '../src/college-plan.js';
+import {floor,local,pose,spawn,exits,counters} from '../src/college-plan.js';
 import {drawSigns,drawBoard,spots as signs,sheetSize} from '../src/college-upper-signs.js';
 import {freeChairs,occupiedChair,selectChair,sitDown,standUp} from '../src/indoor-chair.js';
 import {findSite,validateInterior,approach,elevator,clearWalk,indoorMeeting,entrance,stepOut,nearestDoor,gap} from '../src/indoor-sites.js';
@@ -27,7 +28,7 @@ import {bodies,checkSolids,flood,index,lighting,point,walk} from './college-acce
 import {sightlines} from './see-through.mjs';
 
 const first=collegeModel(),second=upperModel(true);
-const room=validateInterior({...findSite('college'),...storeys(first,second),spawn,exits,counters,staff});
+const room=validateInterior({...findSite('college'),...storeys(first,second),spawn,exits,counters});
 const s={mode:'walk',interior:room.id},p=new Player({},s,{step(){}},()=>{});
 const up=(x,z,yaw=0)=>({...pose(x,z,yaw),y:upper});
 const [below,above]=room.elevators;
@@ -65,14 +66,17 @@ function ride(){
     assert(p.enter(room,approach(room,0,link))&&s.foot===floor)
   }
   assert.equal(room.areaAt(below.x,below.z,floor),'College Library');
-  assert.equal(room.areaAt(above.x,above.z,upper),'Second floor lobby')
+  assert.equal(room.areaAt(above.x,above.z,upper),'Second floor lobby');
+  for(const [x,z,name] of [[0,18.5,'Second floor'],[0,5,'Lake seats · 2209'],[30,20,'Media Lab · 2250'],[39.3,30,'Media Lab · 2250']]){
+    const q=pose(x,z);assert.equal(room.areaAt(q.x,q.z,upper),name);assert(!room.quietAt(q.x,q.z,upper))
+  }
 }
 
 // Run and hop from the lobby and the aisles into tables, carrels and walls.
 // The way stays on this floor, and a ride ends the hop it began in.
 function hurry(){
   let far=0,high=0;
-  for(const [x,z,yaw] of [[-20.669,19.3,270],[-31.2,20.4,0],[-31.2,20.4,90],[-25.2,18.5,318],[-27.9,48.9,180],[-44.9,9.05,90],[-36.4,34.6,56]]){
+  for(const [x,z,yaw] of [[-20.669,19.3,270],[-31.2,20.4,0],[-31.2,20.4,90],[-25.2,18.5,318],[-27.9,48.9,180],[-44.9,9.05,90],[-36.4,34.6,56],[-13.2,19.2,90],[0,15,0],[13.6,9.4,300],[21,20.5,60],[34.8,25.2,180],[30.4,16.8,330]]){
     assert(p.enter(room,up(x,z,yaw)));
     p.keys.add('KeyW');
     for(let i=0;i<150;i++){
@@ -93,18 +97,21 @@ function hurry(){
 function places(){
   // Down to the size of a person with a backpack.
   const goals={window:[-29.9,3.6],corner:[-22.7,3.1],pods:[-23,9.7],alcove:[-44.4,7.2],bay:[-41.4,33],rings:[-31.6,30.9],
-    carrels:[-26.1,25],rooms:[-29,50.6],end:[-41.1,50.4],doors:[-20.669,19.62]};
+    carrels:[-26.1,25],rooms:[-29,50.6],end:[-41.1,50.4],doors:[-20.669,19.62],
+    corridor:[0,18.5],lake:[-13,8],lakeEast:[13.6,4],lab:[30,20],loans:[21,27],rows:[34.8,33],street:[39.3,30],design:[30,9],stairs:[-12.54,22.5],eastStairs:[13.09,22.5]};
   const free=freeChairs(room).filter(c=>c.y>upper),areas=[];
-  assert.equal(second.seats.length,173);
-  assert.equal(free.length,161);
-  assert.equal(freeChairs(room).length,331);
+  // The corridor, the lake seats and the Media Lab came with #460, and the
+  // pods, egg chairs and armchairs can be used since then.
+  assert.equal(second.seats.length,342);
+  assert.equal(free.length,321);
+  assert.equal(freeChairs(room).length,491);
   let metres=0;
   for(const r of [.224,.265,.34]){
     const {state,parent,area}=flood(room,below.arrive,r);
     areas.push(area);
     assert.deepEqual(Object.keys(goals).filter(k=>state[index(...goals[k])]!==2),[],'Out of reach at '+r);
-    // Study rooms, staff rooms, storage and the corridor stay closed.
-    for(const [x,z] of [[-25.7,54.5],[-28.4,54.5],[-31.4,54.5],[-34.8,54.5],[-39,53],[-20.4,9],[-18.6,17],[-12.8,19.3],[-20.669,21.6],[-44,16],[-23,40]])
+    // Study rooms, staff rooms, studios and storage stay closed.
+    for(const [x,z] of [[-25.7,54.5],[-28.4,54.5],[-31.4,54.5],[-34.8,54.5],[-39,53],[-20.4,9],[-18.6,17],[-11,14],[-8,14],[7.5,14],[11,14],[0,25],[17,12],[36,15],[17,30],[-20.669,21.6],[-44,16],[-23,40]])
       assert(state[index(x,z)]!==2&&room.blocked(...Object.values(pose(x,z)).slice(0,2),.01,upper),'Open at '+[x,z]);
     if(r===.34)for(const at of Object.values(goals))metres+=walk(room,parent,index(...at),point,below.arrive);
     if(r!==.265)continue;
@@ -130,9 +137,9 @@ function places(){
 // Quiet single readers, each at a table of their own, none in the alcove.
 function readers(){
   const alone=room.readers.map(([i])=>room.seats[i]);
-  assert.equal(alone.length,12);
+  assert.equal(alone.length,21);
   for(const [i,a] of alone.entries()){
-    assert.equal(a.room,'2191');
+    assert(['2191','2209','2250'].includes(a.room));
     assert(!freeChairs(room).includes(a));
     for(let j=0;j<i;j++)assert(gap(a,alone[j])>2.4,'Two readers together at '+[i,j])
   }
@@ -152,7 +159,7 @@ function hands(){
   const people=new People(new T.Scene(),{walls:[],street:{near:()=>[]},collide:()=>false,floor:()=>0},
     {solid:new T.ShaderMaterial(),u:{},sun:new T.Vector3(.654,.602,.458),visitors});
   const scene=new T.Scene(),cast=new IndoorPeople({...room,tables:[],attendants:[],scene},people);
-  assert.equal(cast.cast.length,12);
+  assert.equal(cast.cast.length,21);
   const view=new T.PerspectiveCamera(62,1.73,.05,330),tops={uniforms:{}},renderer={info:{render:{frame:0}}};
   contacts(tops,visitors,second.seats,[],second.cups,upper);
   let clock=0,most=0;const styles=new Set();
@@ -214,7 +221,8 @@ function friends(){
 // for a place where two walls do not meet.
 function closed(){
   const eyes=[];
-  for(let z=.8;z<51.4;z+=1.3)for(let x=-45.9;x<-14.2;x+=1.3){
+  for(let z=.8;z<51.4;z+=1.3)for(let x=-45.9;x<41.4;x+=1.3){
+    if(stairAt(x,z))continue;
     const q=pose(x,z);if(!second.stage.blocked(q.x,q.z,.25))eyes.push([x,z])
   }
   const {rays,found}=sightlines(second.pages).gaps(eyes);
@@ -225,11 +233,11 @@ function closed(){
 
 function light(){
   // Bake again (docs/college-visit.md) when these numbers change.
-  lighting(second,1005167);
-  assert.deepEqual(second.size,[2048,653]);
-  assert.equal(second.lamps.length,183);
+  lighting(second,2407628);
+  assert.deepEqual(second.size,[2048,1227]);
+  assert.equal(second.lamps.length,458);
   let bytes=0;
-  for(const [name,size] of [['light',second.size],['sun',second.size],['probes',[1536,512]]]){
+  for(const [name,size] of [['light',second.size],['sun',second.size],['probes',[1536,1024]]]){
     const data=readFileSync(new URL('../public/inside/hcw-2f-'+name+'.webp',import.meta.url)),kind=data.toString('ascii',12,16);
     const pair=kind==='VP8X'?[1+data.readUIntLE(24,3),1+data.readUIntLE(27,3)]:
       kind==='VP8L'?[1+(data.readUInt32LE(21)&16383),1+(data.readUInt32LE(21)>>>14&16383)]:
@@ -237,10 +245,10 @@ function light(){
     assert.deepEqual(pair,size,name+' sheet');
     bytes+=data.length
   }
-  assert(bytes<720000,'Second-floor pictures: '+bytes);
-  // Room for 12 readers and friends below 48 calls and 288,000 triangles.
+  assert(bytes<1150000,'Second-floor pictures: '+bytes);
+  // Nobody sees all of it at once: college-visit.mjs counts what is drawn.
   const triangles=second.pages.reduce((n,q)=>n+q.idx.length/3,0);
-  assert(second.pages.length<20&&triangles<100000,triangles+' triangles');
+  assert(second.pages.length<44&&triangles<190000,triangles+' triangles');
   return {bytes,triangles}
 }
 

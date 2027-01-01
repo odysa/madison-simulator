@@ -23,9 +23,15 @@ export const TEACHING=buildings.map(([
 // A separate stop on the green, without changing the 17 landmark stamps.
 // https://www.alumnipark.com/map/
 export const green={...BAGS_SPOT,id:'alumni-park',name:'Alumni Park',icon:'Gamepad2',
-  category:'game',radius:2.4,aliases:['Lakefront Green'],
+  category:'game',area:'Lakefront Green',radius:2.4,aliases:['Lakefront Green'],
   note:'The cornhole boards sit on Lakefront Green, between the Terrace and Goodspeed Family Pier.'};
-const fixed=new Map([...PLACES,green,...TEACHING].map(place=>[place.id,place]));
+// The sidewalk on West Dayton, looking along the front to the north doors. The
+// game opens Court 7 directly. The rest of the building stays closed.
+export const nick={id:'nick',name:'Nicholas Recreation Center',shortName:'The Nick',icon:'Gamepad2',
+  category:'game',area:'Level 3 · Courts 7 and 8',radius:2.4,x:94,z:683.3,yaw:248,pitch:7,
+  address:'797 W. Dayton Street',aliases:['The Nick','Rec Well','RecWell'],
+  note:'Badminton is on Level 3. The game takes you from the Dayton Street doors straight to Court 7.'};
+const fixed=new Map([...PLACES,green,nick,...TEACHING].map(place=>[place.id,place]));
 const roomId=(building,number)=>building.id+'-r'+number.toLowerCase();
 for (const building of TEACHING) for (const room of building.rooms) {
   const id=roomId(building,room.number);
@@ -62,6 +68,7 @@ const remove=(text,pattern)=>text.replace(pattern,' ').trim().replace(/ +/g,' ')
 const terms={
   bowling:['tenpin','ten pin','bowl','Sett Recreation','the Sett bowling'],
   bags:['corn hole','bag toss','bean bags','backyard games'],
+  badminton:['shuttlecock','racket','birdie'],
   fieldgoal:['football','field goal','kick','kickoff'],
   flock:['flamingos','pink flamingo','scavenger hunt'],
   angler:['fishing','fish','lure'],
@@ -147,7 +154,7 @@ export class DirectoryIndex {
       used.add(place.id);
       return true;
     });
-    this.entries=[...PLACES,green,...TEACHING,...this.extras].map(index);
+    this.entries=[...PLACES,green,nick,...TEACHING,...this.extras].map(index);
   }
   // An unlisted room can still lead to its building. Keep these suggestions
   // separate from real matches so an unknown room never gets an identifier.

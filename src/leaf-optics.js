@@ -1,6 +1,9 @@
 import * as T from 'three';
 import {clamp} from './geo.js';
 import {petioles} from './petiole.js';
+import {tissue} from './specimen-kernel.js';
+
+const midrib=layer=>layer===1?.428:layer===2?.478:layer===12?.499:.502;
 
 // Recover a small vascular relief and optical map from each actual colour
 // specimen. No maps are transferred or stored per tree. The colour atlas is
@@ -11,7 +14,7 @@ function relief(out,layer,side,src,work){
   const stride=size+10;
   const off=stride*5+5,len=size*size;
   const [u0,v0]=petioles[layer];
-  const mid=layer===1?.428:layer===2?.478:layer===12?.499:.502;
+  const mid=midrib(layer);
   sample.fill(-1);
   ridge.fill(0);
   // Average a 2 by 2 footprint, explicitly preserving tissue chroma.
@@ -72,12 +75,14 @@ function relief(out,layer,side,src,work){
   }
 }
 
-export function leafOptics(palette){
+export function leafOptics(palette,wasm){
   const {width,data}=palette.image,n=width>>1,depth=petioles.length;
   const out=new Uint8Array(n*n*4*depth);
-  const count=(n+10)**2;
-  const work={sample:new Float32Array(count),ridge:new Float32Array(count)};
-  for(let layer=0;layer<depth;layer++)relief(out,layer,width,data,work);
+  if(!tissue(wasm,data,width,petioles,midrib,out)){
+    const count=(n+10)**2;
+    const work={sample:new Float32Array(count),ridge:new Float32Array(count)};
+    for(let layer=0;layer<depth;layer++)relief(out,layer,width,data,work)
+  }
   const result=new T.DataArrayTexture(out,n,n,depth);
   result.minFilter=T.LinearMipmapLinearFilter;
   result.magFilter=T.LinearFilter;

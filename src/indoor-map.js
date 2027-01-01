@@ -58,10 +58,9 @@ export class IndoorMap{
       for(const [a,b] of [[-.55,.12],[0,.72],[.55,.12]])c.lineTo(u+a*e,v+b*e);c.fill()
     }
     if(room.upper){
-      // Follow the return stair up from 1F or down from 2F. Draw the
+      // Follow each return stair up from 1F or down from 2F. Draw the
       // full switchback so the two halves remain legible on the landing.
-      const stairs=room.stairs;
-      if(stairs?.length){
+      for(const stairs of room.stairways??(room.stairs?.length?[room.stairs]:[])){
         const steps=(up?[...stairs].reverse():stairs).map(p=>point(p));
         c.save();c.lineJoin='round';c.lineCap='round';
         const [endX,endZ]=steps.at(-1),[turnX,turnZ]=steps.at(-2);

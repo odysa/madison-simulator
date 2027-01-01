@@ -4,13 +4,15 @@
 // Chinese ink-wash / calligraphy art, and aquarium reef backdrop.
 import * as T from 'three';
 
-function makeCanvas(w, h, draw, { repeat = [1, 1], srgb = true, anisotropy = 4 } = {}) {
+function makeCanvas(w, h, draw, { repeat = [1, 1], anisotropy = 4 } = {}) {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   draw(c.getContext('2d'), w, h);
   const tex = new T.CanvasTexture(c);
-  tex.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace;
+  // Keep raw sRGB bytes in NoColorSpace (RGBA8 / rgba8unorm) so BOTH WebGL 2
+  // and WebGPU sample raw sRGB and apply the exact same single linear decode.
+  tex.colorSpace = T.NoColorSpace;
   tex.wrapS = repeat[0] === 1 && repeat[1] === 1 ? T.ClampToEdgeWrapping : T.RepeatWrapping;
   tex.wrapT = tex.wrapS;
   tex.repeat.set(repeat[0], repeat[1]);

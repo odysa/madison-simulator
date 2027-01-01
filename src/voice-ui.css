@@ -1,7 +1,7 @@
 /* Proximity voice HUD mic pill and Friends panel controls */
 #voice-hud{
   position:absolute;right:calc(var(--edge) + 54px);top:calc(var(--top) + 111px);z-index:2;
-  display:flex;align-items:center;pointer-events:auto
+  display:flex;align-items:center;gap:7px;pointer-events:auto
 }
 #hud:is(.flying,.sail) #voice-hud{right:var(--edge);top:calc(var(--top) + 57px)}
 #hud.fishing #voice-hud{right:var(--edge);top:calc(var(--top) + 178px)}
@@ -24,6 +24,133 @@ body:has(dialog[open],#photo:not([hidden])) #voice-hud{display:none}
   background:#18a957;border-color:#c9ffdf;color:#052915;
   box-shadow:0 0 0 3px #18a95755,0 3px 14px #0b3a1d66;
   animation:voice-pulse 1.2s ease-in-out infinite
+}
+#voice-hud .voice-scope-pill{
+  height:44px;padding:0 13px 0 11px;border-radius:26px;gap:6px;
+  font-size:13px;font-weight:670;white-space:nowrap;
+  background:#1f3247e0;border-color:#8cc4f085;color:#eef7ff;
+  transition:background-color .16s,border-color .16s,color .16s,box-shadow .16s
+}
+#voice-hud .voice-scope-pill[data-scope=all]{
+  background:#473415e3;border-color:#f4c46b94;color:#fff7e4
+}
+#voice-hud .voice-scope-icon{display:inline-flex;align-items:center;justify-content:center}
+#voice-hud .voice-scope-pill[data-scope=team] .voice-scope-icon{color:#7cc8ff}
+#voice-hud .voice-scope-pill[data-scope=all] .voice-scope-icon{color:#ffcf6e}
+
+/* Floating 20-second team-up invite popup */
+#team-invite{
+  position:absolute;left:50%;top:calc(var(--top) + 56px);transform:translateX(-50%);z-index:9;
+  width:min(344px,calc(100vw - 24px));padding:12px 14px 12px;border-radius:16px;
+  background:#fffaf0f5;color:#271e15;border:1px solid #d6c2a2a8;
+  box-shadow:0 12px 34px #180b0340,0 2px 8px #180b031f;
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  pointer-events:auto;animation:team-invite-in .2s ease-out both
+}
+#team-invite[hidden]{display:none}
+body:has(#photo:not([hidden])) #team-invite{display:none}
+body:has(#hud:not([hidden]) #team-invite:not([hidden])) #toast{
+  top:calc(var(--top) + 204px);bottom:auto
+}
+@keyframes team-invite-in{
+  from{opacity:0;transform:translate(-50%,-8px) scale(.97)}
+  to{opacity:1;transform:translate(-50%,0) scale(1)}
+}
+.team-invite-head{display:flex;align-items:center;gap:10px}
+.team-invite-icon{
+  width:32px;height:32px;border-radius:50%;flex:none;
+  display:inline-flex;align-items:center;justify-content:center;
+  background:#1f3d33;color:#eafff3
+}
+.team-invite-copy{min-width:0;flex:1}
+.team-invite-title{
+  display:block;font-size:14px;font-weight:700;line-height:1.25;color:#231b12;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap
+}
+.team-invite-copy small{display:block;font-size:12px;color:#625647;margin-top:2px}
+.team-invite-timer{
+  flex:none;min-width:34px;padding:3px 7px;border-radius:999px;text-align:center;
+  background:#efe3cd;color:#4b3922;font-size:12px;font-weight:750;font-variant-numeric:tabular-nums
+}
+.team-invite-bar{
+  height:4px;margin-top:10px;border-radius:999px;background:#e7d9c2;overflow:hidden
+}
+.team-invite-bar-fill{
+  height:100%;width:100%;transform-origin:left center;
+  background:linear-gradient(90deg,#1c7d45,#2fb86c);
+  transition:transform .1s linear
+}
+.team-invite-actions{
+  display:flex;align-items:center;gap:8px;margin-top:10px
+}
+.team-invite-accept,.team-invite-decline{
+  flex:1;min-height:36px;padding:6px 12px;border-radius:10px;
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  font-size:13.5px;font-weight:680;cursor:pointer
+}
+.team-invite-accept{
+  background:#176545;border:1px solid #176545;color:#f4fff8
+}
+.team-invite-accept:hover{filter:brightness(1.08)}
+.team-invite-decline{
+  background:#fffcf6;border:1px solid #6b4e2b38;color:#543e2c
+}
+.team-invite-decline:hover{background:#f5ead7}
+.team-invite-queue{
+  flex:none;font-size:11.5px;font-weight:670;color:#6b5c49;white-space:nowrap
+}
+
+/* Team roster & channel toggle inside Friends panel */
+.team-section{
+  margin-top:10px;padding:10px 11px;border-radius:11px;
+  background:#fffcf5;border:1px solid #59412224
+}
+.team-section-head{
+  display:flex;align-items:center;justify-content:space-between;gap:8px
+}
+.team-section-head strong{
+  display:inline-flex;align-items:center;gap:6px;font-size:13px;color:#1f3b2f
+}
+.team-leave-btn{
+  min-height:26px;padding:3px 9px;border-radius:8px;font-size:12px;font-weight:660;
+  color:#7a3326;background:#fff7f0;border:1px solid #7a33262e
+}
+.team-leave-btn:hover{background:#faeae6}
+.team-scope-row{display:flex;margin-top:8px}
+.team-scope-btn{
+  flex:1;min-height:34px;padding:5px 10px;border-radius:9px;
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  font-size:13px;font-weight:660;
+  background:#ebf3fa;border:1px solid #2b5f8f3b;color:#1b4469
+}
+.team-scope-btn[data-scope=all]{
+  background:#fbf1dc;border-color:#a6701d47;color:#6b430b
+}
+.team-chips{
+  display:flex;flex-wrap:wrap;gap:5px;margin-top:8px
+}
+.team-chip{
+  display:inline-flex;align-items:center;gap:5px;
+  padding:3px 9px;border-radius:999px;font-size:12px;font-weight:640;
+  background:#efe6d6;color:#3b3024;border:1px solid transparent
+}
+.team-chip.speaking{
+  background:#dcf7e7;color:#104c2a;border-color:#2bc46c7a
+}
+.team-hint{
+  display:flex;align-items:center;gap:6px;margin-top:8px;
+  font-size:12px;color:#5a4e3f
+}
+#friend-roster li .voice-team-btn{
+  padding:7px 10px;font-size:13px;min-height:38px;color:#1b4d37;
+  background:#edf7f1;border-color:#1c7d453b
+}
+#friend-roster li .voice-team-btn:not(:disabled):hover{background:#dcf0e5}
+#friend-roster li .voice-team-btn[data-team-state=member]{
+  background:#e6f2fa;border-color:#2b5f8f33;color:#1b466b
+}
+#friend-roster li .voice-team-btn[data-team-state=pending]{
+  background:#f4ece0;border-color:#6b4e2b2b;color:#6a5a47
 }
 @keyframes voice-pulse{
   0%,100%{box-shadow:0 0 0 2px #18a95766,0 3px 14px #0b3a1d66}
@@ -116,13 +243,24 @@ body:has(dialog[open],#photo:not([hidden])) #voice-hud{display:none}
   #voice-hud{right:calc(var(--edge) + 108px);top:calc(var(--top) + 122px)}
 }
 @media(max-width:750px),(max-height:570px){
-  #voice-hud{right:var(--edge);top:calc(var(--top) + 104px)}
+  #voice-hud{right:var(--edge);top:calc(var(--top) + 174px);gap:5px}
   #voice-hud .voice-pill{height:36px;padding:0 11px 0 10px;font-size:12.5px;gap:5px}
+  #voice-hud .voice-scope-pill{height:36px;padding:0 10px 0 9px;font-size:12px;gap:4px}
+  #team-invite{top:calc(var(--top) + 218px);padding:10px 12px}
+}
+@media(max-width:665px) and (min-height:450px){
+  body:has(#hud:not(.moto,.sail,.flying,[hidden]) #voice-hud:not([hidden])) #toast{
+    top:calc(var(--top) + 224px);bottom:auto
+  }
+  body:has(#hud:not([hidden]) #team-invite:not([hidden])) #toast{
+    top:calc(var(--top) + 364px);bottom:auto
+  }
 }
 @media(max-height:445px) and (orientation:landscape){
   #voice-hud{top:calc(var(--top) + 50px);right:calc(var(--edge) + 52px)}
   #voice-hud .voice-label{display:none}
   #voice-hud .voice-pill{width:36px;height:36px;padding:0}
+  #team-invite{top:calc(var(--top) + 92px)}
 }
 
 .voice-mix input[data-voice-volume]{accent-color:#3565a3}

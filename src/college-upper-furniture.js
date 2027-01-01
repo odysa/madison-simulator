@@ -307,12 +307,18 @@ export function ringSofa(m,x,z,a=.42){
     })
   })
 }
+// A soft seat is closed at the back, so one steps up to it from the front.
+// Hands rest in the lap unless there is a tray.
+function soft(m,x,z,h,room,tray){
+  m.side(x,z,0,()=>m.seat(h,tray??h+.27,room));
+  Object.assign(m.seats.at(-1),{front:true},tray?{}:{depth:.6})
+}
 // Wrap-around pod. The occupant has the curved bolster on the right and
 // a small cabinet with a swivel tray on the left.
 export function pod(m,x,z,a){
   const blue=0x739fad,inside=0x608f9f,h=1.25,w=1.22,d=.82,r=.42;
   m.side(x,z,a,()=>{
-    m.block(0,.02,w-.04,d-.06,.02);
+    m.block(0,.02,w-.04,d-.06,.02);soft(m,.1,-.09,.43,'2191',.72);
     // Outline from the front right corner, around the back, to the left.
     const rim=[[w*.5,-d*.5]];
     for(let i=0;i<=5;i++){const t=i/5*half;rim.push([w*.5-r+r*Math.cos(t),d*.5-r+r*Math.sin(t)])}
@@ -351,7 +357,7 @@ export function pod(m,x,z,a){
 export function eggChair(m,x,z,a){
   const shell=0xcacccd,liner=0x453c49;
   m.side(x,z,a,()=>{
-    m.post(0,.02,.33);
+    m.post(0,.02,.33);soft(m,0,-.08,.475,'2191');
     const line=[[.24,.4,.02],[.35,.62,-.09],[.345,.76,-.03],[.24,.96,.17],[.13,1.09,.25]];
     const back=[.1,.27,.3,.31,.3];
     for(let j=1;j<line.length;j++){
@@ -374,10 +380,10 @@ export function eggChair(m,x,z,a){
       m.tube([s*.09,.385,v*.09-.02],[s*.27,.0,v*.27-.02],.017,.012,0xd9d8d3,mat.gloss,5)
   })
 }
-export function armchair(m,x,z,a){
+export function armchair(m,x,z,a,room='2191'){
   const c=0x4f6670;
   m.side(x,z,a,()=>{
-    m.block(0,0,.8,.78);feet(m,.8,.76,.13);
+    m.block(0,0,.8,.78);feet(m,.8,.76,.13);soft(m,0,-.06,.47,room);
     m.oblong(0,.3,-.03,.56,.34,.68,.04,c,mat.cloth,1,.02);
     m.oblong(0,.64,.3,.62,.44,.15,.05,c,mat.cloth,2,.03);
     for(const s of sides)m.oblong(s*.34,.375,0,.12,.49,.76,.04,c,mat.cloth,2,.025)

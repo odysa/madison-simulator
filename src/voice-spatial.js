@@ -22,8 +22,9 @@ const RED_GYM_ID=3;
 const RED_GYM_GAP=4.54;
 const RAD=Math.PI/180;
 const EAR_HEIGHT=1.65;
-const SPEAK_RMS_THRESHOLD=0.015;
-const SPEAK_HOLD_MS=280;
+const SPEAK_RMS_THRESHOLD=0.007;
+const SPEAK_HOLD_MS=450;
+const PROBE_SAMPLES=1024;
 
 const heightOf=p=>Number.isFinite(p?.y)?p.y:Number.isFinite(p?.foot)?p.foot:0;
 
@@ -33,6 +34,29 @@ const heightOf=p=>Number.isFinite(p?.y)?p.y:Number.isFinite(p?.foot)?p.foot:0;
  * smooth perceptual rolloff (1 - (d - 5) / 30) ** 1.8 from 5..35 m, silent >= 35 m.
  */
 export function voiceMix(listener,speaker,options={}){
+  if(options.teammate){
+    if(options.muted||options.deafened){
+      return {audible:false,distance:Infinity,gain:0,pan:0}
+    }
+    if(!listener||!speaker||
+      !Number.isFinite(listener.x)||!Number.isFinite(listener.z)||
+      !Number.isFinite(speaker.x)||!Number.isFinite(speaker.z)){
+      return {audible:true,distance:0,gain:1,pan:0}
+    }
+    const ly=heightOf(listener),sy=heightOf(speaker);
+    const dx=speaker.x-listener.x,dy=sy-ly,dz=speaker.z-listener.z;
+    const distance=Math.hypot(dx,dy,dz);
+    const sameInterior=(listener.interior||0)===(speaker.interior||0);
+    let pan=0;
+    if(sameInterior&&distance<VOICE_RANGE){
+      const hd=Math.hypot(dx,dz);
+      if(hd>=0.05){
+        const r=(listener.yaw||0)*RAD;
+        pan=clamp((dx*Math.cos(r)+dz*Math.sin(r))/hd,-1,1);
+      }
+    }
+    return {audible:true,distance,gain:1,pan}
+  }
   if(!listener||!speaker||
     !Number.isFinite(listener.x)||!Number.isFinite(listener.z)||
     !Number.isFinite(speaker.x)||!Number.isFinite(speaker.z)){
@@ -175,7 +199,7 @@ export class SpatialVoiceMixer{
     this.muted=false;
     this.deafened=false;
     this.volume=clamp(Number.isFinite(volume)?volume:1,0,VOICE_MAX_VOLUME);
-    this.probe=new Float32Array(256);
+    this.probe=new Float32Array(PROBE_SAMPLES);
   }
   get active(){
     return !this.muted&&!this.deafened
@@ -188,15 +212,30 @@ export class SpatialVoiceMixer{
     this.syncMaster();
     return this.volume
   }
+  resume(){
+    if(this.ctx&&this.ctx.state==='suspended'){
+      this.ctx.resume().catch(()=>{});
+    }
+    for(const entry of this.peers.values()){
+      entry.sink?.play?.().catch(()=>{});
+    }
+  }
   async ensureContext(){
     if(this.ctx&&this.ctx.state!=='closed'){
-      if(this.ctx.state==='suspended')await this.ctx.resume().catch(()=>{});
+      this.resume();
       return this.ctx
     }
-    if(this.audio?.enabled&&!this.audio.ctx){
-      await this.audio.init?.().catch(()=>{});
+    if(this.ctx&&this.ctx.state==='closed'){
+      this.prune(new Set());
+      if(this.master){try{this.master.disconnect()}catch{}this.master=null}
+      if(this.compressor){try{this.compressor.disconnect()}catch{}this.compressor=null}
+      this.ctx=null;this.ownCtx=null
     }
-    const existing=this.audio?.ctx&&this.audio.ctx.state!=='closed'?this.audio.ctx:null;
+    if(this.audio?.enabled&&!this.audio.ctx){
+      this.audio.init?.().catch(()=>{});
+    }
+    const existing=this.audio?.ctx&&this.audio.ctx.state!=='closed'&&typeof this.audio.ctx.createGain==='function'
+      ?this.audio.ctx:null;
     if(!existing&&(typeof window==='undefined'||typeof AudioContext==='undefined'))return null;
     const ctx=existing||(this.ownCtx=new AudioContext());
     this.ctx=ctx;
@@ -215,7 +254,7 @@ export class SpatialVoiceMixer{
     }else{
       this.master.connect(ctx.destination)
     }
-    if(ctx.state==='suspended')await ctx.resume().catch(()=>{});
+    this.resume();
     return ctx
   }
   setMuted(muted){
@@ -290,7 +329,7 @@ export class SpatialVoiceMixer{
   }
   async attachStream(id,stream){
     if(!stream)return;
-    const ctx=await this.ensureContext();
+    const ctx=this.ctx&&this.ctx.state!=='closed'?this.ctx:await this.ensureContext();
     if(!ctx)return;
     const entry=this.ensurePeer(id);
     if(!entry)return;
@@ -311,7 +350,7 @@ export class SpatialVoiceMixer{
     try{
       const source=ctx.createMediaStreamSource(stream);
       const analyser=ctx.createAnalyser();
-      analyser.fftSize=256;
+      analyser.fftSize=PROBE_SAMPLES;
       source.connect(analyser);
       analyser.connect(entry.input);
       entry.source=source;
@@ -333,7 +372,11 @@ export class SpatialVoiceMixer{
   pushPacket(id,seq,payload){
     if(!this.active||!payload?.length)return;
     const ctx=this.ctx;
-    if(!ctx||ctx.state!=='running')return;
+    if(!ctx)return;
+    if(ctx.state==='suspended'){
+      this.resume();
+      if(ctx.state!=='running')return
+    }else if(ctx.state!=='running')return;
     const entry=this.ensurePeer(id);
     if(!entry)return;
     const pcm=decodeUlaw(payload);
@@ -374,14 +417,21 @@ export class SpatialVoiceMixer{
     const ctx=this.ctx;
     if(ctx){
       const now=ctx.currentTime;
-      if(entry.panner&&Number.isFinite(speaker?.x)&&Number.isFinite(speaker?.z)){
-        const sy=heightOf(speaker)+EAR_HEIGHT;
-        if(entry.panner.positionX){
-          setParam(entry.panner.positionX,speaker.x,now);
-          setParam(entry.panner.positionY,sy,now);
-          setParam(entry.panner.positionZ,speaker.z,now);
-        }else if(typeof entry.panner.setPosition==='function'){
-          entry.panner.setPosition(speaker.x,sy,speaker.z);
+      const nearbySpatial=!options.teammate||
+        (speaker&&Number.isFinite(speaker.x)&&Number.isFinite(speaker.z)&&
+          (listener?.interior||0)===(speaker.interior||0)&&mix.distance<VOICE_RANGE);
+      if(entry.panner){
+        const px=nearbySpatial&&Number.isFinite(speaker?.x)?speaker.x:listener?.x;
+        const pz=nearbySpatial&&Number.isFinite(speaker?.z)?speaker.z:listener?.z;
+        const py=(nearbySpatial&&speaker?heightOf(speaker):heightOf(listener))+EAR_HEIGHT;
+        if(Number.isFinite(px)&&Number.isFinite(pz)){
+          if(entry.panner.positionX){
+            setParam(entry.panner.positionX,px,now);
+            setParam(entry.panner.positionY,py,now);
+            setParam(entry.panner.positionZ,pz,now);
+          }else if(typeof entry.panner.setPosition==='function'){
+            entry.panner.setPosition(px,py,pz);
+          }
         }
       }else if(entry.stereo){
         setParam(entry.stereo.pan,mix.pan,now);

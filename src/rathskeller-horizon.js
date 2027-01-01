@@ -3,6 +3,7 @@
 // less than 55 m against a shore several kilometres across the lake.
 import * as T from 'three';
 import {TAU,clamp} from './geo.js';
+import {hoursGLSL} from './window-hours.js';
 import {deckLevel} from './waterfront.js';
 
 function bankProfile(w){
@@ -42,13 +43,12 @@ void main(){
   gl_Position=q.xyww;
 }`;
 
-const sky=`
+const sky=hoursGLSL+`
 uniform sampler2D bank;
 uniform sampler2D specimens;
 #ifdef SKY_DOME
   uniform sampler2D panorama;
 #endif
-uniform vec3 sundir;
 uniform float late;
 uniform float seconds;
 varying vec3 along;
@@ -67,9 +67,9 @@ vec3 daylight(vec3 d){
   vec3 haze=mix(vec3(.821,.892,.967),vec3(.996,.84,.681),late);
   c=mix(c,haze,.381*(1.-smoothstep(0.,.131,h)));
   float side=sat(dot(d,sundir));
-  c+=vec3(.297,.229,.137)*pow(side,51.);
-  c+=vec3(.963,.813,.528)*pow(side,819.);
-  return c;
+  c+=vec3(.297,.229,.137)*pow(side,51.)*hourSun();
+  c+=vec3(.963,.813,.528)*pow(side,819.)*hourSun();
+  return hourAir(c,d);
 }
 float ripple(vec2 uv){
   return texture2D(specimens,(vec2(1.008,.008)+fract(uv)*.984)*vec2(.25,.5)).g-.592;
@@ -82,7 +82,7 @@ void main(){
   float top=field.r*.088496+coarse*.00109;
   float bottom=-field.b*.02672;
   vec3 air=daylight(d);
-  vec3 view=air;
+  vec3 view=air+hourStars(d);
   if(d.y<bottom+.002){
     float path=min(7200.,cameraPosition.y/max(.0007,-d.y));
     vec2 p=d.xz*path+cameraPosition.xz;
@@ -92,9 +92,9 @@ void main(){
     float n=.74*f+.56*g+.039*sin(p.y*3.4+f*41.+seconds);
     vec3 sky=daylight(normalize(vec3(d.x,-d.y+n*.553+.142,d.z)));
     float fresnel=sat(.387-.84*d.y+n*1.27);
-    vec3 deep=mix(vec3(.105,.303,.369),vec3(.206,.332,.344),late);
+    vec3 deep=hourTint(mix(vec3(.105,.303,.369),vec3(.206,.332,.344),late));
     vec3 water=mix(sky*.767,deep,fresnel);
-    water+=vec3(.651,.722,.69)*pow(sat(n*3.28),3.);
+    water+=vec3(.651,.722,.69)*pow(sat(n*3.28),3.)*(1.-.93*climate.y);
     water=mix(water,air,.25*smoothstep(117.,1321.,path));
     view=mix(view,water,1.-smoothstep(bottom-.0009,bottom+.0001,d.y));
   }
@@ -102,11 +102,11 @@ void main(){
     float wood=1.-smoothstep(bottom,top,d.y);
     float chroma=.012*coarse;
     vec3 color=mix(vec3(.284,.344,.364),vec3(.215,.282,.254),wood)+chroma;
-    color=mix(color,air,.232+.471*field.g);
+    color=mix(hourTint(color),air,.232+.471*field.g);
     float edge=smoothstep(bottom-.0013,bottom,d.y)*(1.-smoothstep(top,top+.0017,d.y));
     view=mix(view,color,edge);
   }
-  gl_FragColor=vec4(min(vec3(1.),view*1.114+vec3(.042,.057,.076)),1.);
+  gl_FragColor=vec4(min(vec3(1.),view*mix(1.114,1.,climate.y)+vec3(.042,.057,.076)*(1.-climate.y)),1.);
 }`;
 
 export function lakeSky(group,w,u){

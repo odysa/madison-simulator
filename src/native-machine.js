@@ -1,6 +1,9 @@
+import {models,liveryWGSL} from './native-livery.js';
+
 export function writeMachine(renderer,data,k,o,m){
   const u=m.uniforms;
   if(u.moves){
+    data[k+24]=models.indexOf(u.bike?.value);
     u.axles.value.toArray(data,k+32);
     u.dye.value.toArray(data,k+36);data[k+39]=u.stop.value;
     u.stripe.value.toArray(data,k+40);
@@ -20,7 +23,7 @@ export function writeMachine(renderer,data,k,o,m){
   renderer.bones+=records;
   return true
 }
-export const machineWGSL=`
+export const machineWGSL=liveryWGSL+`
 fn wheelDisc(local:vec2f,w:vec3f,ray:vec2f)->f32{
   let e=w.x*ray+vec2f(select(w.z,-w.z,ray.x<0.),0.);
   let p=local-vec2f(0.,w.y)-w.x*ray;
@@ -76,8 +79,13 @@ fn machineFinish(i:Vary,id:i32,n:vec3f,view:vec3f)->vec4f{
   var emit=0.;
   let px=max(.0002,.5*length(fwidth(point)));
   let uv=i.uv;
+  let model=i32(obj.extra.x);
+  let dx=dpdx(i.local);
+  let dy=dpdy(i.local);
   if(id==1||id==14||id==19||id==20){
     coat=.08;gloss=.36;
+    if(id==1){b=livery(model,b,i.local,dx,dy);}
+    else if(id==20&&model==0){b=sportRim(b,uv);}
     if(id==19){
       let p=i.local;
       let q=abs(vec2f(atan2(p.x,p.z-.012)*.13,p.y-.09))-vec2f(.128,.04);
@@ -127,7 +135,8 @@ fn machineFinish(i:Vary,id:i32,n:vec3f,view:vec3f)->vec4f{
     let pin=abs(fract(uv.x/.0159)-.5);
     b*=.69+.31*smoothstep(.16,.42,pin);coat=.10;gloss=.2;
   }else if(id==6){
-    gloss=.8;coat=.1;emit=.3+.62*night;
+    let light=bikeLamp(model,b,uv,i.local,dx,dy);
+    b=light.rgb;emit=max(.05,light.w);gloss=.8;coat=.1*(1.-light.w);
   }else if(id==7){
     if(b.b>.5){
       let x=abs(i.uv.x);

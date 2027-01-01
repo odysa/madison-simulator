@@ -27,10 +27,11 @@ function setText(node,text){
 }
 const titles={walk:'On foot',bike:'Bike',recumbent:'Recumbent',kayak:'Kayak',sail:'Sailboat'};
 const units=m=>m>999?(m*.001).toFixed(1)+' km':Math.max(1,Math.round(m))+' m';
-function rosterCard(id,person,canMeet=false){
+function rosterCard(id,person,canMeet=false,canTeam=false){
   // Insert player-chosen text separately. IDs and palette colors are fixed.
   const actions=id?`<div class="friend-actions">
     <button type="button" data-room="mute-voice" class="voice-peer-mute" aria-pressed="false" aria-label="Mute voice">${icon('Volume2',15)}</button>
+    ${canTeam?`<button type="button" data-room="team-invite" class="voice-team-btn" data-team-state="idle">${icon('UsersRound',14)}<span>Team up</span></button>`:''}
     ${canMeet?`<button type="button" data-room="meet">Meet${icon('Navigation',14)}</button>`:''}
   </div>`:'';
   return `<li data-member="${id}"><span class="friend-disc" style="background:${person.color};color:${person.ink}">${icon('Bird',20)}</span>
@@ -122,6 +123,9 @@ export class Friends{
       const va=e.target.closest('[data-voice-action]');
       if(va?.dataset.voiceAction==='toggle-mic'){this.voice.toggle();return}
       if(va?.dataset.voiceAction==='leave'){this.voice.setMode('off');return}
+      if(va?.dataset.voiceAction==='listen'){this.voice.setMode('listen');return}
+      if(va?.dataset.voiceAction==='toggle-scope'){this.voice.toggleScope();return}
+      if(va?.dataset.voiceAction==='leave-team'){this.voice.leaveTeam();return}
       const b=e.target.closest('[data-room]');
       if(!b)return;
       this.action(b.dataset.room,b)
@@ -277,6 +281,11 @@ export class Friends{
         if(id){this.voice.togglePeerMute(id);this.refresh()}
         break
       }
+      case 'team-invite':{
+        const id=b.closest('li')?.dataset.member;
+        if(id){this.voice.sendTeamInvite(id);this.refresh()}
+        break
+      }
       case 'meet':await this.meet(b.closest('li').dataset.member);break;
       case 'leave':{
         const message=this.room.public?'You’re offline':'You left the room';
@@ -326,7 +335,12 @@ export class Friends{
   refreshVoicePanel(r){
     const slot=this.query('#voice-panel-slot');
     if(!slot)return;
-    const key=[this.voice.mode,!!this.voice.micTrack,this.voice.deafened,r.public,r.voiceSupported,r.peers.size>0,r.fast>0].join(':');
+    const teamKey=[
+      this.voice.teamSupported,this.voice.inTeam,this.voice.voiceScope,
+      [...this.voice.teamMembers.values()].map(m=>m.id+':'+m.name+':'+(this.voice.isPeerSpeaking(m.id)?1:0)).join(','),
+      this.voice.micOpen&&this.voice.speaking?1:0
+    ].join('|');
+    const key=[this.voice.mode,!!this.voice.micTrack,!!this.voice.micUnavailable,this.voice.deafened,this.game?.audio?.enabled!==false,r.public,r.voiceSupported,r.peers.size>0,r.fast>0,teamKey].join(':');
     if(key!==this.voicePanelKey){
       this.voicePanelKey=key;
       slot.innerHTML=voicePanelMarkup(this.voice,r);
@@ -360,10 +374,11 @@ export class Friends{
     const detail=r.public?count+' nearby':r.fast?r.fast+' direct':count?'Via server':'Connected';
     setText(size.querySelector('b'),total);
     setText(size.querySelector('small'),live?detail:r.status==='reconnecting'?'Reconnecting…':'Connecting…');
+    const canTeam=this.voice.teamSupported;
     const peers=[...r.peers.values()].sort((a,b)=>a.seat-b.seat);
-    const signature=[r.id,r.seat,...peers.map(p=>p.id+'-'+p.seat)].join('/');
+    const signature=[r.id,r.seat,canTeam?1:0,...peers.map(p=>p.id+'-'+p.seat)].join('/');
     if(signature!==this.rosterKey){
-      list.innerHTML=(self?rosterCard('',self):'')+peers.map(p=>rosterCard(p.id,p,!r.public)).join('');
+      list.innerHTML=(self?rosterCard('',self):'')+peers.map(p=>rosterCard(p.id,p,!r.public,canTeam)).join('');
       this.rosterKey=signature
     }
     const time=performance.now(),{state}=this.read();
@@ -387,6 +402,23 @@ export class Friends{
             muteBtn.title=label
           }
         }
+        const teamBtn=item.querySelector?.('[data-room="team-invite"]');
+        if(teamBtn?.setAttribute){
+          const isMate=this.voice.isTeammate(p.id);
+          const pending=!isMate&&this.voice.isInvitePending(p.id);
+          const state=isMate?'member':pending?'pending':'idle';
+          if(teamBtn.dataset.teamState!==state){
+            teamBtn.dataset.teamState=state;
+            const span=teamBtn.querySelector?.('span');
+            if(span)span.textContent=isMate?'In team':pending?'Invited…':'Team up'
+          }
+          teamBtn.disabled=!live||isMate||pending;
+          const tLabel=isMate?name+' is in your team':pending?'Team invite sent to '+name:'Invite '+name+' to team';
+          if(teamBtn.getAttribute('aria-label')!==tLabel){
+            teamBtn.setAttribute('aria-label',tLabel);
+            teamBtn.title=tLabel
+          }
+        }
       }
       const meetBtn=p&&!r.public?item.querySelector('[data-room="meet"]'):null;
       if(meetBtn)meetBtn.setAttribute('aria-label','Meet '+name);
@@ -397,7 +429,7 @@ export class Friends{
       const paused=s.paused?' · Paused':'';
       setText(small,p.age>10500?'Waiting for location':s.interior?(this.roomName?.(s.interior)||'Indoors')+paused:
         r.public&&pierMismatch(this.game.world,p.motion.samples.at(-1))?'Different pier layout':
-        (r.cars?.[p.id]?.[4]?'Driving':s.fishing?'Fishing':occupiedChair(this.game.outdoorChairs,s)?'Seated on the Terrace':titles[s.mode])+' · '+units(distance(s,state))+paused);
+        (r.cars?.[p.id]?.[4]?'Driving':s.fishing?'Fishing':(()=>{const c=occupiedChair(this.game.outdoorChairs,s);return c?(c.label||'Seated on the Terrace'):titles[s.mode]})())+' · '+units(distance(s,state))+paused);
       if(meetBtn)meetBtn.disabled=!live||p.age>10500;
     }
     this.query('[data-room="wave"]').disabled=!live||!count;
@@ -429,6 +461,7 @@ export class Friends{
     }
     this.lastStatus=room.status;
     if(this.voice.room!==room)this.voice.attach(room);
+    else this.voice.syncAudioState();
     this.voiceHud?.render();
     this.chat?.sync();
     const live=room.status==='live',now=performance.now();

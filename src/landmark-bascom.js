@@ -10,7 +10,8 @@ import {memorial} from './monuments.js';
 
 // Bascom Hall on the east ridge. The column pairs are carried on three
 // large sandstone arches. The recessed entrances sit below the balcony.
-const X=-317.33,Z=184.48,A=-1.423,ivory=0xfffdf1,sand=0xd9bd96;
+export const PORTICO={x:-317.33,z:184.48,angle:-1.423,columns:[1.72,5.177,6.659]};
+const {x:X,z:Z,angle:A}=PORTICO,ivory=0xfffdf1,sand=0xd9bd96;
 const trim=0xd5c19d,buff=0xf1e0cb,wood=0x635444,iron=0x382f28,slate=0xa1a5a6;
 
 function capitalsIonic(m,x,z){
@@ -169,7 +170,7 @@ function portico(m,w){
     m.panel(0,4.197,.103,10.808,4.669,0xeedec3,19,3)
   }
   for(const s of [-1,1]){
-    for(const u of [1.72,5.177,6.659])capitalsIonic(m,s*u,-.137);
+    for(const u of PORTICO.columns)capitalsIonic(m,s*u,-.137);
     if(!far){
       for(const z of [-3.356,-6.595])capitalsIonic(m,s*6.659,z);
       m.box(s*6.849,6.883,-3.922,.779,.231,8.626,ivory,CUT_STONE)

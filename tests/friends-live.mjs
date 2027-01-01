@@ -39,7 +39,7 @@ async function enter(link,phone){
   });
   await page.routeWebSocket(u=>u.protocol==='ws:'&&u.hostname==='127.0.0.1',()=>{});
   const url=new URL(link);
-  url.searchParams.set('quality','performance');url.searchParams.set('rt','off');
+  url.searchParams.set('quality','performance');url.searchParams.set('rt','off');url.searchParams.set('renderer','webgl2');
   if(indoors){
     url.searchParams.set('mode','walk');
     url.searchParams.set('start',process.env.INSIDE==='college'?'open-book':process.env.INSIDE==='redgym'?'uw-343':'rathskeller');
@@ -163,7 +163,7 @@ try{
   await Promise.all([peers(a,1),peers(b,1)]);
   const joined=new URL(b.url());
   assert.equal(joined.hash,'');
-  assert.deepEqual([...joined.searchParams.keys()],['quality','rt'],'A reload should use the guest’s own scene');
+  assert.deepEqual([...joined.searchParams.keys()],['quality','rt','renderer'],'A reload should use the guest’s own scene');
   assert.equal(await b.evaluate(()=>tour.game.world.summerPiers),summer);
   assert.equal(await b.evaluate(()=>JSON.parse(localStorage.getItem('mendota.v1')).summerPiers),!summer);
   await shot(a,'members');await shot(b,'list');

@@ -1,8 +1,9 @@
+import {pavement,nativeKernels} from './walk-bridge.js';
 import * as T from 'three';
 import {profiling} from '../devtool/perf/enabled.js';
 import {Grid,dist} from './geo.js';
 import {blockRanges,blocksFor,visitCells,detailLevel} from './arrival-blocks.js';
-import {release} from './mesh.js';
+import {release,fixedLocal} from './mesh.js';
 import {buildGround} from './ground.js';
 import {WalkField} from './walk-surface.js';
 import {terrain} from './henry.js';
@@ -11,6 +12,7 @@ import {cityBlock} from './architecture.js';
 import {bindArmoryDepth} from './armory-shadow.js';
 import {updateCanopy} from './near-canopy.js';
 import {stand} from './foliage.js';
+import {refreshForest} from './forest-kernel.js';
 import {LevelFades} from './lod-fade.js';
 import {buildingBand} from './building-morph.js';
 import {bindShadowProxies} from './shadow-proxy.js';
@@ -36,9 +38,10 @@ export class WorldStream{
   constructor(scene,w,light,q=1,queue=null){
     this.queue=queue;
     this.scene=scene;this.w=w;this.light=light;this.quality=q;
-    this.apertures=new Map();
+    this.apertures=new Map();this.blockVersion=0;
     this.active=new Map();this.jobs=[];this.reach=1;
     this.walk=new WalkField();
+    this.paintWalk=pavement();
     this.fades=new TreeFades();
     this.levels=new LevelFades();
     this.forests=new Map();this.dirtyForests=new Set();
@@ -46,7 +49,7 @@ export class WorldStream{
     this.blocks=blocks;this.stands=new Grid(48);
     for(const b of permanent){
       // Across the water even the distant white dome remains visible.
-      const dome=cityBlock([b],w,light,2);
+      const dome=cityBlock([b],w,light,2,nativeKernels('panels'));
       dome.traverse(m=>{
         if(!m.isMesh||!m.material.uniforms?.haze)return;
         const original=m.material;
@@ -56,7 +59,7 @@ export class WorldStream{
         });
         m.material=replacement
       });
-      scene.add(dome)
+      scene.add(fixedLocal(dome))
     }
     for(const t of w.trees)this.stands.insert(t,t[0],t[1]);
     this.lastX=Infinity;this.lastZ=Infinity;
@@ -68,7 +71,7 @@ export class WorldStream{
     this.reach=reach;this.lastX=Infinity;this.queued=false
   }
   schedule(px,pz,camera=null,arriving=false){
-    this.walk.update(this.w,px,pz);
+    this.walk.update(this.w,px,pz,this.paintWalk);
     // The nearest shop using each texture slot can change halfway
     // through a block. Check before a full 15 m geometry refresh.
     if(arriving||this.shopX===undefined||dist(px,pz,this.shopX,this.shopZ)>1.5){
@@ -162,6 +165,7 @@ export class WorldStream{
       this.dirtyForests.add(entry.forest)
     }
     this.apertures.delete(id);
+    if(id[0]==='b')this.blockVersion++;
     this.active.delete(id)
   }
   queueCanopy(x,z,id,items){
@@ -177,13 +181,21 @@ export class WorldStream{
   }
   flushCanopy(){
     for(const forest of this.dirtyForests){
-      if(forest.node)release(forest.node);
-      if(!forest.tiles.size){this.forests.delete(forest.key);continue}
-      const trees=[];
-      for(const tile of forest.tiles.values())trees.push(...tile);
-      const g=forest.node=stand(trees,this.w,this.light,2);
+      if(!forest.tiles.size){
+        if(forest.node)release(forest.node);
+        this.forests.delete(forest.key);continue
+      }
+      let g=refreshForest(forest,this.w,this.light);
+      if(!g){
+        forest.packed=null;
+        const trees=[];
+        for(const tile of forest.tiles.values())trees.push(...tile);
+        g=stand(trees,this.w,this.light,2)
+      }
+      if(forest.node&&forest.node!==g)release(forest.node);
+      forest.node=g;
       g.name='Tree line '+forest.key;
-      this.scene.add(g)
+      this.scene.add(fixedLocal(g))
     }
     this.dirtyForests.clear()
   }
@@ -200,7 +212,7 @@ export class WorldStream{
       if(blend&&kind==='t'&&prev.lod!==lod&&this.fades.pending.size<6){
         if(prev.forest){
           outgoing=stand(items,w,l,2);
-          this.scene.add(outgoing)
+          this.scene.add(fixedLocal(outgoing))
         }else outgoing=prev.node
       }
       // Keep the tree budget independent. At most one extra near
@@ -214,12 +226,13 @@ export class WorldStream{
     else if(kind==='t'&&lod===2)node=stand(items,w,l,2);
     else if('packet' in job)node=drawDistrict(job,job.packet,w,l);
     else if(kind==='b'){
-      const block=cityBlock(items,w,l,lod);
-      node=lod===0?subdivide(block,26):block;
-      compactBlock(node)
+      const block=cityBlock(items,w,l,lod,nativeKernels('panels'));
+      node=lod===0?subdivide(block,26,nativeKernels()):block;
+      compactBlock(node,nativeKernels('panels'))
     }else{
-      const chunks=standGroups(items,lod);
-      node=chunks?groupStands(Array.from(chunks,list=>stand(list,w,l,lod))):stand(items,w,l,lod)
+      const chunks=standGroups(items,lod),sprays=nativeKernels('sprays');
+      node=chunks?groupStands(Array.from(chunks,list=>stand(list,w,l,lod,null,sprays))):
+        stand(items,w,l,lod,null,sprays)
     }
     if(outgoing&&kind==='b')this.apertures.delete(id);
     if(kind==='b'&&lod===0&&node){
@@ -227,10 +240,11 @@ export class WorldStream{
       const panes=(node.isMesh?node:node.children[0])?.userData.apertures;
       if(panes?.length)this.apertures.set(id,panes);
       bindArmoryDepth(node,items,l);
-      bindShadowProxies(node);
+      bindShadowProxies(node,nativeKernels('shadows'));
       if(l.software&&this.eye)placeFacades(node,this.eye)
     }
-    if(node){node.name=id;this.scene.add(node)}
+    if(node){node.name=id;this.scene.add(fixedLocal(node))}
+    if(kind==='b')this.blockVersion++;
     this.active.set(id,{node,lod});
     if(outgoing&&!node)release(outgoing);
     else if(outgoing&&kind!=='t'){
@@ -313,7 +327,7 @@ export class WorldStream{
     const reorient=cam&&(!this.rotation||Math.abs(this.rotation.dot(cam.quaternion))<.99935||
       Math.abs(this.fov-cam.fov)>2.||this.aspect!==cam.aspect||Math.abs(this.cy-cam.position.y)>.6);
     if(sync||near||this.cx===undefined||dist(this.cx,this.cz,x,z)>1.43||reorient){
-      updateCanopy(this.active,x,z,this.quality,cam);
+      updateCanopy(this.active,x,z,this.quality,cam,nativeKernels());
       if(cam){
         if(!this.rotation)this.rotation=new T.Quaternion();
         this.rotation.copy(cam.quaternion);
@@ -336,6 +350,7 @@ export class WorldStream{
     for(const {node} of this.active.values())if(node)release(node);
     for(const {node} of this.forests.values())if(node)release(node);
     this.forests.clear();this.dirtyForests.clear();
+    this.blockVersion++;
     this.apertures.clear();this.active.clear();this.jobs=[];this.lastX=Infinity;
     this.queue?.plan([],this.quality);this.queued=false
   }

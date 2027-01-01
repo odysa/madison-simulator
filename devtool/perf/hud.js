@@ -1,4 +1,4 @@
-import {HISTORY,PASS_DEFS,CPU_DEFS,fmtMs,fmtCount,fmtBytes} from './probe.js';
+import {HISTORY,PASS_DEFS,CPU_DEFS,fmtMs,fmtCount,fmtBytes,buildBackendSwitchUrl} from './probe.js';
 
 // Human-facing Apple Metal Performance HUD–styled overlay backed by PerfProbe.
 // Clean default view (FPS, graph, 4 plain-English budget meters, recent stutters),
@@ -41,14 +41,17 @@ export class PerfHUD{
     el.setAttribute('aria-label','Performance HUD');
     el.innerHTML=`
       <div class="ph-head">
-        <div style="min-width:0">
-          <div class="ph-gpu" data-k="gpu"></div>
-          <div class="ph-meta" data-k="meta"></div>
+        <div class="ph-head-top">
+          <div class="ph-head-id">
+            <button type="button" class="ph-btn ph-backend" data-act="backend"></button>
+            <div class="ph-gpu" data-k="gpu"></div>
+          </div>
+          <div class="ph-head-btns">
+            <button type="button" class="ph-btn" data-act="mode" title="Switch Compact/Full">Mini</button>
+            <button type="button" class="ph-btn" data-act="close" title="Hide (Shift+P)">×</button>
+          </div>
         </div>
-        <div class="ph-head-btns">
-          <button type="button" class="ph-btn" data-act="mode" title="Switch Compact/Full">Mini</button>
-          <button type="button" class="ph-btn" data-act="close" title="Hide (Shift+P)">×</button>
-        </div>
+        <div class="ph-meta" data-k="meta"></div>
       </div>
 
       <div class="ph-hero">
@@ -144,7 +147,7 @@ export class PerfHUD{
             <div class="ph-kv"><span class="ph-k">Loaded map tiles</span><span class="ph-v ph-mono" data-k="stream">--</span></div>
             <div class="ph-kv"><span class="ph-k">Ray-tracing BVH</span><span class="ph-v ph-mono" data-k="bvh">--</span></div>
             <div class="ph-kv"><span class="ph-k">Shaders compiled</span><span class="ph-v ph-mono" data-k="shaders">--</span></div>
-            <div class="ph-kv"><span class="ph-k">WebGL memory</span><span class="ph-v ph-mono" data-k="mem">--</span></div>
+            <div class="ph-kv"><span class="ph-k">GPU memory</span><span class="ph-v ph-mono" data-k="mem">--</span></div>
           </div>
         </div>
       </div>
@@ -181,7 +184,8 @@ export class PerfHUD{
       const btn=e.target.closest('button[data-act]');
       if(!btn)return;
       const act=btn.dataset.act;
-      if(act==='mode')this.setMode(this.mode==='compact'?'full':'compact');
+      if(act==='backend')this.switchBackend();
+      else if(act==='mode')this.setMode(this.mode==='compact'?'full':'compact');
       else if(act==='close')this.setMode('off');
       else if(act==='clear')this.probe.clearSpikes();
       else if(act==='inspect')this.toggleInspect();
@@ -205,6 +209,7 @@ export class PerfHUD{
       stream:q('stream'),bvh:q('bvh'),shaders:q('shaders'),mem:q('mem'),
       status:q('status'),
       graph:el.querySelector('.ph-graph'),
+      backendBtn:el.querySelector('[data-act="backend"]'),
       modeBtn:el.querySelector('[data-act="mode"]'),
       inspectBtn:el.querySelector('[data-act="inspect"]'),
       detailsBtn:el.querySelector('[data-act="details"]'),
@@ -213,7 +218,43 @@ export class PerfHUD{
       passVal:Object.fromEntries(PASS_DEFS.map(p=>[p.id,el.querySelector(`[data-p="${p.id}"]`)])),
       cpuVal:Object.fromEntries(CPU_DEFS.map(p=>[p.id,el.querySelector(`[data-c="${p.id}"]`)])),
     };
-    this.els.gpu.textContent=this.probe.gpuLabel;
+    this.syncBackendUi();
+  }
+
+  syncBackendUi(){
+    if(!this.els)return;
+    const p=this.probe;
+    const isWebGpu=p.backend==='webgpu';
+    const rawLabel=p.gpuLabel||'';
+    const gpuName=rawLabel
+      .replace(/^WebGPU\s*·\s*/i,'')
+      .replace(/^WebGL\s*2?\s*(?:GPU)?\s*·?\s*/i,'')
+      .trim();
+    this.els.gpu.textContent=gpuName&&gpuName.toLowerCase()!=='webgpu'?gpuName:'';
+    const btn=this.els.backendBtn;
+    if(!btn)return;
+    const canSwitch=isWebGpu||(typeof navigator!=='undefined'&&!!navigator.gpu);
+    btn.dataset.backend=p.backend;
+    btn.disabled=!canSwitch;
+    if(isWebGpu){
+      btn.textContent='WebGPU ⇄';
+      btn.title='Switch to WebGL 2 (reloads with ?renderer=webgl2)';
+      btn.setAttribute('aria-label','Backend: WebGPU. Switch to WebGL 2');
+    }else if(canSwitch){
+      btn.textContent='WebGL 2 ⇄';
+      btn.title='Switch to WebGPU (reloads with ?renderer=webgpu)';
+      btn.setAttribute('aria-label','Backend: WebGL 2. Switch to WebGPU');
+    }else{
+      btn.textContent='WebGL 2';
+      btn.title='WebGPU unavailable in this browser';
+      btn.setAttribute('aria-label','Backend: WebGL 2. WebGPU unavailable');
+    }
+  }
+
+  switchBackend(){
+    const current=this.probe.backend;
+    if(current==='webgl2'&&(typeof navigator==='undefined'||!navigator.gpu))return;
+    location.assign(buildBackendSwitchUrl(location.href,current));
   }
 
   onFrame(now){
@@ -295,7 +336,7 @@ export class PerfHUD{
     for(let i=0;i<p.count;i++){
       const rec=p.history[(start+i)%HISTORY];
       const v=p.hasGpuSample?rec.gpuTotal:rec.cpuTotal;
-      if(v==null){started=false;continue}
+      if(v==null)continue;
       const x=(HISTORY-p.count+i)*step;
       const y=yFor(v);
       if(!started){g.moveTo(x,y);started=true}else g.lineTo(x,y);
@@ -308,6 +349,7 @@ export class PerfHUD{
   updateText(now){
     const p=this.probe,rt=p.runtime,els=this.els;
     if(!els)return;
+    this.syncBackendUi();
     const pacing=p.pacingStats();
     const fps=Math.round(pacing.fps);
     els.fps.textContent=pacing.count?(pacing.fps<1?'<1':String(fps)):'--';

@@ -11,6 +11,7 @@ the game's fishing, boat handling and water colour. Not for navigation.
 import base64
 import gzip
 import json
+import zlib
 from pathlib import Path
 
 import numpy as np
@@ -143,8 +144,12 @@ def depth_field():
 if __name__ == '__main__':
     grid, x0, z0 = depth_field()
     delta = np.diff(grid, prepend=np.uint8(0), axis=1)
-    data = dict(left=x0, top=z0, step=STEP, width=grid.shape[1],
-                rows=[base64.b64encode(row).decode() for row in delta])
+    # One raw DEFLATE stream retains runs across neighboring rows. Each
+    # row still starts at zero so the survey values are unchanged.
+    pack = zlib.compressobj(level=9, wbits=-15)
+    encoded = pack.compress(delta.tobytes()) + pack.flush()
+    data = dict(left=x0, top=z0, step=STEP, width=grid.shape[1], height=grid.shape[0],
+                deflate=base64.b64encode(encoded).decode())
     with open(ROOT/'src/mendota-depth.json', 'w') as f:
         json.dump(data, f, separators=(',', ':'))
         f.write('\n')

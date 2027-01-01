@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {TAU,random} from './geo.js';
 import {swim} from './waterfront.js';
+import {hoursGLSL} from './window-hours.js';
 import {berths} from './college-berths.js';
 
 // The same courses, berth positions, colour identifiers and clock as
@@ -179,8 +180,7 @@ void main(){
   q.z=min(q.z,q.w*.999997);
   gl_Position=q;
 }`;
-const fragment=`
-uniform vec3 sundir;
+const fragment=hoursGLSL+`
 uniform float seconds,late;
 varying vec3 pos,axis,hue;
 varying vec2 st;
@@ -195,10 +195,10 @@ void main(){
       float curl=1.-smoothstep(.038,.174,abs(edge-.408+.037*chop));
       float stern=(1.-smoothstep(.05,.322,st.x))*(1.-smoothstep(.037,.381,edge));
       float foam=max(curl*(1.-st.x),stern)*(.267+.152*chop);
-      gl_FragColor=vec4(.926,.934,.871,max(0.,foam));
+      gl_FragColor=vec4(hourTint(vec3(.926,.934,.871)),max(0.,foam));
     }else{
       float alpha=.297*(1.-smoothstep(1.,12.,-pos.y))*(1.+.41*chop);
-      gl_FragColor=vec4(hue,alpha);
+      gl_FragColor=vec4(hourTint(hue),alpha);
     }
   #else
     if(pos.y<-.013)discard;
@@ -208,11 +208,12 @@ void main(){
     float scatter=smoothstep(1.72,4.528,pos.y);
     float incidence=dot(n,sundir);
     float through=mix(max(0.,incidence),abs(incidence),scatter*.562);
+    sun*=hourSun();
     vec3 color=hue*(vec3(.691,.736,.812)+(.116+.681*through)*sun);
     color+=sun*.227*pow(max(0.,dot(reflect(-v,n),sundir)),42.);
     color*=.728+.317*smoothstep(-.06,.52,pos.y);
-    vec3 air=mix(vec3(.834,.91,.992),vec3(.932,.854,.791),late);
-    gl_FragColor=vec4(mix(color,air,min(.391,length(d)*.00078)),1.);
+    vec3 air=hourAir(mix(vec3(.834,.91,.992),vec3(.932,.854,.791),late),vec3(d.x,0.,d.z));
+    gl_FragColor=vec4(mix(hourTint(color),air,min(.391,length(d)*.00078)),1.);
   #endif
 }`;
 export function sailMaterial(uniforms,image=false){

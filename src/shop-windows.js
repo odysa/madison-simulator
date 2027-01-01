@@ -43,8 +43,12 @@ for(const [i,item] of displays.entries()){
 export function markWindows(m,id,start){
   const set=byId.get(id);
   if(!set||m.buildingLod)return;
+  if(m.deferWindows)return m.deferWindows((batch,end)=>tagCounters(batch,end,set,start));
+  tagCounters(m,m.tile.length,set,start)
+}
+function tagCounters(m,end,set,start){
   const {pos,tile,ns}=m;
-  for(let i=start;i<=tile.length-4;i++){
+  for(let i=start;i<=end-4;i++){
     const part=tile[i];
     if(part!==-1&&part!==-14)continue;
     const a=i*3;

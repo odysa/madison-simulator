@@ -2,6 +2,7 @@
 // map and all printed trips. Made by scripts/bus-lines.mjs from the readable
 // sources in scripts/bus/. A line is only unfolded when a bus comes near.
 import {body,place,pull,vehicles} from './bus-chassis.js';
+import {nativeKernels} from './walk-bridge.js';
 export {vehicles};
 export const PAD=50;       // straight metres added at both ends of a line
 export const EDGE=22;      // buses come in and leave this far outside
@@ -37,6 +38,29 @@ export function spline(nodes){
     x[s]=a[0]+f*(b[0]-a[0]);z[s]=a[1]+f*(b[1]-a[1])
   }
   return {x,z,length}
+}
+
+// Only the newly unfolded line is copied. The rest of the service day,
+// including the live timetable and dwell decisions, stays in JS.
+const failed=new WeakSet();
+function unfold(line,nodes,wasm){
+  const {speeds}=line.data;
+  if(failed.has(wasm)||!speeds.length||speeds.length%2)return;
+  try{
+    const pos=wasm.bus_points(nodes.length),limits=wasm.bus_speeds(speeds.length/2);
+    const points=new Float64Array(wasm.memory.buffer,pos,nodes.length*2);
+    for(let i=0;i<nodes.length;i++){
+      points[i*2]=nodes[i][0];points[i*2+1]=nodes[i][1]
+    }
+    new Float64Array(wasm.memory.buffer,limits,speeds.length).set(speeds);
+    const count=wasm.bus_spline(PAD);
+    if(count<2*PAD+5)return;
+    const x=wasm.bus_x(),z=wasm.bus_z();
+    const field=ptr=>new Float32Array(wasm.memory.buffer,ptr,count);
+    line.extend(field(x),field(z),count-2*PAD);
+    const cap=wasm.bus_limits(PAD,Math.round(line.kind.base),MPH,SIDE,SLOW);
+    return {count,x:field(x).slice(),z:field(z).slice(),cap:field(cap).slice()}
+  }catch{failed.add(wasm)}
 }
 
 const KIND=['stop','rapid','busy','terminal'];
@@ -75,18 +99,18 @@ export class Line{
     return out
   }
   /** Unfolds the line: a point and the highest speed for every metre. */
-  open(){
+  open(wasm){
     if(this.x)return this;
-    const {x,z}=spline(this.nodes().l),n=x.length,N=n+2*PAD;
+    if(wasm===undefined)wasm=nativeKernels('bus');
+    const nodes=this.nodes().l;
+    if(wasm){
+      const route=unfold(this,nodes,wasm);
+      if(route)return Object.assign(this,route)
+    }
+    const {x,z}=spline(nodes),n=x.length,N=n+2*PAD;
     const X=new Float32Array(N),Z=new Float32Array(N);
     X.set(x,PAD);Z.set(z,PAD);
-    for(const [end,back,step] of [[0,3,-1],[n-1,n-4,1]]){
-      const u=x[end]-x[back],v=z[end]-z[back],l=Math.hypot(u,v);
-      for(let i=1;i<=PAD;i++){
-        X[PAD+end+i*step]=x[end]+u/l*i;Z[PAD+end+i*step]=z[end]+v/l*i
-      }
-    }
-    this.close(X,Z,n);
+    this.extend(X,Z,n);
     // the street, the curve, and what the bus can still slow down from
     const {speeds}=this.data,most=new Float32Array(N);
     for(let i=0,j=0;i<N;i++){
@@ -106,6 +130,16 @@ export class Line{
     for(let i=N-2;i>=0;i--)
       cap[i]=Math.min(cap[i],Math.sqrt(cap[i+1]**2+2*SLOW));
     this.cap=cap;this.count=N;this.z=Z;this.x=X;return this
+  }
+  extend(X,Z,n){
+    for(const [end,back,step] of [[0,3,-1],[n-1,n-4,1]]){
+      const k=PAD+end,j=PAD+back;
+      const u=X[k]-X[j],v=Z[k]-Z[j],l=Math.hypot(u,v);
+      for(let i=1;i<=PAD;i++){
+        X[k+i*step]=X[k]+u/l*i;Z[k+i*step]=Z[k]+v/l*i
+      }
+    }
+    this.close(X,Z,n)
   }
   /** A loop goes on as it began, not straight ahead into the grass. */
   close(X,Z,n){

@@ -70,7 +70,7 @@ function serve(actor,state,hand,lift,time,t){
   const {mesh,spec}=state,{position:p,quaternion:q}=mesh;
   const {tool,sip,flat,narrow}=spec;
   const sway=actor.u.motion.value.y,seat=actor.seated;
-  const high=seat?Math.max(neck.y-.25,actor.tableHeight+.167):neck.y-.324;
+  const high=seat?(Number.isFinite(actor.tableHeight)?Math.max(neck.y-.25,actor.tableHeight+.167):neck.y-.28):neck.y-.324;
   const wave=.009*Math.sin(time*2.58+actor.style);
   p.set(-.149+neck.x*.34+wave,high+.009*sway,neck.z+(seat?.328:.345)+wave);
   const pitch=sip?spec.tilt*(.51+.49*smooth((t-.29)/.319)):spec.tilt??-.029;

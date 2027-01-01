@@ -5,12 +5,13 @@ import * as T from 'three';
 import {readFileSync} from 'node:fs';
 import {createCollege} from '../src/college-visit.js';
 import {local,pose,angle,floor} from '../src/college-plan.js';
-import {upper} from '../src/college-upper-plan.js';
+import {upper,storey as rise} from '../src/college-upper-plan.js';
+import {stairs,east,line,leaf,stairAt} from '../src/college-stairs-plan.js';
 import {mat} from '../src/college-frame.js';
 import {swim} from '../src/waterfront.js';
 import {campus} from './college-access.mjs';
 import {shots} from './college-bake.mjs';
-import {shots as upstairs} from './college-upper-bake.mjs';
+import {shots as upstairs,steps} from './college-upper-bake.mjs';
 
 const world=campus(),scene=new T.Scene();
 const borrowed=new T.Texture(),slot={value:borrowed};
@@ -84,8 +85,8 @@ function culling(visit,hall,outside){
 
 // The first ride brings three sheets and the second floor's own meshes.
 async function secondFloor(room,root,compact){
-  const [hall,outside,board]=root.children,near=room.elevators[0];
-  assert.equal(root.children.length,3);
+  const [hall,outside,board,doors]=root.children,near=room.elevators[0];
+  assert.equal(root.children.length,4);
   assert.equal(loaded,released+6,'The second floor loads with the first');
   // A dropped or outdated picture leaves everything as it was, twice.
   for(const fault of [()=>{interrupted='2f-sun'},()=>{invalid='2f-light'}]){
@@ -95,7 +96,7 @@ async function secondFloor(room,root,compact){
     interrupted=invalid='';
     assert.equal(error.notice,'Could not load the second floor. Try again.');
     assert.equal(loaded-had,released-gone);
-    assert.equal(root.children.length,3);
+    assert.equal(root.children.length,4);
     assert(!room.visibleAt(near.x,near.z,upper))
   }
   assert.equal(room.prepare(floor),undefined);
@@ -103,19 +104,21 @@ async function secondFloor(room,root,compact){
   await Promise.all(trips);
   assert.equal(loaded,before+3,'Two riders share one download');
   assert.equal(room.prepare(upper),undefined);
-  const storey=root.children[3],windows=outside.getObjectByName('College Library · upper windows');
+  const storey=root.children[4],windows=outside.getObjectByName('College Library · upper windows');
   assert.equal(storey.name,'College Library · second floor');
   assert.equal(storey.position.y,upper);
   root.updateMatrixWorld(true);
 
   // Only the floor one stands on is drawn, with its own friends.
   const lens=new T.PerspectiveCamera(64,1.7,.055,730),ray=new T.Raycaster();
-  let panes=0,pages=0;
+  let panes=0,heavy=0,pages=0;
   const stand=(p,y)=>{
     lens.position.set(p.x,y+1.65,p.z);
     lens.rotation.set(p.pitch*Math.PI/180,-p.yaw*Math.PI/180,0,'YXZ');
     room.tick(2,.02,lens)
   };
+  // Both renderers know this material. A converted sheet would be too dark.
+  for(const o of [board,doors.getObjectByName('Stairs sign')])assert(o.material.isMeshBasicMaterial&&o.material.map.colorSpace===T.NoColorSpace);
   // The board can be read from across room 1193, so it must not pop up.
   stand(pose(-20.5,12.5,171),floor);assert(board.visible);
   for(let i=0;i<2;i++){
@@ -130,7 +133,8 @@ async function secondFloor(room,root,compact){
     const p=pose(x,z,yaw,pitch);
     assert(!room.blocked(p.x,p.z,.224,upper),'Test camera is in furniture at '+id);
     stand(p,upper);
-    pages+=storey.children.filter(o=>o.visible).length;
+    const drawn=storey.children.filter(o=>o.visible);
+    pages+=drawn.length;heavy=Math.max(heavy,drawn.reduce((n,o)=>n+o.geometry.index.count/3,0));
     for(const [u,v] of [[0,0],[.79,.59],[-.77,-.51],[-.83,.37],[.56,-.17],[-.31,.84]]){
       ray.setFromCamera({x:u,y:v},lens);
       let closed=false;
@@ -144,8 +148,10 @@ async function secondFloor(room,root,compact){
       assert(closed,'Open room at '+id)
     }
   }
-  console.log({upstairs:upstairs.length,meanPages:+(pages/upstairs.length).toFixed(2),of:storey.children.length,panes});
-  assert(panes>3&&pages/upstairs.length<11);
+  inStairs(room,hall,storey,outside,doors,lens,ray);
+  console.log({upstairs:upstairs.length,meanPages:+(pages/upstairs.length).toFixed(2),of:storey.children.length,heavy,panes});
+  // Forty pages in three rooms and two stairs, a third of them in sight.
+  assert(panes>3&&pages/upstairs.length<13&&heavy<110000);
   // Its light follows the same clock and the same time of day.
   const solid=storey.children.find(o=>!o.userData.glass&&o.renderOrder===0).material;
   assert.equal(solid.uniforms.late.value,hall.children[0].material.uniforms.late.value);
@@ -154,10 +160,62 @@ async function secondFloor(room,root,compact){
   assert.notEqual(solid.uniforms.illumination.value,hall.children[0].material.uniforms.illumination.value);
   if(compact)assert.equal(solid.uniforms.strips.value,null);
   // Without a camera the whole floor is drawn, and only that floor.
-  room.tick(3,.02);
+  stand(near,upper);room.tick(3,.02);
   assert(!hall.visible&&!board.visible&&storey.visible&&outside.visible&&storey.children.every(o=>o.visible));
   stand(near,floor);room.tick(3,.02);
   assert(hall.visible&&board.visible&&!storey.visible&&hall.children.every(o=>o.visible))
+}
+
+// On the stairs both floors are in reach, each through its own door. No
+// page that a line of sight meets may be missing, and little else is drawn.
+function inStairs(room,hall,storey,outside,doors,lens,ray){
+  const put=(x,y,z,yaw,pitch=0)=>{
+    const p=pose(x,z,yaw,pitch);
+    lens.position.set(p.x,y,p.z);lens.rotation.set(p.pitch*Math.PI/180,-p.yaw*Math.PI/180,0,'YXZ');
+    for(let i=0;i<9;i++)room.tick(2,.1,lens)
+  };
+  const views=steps.map(([id,x,z,yaw,pitch,y])=>[id,x,upper+y+1.65,z,yaw,pitch]);
+  for(const s of stairs){
+    const d=east(s,s.down),u=east(s,s.up);
+    views.push(['hall door',d,floor+1.65,21.3,180,2],['inside',d,floor+1.65,24.9,0,0],['glance',d+1.3*s.dir,floor+1.65,24.6,-20*s.dir,0],
+      ['corridor door',u,upper+1.65,21.2,180,-6],['landing',u,upper+1.65,24.7,0,0],['oblique',u+s.dir,upper+1.65,24.4,-25*s.dir,0],['rail',east(s,1.4),upper+1.65,25.2,180-45*s.dir,-38])
+  }
+  let both=0,most=0;
+  for(const [id,x,y,z,yaw,pitch] of views){
+    put(x,y,z,yaw,pitch);
+    const drawn=[...hall.visible?hall.children:[],...storey.visible?storey.children:[],...doors.visible?doors.children:[]];
+    most=Math.max(most,drawn.filter(o=>o.visible).length);
+    if(hall.visible&&storey.children.some(o=>o.visible&&o.userData.zone==='center'))both++;
+    for(let i=0;i<60;i++){
+      ray.setFromCamera({x:(i%10)/5-.9,y:Math.floor(i/10)/3-.83},lens);
+      let closed=false;
+      for(const hit of ray.intersectObjects([...hall.children,...storey.children,...doors.children],true)){
+        const {coat}=hit.object.geometry.attributes,code=coat?.array[hit.face.a*4+3];
+        // Shut away on the first floor: the plate behind each door.
+        if(hit.object.name==='Plate')continue;
+        if(code===mat.pane){assert(outside.visible,'Missing exterior at '+id);closed=true;break}
+        let o=hit.object,shown=true;
+        while(o&&o!==storey.parent){shown&&=o.visible;o=o.parent}
+        assert(shown,hit.object.name+' culled at '+id+' '+[x,y-upper,z]);
+        if([mat.inner,mat.letter,mat.mesh].includes(code))continue;
+        closed=true;break
+      }
+      assert(closed,'Open stairs at '+id)
+    }
+  }
+  assert(most<34,'Pages drawn on the stairs: '+most);
+  // Its people too: one in the hall before the door, one on the steps, one above.
+  const [s]=stairs,d=pose(east(s,s.down),21.6),u=pose(east(s,s.up),21.6),t=pose(east(s,8.4),28);
+  put(east(s,s.down),floor+1.65,24.9,0);
+  assert(room.visibleAt(d.x,d.z,floor)&&!room.visibleAt(u.x,u.z,upper));
+  put(east(s,s.up),upper+1.65,24.9,0);
+  assert(!room.visibleAt(d.x,d.z,floor)&&room.visibleAt(u.x,u.z,upper));
+  put(east(s,1),floor+1.65,24.9,110);assert(room.visibleAt(t.x,t.z,floor+2));
+  // The doors shut again when nobody is near, and nothing behind is drawn.
+  put(0,floor+1.65,20,0);
+  assert(doors.children.filter(o=>o.name==='Plate').every(o=>o.visible)&&doors.children.every(o=>o.name!=='Leaf'||Math.abs(o.rotation.y)<1e-9));
+  assert(!storey.visible&&hall.visible);
+  console.log({stairs:views.length,most,both})
 }
 
 async function trial(compact){
@@ -168,10 +226,10 @@ async function trial(compact){
   const ms=Math.round(performance.now()-then);
   assert.equal(scene.children.length,1);
   assert.equal(room.exits.length,1);
-  assert.deepEqual(room.staff.map(t=>t.room),['open-book','checkout']);
+  assert.deepEqual(room.staff.map(t=>t.room),['open-book','checkout','media-lab']);
   assert.deepEqual(room.counters.map(t=>t.id),['open-book']);
   assert.equal(room.counters[0].id,'open-book');
-  assert.equal(room.seats.length,357);
+  assert.equal(room.seats.length,526);
   assert.deepEqual(room.elevators.map(t=>t.label),['Elevator to floor 2','Elevator to floor 1']);
   const root=scene.children[0];
   root.updateMatrixWorld(true);
@@ -192,8 +250,10 @@ async function trial(compact){
       bytes+=a.array.byteLength
     }
   });
-  // One more mesh than before: the board beside the elevator.
-  assert(geometry.size<45&&materials.size<=8&&triangles<324000&&bytes<33554432);
+  // The board beside the elevator, the stair doors with one plate and two
+  // leaves each, one sign that all four leaves share, and a number above
+  // either door.
+  assert(geometry.size<52&&materials.size<=11&&triangles<326000&&bytes<33554432);
   assert(outside.getObjectByName('College Library · October foliage'));
   const courtyard=outside.getObjectByName('College Library · court');
   // The gallery overhang ends at the door side of the courtyard.
@@ -263,20 +323,20 @@ async function trial(compact){
   assert(hall.children.every(o=>o.visible)&&outside.visible);
   assert(room.staff.every(t=>room.visibleAt(t.x,t.z)));
   // Unique owned textures include the loaded sheets, shadow map, shore
-  // profile, the elevator board and, for larger displays, the ceiling
-  // reflections. The second floor adds three sheets, its letters and its
+  // profile, the elevator board, the sign on the stair doors, the numbers above
+  // both and, for larger displays, the ceiling reflections. The second floor adds three sheets, its letters and its
   // own reflections.
   const textures=new Set(),collect=()=>root.traverse(o=>{
     if(!o.geometry)return;
     geometry.add(o.geometry);materials.add(o.material);
-    for(const v of Object.values(o.material.uniforms))
+    for(const v of Object.values(o.material.uniforms??{map:{value:o.material.map}}))
       if(v?.value?.isTexture&&v.value!==borrowed)textures.add(v.value)
   });
   collect();
-  assert.equal(textures.size,compact?9:10);
+  assert.equal(textures.size,compact?12:13);
   await secondFloor(room,root,compact);
   collect();
-  assert.equal(textures.size,compact?13:15);
+  assert.equal(textures.size,compact?16:18);
   const owned=[...materials,...geometry,...textures];
   let freed=0;
   for(const obj of owned)obj.addEventListener('dispose',()=>freed++);
@@ -300,12 +360,44 @@ async function hurry(){
   assert.equal(released,loaded)
 }
 
+// Whoever walks up to the stairs finds the door shut until all of the second
+// floor is there. A failed download is tried again while one waits.
+async function byStairs(){
+  const room=await createCollege({scene,world,light,still:()=>false}),root=scene.children[0],doors=root.children[3];
+  const lens=new T.PerspectiveCamera(64,1.7,.055,730),[s]=stairs,settle=()=>new Promise(r=>setTimeout(r,40));
+  const at=v=>{const p=pose(east(s,s.down),v);lens.position.set(p.x,floor+1.65,p.z);return p};
+  const leaves=doors.children.filter(o=>o.name==='Leaf'),turned=()=>leaves.filter(o=>Math.abs(o.rotation.y)>1.4).length;
+  const tick=(n,dt=.1)=>{for(let i=0;i<n;i++)room.tick(1,dt,lens)};
+  const had=loaded,door=pose(east(s,s.down),line);
+  at(12);tick(20);await settle();assert.equal(loaded,had,'Loaded too early');
+  interrupted='2f-sun';
+  const q=at(19.5);tick(4);await settle();tick(5);
+  assert(!turned()&&room.blocked(door.x,door.z,.224,floor),'Open to an empty floor');
+  assert.match(room.areaAt(q.x,at(21.9).z,floor),/Trying again/);
+  interrupted='';at(21);tick(60);await settle();
+  assert.equal(root.children.length,5);assert(!room.blocked(door.x,door.z,.224,floor));
+  tick(3);assert(!turned());tick(9);assert.equal(turned(),2,'Only the door one stands at');
+  assert.equal(room.areaAt(q.x,q.z,floor),'College Library');
+  // It stays open for somebody on the stairs, and shuts behind a visitor.
+  lens.position.y=upper+1.65;at(24);lens.position.y=upper+1.65;tick(20);assert.equal(turned(),2);
+  at(10);tick(20);assert.equal(turned(),0);
+  room.dispose();
+  assert.equal(released,loaded);
+  // With Reduce motion the door is open at once.
+  const calm=await createCollege({scene,world,light,still:()=>true}),wings=scene.children[0].children[3].children.filter(o=>o.name==='Leaf');
+  await calm.prepare(floor+1,{...pose(east(s,8.4),28)});
+  at(21);calm.tick(1,.016,lens);
+  assert.equal(wings.filter(o=>Math.abs(o.rotation.y)>1.4).length,2);
+  calm.dispose();assert.equal(scene.children.length,0)
+}
+
 try{
   await trial(false);
   // The same six sheets may be supplied via the portable bundle.
   globalThis.MENDOTA_FILES={[primary]:key};
   await trial(true);
   await hurry();
+  await byStairs();
   interrupted='probes';
   await assert.rejects(createCollege({scene,world,light}),/Interrupted transfer/);
   interrupted='';

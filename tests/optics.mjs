@@ -189,7 +189,8 @@ try{
   await field.route('**',route=>{
     const {pathname}=new URL(route.request().url());
     return route.fulfill(pathname==='/'?{contentType:'text/html',
-      body:'<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>'}:
+      body:`<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js",
+        "three/addons/libs/fflate.module.js":"/node_modules/three/examples/jsm/libs/fflate.module.js"}}</script>`}:
       {path:fileURLToPath(new URL('.'+pathname,root))})
   });
   await field.goto('http://localhost/');

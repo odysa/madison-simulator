@@ -1,5 +1,6 @@
 import {underHighland} from './highland-link.js';
 import {ecbId,ecbGrade} from './ecb-site.js';
+import {warfId,warfGround} from './warf-site.js';
 import {loftsId,loftsGround} from './art-lofts-site.js';
 import {gradeLandings} from './academic-landings.js';
 import {weeksId,weeksGround} from './weeks-site.js';
@@ -8,6 +9,7 @@ import {vetNorth,hospitalCourt} from './veterinary-site.js';
 import {educationId,educationGround} from './education-site.js';
 import {chemistryId,chemistryCourt} from './chemistry-site.js';
 import {rennebohmGround} from './rennebohm-site.js';
+import {hslcGround} from './hslc-site.js';
 import {breeseWalk} from './breese-site.js';
 import {labEdge,underLab} from './district-arcade.js';
 import {childrensId,childrensApproach} from './childrens-site.js';
@@ -127,7 +129,25 @@ export function gradeDistrict(w){
   medicalGround(w,apron,grade);
   if(ox<=-1120&&oz<=414&&ex>=-1057&&ez>=524&&w.buildings.some(b=>b[0]===ecbId&&b[6][0].length===40))
     ecbGrade(w,grade,apron);
+  if(ox<=-2142&&oz<=48&&ex>=-2072&&ez>=105){
+    const warf=w.buildings.find(b=>b[0]===warfId);
+    if(warf?.[6][0].length===36)warfGround(w,warf,apron,grade)
+  }
   if(ox< -1281&&oz< -164)houseWalks(w,apron);
+  if(ox<=-1005&&oz<=-135&&w.buildings.some(b=>b[0]===173710621)){
+    // Tripp Circle gatehouse forecourts, courtyard house walks and Carson Gulley north patio.
+    apron([-923.8,-89.8,-919.4,-90.8,-919.4,-82.8,-910.6,-82.9,-907.8,-82.9,
+      -907.8,-79.6,-919.6,-78.2,-924.8,-80.8]);
+    apron([-979.4,-64.4,-971.0,-64.4,-969.2,-59.0,-979.8,-59.0]);
+    apron([-935.8,-34.4,-909.2,-32.8,-909.2,-38.2,-929.4,-39.6,-935.8,-38.8]);
+    // Adams & Tripp courtyard house door landings and perimeter paths.
+    apron([-991.0,-107.2,-988.2,-107.2,-988.2,-93.5,-991.0,-93.5]);
+    apron([-972.3,-107.2,-969.4,-107.2,-969.4,-93.5,-972.3,-93.5]);
+    apron([-982.5,-88.2,-977.5,-88.2,-977.5,-85.3,-982.5,-85.3]);
+    apron([-955.2,-78.2,-951.8,-78.2,-951.8,-75.0,-955.2,-75.0]);
+    apron([-909.0,-112.0,-906.2,-112.0,-906.2,-97.5,-909.0,-97.5]);
+    apron([-897.5,-118.4,-891.5,-118.4,-891.5,-115.2,-897.5,-115.2])
+  }
   if(w.buildings.some(b=>b[0]===39015616)){
     apron([-755.63,274.73,-749.74,274.77,-749.83,278.55,-755.76,278.49]);
     apron([-705.36,282.29,-692.61,282.29,-692.67,289.86,-705.41,289.87])
@@ -155,6 +175,7 @@ export function gradeDistrict(w){
     apron([-159.853,-3.481,-155.173,-3.271,-155.399,.406,-159.818,.299])
   }
   if(ox<=-2343&&oz<=-199&&ex>=-2218&&ez>=-111)rennebohmGround(w,apron);
+  if(ox<=-2564&&oz<=-102&&ex>=-2396&&ez>=-20)hslcGround(w,apron);
   if(ox<=-1740&&oz<=60){
     const vet=w.buildings.find(b=>b[0]===vetNorth);
     if(vet?.[6][0].length===50)hospitalCourt(w,vet,apron,grade)

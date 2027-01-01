@@ -1,7 +1,8 @@
 import * as T from 'three';
+import {hoursGLSL} from './window-hours.js';
 import {lakeSky} from './rathskeller-horizon.js';
 import {sailMaterial} from './college-sails.js';
-import {grounds} from './college-grounds.js';
+import {grounds,posts} from './college-grounds.js';
 import {racks} from './college-courtyard.js';
 import {pose,floor} from './college-plan.js';
 
@@ -46,6 +47,13 @@ function shade(trees,compact){
   for(const x of [-10.371,-4.776,4.764,11.891]){
     const v=pose(x,36.581);cast(v.x,v.z,1.596,1.49,.61)
   }
+  // The pool of light under each street lamp after dark.
+  for(let i=0;i<w*h;i++){
+    const x=(i%w+.5)/p-218,z=(Math.floor(i/w)+.5)/p-56;
+    let light=0;
+    for(const [a,b] of posts)light+=1/(1+((x-a)**2+(z-b)**2)/11)**1.5;
+    data[i*4+3]=255*Math.min(1,light)
+  }
   const map=new T.DataTexture(data,w,h);
   map.name='College Library · facing landscape';
   map.minFilter=map.magFilter=T.LinearFilter;
@@ -66,8 +74,8 @@ void main(){
   gl_Position=clip;
 }`;
 
-const sharedView=`
-uniform vec3 sundir,roomOrigin;
+const sharedView=hoursGLSL+`
+uniform vec3 roomOrigin;
 uniform vec2 basis;
 uniform float late;
 varying vec3 pos,hue;
@@ -88,8 +96,8 @@ bool within(vec3 p){
   float limit=p.z<40.52||p.z>51.87&&p.z<59.26?-46.72:-42.42;
   return p.x>limit;
 }
-vec3 airLight(vec3 color,float dist){
-  vec3 haze=mix(vec3(.76,.841,.935),vec3(.894,.791,.668),late);
+vec3 airLight(vec3 color,float dist,vec3 ray){
+  vec3 haze=hourAir(mix(vec3(.76,.841,.935),vec3(.894,.791,.668),late),vec3(ray.x,0.,ray.z));
   return mix(color,haze,min(.561,max(0.,dist-16.)*.00178));
 }
 `;
@@ -119,12 +127,15 @@ vec3 paving(vec2 at,vec3 dust,float size){
   float joint=1.-smoothstep(.001,.015,d);
   return (1.+.486*dust-.249*joint)*vec3(.757,.734,.676);
 }
+// The share of a surface that shines by itself after dark.
+float lit=0.;
 vec3 pane(vec3 n,vec3 view,vec2 count){
   vec2 joint=abs(fract(count)-.5);
   float frame=smoothstep(.442,.489,max(joint.x,joint.y));
   float y=reflect(-view,n).y;
   vec3 blue=mix(vec3(.199,.226,.238),vec3(.49,.574,.642),sat(y+.214));
-  return mix(blue,vec3(.204,.194,.166),frame);
+  lit=(1.-frame)*climate.y;
+  return mix(hourPane(blue,floor(count)+floor(pos.xz*.021),fract(count.y)),vec3(.204,.194,.166),frame);
 }
 vec3 landscape(vec3 p,vec3 grit){
   // Mapped centre lines and widths along the two visible street fronts.
@@ -228,6 +239,9 @@ void main(){
     else rgb*=1.+grain*.433;
   }else if(k==205||k==18||k==19||k==-1||k<=-13&&k>=-15){
     rgb=pane(n,v,st);
+  }else if(k==218){
+    // A street lamp, dark by day.
+    lit=climate.y;rgb=mix(rgb,vec3(1.,.9,.7),lit);
   }else if(k==212){
     gl_FragColor=vec4(vec3(.994,.969,.901),1.);
     return;
@@ -253,8 +267,8 @@ void main(){
     float bark=pigment(st*vec2(.71,.61),vec2(1,0)).r;
     rgb*=1.+bark*1.47;
   }
-  vec3 shadow=texture2D(planeShade,clamp((pos.xz+vec2(218.,56.))/vec2(216.,184.),0.,1.)).rgb;
-  float exposed=mix(shadow.r,shadow.g,late);
+  vec4 shadow=texture2D(planeShade,clamp((pos.xz+vec2(218.,56.))/vec2(216.,184.),0.,1.));
+  float exposed=(sundir.x>0.?shadow.r:shadow.g)*hourSun();
   float ambient=1.-.53*(1.-shadow.b);
   if(pos.z> -42.&&pos.y<24.54){
     float hall=facing(pos,vec2(-151.6,6.),vec2(-62.3,39.12),26.12);
@@ -284,12 +298,15 @@ void main(){
   vec3 sky=mix(vec3(.674,.711,.777),vec3(.627,.628,.63),late);
   vec3 solar=mix(vec3(.836,.73,.57),vec3(1.038,.685,.409),late);
   float lambert=sat(dot(n,sundir));
+  vec3 own=rgb;
+  float lamps=shadow.a*(1.-smoothstep(2.5,8.5,pos.y-3.))*(.62+.38*abs(n.y));
   rgb*=sky*(.886+.111*n.y)*ambient+.857*solar*exposed*lambert;
   rgb+=vec3(.034,.043,.057)*ambient;
   rgb+=solar*exposed*.142*pow(max(0.,dot(reflect(-v,n),sundir)),52.);
   rgb*=1.132;
   rgb=min(rgb,vec3(.821))+.179*(1.-exp(min(vec3(0.),(.821-rgb)/.179)));
-  gl_FragColor=vec4(airLight(rgb,distance(pos,cameraPosition)),1.);
+  rgb=mix(hourSurface(rgb,own,lamps),own,lit);
+  gl_FragColor=vec4(airLight(rgb,distance(pos,cameraPosition),-v),1.);
 }
 `;
 
@@ -327,12 +344,31 @@ void main(){
 }`;
 
 const foliage=`
-uniform sampler2D crowns;
+uniform sampler2D crowns,planeShade;
 varying vec4 frame;
 varying vec3 lean;
+vec2 twig;
 vec4 leaf(vec2 cell,float x){
-  vec2 uv=clamp(st+vec2(x,0.),vec2(.009,.005),vec2(.991,.995));
-  return texture2D(crowns,(cell+uv)*vec2(.0625,.125),-.47);
+  vec2 uv=clamp(twig+vec2(x,0.),vec2(.009,.005),vec2(.991,.995)),k=vec2(.0625,.125);
+  return textureGrad(crowns,(cell+uv)*k,dFdx(st)*k*.72,dFdy(st)*k*.72);
+}
+// The street trees stand a few steps from the desks, closer than their
+// pictures were made for. Lay pointed leaves over the picture there. Each
+// takes the color at its middle. Returns the way to it and its shade.
+vec3 single(vec2 p){
+  vec2 k=vec2(168.,204.),q=p*k,c=floor(q);
+  vec3 best=vec3(0.,0.,.7);
+  float top=0.;
+  for(int j=-1;j<2;j++)for(int i=-1;i<2;i++){
+    vec2 id=c+vec2(i,j);
+    float a=hourHash(id),b=hourHash(id+31.7),h=fract(a*7.3+b*3.1);
+    vec2 d=q-id-.1-.8*vec2(a,b);
+    float t=a*19.+b*7.;
+    vec2 e=vec2(d.x*cos(t)+d.y*sin(t),d.y*cos(t)-d.x*sin(t));
+    float side=abs(e.y)/max(.001,.46*(1.-e.x*e.x));
+    if(abs(e.x)<1.&&side<1.&&h>top){top=h;best=vec3(-d/k,.86+.3*b+.07*sign(e.y)-.1*side);}
+  }
+  return best;
 }
 void main(){
   if(within(localEye(pos))||frame.w>.1&&st.y<.216)discard;
@@ -342,14 +378,25 @@ void main(){
   float extent=1.-abs(st.x*2.-1.);
   vec2 bend=clamp(lean.xy,-.056,.056)*smoothstep(.011,lean.z,st.y)*(1.-.433*cover);
   vec2 offset=bend*smoothstep(.022,.351,extent)+.048*cover*extent*vec2(frame.z,frame.z-1.);
+  float close=cover*(1.-smoothstep(.16,.5,fwidth(st.y)*226.));
+  float shade=1.;
+  twig=st;
+  if(close>.01){
+    // The trunk and the branches stay as they are. They have little color.
+    vec4 bark=leaf(cell,offset.x);
+    close*=smoothstep(.13,.23,max(bark.r,max(bark.g,bark.b))-min(bark.r,min(bark.g,bark.b))+max(0.,.15-bark.a)*2.);
+    vec3 s=single(st);twig+=s.xy*close;shade=mix(1.,s.z,close);
+  }
   vec4 a=leaf(cell,offset.x),b=leaf(next,offset.y);
   float region=.123*sin(dot(st,vec2(31.,14.)))*sin(st.y*27.);
   float f=smoothstep(.179,.821,frame.z+region*cover);
   vec4 texel=mix(a,b,f);
   if(texel.a<.327||extent<.019)discard;
   vec3 rgb=texel.rgb/texel.a;
-  rgb*=hue*(.901+.237*smoothstep(.055,.812,st.y));
-  gl_FragColor=vec4(airLight(rgb*1.086+vec3(.024,.027,.034),distance(pos,cameraPosition)),1.);
+  rgb*=shade*hue*(.901+.237*smoothstep(.055,.812,st.y));
+  float lamps=texture2D(planeShade,clamp((pos.xz+vec2(218.,56.))/vec2(216.,184.),0.,1.)).a*(1.-smoothstep(3.,10.,pos.y-3.));
+  rgb=hourSurface(rgb*1.086+vec3(.024,.027,.034),rgb,lamps);
+  gl_FragColor=vec4(airLight(rgb,distance(pos,cameraPosition),pos-cameraPosition),1.);
 }`;
 
 function layer(parent,name,b,material,order=0){
@@ -405,8 +452,7 @@ export async function outlook(group,world,light,u,compact,owned){
   owned.push(shadeMap);
   const uniforms={
     ...u,planeShade:{value:shadeMap},crowns,modelInfo,
-    panorama:light?.u?.skyDome,palette:light?.u?.palette,
-    sundir:light?.u?.sun||{value:new T.Vector3(...(u.late.value?evening:morning))}
+    panorama:light?.u?.skyDome,palette:light?.u?.palette
   };
   const program=(name,vertexShader,fragmentShader,extra)=>new T.ShaderMaterial({
     name,uniforms,vertexShader,fragmentShader,side:T.DoubleSide,

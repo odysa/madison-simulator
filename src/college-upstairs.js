@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {origin,angle,floor,pose} from './college-plan.js';
 import {upper} from './college-upper-plan.js';
-import {mat} from './college-frame.js';
+import {look} from './college-upper-sight.js';
 import {collegeMaterials} from './college-material.js';
 import {contacts} from './college-contact.js';
 import {sealGround} from './college-seams.js';
@@ -20,26 +20,32 @@ function lettering(draw,name){
   return sheet
 }
 
+// A plain picture on a board. Both renderers know this material, and both
+// read the sheet from the top down.
+function picture(w,h,draw,name,owned){
+  const map=lettering(draw,name),geometry=new T.PlaneGeometry(w,h),{uv}=geometry.attributes;
+  for(let i=0;i<4;i++)uv.setY(i,1-uv.getY(i));
+  // Rooms are drawn in display colors, so the sheet is not converted.
+  map.colorSpace=T.NoColorSpace;owned.push(map);
+  return {geometry,material:new T.MeshBasicMaterial({name:'College Library · '+name,map,color:0xf5f5f5,toneMapped:false})}
+}
 // Tells visitors on the first floor what is upstairs. It hangs beside the
 // elevator doors.
 export function directory(owned){
-  const [w,h]=signSize('up'),map=lettering(drawBoard,'up'),geometry=new T.PlaneGeometry(w,h);
-  const board=new T.Mesh(geometry,new T.ShaderMaterial({
-    name:'College Library · directory',uniforms:{map:{value:map}},toneMapped:false,
-    vertexShader:`varying vec2 st;void main(){st=vec2(uv.x,1.-uv.y);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`uniform sampler2D map;varying vec2 st;void main(){gl_FragColor=vec4(texture2D(map,st).rgb*.93,1.);}`
-  }));
-  owned.push(map);
+  const {geometry,material}=picture(...signSize('up'),drawBoard,'directory',owned),board=new T.Mesh(geometry,material);
   const at=pose(-18.95,20.56-.112);
   board.name='College Library · directory';
   board.position.set(at.x,floor+1.62,at.z);board.rotation.y=Math.PI-angle;
   return board
 }
+// The sign on the doors to the stairs, one picture for both.
+export const stairSign=owned=>picture(...signSize('stairDoor'),drawBoard,'stairDoor',owned);
+export const stairNumber=(letter,owned)=>picture(...signSize('1200'+letter),drawBoard,'1200'+letter,owned);
 
 // The second floor has three light sheets of its own. All other surfaces
 // come from the first floor, which is already here.
 const names=['light','sun','probes'];
-export async function furnish({root,outdoors,model,maps,load,piece,compact,afternoon,light,owned,open}){
+export async function furnish({root,outdoors,model,maps,load,piece,compact,afternoon,light,owned,open,staff}){
   const loads=await Promise.allSettled(names.map(name=>load('2f-'+name)));
   const fresh=loads.flatMap(r=>r.value??[]),own={};
   try{
@@ -47,7 +53,7 @@ export async function furnish({root,outdoors,model,maps,load,piece,compact,after
     if(failed)throw failed.reason;
     if(!open())throw Error('The library was closed during the ride.');
     for(const [i,name] of names.entries()){
-      const tex=own[name]=fresh[i],[w,h]=name==='probes'?[1536,512]:model.size;
+      const tex=own[name]=fresh[i],[w,h]=name==='probes'?[1536,1024]:model.size;
       if(tex.image.width!==w||tex.image.height!==h)
         throw Error('The second floor '+name+' sheet has changed. Refresh to reload the library.');
       if(name!=='probes'){
@@ -60,11 +66,11 @@ export async function furnish({root,outdoors,model,maps,load,piece,compact,after
     throw error
   }
   own.letters=lettering(drawSigns);
-  const materials=collegeMaterials(model,{...maps,...own},compact,afternoon);
+  const materials=collegeMaterials(model,{...maps,...own},compact,afternoon,light);
   owned.push(...fresh,own.letters);
   if(materials.strips)owned.push(materials.strips);
   sealGround(model.pages);
-  contacts(materials.solid,light?.visitors,model.seats,[],model.cups,upper);
+  contacts(materials.solid,light?.visitors,model.seats,staff.filter(p=>p.y>=upper),model.cups,upper);
   const storey=new T.Group();
   storey.name='College Library · second floor';
   storey.position.set(origin.x,upper,origin.z);storey.rotation.y=-angle;
@@ -76,35 +82,5 @@ export async function furnish({root,outdoors,model,maps,load,piece,compact,after
   surrounds.name='College Library · upper windows';
   surrounds.frustumCulled=false;surrounds.visible=false;
   outdoors.add(surrounds);
-  return {root:storey,surrounds,u:materials.uniforms,cull:look(storey)}
-}
-
-// One open room and its lobby, so a view test of each page is enough.
-function look(storey){
-  const pages=[],windows=[],v=new T.Vector3();
-  for(const mesh of storey.children){
-    pages.push([mesh,mesh.geometry.boundingBox.clone().expandByScalar(.162)]);
-    if(!mesh.userData.glass)continue;
-    const {coat,position}=mesh.geometry.attributes;
-    for(let i=0;i<position.count;i+=4){
-      if(coat.array[i*4+3]!==mat.pane)continue;
-      const box=new T.Box3();
-      for(let j=i;j<i+4;j++)box.expandByPoint(v.fromBufferAttribute(position,j));
-      windows.push(box.expandByScalar(.224))
-    }
-  }
-  const frame=new T.Frustum(),clip=new T.Matrix4();
-  return (camera,outside)=>{
-    if(!camera?.isPerspectiveCamera){
-      outside.visible=true;
-      for(const [mesh] of pages)mesh.visible=true;
-      return
-    }
-    storey.updateWorldMatrix(true,false);camera.updateWorldMatrix(true,false);
-    clip.copy(camera.projectionMatrix);clip.elements[0]*=.954;clip.elements[5]*=.954;
-    clip.multiply(camera.matrixWorldInverse).multiply(storey.matrixWorld);
-    frame.setFromProjectionMatrix(clip,camera.coordinateSystem,camera.reversedDepth);
-    for(const [mesh,box] of pages)mesh.visible=frame.intersectsBox(box);
-    outside.visible=windows.some(box=>frame.intersectsBox(box))
-  }
+  return {root:storey,surrounds,u:materials.uniforms,sight:look(storey)}
 }

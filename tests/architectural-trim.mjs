@@ -6,8 +6,8 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import {Batch} from '../src/mesh.js';
 import {leafDoor} from '../src/landmark-kit.js';
-import {BRONZE,GLASS,ENAMEL} from '../src/landmark-surfaces.js';
-import {decks,parking} from '../src/district-parking.js';
+import {BRONZE,GLASS,ENAMEL,PARKING_BAY} from '../src/landmark-surfaces.js';
+import {decks,deckStyles,parking} from '../src/district-parking.js';
 
 const mat=new T.MeshBasicMaterial({side:T.DoubleSide}),ray=new T.Raycaster();
 function trace(m,fn){
@@ -51,6 +51,7 @@ const ring=[-8,-12,8,-12,8,0,-8,0];
 let openings=0;
 for(const [id,[lot,h,n]] of Object.entries(decks)){
   if(lot===63)continue;
+  const style=deckStyles[lot];
   for(const lod of [0,1,2]){
     const m=new Batch();
     parking(m,[+id,'','',0,0,0,[ring]],{altitude:()=>0},lod);
@@ -60,10 +61,10 @@ for(const [id,[lot,h,n]] of Object.entries(decks)){
         const level=h/n*j;
         for(const angle of [-.078,0,.078]){
           const x=3.2;
-          sample(hit(x,level+.564,angle),0,10);
-          sample(hit(x,level+1.42,angle),-d,0);
-          sample(hit(x,level+h/n-.62,angle),-d,0);
-          sample(hit(x,level+h/n+.31,angle),0,10);
+          sample(hit(x,level+.564,angle),0,j?style.spandrelTile:style.baseTile);
+          sample(hit(x,level+1.42,angle),-d,PARKING_BAY);
+          sample(hit(x,level+h/n-.62,angle),-d,PARKING_BAY);
+          sample(hit(x,level+h/n+.31,angle),0,style.spandrelTile);
           openings++
         }
       }

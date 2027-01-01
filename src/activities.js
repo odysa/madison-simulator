@@ -4,6 +4,7 @@ export const activities=[
   ['Games',[
     {id:'bowling',name:'Bowling',hint:'The Sett · 1–2 local players',start:'union',game:'bowling'},
     {id:'bags',name:'Cornhole',hint:'Alumni Park · vs. computer or friend',start:'alumni-park',game:'bags'},
+    {id:'badminton',name:'Badminton',hint:'The Nick · vs. computer or friend',start:'nick',game:'badminton'},
     {id:'fieldgoal',name:'Field goals',hint:'Camp Randall · Five kicks',start:'stadium',game:'fieldgoal'},
     {id:'flock',name:'Find the flock',hint:'7 flamingos · Start at Bascom Hill',start:'bascom',hunt:true},
     {id:'angler',name:'Mendota Fishing Trip',hint:'Three stops · Pier & kayak',start:'mendota',cast:true,trip:'mendota'},

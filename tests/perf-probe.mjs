@@ -5,7 +5,7 @@ import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import * as T from 'three';
-import {HISTORY,PerfProbe} from '../devtool/perf/probe.js';
+import {HISTORY,PerfProbe,buildBackendSwitchUrl} from '../devtool/perf/probe.js';
 import {perfDevtoolPlugin} from '../devtool/perf/vite-plugin.mjs';
 
 function fixture(timer=false){
@@ -115,4 +115,53 @@ try{
   assert.equal(post('/?perflog=1'),204);
   assert.equal(JSON.parse(readFileSync(join(root,'devtool/perf/logs',file))).file,file);
 }finally{rmSync(root,{recursive:true,force:true})}
-console.log('Perf probe lifecycle, pacing, partial uploads, GPU samples and local log opt-in passed.');
+
+// Backend switcher URL helper preserves query params & hash and toggles renderer with perf=1.
+assert.equal(
+  buildBackendSwitchUrl('http://localhost:4173/?perf=1','webgpu'),
+  'http://localhost:4173/?perf=1&renderer=webgl2'
+);
+assert.equal(
+  buildBackendSwitchUrl('http://localhost:4173/?start=terrace&mode=walk&renderer=webgl2&stats=1#room=ABCD','webgl2'),
+  'http://localhost:4173/?start=terrace&mode=walk&renderer=webgpu&stats=1&perf=1#room=ABCD'
+);
+assert.equal(
+  buildBackendSwitchUrl('http://localhost:4173/?renderer=webgpu&renderer=webgl2&inside=union','webgpu'),
+  'http://localhost:4173/?renderer=webgl2&inside=union&perf=1'
+);
+
+// WebGPU PerfProbe lifecycle: activates native timer on syncActive, reports gpu.supported, deactivates on close.
+const timerCalls=[];
+const nativeTimer={
+  latest:null,
+  setActive(on,interval){timerCalls.push([on,interval])},
+};
+const wgProbe=new PerfProbe({
+  native:{adapter:{vendor:'apple',description:'Apple M3'},timer:nativeTimer},
+  renderer:{info:{programs:[],render:{calls:6,triangles:1200},memory:{geometries:2,textures:1}}},
+  state:{x:0,z:0,yaw:0,mode:'walk'},
+  canvas:{width:1280,height:720},
+  settings:{quality:'high',rays:'off'},
+  scale:1,q:2,software:false,compact:false,
+},{quietConsole:true});
+assert.equal(wgProbe.backend,'webgpu');
+assert.equal(wgProbe.gpu.supported,true);
+assert.equal(wgProbe.active,false);
+assert.deepEqual(timerCalls,[]);
+wgProbe.setHudVisible(true);
+assert.equal(wgProbe.active,true);
+assert.deepEqual(timerCalls,[[true,8]]);
+// Frame/pass hooks must not throw when !gl and gpu.supported === true.
+wgProbe.beginFrame(100,16.67);
+wgProbe.beginPass('main');
+wgProbe.endPass('main');
+nativeTimer.latest={passes:{scene:5.2},total:6.8,cpu:1.1,readback:0.5};
+wgProbe.endFrame(104);
+assert.equal(wgProbe.hasGpuSample,true);
+assert.equal(wgProbe.snapshot().environment.gpuTimerSupported,true);
+assert.equal(wgProbe.snapshot().environment.backend,'webgpu');
+wgProbe.setHudVisible(false);
+assert.equal(wgProbe.active,false);
+assert.deepEqual(timerCalls,[[true,8],[false,undefined]]);
+assert.equal(wgProbe.snapshot().environment.gpuTimerSupported,true);
+console.log('Perf probe lifecycle, pacing, partial uploads, GPU samples, WebGPU gating and local log opt-in passed.');

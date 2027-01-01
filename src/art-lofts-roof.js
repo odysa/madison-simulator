@@ -36,12 +36,8 @@ export function roof(m,p,slate){
       }
       (v<u?a:b).push(x,z)
     }
-    const first=m.pos.length,slope=(h-ridges[k-1][1])/(u-ridges[k-1][0]),q=Math.hypot(1,slope);
-    m.flat([a],h,slate,10,4.22);
-    for(let j=first;j<m.pos.length;j+=3){
-      m.pos[j+1]+=slope*(along(m.pos[j],m.pos[j+2])-u);
-      m.ns[j]=-c*slope/q;m.ns[j+1]=1/q;m.ns[j+2]=-s*slope/q
-    }
+    const slope=(h-ridges[k-1][1])/(u-ridges[k-1][0]),q=Math.hypot(1,slope);
+    m.flat([a],(x,z)=>h+slope*(along(x,z)-u),slate,10,4.22,[-c*slope/q,1/q,-s*slope/q]);
     prev=b
   }
 }

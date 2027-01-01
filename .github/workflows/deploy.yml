@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 
@@ -36,10 +37,24 @@ jobs:
           VITE_PUBLIC_POSTHOG_PROJECT_TOKEN: ${{ vars.VITE_PUBLIC_POSTHOG_PROJECT_TOKEN }}
           VITE_PUBLIC_POSTHOG_HOST: ${{ vars.VITE_PUBLIC_POSTHOG_HOST }}
           VITE_WORLD_URL: ${{ vars.VITE_WORLD_URL }}
-        run: npm run build
+        run: npm run build:pages
+
+      - name: Archive only this release's hashed assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: pages-assets
+          path: dist-pages/assets
+          if-no-files-found: error
+          retention-days: 30
+          overwrite: true
+
+      - name: Keep chunks for tabs from the previous two successful releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/pages-history.mjs
 
       - name: Include the standalone video page
-        run: cp -R docs/watch dist/watch
+        run: cp -R docs/watch dist-pages/watch
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
@@ -47,7 +62,7 @@ jobs:
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: dist-pages
 
   deploy:
     name: Deploy to GitHub Pages

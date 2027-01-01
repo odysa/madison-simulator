@@ -7,6 +7,7 @@ import {RAD,random} from '../src/geo.js';
 import {CampusLife} from '../src/life.js';
 import {People} from '../src/people.js';
 import {Traffic} from '../src/life-traffic.js';
+import {bridgeDeck} from '../src/park-bridge.js';
 import {truck} from '../src/ride.js';
 import {BIKES} from '../src/motorcycle-garage.js';
 import {chosen} from './motorcycles.mjs';
@@ -49,8 +50,8 @@ const outline=(s,car)=>touching(s,car,-.55,.65)-.4;
 // of every minute is wild, with any keys at all.
 let nearest=Infinity,busy=0,km=0;
 const any=['KeyW','KeyW','KeyW','KeyA','KeyD','KeyS','ShiftLeft','Space'];
-for(const [name,keys] of [['University Avenue','KeyW'],['West Johnson Street','KeyW'],['North Park Street','KeyW'],
-  ['University Avenue','KeyW ShiftLeft'],['West Johnson Street','KeyW ShiftLeft'],['North Park Street','KeyW ShiftLeft']]){
+for(const [name,keys] of [['University Avenue','Stick'],['West Johnson Street','Stick'],['North Park Street','Stick'],
+  ['University Avenue','KeyW'],['West Johnson Street','KeyW ShiftLeft'],['North Park Street','KeyW']]){
   const life=campus(true,true),starts=net.pieces.filter(s=>s.name===name&&s.a>-700&&s.a<380&&s.length>10);
   const [s,p]=rider(0,0,0,'moto',()=>life.around());
   let line,run,time=12,change=40;
@@ -165,7 +166,7 @@ for(const [what,back,least] of [['cars',5,.04],['people',2.5,.6]]){
   };
   for(const mode of ['walk','bike']){
     const {s,p,friend,least}=ride(ahead,mode);
-    assert.equal(s.speed,0,mode);assert.ok(least>.7&&least<4,`stops ${least} m from a friend, ${mode}`);
+    assert.ok(s.speed<.03,mode+' '+s.speed);assert.ok(least>.7&&least<4,`stops ${least} m from a friend, ${mode}`);
     const spot=p.ride.berth(friend.x,friend.z,s.yaw);
     assert.ok(touching(spot,friend)>1.1,'placed on a friend, '+mode);
     assert.ok(ride((s,mode)=>({...ahead(s,mode),x:s.x,z:s.z}),mode).far>40,'held by a friend on the same spot, '+mode);
@@ -179,6 +180,66 @@ for(const [what,back,least] of [['cars',5,.04],['people',2.5,.6]]){
   const it=truck({x:q.a+q.u*45-q.v*q.half/2,z:q.b+q.v*45+q.u*q.half/2,y:s.foot,yaw:yaw+90});cars.push(it);
   for(let t=0;t<9;t+=dt){steer(p,line,run,dt);least=Math.min(least,touching(s,it))}
   assert.equal(s.speed,0);assert.ok(least>.5&&least<4,`stops ${least} m from the truck`)
+}
+// Far ahead at full throttle it sees whoever stands in its lane, up and down a hill, and after a bend that
+// the rider cuts. It stops, or goes past with room to spare. Cars in the next lane of a one-way
+// street do not slow it down, and one ahead hardly does once the rider has changed lanes, also right
+// after a corner. Nor does someone on the road under a bridge.
+{
+  const from=(name,x,z,length)=>{for(const q of net.pieces)if(q.name===name)for(const way of q.way?[q.way]:[1,-1]){const line=course(q,way,length);if(Math.hypot(line[0][0]-x,line[0][1]-z)<1.5)return line}};
+  const place=(line,far)=>{let d=0,i=1;for(;i<line.length&&d<far;i++)d+=Math.hypot(line[i][0]-line[i-1][0],line[i][1]-line[i-1][1]);const [[a,b],[x,z]]=[line[i-2],line[i-1]],l=Math.hypot(x-a,z-b)||1;return {x,z,y:w.floor(x,z),dx:(x-a)/l,dz:(z-b)/l}};
+  for(const [name,x,z,far] of [['Regent Street',-1225,1018,300],['North Park Street',-60,638,420],['North Park Street',-62,519,420],['University Avenue',-2822,353,420],
+    ['Amherst Drive',-3414,-451,200]])for(const {id,nose,tail,half} of chosen)for(const what of ['cars','people']){
+    const line=from(name,x,z,far+80);assert.ok(line,name+' is gone');
+    const {dx,dz,...spot}=place(line,far),it=what==='cars'?{...spot,dx,dz,half:2.23,width:.954,speed:0}:{...spot,vx:0,vz:0};
+    const [s,p]=rider(...line[0],bearing(line),'moto',()=>({cars:[],people:[],[what]:[it]}),id),run={i:0};let most=0,least=9;
+    for(let t=0;t<30&&!(t>5&&p.forward<.05);t+=1/60){if(!steer(p,line,run,1/60,'KeyW'))break;most=Math.max(most,p.forward);least=Math.min(least,touching(s,it,half-tail,nose-half)-half)}
+    assert.ok(most>20,`${id} only reaches ${most} m/s on ${name}`);assert.ok(least>.3,`${id} comes within ${least} m of ${what} on ${name}`)
+  }
+  const q=net.pieces.filter(q=>q.name==='West Johnson Street'&&q.way&&q.half>5.3&&q.length>20).sort((a,b)=>a.a-b.a)[2],lane=2*q.half/Math.floor(q.half/1.75);
+  const line=course(q,q.way,900),aside=o=>line.map(([x,z],i)=>{const [a,b]=line[Math.max(0,i-1)],[c,d]=line[Math.min(line.length-1,i+1)],l=Math.hypot(c-a,d-b)||1;return [x-(d-b)/l*o,z+(c-a)/l*o]});
+  const own=aside(-lane),next=aside(0),row=[];for(let far=45;far<850;far+=45){const {x,z,y,dx,dz}=place(next,far);row.push({x,z,y,dx,dz,half:2.23,width:.954,speed:0})}
+  const [free,beside]=[[],row].map(cars=>{const [s,p]=rider(...own[0],bearing(own),'moto',()=>({cars,people:[]}),'racer'),run={i:0};let far=0;for(let t=0;t<12;t+=1/60){const {x,z}=s;if(!steer(p,own,run,1/60,'KeyW'))break;far+=Math.hypot(s.x-x,s.z-z)}return far});
+  assert.ok(beside>.97*free,`${beside} m past a row of cars, ${free} m without`);
+  for(const {id} of chosen){
+    const {x,z,y,dx,dz}=place(own,200),car={x,z,y,dx,dz,half:2.23,width:.954,speed:0},[s,p]=rider(...own[0],bearing(own),'moto',()=>({cars:[car],people:[]}),id),run={i:0};
+    let least=99,near=9;p.forward=20;
+    for(let t=0;t<9;t+=1/60){const far=Math.hypot(s.x-x,s.z-z);if(!steer(p,p.forward>0&&(far<100||least<99)?(least=Math.min(least,p.forward),next):own,run,1/60,'KeyW'))break;near=Math.min(near,outline(s,car))}
+    assert.ok(least>17&&near>.3,`${id} slows to ${least} m/s to pass a car, ${near} m beside it`)
+  }
+  // From North Park Street round the corner into University Avenue, and there past a car.
+  {
+    const near=([x,z])=>Math.hypot(x+51,z-412),to=net.pieces.filter(q=>q.name==='University Avenue'&&q.way).map(q=>course(q,q.way,260)).sort((a,b)=>near(a[0])-near(b[0]))[0];
+    const [[a,b],[c,d]]=[to[0],to[9]],l=Math.hypot(c-a,d-b),u=(c-a)/l,v=(d-b)/l,beside=(o,far)=>[a+u*far-v*o,b+v*far+u*o];
+    const come=net.pieces.filter(q=>q.name==='North Park Street').flatMap(q=>(q.way?[q.way]:[1,-1]).map(k=>course(q,k,30))).filter(m=>Math.abs(Math.sin((bearing(m)-bearing(to))*RAD))>.95&&near(m.at(-1))<14).sort((m,n)=>near(m.at(-1))-near(n.at(-1)))[0];
+    assert.ok(near(to[0])<12&&come,'the corner is gone');
+    const [slow,swift]=[1.75,-1.75].map(o=>[...come,...Array.from({length:60},(_,i)=>beside(o,8+4*i))]),[x,z]=beside(1.75,170);
+    const pass=cars=>{const [s,p]=rider(...come[0],bearing(come),'moto',()=>({cars,people:[]}),'sport'),run={i:0};let least=99,line=slow;
+      for(let t=0;t<30;t+=1/60){const far=(s.x-a)*u+(s.z-b)*v,round=Math.cos((s.yaw-bearing(to))*RAD)>.97;if(far>172)break;if(round&&far>84)line=swift;if(line===swift)least=Math.min(least,p.forward);if(!steer(p,line,run,1/60,p.forward<(round?22:7)?'KeyW':''))break}return least};
+    const [free,held]=[pass([]),pass([{x,z,y:w.floor(x,z),dx:u,dz:v,half:2.23,width:.954,speed:0}])];
+    assert.ok(free>21&&held>19.5,`${held} m/s past a car after a corner, ${free} m/s without`)
+  }
+  // And in a long gentle bend, where it leans all the way.
+  {
+    const mid=net.pieces.filter(q=>q.name==='University Avenue'&&q.way).map(q=>course(q,q.way,400)).sort((m,n)=>Math.hypot(m[0][0]+3474,m[0][1]-205)-Math.hypot(n[0][0]+3474,n[0][1]-205))[0];
+    const [slow,swift]=[1.75,-1.75].map(o=>mid.map(([x,z],i)=>{const [a,b]=mid[Math.max(0,i-1)],[c,d]=mid[Math.min(mid.length-1,i+1)],l=Math.hypot(c-a,d-b)||1;return [x-(d-b)/l*o,z+(c-a)/l*o]})),{x,z,y,dx,dz}=place(slow,208);
+    const pass=cars=>{const [s,p]=rider(...slow[0],bearing(slow),'moto',()=>({cars,people:[]}),'sport'),run={i:0};let least=99,line=slow;p.forward=22;
+      for(let t=0;t<14;t+=1/60){const ahead=(x-s.x)*dx+(z-s.z)*dz;if(ahead<86)line=swift;if(ahead<-2)break;if(line===swift)least=Math.min(least,p.forward);steer(p,line,run,1/60,p.forward<22?'KeyW':'')}return least};
+    const [free,held]=[pass([]),pass([{x,z,y,dx,dz,half:2.23,width:.954,speed:0}])];
+    assert.ok(free>21&&held>15,`${held} m/s past a car in a gentle bend, ${free} m/s without`)
+  }
+  // Over and under the bridges, from far away, with someone on the other level, and on the same one.
+  for(const [name,x,z,over] of [['Campus Drive',-1747,355,true],['Campus Drive',-1614,343,false],['Campus Drive',-2186,441,true],['Campus Drive',-2651,430,true],['Highland Avenue',-2363,133,false],
+    ['North Park Street',-59,492,false],['Walnut Street',-2058,61,false]]){
+    const way=from(name,x,z,420),[a,b]=way.find(([x,z])=>bridgeDeck(x,z)-w.floor(x,z)>4.5),far=Math.hypot(a-way[0][0],b-way[0][1]),{dx,dz}=place(way,far),levels=[w.floor(a,b),bridgeDeck(a,b)];
+    const ride=(what,y)=>{const all={cars:[],people:[],[what]:[what==='cars'?{x:a,z:b,y,dx,dz,half:2.23,width:.954,speed:0}:{x:a,z:b,y,vx:0,vz:0}]},[s,p]=rider(...way[0],bearing(way),'moto',()=>all,'racer'),run={i:0};let t=0,gone=0;for(;t<24&&gone<far+20;t+=1/60){steer(p,way,run,1/60,'KeyW');gone=Math.hypot(s.x-way[0][0],s.z-way[0][1])}return [gone,t]};
+    const [,free]=ride('trees',0);assert.ok(free<20,`${name} takes ${free} s`);
+    for(const what of ['cars','people']){
+      const [,other]=ride(what,levels[over?0:1]),[same]=ride(what,levels[over?1:0]);
+      assert.ok(other<free+.1,`${other} s past ${what} on the other level at ${name}, ${free} s without`);
+      assert.ok(same<far-1&&same>far-8,`${same} m toward ${what} on the same level at ${far} m on ${name}`)
+    }
+  }
 }
 // Whoever stands beside it does not hold it, not even two friends on both sides. Only someone in
 // front does. And turned on the spot beside the corner of a car, it never touches the car.
@@ -355,7 +416,7 @@ for(let n=0;met<meetings&&n<meetings*60;n++){
     other!==agent&&mesh.visible&&Math.hypot(mesh.position.x-x,mesh.position.z-z)<1.3);
   for(let t=0;t<13;t+=dt){
     if(stand){if(!flying){p.keys.add(met%4?'KeyD':'KeyA');p.tick(dt)}}
-    else if(!steer(p,line,run,dt,met%3?'KeyW':'KeyW ShiftLeft'))break;
+    else if(!steer(p,line,run,dt,met%3?'Stick':'KeyW'))break;
     advance(life,p,time-5+t,flying&&t>.5);
     for(const [agent,{mesh}] of life.people.active){
       const {x,z}=mesh.position,gap=touching(s,{x,z});

@@ -6,6 +6,9 @@ import * as T from 'three';
 import {clamp,random,TAU,inPolygon,unpack} from './geo.js';
 import {isShore} from './waterfront.js';
 import {material,common,getImage,cutoutMaterial} from './light.js';
+import {nativeKernels} from './walk-bridge.js';
+import {premultiply} from './specimen-kernel.js';
+import {atlasAlpha,atlasKernel,atlasTiles} from './atlas-kernel.js';
 import {physicallyBased} from './surface.js';
 
 const vertex=`
@@ -90,19 +93,31 @@ void main(){
   if(texture(nature,vec3(st,floor(id+.5)*2.)).a<.43)discard;
   gl_FragColor=blockerDepth(0.);
 }`;
-function maps(image){
-  const side=image.width/4;
-  const d=new Uint8Array(16*side*side*4);
-  const c=document.createElement('canvas');c.width=c.height=side;
+export function woodlandTexture(image,wasm,transpose=false){
+  // Stack one row of the atlas vertically. A single read produces four
+  // complete layers without rearranging thousands of small typed arrays.
+  const side=image.width/4,bytes=side*side*4;
+  const d=new Uint8Array(16*bytes);
+  const c=document.createElement('canvas');
+  c.width=transpose&&wasm?.page?image.width:side;c.height=4*side;
   const ctx=c.getContext('2d',{willReadFrequently:true});
-  for(let i=0;i<16;i++){
-    ctx.clearRect(0,0,side,side);
-    ctx.drawImage(image,(i%4)*side,Math.floor(i/4)*side,side,side,0,0,side,side);
-    const p=ctx.getImageData(0,0,side,side).data;
-    if(i%2===0)for(let j=0;j<p.length;j+=4){
-      const alpha=p[j+3]/255;p[j]*=alpha;p[j+1]*=alpha;p[j+2]*=alpha
+  let tiled=false;
+  if(transpose&&wasm?.page){
+    ctx.drawImage(image,0,0);
+    const p=ctx.getImageData(0,0,c.width,c.height).data;
+    tiled=atlasTiles(p,d,side,4,0,16,true,wasm,true);
+    if(!tiled)c.width=side
+  }
+  if(!tiled)for(let y=0;y<4;y++){
+    ctx.clearRect(0,0,side,4*side);
+    for(let x=0;x<4;x++)ctx.drawImage(image,x*side,y*side,side,side,0,x*side,side,side);
+    const p=ctx.getImageData(0,0,side,4*side).data;
+    for(let x=0;x<4;x+=2){
+      const layer=p.subarray(x*bytes,(x+1)*bytes);
+      if(wasm?.page)atlasAlpha(layer,wasm);
+      else premultiply(layer,wasm)
     }
-    d.set(p,i*side*side*4)
+    d.set(p,y*4*bytes)
   }
   const a=new T.DataArrayTexture(d,side,side,16);
   a.wrapS=a.wrapT=T.RepeatWrapping;
@@ -129,11 +144,15 @@ function template([raw,indices],id){
   geo.computeBoundingSphere();return geo
 }
 export async function woodlandAssets(compact=false){
+  nativeKernels(); // Compile in parallel with the images without delaying startup.
   const [bin,image]=await Promise.all([unpack('woodland','art'),getImage('woodland',compact)]);
   const group=JSON.parse(new TextDecoder().decode(bin));
   const assets=group.concat([group[4]]).map((items,k)=>items.map(({lods,height})=>
     ({height,lods:lods.map(data=>template(data,k))})));
-  return {assets,texture:maps(image)}
+  // The compact sheets fit the scalar arena. For the full sheets, use
+  // SIMD on each color layer without transposing or copying the others.
+  const api=nativeKernels('woodland');
+  return {assets,texture:woodlandTexture(image,api&&(compact?api:atlasKernel()||api))}
 }
 
 // Intersect the same pair of triangles as the playable DEM at the waterline.

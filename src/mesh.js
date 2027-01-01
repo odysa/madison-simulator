@@ -3,6 +3,16 @@
 import {wallDeltas} from './building-morph.js';
 import * as T from 'three';
 import {PI,TAU} from './geo.js';
+// Only for authored transforms that stay fixed. Animating a material or
+// instance buffer is fine. A moving ancestor still updates matrixWorld.
+export function fixedLocal(root){
+  root.traverse(o=>{
+    if(!o.matrixAutoUpdate)return;
+    o.updateMatrix();
+    o.matrixAutoUpdate=false
+  });
+  return root
+}
 const colors=new Map();
 export function rgb(co){
   if(Array.isArray(co))return co;
@@ -140,12 +150,18 @@ export class Batch{
     }
     return this
   }
-  flat(rings,y,color,tile=0,repeat=3){
+  // Resolve an optional local height field and surface normal while
+  // emitting the plane. This keeps pitched roofs in the same command
+  // stream as the rest of the block and avoids reopening its arrays.
+  flat(rings,y,color,tile=0,repeat=3,normal=[0,1,0]){
     const lines=rings.map(p=>{
       const pts=[];for(let k=0;k<p.length;k+=2)pts.push(new T.Vector2(p[k],p[k+1]));return pts
     });
     let indices=T.ShapeUtils.triangulateShape(lines[0],lines.slice(1)),start=this.tile.length,co=rgb(color);
-    for(const p of lines)for(const v of p)this.v([v.x,y,v.y],[0,1,0],co,v.x/repeat,v.y/repeat,tile);
+    for(const p of lines)for(const v of p){
+      const h=typeof y==='function'?y(v.x,v.y):y;
+      this.v([v.x,h,v.y],normal,co,v.x/repeat,v.y/repeat,tile)
+    }
     for(const [a,b,c] of indices)this.idx.push(start+a,start+c,start+b);
     return this
   }

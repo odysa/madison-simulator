@@ -7,9 +7,29 @@ Add new entries under **[Unreleased]** as part of your pull request.
 
 ## [Unreleased]
 
+### Performance
+- On GitHub Pages, load interiors and motorcycle models when needed and keep recent versions available for open tabs (#339).
+- Move campus geometry, street lookups, vegetation, lighting and WebGPU mesh preparation into browser-side Rust/WebAssembly with a JavaScript fallback (#438, #439).
+- Pack the same Lake Mendota depth readings into a smaller download for the browser and offline game (#339, #494).
+
 ### Added
+- **University Avenue corridor realism pass:** Upgraded 20 buildings from Charter/Park St and University Square through Lake St, Frances St, Gilman St, and Bassett/Gorham with authentic stepped architecture, Prairie-style Fluno Center detailing, recessed mullioned storefronts with warm evening interior glow, unobstructed signage, and recognizable UW–Madison student venues (University Square / Fresh Madison Market, Varsity, Kung Fu Tea, Liquid, Estación Inka, Sushi Express, A8 China, Hair Forum, Wando's Bar & Grill, Vintage Spirits & Grill, The Eleanor / Poke It Up & Bill's Key Shop, Gilman Plaza, Cheba Hut, The James podium, The Crossing, and St. Francis House) on both WebGPU and WebGL 2.
+- **Picnic Point Fire Circle #6 — Ebling Circle (#89):** Walk from the Picnic Point pin up the lake steps to sit along the curved stacked-limestone seating wall around the unlit stone fire pit, with two accessible openings, the hillside stone retaining wall, direct `?start=picnic&sit=1` seating, bag drinks, and photo mode on both WebGPU and WebGL 2.
+- **Regent Street restaurants & shops (#123):** Added recognizable storefronts, awnings, patio seating, and warm night lighting along the Regent Street corridor (Jordan's Big 10 Pub, Wingstop, Budget Bicycle Center, Indie Coffee, The Red Zone & The Annex, Capital Lock, 1202 & 1325 Regent, and Mickies Dairy Bar) plus red-and-gold lanterns, end plaques, and warm window/soffit glow on Hong Kong Station.
+- **Cinematic Lake Mendota fireworks:** Upgraded night fireworks with multi-segment curved weeping willow and brocade trails, double-break pistil and crossette split-star shells, sweeping V-fan salvos, illuminated burst smoke plumes and atmospheric sky halos, world-anchored wave-rippled lake reflection ribbons, and speed-of-sound delayed spatial boom/echo audio.
+- **Lake Mendota night fireworks:** GPU-accelerated instanced fireworks over Lake Mendota visible at night from Memorial Union Terrace and across campus (WebGPU HDR + bloom and WebGL 2 parity), featuring rising rockets, multi-color chrysanthemum/willow/ring/brocade/palm shells, rippled water reflections, and spatial synthesized boom/crackle audio.
 - `CHANGELOG.md` and coding-agent self-update instructions in `AGENTS.md`.
 - **Hot Dog Mobile refinement & hidden horn dance:** Sealed the gullwing door seam with shared-loft geometry, upgraded exterior detail (chrome bumpers, 5-spoke rims with brake rotors/calipers, wheel-arch flares, dual exhaust, clearance lights), gated boarding on the gullwing door being open with a slow open-door driving speed cap, added a context-sensitive Door button for mobile & desktop, and added a hidden `jntm` dance gesture triggered on campus NPCs within 50 m when honking the Hot Dog Mobile horn.
+- **Badminton at the Nick (#220):** Play the computer, a friend on the same device or a practice feeder on Court 7. Start from the Dayton Street doors, the map or the Games menu.
+- **Stairs and the rest of the second floor at College Library (#460):** Walk up either staircase from the first floor. The corridor, the seats by the lake windows and the Media Lab are open, and you can sit in the pods, egg chairs and armchairs.
+
+### Changed
+- **Night at College Library (#460):** The windows, the sun on the floor and the view outside follow the hour. After dark the lamps stay on, the glass reflects the room, and street lamps and windows across the street are lit.
+- **Live Madison clock default:** Time of day now defaults to live Madison time (`Auto`) so visitors immediately experience current campus daylight or night fireworks.
+
+### Fixed
+- **College Library on WebGPU (#460):** The sofa pattern, striped carpet, blinds, shiny columns and plain painted walls look the same as on WebGL 2. Street trees outside the Media Lab are no longer blurred, and the stair doors on the first floor have their numbers. Every indoor place now keeps its brightness when the light outside changes.
+- **Motorcycles, figures and the library on WebGPU:** The five motorcycles have their stripes, lettering and lamps again, riders and walkers no longer tear apart away from the middle of the map, and the second floor of College Library has its room signs, carpet, pierced chair backs and clear glass back.
 
 ## 2027-01-01
 

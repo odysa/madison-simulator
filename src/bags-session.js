@@ -1,3 +1,4 @@
+import {turnMenu} from './turn-menu.js';
 import './bags-session.css';
 import {icon} from './interface.js';
 import {BagGame,BOARD,aim,clamp,drift,flight,pitch,value} from './bags-sim.js';
@@ -100,12 +101,13 @@ function bonus(g){
 }
 
 export class BagsSession{
-  constructor({game,audio,leave,mute,reduce=()=>false}){
+  constructor({game,room,audio,leave,mute,reduce=()=>false}){
+    this.room=room;
     Object.assign(this,{game,audio,leave,mute,reduce});
     this.reset('cpu')
   }
-  reset(mode='cpu',tie=false){
-    this.sim=new BagGame(mode);
+  reset(mode='cpu',tie=false,seed){
+    this.sim=new BagGame(mode,seed);
     this.previousBest=this.sim.solo?personal():0;
     if(tie)this.sim.reset(true);
     this.sim.onEvent=(type)=>impact(this.audio,type);
@@ -145,6 +147,11 @@ export class BagsSession{
     this.field.onlostpointercapture=e=>{if(e.pointerId===this.drag?.id)this.drag=null};
     this.field.oncontextmenu=e=>e.preventDefault();
     document.body.append(root);root.showModal();
+    this.match=turnMenu(this,'bags',this.room?.(),seed=>this.reset('pair',false,seed),([x,p,loft],caughtUp)=>{
+      this.targets[this.sim.bags.at(-1).side]=aim(x,p,loft);
+      this.after=caughtUp?1:0;this.drag=this.plan=null;
+      this.last=performance.now();this.refresh();this.draw()
+    });
     this.view=new BagsView(this.game);
     this.events=new AbortController();
     const {signal}=this.events;
@@ -167,6 +174,8 @@ export class BagsSession{
     this.draw()
   }
   close(resume=true){
+    this.match?.close();
+    this.match=null;
     if(!this.root)return;
     const root=this.root;
     this.root=null;this.panel=null;this.drag=null;
@@ -262,6 +271,7 @@ export class BagsSession{
     this.btn('resume').hidden=kind==='result';
     this.heading.textContent=title;this.copy.innerHTML=body;
     this.shade.querySelector('section').scrollTop=0;
+    if(kind!=='help')this.match?.menu(this.copy);
     this.btn(first).focus({preventScroll:true})
   }
   action(key){
@@ -271,6 +281,7 @@ export class BagsSession{
     if(key==='mode'||key==='help'){this.show(key);return}
     if(key==='mute'){this.mute?.();this.show('mode');this.btn('mute').focus();return}
     if(key==='tie'||Object.hasOwn(modes,key)){
+      this.match?.end();
       this.reset(key==='tie'?this.sim.mode:key,key==='tie');return
     }
     if(!this.ready)return;
@@ -281,6 +292,10 @@ export class BagsSession{
     else this.set(aim(x,p,key==='lob'))
   }
   throw(){
+    if(this.match?.host){
+      const {x,p,loft}=this.target;
+      return this.match.submit([x,p,+loft])
+    }
     if(!this.sim.toss(this.target))return;
     this.drag=null;this.after=0;this.plan=null;
     this.last=performance.now();
@@ -323,6 +338,10 @@ export class BagsSession{
       g.cpu?'Lining up a throw…':!g.bags.length?'Tap the board or drag to aim':
       !w?'Calm air. Aim straight for the hole.':
       'Aim a little '+(w<0?'right':'left')+' to counter the drift';
+    if(this.match?.host){
+      this.tip.textContent=this.match.status;
+      if(!this.match.ready)this.btn('toss').disabled=true
+    }
     const x=cm(t.x),p=cm(t.p-BOARD.hole);
     this.words.textContent=this.ready?
       (t.loft?'Lob':'Slide')+', '+(!x&&!p?'centered on hole':

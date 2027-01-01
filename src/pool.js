@@ -1,3 +1,4 @@
+import {turnMenu} from './turn-menu.js';
 import './pool.css';
 import {icon} from './interface.js';
 import {PoolGame,HALF_X,HALF_Z,HEAD,RADIUS} from './pool-sim.js';
@@ -64,7 +65,8 @@ const rules=`
   <p><b>Keyboard.</b> ← → aim, Shift for fine adjustments, ↑ ↓ power, Space to shoot. Press M to move the cue ball, arrows to position it, Enter to place. Esc goes back.</p>`;
 
 export class PoolSession{
-  constructor({game,audio,leave,mute,reduce=()=>false}){
+  constructor({game,room,audio,leave,mute,reduce=()=>false}){
+    this.room=room;
     this.game=game;
     this.audio=new PoolAudio(audio);
     this.mute=mute;
@@ -143,6 +145,13 @@ export class PoolSession{
     if(!this.game?.native)this.canvas.addEventListener('webglcontextlost',()=>{if(this.root===dialog)this.close()});
     document.body.append(dialog);
     dialog.showModal();
+    this.match=turnMenu(this,'pool',this.room?.(),()=>{
+      this.reset('pair');this.panel('')
+    },input=>{
+      this.placing=this.drag=null;this.sunk=[];
+      if(input[0]){this.angle=input[1];this.power=input[2]}
+      this.last=performance.now();this.refresh()
+    });
     this.view=new PoolView(this.canvas,this.game?.native);
     this.events=new AbortController();
     const signal=this.events.signal;
@@ -157,6 +166,8 @@ export class PoolSession{
     this.refresh()
   }
   close(resume=true){
+    this.match?.close();
+    this.match=null;
     if(!this.root)return;
     const root=this.root;
     this.root=null;this.drag=null;
@@ -192,6 +203,7 @@ export class PoolSession{
       editions.map(([mode,title,sub])=>`<button data-pool="${mode}"><span><b>${title}</b><span>${sub}</span></span>${icon('ArrowRight',18)}</button>`).join('')+
       (result?'<button data-pool="leave">Back to Der Stiftskeller</button>':'');
     if(name==='help')this.soundLabel();
+    else this.match?.menu(this.shade.querySelector('.pool-copy'));
     this.shade.querySelector('section').scrollTop=0;
     this.btn('back').focus({preventScroll:true})
   }
@@ -206,7 +218,7 @@ export class PoolSession{
     if(key==='back')return this.back();
     if(key==='mute'){this.mute();this.soundLabel();return}
     if(key==='racks'||key==='help')return this.panel(key);
-    if(editions.some(([id])=>id===key)){this.reset(key);this.panel('');return}
+    if(editions.some(([id])=>id===key)){this.match?.end();this.reset(key);this.panel('');return}
     if(this.opponent)return;
     if(key==='shoot'){
       if(this.sim.finished)this.panel('end');
@@ -272,7 +284,9 @@ export class PoolSession{
   }
   put(){
     const p=this.placing;
-    if(!p||!p.valid||!this.sim.place(p.x,p.z))return;
+    if(!p||!p.valid)return;
+    if(this.match?.host)return this.match.submit([0,p.x,p.z]);
+    if(!this.sim.place(p.x,p.z))return;
     this.placing=false;this.refresh()
   }
   down(e){
@@ -309,6 +323,7 @@ export class PoolSession{
   }
   shoot(){
     if(this.menu||this.drag||this.sim.rolling||this.sim.finished||this.sim.inHand)return;
+    if(this.match?.host)return this.match.submit([1,Math.atan2(Math.sin(this.angle),Math.cos(this.angle)),this.power]);
     this.sunk=[];
     const g=this.sim;
     this.last=performance.now();
@@ -338,6 +353,14 @@ export class PoolSession{
     shoot.textContent=g.finished?'Play again':move?'Place ball':g.rolling?'Rolling…':this.opponent?'Aiming…':g.breaking?'Break':'Shoot';
     this.input.disabled=locked||!!move;
     this.btn('ccw').disabled=this.btn('cw').disabled=this.input.disabled;
+    if(this.match?.host){
+      if(!g.rolling&&!g.finished&&!this.match.ready){
+        this.feedback.textContent=this.match.status;
+        this.tip.textContent=''
+      }else this.tip.textContent=this.match.status;
+      if(!this.match.ready&&!g.finished)shoot.disabled=place.disabled=true;
+      else place.disabled=false
+    }else place.disabled=false;
     this.setPower(this.power)
   }
   draw(){

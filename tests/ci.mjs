@@ -26,7 +26,9 @@ test('docs, films, Go, private rooms and packaging stay separate',()=>{
   for(const file of ['server/meeting.js','drizzle/0000_rooms.sql','src/friend-room.js','src/room-link.js']){
     const plan=select([file]);
     includes(plan.node,'rooms friends room-profiles player-profile presence room-activities room-snack room-dropout');
-    assert.deepEqual({...plan,node:''},{...none,browser:'voice-rtc'})
+    const direct=file.startsWith('src/');
+    if(direct)includes(plan.node,'turn-match');
+    assert.deepEqual({...plan,node:''},{...none,browser:direct?'turn-rtc voice-rtc':'voice-rtc'})
   }
   for(const file of ['scripts/standalone.mjs','tests/portable.mjs','scripts/package.mjs'])
     assert.deepEqual(select([file]),{...none,portable:true})

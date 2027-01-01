@@ -16,8 +16,8 @@ function gathering(pc){
   })
 }
 export class RoomLink {
-  constructor({remote,send,receive,activity,team,onOpen,onTrack,localTrack=null,iceServers}){
-    Object.assign(this,{remote,signal:send,receive,activity,team,onOpen,onTrack,localTrack,iceServers});
+  constructor({remote,send,receive,activity,team,turns,onOpen,onTrack,localTrack=null,iceServers}){
+    Object.assign(this,{remote,signal:send,receive,activity,team,turns,onOpen,onTrack,localTrack,iceServers});
     this.generation=0;
     this.retry=0;
     this.last=0;
@@ -92,6 +92,7 @@ export class RoomLink {
       else if(e.data.length<=210&&validSample(frame)){this.last=performance.now();this.receive(frame)}
       else if(validActivity(frame?.activity)&&Number.isInteger(frame.seq)&&frame.seq>0&&frame.seq<=2147483647&&
         Object.keys(frame).length===2)this.activity?.(frame.activity,frame.seq)
+      else if(Array.isArray(frame?.turns))this.turns?.(frame.turns)
       else if(frame&&typeof frame.team==='string')this.team?.(frame)
     }
   }

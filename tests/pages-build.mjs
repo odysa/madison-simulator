@@ -1,0 +1,57 @@
+// Run after build:pages. Model an update between opening the page and entering a room.
+import assert from 'node:assert/strict';
+import {mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {chromium} from 'playwright';
+import {preview} from 'vite';
+import {mergeAssets} from '../scripts/pages-history.mjs';
+import {staticFiles} from '../scripts/pages-report.mjs';
+import {dependencies,violations} from '../scripts/check-imports.mjs';
+
+const graph=new Map([
+  ['main.js',dependencies('main.js',"import './shared.js';")],
+  ['shared.js',dependencies('shared.js',"export * from './snack.js';")],
+  ['activities/demo.js',dependencies('activities/demo.js',"import('../runtime.js');")]
+]);
+assert.equal(violations(graph).length,2);
+graph.set('shared.js',dependencies('shared.js',"import('./snack.js');"));
+graph.delete('activities/demo.js');
+assert.deepEqual(violations(graph),[]);
+
+const manifest=JSON.parse(readFileSync('dist-pages/.vite/manifest.json'));
+const initial=staticFiles(manifest,'index.html');
+for(const key of ['src/native-renderer.js','src/college-visit.js','src/motorcycle-sport-model.js']){
+  assert(manifest[key].isDynamicEntry&&!initial.has(manifest[key].file),key)
+}
+const dir=mkdtempSync(join(tmpdir(),'pages-'));
+const assets=join(dir,'assets');
+mkdirSync(assets);
+const server=await preview({configFile:false,build:{outDir:dir},preview:{host:'127.0.0.1',port:0}});
+let browser;
+try{
+  browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',args:['--disable-gpu']});
+  const page=await browser.newPage();
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.addInitScript(()=>{window.requestIdleCallback=()=>1});
+  // Serve the original shell and static modules, then change the files on disk.
+  writeFileSync(join(dir,'index.html'),readFileSync('dist-pages/index.html'));
+  for(const file of initial)writeFileSync(join(dir,file),readFileSync('dist-pages/'+file));
+  for(const file of Object.values(manifest).map(m=>m.file).filter(f=>f.endsWith('.css')))
+    writeFileSync(join(dir,file),readFileSync('dist-pages/'+file));
+  await page.goto(server.resolvedUrls.local[0],{waitUntil:'domcontentloaded'});
+  await page.waitForSelector('#where svg');
+  console.log('Title controls visible after navigation (ms)',await page.evaluate(()=>Math.round(performance.now())));
+  mergeAssets('dist-pages/assets',assets);
+  const room=manifest['src/college-visit.js'].file;
+  assert.equal(await page.evaluate(async file=>typeof (await import('./'+file)).createCollege,room),'function');
+  assert.deepEqual(errors,[]);
+  writeFileSync(join(dir,room),'conflicting content');
+  assert.throws(()=>mergeAssets('dist-pages/assets',assets),{code:'EEXIST'});
+  assert.equal(readFileSync(join(dir,room),'utf8'),'conflicting content')
+}finally{
+  await browser?.close();
+  await server.close();
+  rmSync(dir,{recursive:true,force:true})
+}

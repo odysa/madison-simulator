@@ -8,6 +8,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 ## [Unreleased]
 
 ### Performance
+- On GitHub Pages, load interiors and motorcycle models when needed and keep recent versions available for open tabs (#339).
 - Move campus geometry, street lookups, vegetation, lighting and WebGPU mesh preparation into browser-side Rust/WebAssembly with a JavaScript fallback (#438, #439).
 
 ### Added

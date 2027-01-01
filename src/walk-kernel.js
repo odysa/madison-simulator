@@ -1,3 +1,5 @@
+/** @typedef {readonly [number, number, number, unknown, ArrayLike<number>, ...unknown[]]} Road */
+/** @param {Road} road */
 export function linesFor(road){
   const [kind,width,surface,,p]=road;
   if(surface!==1||kind===5||kind===6||kind===7||width<.72||width>12)return null;
@@ -16,6 +18,13 @@ export function linesFor(road){
   return Float64Array.from(lines);
 }
 
+/**
+ * @param {{memory: WebAssembly.Memory, walk_sine: () => number,
+ *   walk_segments: (count: number) => number,
+ *   walk_raster: (x: number, z: number, left: number, top: number, right: number, bottom: number) => number}} wasm
+ * @returns {(data: Uint8ClampedArray | Uint8Array, roads: readonly Road[], x: number, z: number,
+ *   left?: number, top?: number, right?: number, bottom?: number) => void}
+ */
 export function walkKernel(wasm){
   const pointer=wasm.walk_sine();
   const table=new Uint8Array(wasm.memory.buffer,pointer,2048);
@@ -23,7 +32,11 @@ export function walkKernel(wasm){
   // The baseline survey roads are immutable after world setup.
   // Store derived segment lengths once per road. Account for gathering
   // records and copying each changed rectangle in every timed call.
-  const memo=new WeakMap(),parts=[];
+  /** @type {WeakMap<Road, Float64Array | null>} */
+  const memo=new WeakMap();
+  /** @type {Float64Array[]} */
+  const parts=[];
+  /** @type {readonly Road[] | null} */
   let previous=null;
   return (data,roads,x,z,left=0,top=0,right=512,bottom=512)=>{
     if(roads!==previous){

@@ -6,6 +6,8 @@
 const MAX_SPANS=120;
 const MAX_METRICS=60;
 const MAX_LOGS=120;
+const MAX_CONSECUTIVE_FAILURES=3;
+const LOOPBACK_HOST=/^(localhost|127\.0\.0\.1|\[::1\]|::1)$/i;
 
 export function randomHex(bytes){
   const buf=new Uint8Array(bytes);
@@ -45,6 +47,9 @@ export function normalizeOtlpEndpoint(raw){
   try{
     const url=new URL(trimmed);
     if(url.protocol!=='http:'&&url.protocol!=='https:')return '';
+    // Restrict OTLP HTTP export to loopback collectors only to prevent
+    // accidental or crafted-link exfiltration to third-party origins.
+    if(!LOOPBACK_HOST.test(url.hostname))return '';
     return url.origin+url.pathname.replace(/\/+$/,'');
   }catch{
     return '';
@@ -75,6 +80,8 @@ export class PerfOtel{
     this.pendingLogs=[];
     this.exportedCount=0;
     this.failedCount=0;
+    this.consecutiveFailures=0;
+    this.circuitOpen=false;
     this.lastError=null;
     this.flushTimer=0;
     this.clockOriginMs=Date.now()-(typeof performance!=='undefined'?performance.now():0);
@@ -87,6 +94,8 @@ export class PerfOtel{
 
   setEndpoint(raw){
     this.endpoint=normalizeOtlpEndpoint(raw);
+    this.consecutiveFailures=0;
+    this.circuitOpen=false;
     this.lastError=null;
   }
 
@@ -146,7 +155,7 @@ export class PerfOtel{
     };
     this.spans.push(span);
     if(this.spans.length>MAX_SPANS)this.spans.shift();
-    if(this.endpoint){
+    if(this.endpoint&&!this.circuitOpen){
       this.pendingSpans.push(span);
       this.scheduleFlush();
     }
@@ -176,7 +185,7 @@ export class PerfOtel{
     const batch={timeUnixNano,metrics};
     this.metrics.push(batch);
     if(this.metrics.length>MAX_METRICS)this.metrics.shift();
-    if(this.endpoint){
+    if(this.endpoint&&!this.circuitOpen){
       this.pendingMetrics.push(...metrics);
       this.scheduleFlush();
     }
@@ -197,7 +206,7 @@ export class PerfOtel{
     };
     this.logs.push(rec);
     if(this.logs.length>MAX_LOGS)this.logs.shift();
-    if(this.endpoint){
+    if(this.endpoint&&!this.circuitOpen){
       this.pendingLogs.push(rec);
       this.scheduleFlush();
     }
@@ -205,7 +214,7 @@ export class PerfOtel{
   }
 
   scheduleFlush(){
-    if(this.flushTimer||!this.endpoint)return;
+    if(this.flushTimer||!this.endpoint||this.circuitOpen)return;
     this.flushTimer=setTimeout(()=>{
       this.flushTimer=0;
       this.flush();
@@ -215,31 +224,41 @@ export class PerfOtel{
   async send(path,payload,keepalive=false){
     const url=this.endpoint+path;
     const body=JSON.stringify(payload);
-    if(this.transport){
-      await this.transport(url,body,keepalive);
-      this.exportedCount++;
-      return;
-    }
-    if(typeof fetch!=='function')return;
     try{
-      const res=await fetch(url,{
-        method:'POST',
-        headers:{'Content-Type':'application/json'},
-        body,
-        keepalive,
-      });
-      if(!res.ok)throw new Error(`HTTP ${res.status}`);
+      if(this.transport){
+        await this.transport(url,body,keepalive);
+      }else{
+        if(typeof fetch!=='function')return;
+        const res=await fetch(url,{
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body,
+          keepalive,
+        });
+        if(!res.ok)throw new Error(`HTTP ${res.status}`);
+      }
       this.exportedCount++;
+      this.consecutiveFailures=0;
+      this.circuitOpen=false;
       this.lastError=null;
     }catch(err){
       this.failedCount++;
+      this.consecutiveFailures++;
       this.lastError=String(err?.message||err);
+      if(this.consecutiveFailures>=MAX_CONSECUTIVE_FAILURES){
+        this.circuitOpen=true;
+        this.pendingSpans.length=0;
+        this.pendingMetrics.length=0;
+        this.pendingLogs.length=0;
+      }
     }
   }
 
-  async flush(keepalive=false){
+  async flush(keepalive=false,force=false){
     if(this.flushTimer){clearTimeout(this.flushTimer);this.flushTimer=0}
     if(!this.endpoint)return false;
+    if(this.circuitOpen&&!force)return false;
+    if(force){this.circuitOpen=false;this.consecutiveFailures=0}
     const resource=this.resource(),scope=this.scope();
     const jobs=[];
     if(this.pendingSpans.length){
@@ -272,6 +291,7 @@ export class PerfOtel{
         logs:this.logs.length,
         exported:this.exportedCount,
         failed:this.failedCount,
+        circuitOpen:this.circuitOpen,
         lastError:this.lastError,
       },
       resourceSpans:[{resource,scopeSpans:[{scope,spans:this.spans.slice()}]}],

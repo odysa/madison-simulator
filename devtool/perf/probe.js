@@ -2,6 +2,7 @@ import * as T from 'three';
 import {PerfOtel} from './otel.js';
 
 export const HISTORY=120;
+const MAX_CAPTURE_FRAMES=3600;
 export const PASS_DEFS=[
   {id:'shadow',label:'Shadow',color:'#f59e0b'},
   {id:'reflect',label:'Reflect',color:'#38bdf8'},
@@ -756,11 +757,15 @@ export class PerfProbe{
     };
     if(!this.gl){
       const latest=this.runtime.native?.timer?.latest;
-      if(latest&&latest!==this.lastNativeTimer&&latest.passes){
+      if(latest&&latest!==this.lastNativeTimer){
         this.lastNativeTimer=latest;
-        let total=0;
-        for(const ms of Object.values(latest.passes)){
-          if(Number.isFinite(ms)&&ms>=0)total+=ms;
+        // Prefer non-overlapping wall-clock GPU span (lastEnd - firstStart) so
+        // concurrent Metal passes are never over-counted.
+        let total=Number.isFinite(latest.total)&&latest.total>0?latest.total:0;
+        if(!total&&latest.passes){
+          for(const ms of Object.values(latest.passes)){
+            if(Number.isFinite(ms)&&ms>=0)total+=ms;
+          }
         }
         if(total>0){
           rec.gpuTotal=total;
@@ -783,10 +788,10 @@ export class PerfProbe{
     if(this.prevFps!==null){
       const deltaFps=instFps-this.prevFps;
       this.emaFpsJitter=this.emaFpsJitter*.85+Math.abs(deltaFps)*.15;
-      // Auto-log sharp FPS jumps / high jitter
-      const sharpJump=Math.abs(deltaFps)>=18&&Math.min(instFps,this.prevFps)<50;
-      const highJitter=this.emaFpsJitter>=12&&this.emaFps<55;
-      if(this.count>=8&&(sharpJump||highJitter)&&now-this.lastJitterLogAt>=2500){
+      // Auto-log sharp FPS drops or slow high-jitter frames (never flag fast recovery frames).
+      const sharpDrop=deltaFps<=-18&&instFps<50&&dt>=20;
+      const highJitter=this.emaFpsJitter>=12&&instFps<50&&dt>=20;
+      if(this.count>=8&&(sharpDrop||highJitter)&&now-this.lastJitterLogAt>=2500){
         this.lastJitterLogAt=now;
         this.logFpsAnomaly(now,'fps-jitter',{
           fps:round2(instFps),prevFps:round2(this.prevFps),deltaFps:round2(deltaFps),
@@ -1196,17 +1201,21 @@ export class PerfProbe{
         raybvh:round2(this.cpuFrame.raybvh),render:round2(this.cpuFrame.render),
         ui:round2(this.cpuFrame.ui)
       },
-      gpuTotal:null,gpu:null,
+      gpuTotal:rec.gpuTotal!=null?round2(rec.gpuTotal):null,gpu:null,
       passCpu:Object.fromEntries(PASS_DEFS.map(p=>[p.id,round2(this.passCpu[p.id]||0)])),
       uploadMs:round2(rec.uploadMs),uploadBytes:rec.uploadBytes,
       calls:rec.calls,tris:rec.tris,
       passCalls:{...this.passCalls},passTris:{...this.passTris},
       compileMs:round2(rec.compileMs),newProgs:rec.newProgs,tag:rec.tag,
     });
-    if(spike)c.spikes.push({
-      t:round2(now-c.startedAt),dtMs:round2(spike.dt),
-      tag:spike.tag,title:spike.title,detail:spike.detail,pos:spike.pos
-    });
+    if(c.frames.length>MAX_CAPTURE_FRAMES)c.frames.shift();
+    if(spike){
+      c.spikes.push({
+        t:round2(now-c.startedAt),dtMs:round2(spike.dt),
+        tag:spike.tag,title:spike.title,detail:spike.detail,pos:spike.pos
+      });
+      if(c.spikes.length>300)c.spikes.shift();
+    }
   }
   stopCapture({includeFrames=false,inspect=true}={}){
     const c=this.capture;

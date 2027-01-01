@@ -8,3 +8,8 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before you change anything. The parts th
 - Leave out real names, faces, license plates and photos you have no right to share.
 - Leave the license and the repository settings alone. Ask before you change `src/room-wire.js` or `server/`.
 - Run `npm run build` and the tests for the part you changed, then look at the change in the running game. In the pull request, say what you ran and what you did not.
+
+## Self-updating docs & changelog
+
+- **Update `CHANGELOG.md`:** For every pull request with user-facing or notable technical changes, add a concise bullet under `## [Unreleased]` (`Added`, `Changed`, `Fixed`, or `Performance`) in plain visitor-facing language with the issue/PR reference. Skip trivial typo or comment-only edits.
+- **Self-update `AGENTS.md`:** Whenever your pull request changes core architecture, shared hotspots, build/test/profiling commands, or contributor guardrails, update this file in the same PR so future agents start with accurate instructions. Keep entries short and high-signal.

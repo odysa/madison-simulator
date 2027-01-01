@@ -68,9 +68,24 @@ const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
 let seen,stored={};
 try{stored=JSON.parse(seen=localStorage.getItem(prefs))||{}}catch{}
 const link=new URLSearchParams(location.search);
+function localOtlp(raw){
+  if(typeof raw!=='string')return '';
+  try{
+    const u=new URL(raw.trim());
+    if((u.protocol==='http:'||u.protocol==='https:')&&/^(localhost|127\.0\.0\.1|\[::1\]|::1)$/i.test(u.hostname)){
+      return u.origin+u.pathname.replace(/\/+$/,'');
+    }
+  }catch{}
+  return '';
+}
+const linkPerf=link.get('perf');
 const linkOtel=link.get('otel');
-const linkOtelEndpoint=linkOtel&&/^https?:\/\//i.test(linkOtel)?linkOtel:'';
-let pendingPerf=profiling&&(link.get('perf')==='1'||stored.perfHud===true);
+const linkOtelOn=linkOtel==='1'||linkOtel==='true';
+const linkOtelOff=linkOtel==='0'||linkOtel==='false';
+let savedPerfHud=stored.perfHud===true;
+let savedOtelEnabled=stored.otelEnabled===true;
+let savedOtelEndpoint=localOtlp(stored.otelEndpoint);
+let pendingPerf=profiling&&(linkPerf==='1'||(linkPerf!=='0'&&savedPerfHud));
 let perfLoading=null;
 // Saves from before the time of day had more than two choices.
 const savedTime=choice(TIMES,stored.time??(stored.afternoon===true?'afternoon':undefined),DEFAULT_CLIMATE.time);
@@ -111,9 +126,9 @@ const settings={
   bike:bikeOf(isBike(link.get('bike'))?link.get('bike'):stored.bike).id,
   bgVolume:Number.isFinite(stored.bgVolume)?clamp(stored.bgVolume,0,1):1,
   voiceVolume:Number.isFinite(stored.voiceVolume)?clamp(stored.voiceVolume,0,2):1,
-  perfHud:link.get('perf')==='1'||stored.perfHud===true,
-  otelEnabled:!!linkOtel||stored.otelEnabled===true,
-  otelEndpoint:linkOtelEndpoint||(typeof stored.otelEndpoint==='string'?stored.otelEndpoint:'')
+  perfHud:profiling&&(linkPerf==='1'||(linkPerf!=='0'&&savedPerfHud)),
+  otelEnabled:profiling&&(linkOtelOn||(!linkOtelOff&&savedOtelEnabled)),
+  otelEndpoint:savedOtelEndpoint
 };
 const climate=new ClimateSession(settings,()=>updateScenery());
 // Which of the two baked lights suits the sun. Invitations and older saves use it.
@@ -186,7 +201,9 @@ function persist(changed){
   catchUp();
   if(changed)delete guestDefaults[changed];
   try{
-    const text=JSON.stringify({...settings,rays:savedRays,quality:savedQuality,
+    const {perfHud:_ph,otelEnabled:_oe,otelEndpoint:_ou,...baseSettings}=settings;
+    const perfPrefs=profiling?{perfHud:savedPerfHud,otelEnabled:savedOtelEnabled,otelEndpoint:savedOtelEndpoint}:{};
+    const text=JSON.stringify({...baseSettings,rays:savedRays,quality:savedQuality,...perfPrefs,
       origin:origin.id,mode:state.mode==='hotdog'?'walk':state.mode,...guestDefaults,
       sound:audio.enabled,pocket:bag.save(),visited:[...state.visited]});
     localStorage.setItem(prefs,text);seen=text;savedBike={...settings,...guestDefaults}.bike
@@ -434,31 +451,35 @@ function screen(to,{unavailable=false}={}){
   if(!queued)queued=requestAnimationFrame(update)
 }
 async function ensurePerf(){
-  if(!profiling||!game?.renderer)return null;
-  if(game.perf)return game.perf;
-  if(perfLoading)return perfLoading;
-  perfLoading=(async()=>{
-    const {attach}=await import('../devtool/perf/index.js');
-    const probe=attach(game,atlas,{
-      otelEnabled:settings.otelEnabled,
-      otelEndpoint:settings.otelEndpoint,
-    });
-    const prevOnHud=probe.onHudVisibility;
-    probe.onHudVisibility=visible=>{
-      prevOnHud?.(visible);
-      if(settings.perfHud!==visible){
-        settings.perfHud=visible;
-        panel.querySelector('[data-do="perf"]')?.setAttribute('aria-checked',String(visible));
-        persist();
+  // Keep the dynamic import behind a build-time condition so production and
+  // offline builds omit the profiler and lighting-lab can rewrite the gate.
+  if((import.meta.env.DEV||import.meta.env.MODE==='perf')&&game?.renderer){
+    if(game.perf)return game.perf;
+    if(perfLoading)return perfLoading;
+    perfLoading=(async()=>{
+      const {attach}=await import('../devtool/perf/index.js');
+      const probe=attach(game,atlas,{
+        otelEnabled:settings.otelEnabled,
+        otelEndpoint:settings.otelEndpoint,
+      });
+      const prevOnHud=probe.onHudVisibility;
+      probe.onHudVisibility=visible=>{
+        prevOnHud?.(visible);
+        if(settings.perfHud!==visible){
+          settings.perfHud=savedPerfHud=visible;
+          panel.querySelector('[data-do="perf"]')?.setAttribute('aria-checked',String(visible));
+          persist();
+        }
+      };
+      if(pendingPerf||settings.perfHud){
+        pendingPerf=false;
+        probe.setMode(innerWidth<=640?'compact':'full');
       }
-    };
-    if(pendingPerf||settings.perfHud){
-      pendingPerf=false;
-      probe.setMode('full');
-    }
-    return probe;
-  })().finally(()=>{perfLoading=null});
-  return perfLoading;
+      return probe;
+    })().finally(()=>{perfLoading=null});
+    return perfLoading;
+  }
+  return null;
 }
 async function prepare(startsInside=!!initialVisit){
   if(booting)return booting;
@@ -1562,12 +1583,13 @@ function dispatch(what){
       catchUp();settings.reduce=reduce;motion();persist();break
     }
     case 'perf':{
-      settings.perfHud=!settings.perfHud;
+      if(!profiling)break;
+      settings.perfHud=savedPerfHud=!settings.perfHud;
       panel.querySelector('[data-do="perf"]')?.setAttribute('aria-checked',String(settings.perfHud));
       persist();
       if(settings.perfHud){
         pendingPerf=true;
-        if(game)ensurePerf().then(p=>p?.setMode('full'));
+        if(game)ensurePerf().then(p=>p?.setMode(innerWidth<=640?'compact':'full'));
       }else{
         pendingPerf=false;
         game?.perf?.setMode('off');
@@ -1575,7 +1597,8 @@ function dispatch(what){
       break
     }
     case 'otel':{
-      settings.otelEnabled=!settings.otelEnabled;
+      if(!profiling)break;
+      settings.otelEnabled=savedOtelEnabled=!settings.otelEnabled;
       panel.querySelector('[data-do="otel"]')?.setAttribute('aria-checked',String(settings.otelEnabled));
       const otelRow=panel.querySelector('.otel-row');
       if(otelRow)otelRow.hidden=!settings.otelEnabled;
@@ -1675,11 +1698,10 @@ panel.addEventListener('change',e=>{
     settings.quality=savedQuality=e.target.value;persist();game?.apply();rayOptions()
   }
   if(e.target.id==='otel-endpoint'){
-    settings.otelEndpoint=e.target.value.trim();
-    if(settings.otelEndpoint&&!settings.otelEnabled){
-      settings.otelEnabled=true;
-      panel.querySelector('[data-do="otel"]')?.setAttribute('aria-checked','true');
-    }
+    const clean=localOtlp(e.target.value);
+    if(e.target.value.trim()&&!clean)toast('OTLP endpoint must use localhost / 127.0.0.1');
+    e.target.value=clean;
+    settings.otelEndpoint=savedOtelEndpoint=clean;
     persist();
     if(game&&(settings.otelEnabled||game.perf)){
       ensurePerf().then(p=>p?.setOtel(settings.otelEnabled,settings.otelEndpoint));
@@ -1702,10 +1724,10 @@ window.addEventListener('keydown',e=>{
     if(game?.perf){
       game.perf.cycle();
     }else if(game){
-      settings.perfHud=true;pendingPerf=true;persist();
-      ensurePerf().then(p=>p?.setMode('full'));
+      settings.perfHud=savedPerfHud=true;pendingPerf=true;persist();
+      ensurePerf().then(p=>p?.setMode(innerWidth<=640?'compact':'full'));
     }else{
-      pendingPerf=!pendingPerf;settings.perfHud=pendingPerf;persist();
+      pendingPerf=!pendingPerf;settings.perfHud=savedPerfHud=pendingPerf;persist();
     }
     return
   }

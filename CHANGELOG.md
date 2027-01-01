@@ -1,0 +1,51 @@
+# Changelog
+
+All notable changes to Madverse are documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+Add new entries under **[Unreleased]** as part of your pull request.
+
+## [Unreleased]
+
+### Added
+- `CHANGELOG.md` and coding-agent self-update instructions in `AGENTS.md`.
+
+## 2027-01-01
+
+### Added
+- **Native WebGPU renderer (default) with WebGL 2 fallback (#445):** Defaults to native WebGPU where supported (`?renderer=webgpu|webgl2`), adding clustered lighting, contact shadows, short-range bounce light, TAA, optional local ray tracing, depth of field, four-exposure photos, Madison-time sky/water, and WebGPU parity across traffic, riders, wakes, fishing, and interiors.
+- **In-game profiling & OpenTelemetry debug tooling (#447):** Added Settings controls (in dev/perf/lab modes) for the Performance HUD (`GPU`, `CPU`, `Tick & Latency`), automatic FPS drop/low-FPS logging, one-click Chrome Trace / Perfetto recording, and lightweight OTLP/HTTP JSON debug export.
+
+## 2026-12-31
+
+### Added
+- **Rust SIMD browser workers (#431, #435, #437):** Moved static reflection BVH construction, reflection triangle selection, and predicted ground meshes into Rust WASM workers with JS fallback.
+- **Madison Metro bus routes & railroad tracks (#354, #404, #425):** Real Madison bus routes running on their real timetable with clearer stop waiting and hill lamps, plus 3D campus railroad tracks and timber grade crossings.
+- **Vehicle radio & audio mixers (#419, #422, #423):** Private playlists inside cars, motorcycles, and the Hot Dog Mobile, plus separate game-sound and voice-chat volume mixers.
+- **Campus climate & time-of-day HUD (#389, #405, #409, #418):** Madison time-of-day lighting with a Sun/Moon HUD pill and Settings gear menu.
+- **One-click HUD bug report (#407):** Captures a view screenshot and diagnostics directly from the HUD.
+- **Public Campus shared cars & Prop Hunt (#395, #420):** Shared drivable cars and nearby Prop Hunt lobbies from the Games menu.
+- **Traffic rules & driving polish (#411):** Car speed limits, red-light reactions, and bridge driving.
+- **Analytics & CI improvements (#352, #383, #402, #429, #432):** Anonymous homepage/Play/start telemetry, parallel CI runners, and faster scoped PR checks.
+
+### Changed
+- **Proximity voice UX (#412):** Simplified proximity voice chat to a single `Mic on` / `Mic off` toggle.
+- **Walking avatars & night crowds (#406, #421):** Avatars turn toward lateral/diagonal travel without rotating the camera, and outdoor pedestrian/Terrace density thins at night.
+- **Water modes HUD:** Kayak and sailboat travel buttons appear only when near or on Lake Mendota.
+
+### Fixed
+- **Rendering & shaders (#408, #414, #416, #417):** Eliminated Allen Centennial Garden pavilion floor z-fighting, fixed cockpit fog/night shader regressions, batched ray-people texture uploads, pre-warmed railroad/bus/RT shaders, and added shader early-outs.
+- **Mobile controls (#403):** Shifted the mobile virtual joystick into an ergonomic thumb zone.
+
+## 2026-12-30
+
+### Added
+- **Five real motorcycles & drivable cars (#366, #368, #369):** Five motorcycles with real power, speed, and sound on public Madison streets (plus third-person exterior view), and drivable parked/traffic cars.
+- **3D proximity voice chat (#388):** Spatial proximity voice chat for Friend Rooms and Public Campus.
+- **Natural character locomotion & third-person view (#364, #386):** Third-person camera on foot, bikes, and kayak with natural walk, run, and jump animations.
+- **College Library 2nd floor & campus landmarks (#338, #367):** Opened College Library second floor (room 2191), Pres House Apartments & Chapel, and McDonald's at Regent & Mills.
+- **Foliage & environment detail:** 3D conifer boughs/needles, canopy gust waves, ground-leaf slipstream wake, and smoother shadow cascades & tree LOD transitions.
+
+### Fixed
+- **Hot Dog Mobile & chat polish (#378, #379, #382, #387):** Interpolated Hot Dog Mobile poses before sampling passenger/cabin transforms and pinned public chat alongside driving and indoor views.
+- **Performance (#358, #370, #372, #380):** Reduced movement stalls, culled occluded reflection fragments, and reused color/depth samples in camera finish passes.

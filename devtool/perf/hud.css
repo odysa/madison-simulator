@@ -3,11 +3,12 @@
   top:calc(var(--top,24px) + 104px);
   right:var(--edge,24px);
   z-index:40;
-  width:336px;
+  display:flex;
+  flex-direction:column;
+  width:344px;
   max-width:calc(100vw - 24px);
   max-height:calc(100vh - var(--top,24px) - var(--btm,24px) - 164px);
-  overflow-y:auto;
-  overflow-x:hidden;
+  overflow:hidden;
   padding:10px 12px;
   border-radius:13px;
   border:1px solid rgba(255,255,255,.15);
@@ -71,6 +72,8 @@
   background:rgba(255,255,255,.07);
   color:rgba(244,246,250,.88);
   font:600 10px/1 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;
+  white-space:nowrap;
+  flex:none;
   gap:4px;
 }
 #perf-hud .ph-btn:hover{
@@ -171,9 +174,12 @@
   flex-direction:column;
   gap:8px;
   padding-top:7px;
+  min-height:0;
+  overflow-y:auto;
+  overflow-x:hidden;
   border-top:1px solid rgba(255,255,255,.09);
 }
-#perf-hud.compact .ph-body{display:none}
+#perf-hud.compact .ph-body,#perf-hud.compact .ph-foot{display:none}
 #perf-hud .ph-meters{
   display:flex;
   flex-direction:column;
@@ -315,14 +321,20 @@
   align-items:center;
   justify-content:space-between;
   gap:6px;
+  flex:none;
+  margin-top:6px;
   padding-top:6px;
   border-top:1px solid rgba(255,255,255,.09);
 }
-#perf-hud .ph-foot-left{display:flex;gap:5px}
+#perf-hud .ph-foot-left{display:flex;flex-wrap:wrap;gap:4px}
 #perf-hud .ph-status{font-size:10px;color:#6ee7b7;white-space:nowrap}
-@media(max-width:540px){
-  #perf-hud{
-    width:calc(100vw - 20px);
-    right:10px;
+@media(max-width:640px){
+  #perf-hud,
+  #perf-hud.compact{
+    top:calc(var(--top,14px) + 204px);
+    left:10px;
+    right:auto;
+    width:min(268px,calc(100vw - 20px));
+    max-height:calc(100vh - var(--top,14px) - 430px);
   }
 }

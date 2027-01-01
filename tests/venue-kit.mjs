@@ -154,9 +154,16 @@ assert.ok(night.day.every(x=>x<.03)&&night.lamp[0]>.9&&night.zenith[2]<.03);
 // WebGL shows a hall as WebGPU develops it: the same curve, and both sides of a face.
 {
   const sky=readFileSync(new URL('../src/native-sky.js',import.meta.url),'utf8'),shader={fragmentShader:'#include <colorspace_fragment>'};
-  const pass=sky.slice(sky.indexOf('fn shoulder('),sky.indexOf('if(finishFX.y'));
   unlit({}).onBeforeCompile(shader);
   const plain=text=>text.replaceAll('vec3f','vec3').replace(/\s/g,'');
+  // develop() now returns early for outdoor and film views. The normal hall
+  // path follows both branches and calls the shared highlight roll-off.
+  const shoulder=sky.match(/fn shoulder\([\s\S]*?\n}/)?.[0];
+  const develop=sky.match(/fn develop\([\s\S]*?\n}/)?.[0];
+  assert(shoulder&&develop,'missing WebGPU display functions');
+  const hall=develop.match(/let\s+y\s*=\s*luma\(color\);[\s\S]*$/)?.[0];
+  assert(hall&&plain(hall).includes('srgb(shoulder(color))'),'missing standard hall tone mapping');
+  const pass=shoulder+hall;
   for(const part of ['vec3(.951,.99,1.057),vec3(1.015,1.,.987),smoothstep(.08,.54','.156*(vec3(1.)-exp(-max(c-knee,vec3(0.))/.156))','.63+.257*smoothstep(.887,1.51,peak)','.16*s*(vec3(1.)-s)*(s*2.-vec3(.867))'])
     for(const text of [pass,shader.fragmentShader])assert(plain(text).includes(part),'the two renderers differ in '+part);
   const made=new Finishes([]);assert.equal(made.get('paint').side,DoubleSide);assert.equal(made.get('glass').side,DoubleSide);made.dispose()

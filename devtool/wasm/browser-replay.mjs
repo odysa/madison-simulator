@@ -180,9 +180,20 @@ try{
         equal(visible,out.slice(0,turf(m,check)),'turf')
       }
       if(calls!==cells.length*2)throw Error('Culling fallback');
-      for(const [id,select] of [['instances',packInstances],['turf',turf]]){
-        const build=api=>{for(let i=0;i<6;i++)for(const m of cells)select(m,api)};
-        run(id,()=>build(null),()=>build(wasm),{repetitions:6,cells:cells.length,roots:cells.reduce((n,m)=>n+m.count,0)})
+      // Also replay the patch selection the WebGPU renderer actually
+      // uses. The larger sweep deliberately includes far, rejected roots.
+      const visible=cells.filter(m=>{
+        const a=m.instanceMatrix.array;
+        const x=4*Math.floor(a[12]/4),z=4*Math.floor(a[14]/4);
+        const dx=Math.max(0,x-camera.position.x,camera.position.x-(x+4));
+        const dz=Math.max(0,z-camera.position.z,camera.position.z-(z+4));
+        return Math.hypot(dx,dz)<=11.7&&frustum.intersectsObject(m)
+      });
+      if(!visible.length||!visible.some(m=>turf(m,null)))throw Error('No visible lawn');
+      for(const [id,select,pool,repetitions] of [['instances',packInstances,cells,6],
+        ['turf',turf,cells,6],['turf-near',turf,visible,96]]){
+        const build=api=>{for(let i=0;i<repetitions;i++)for(const m of pool)select(m,api)};
+        run(id,()=>build(null),()=>build(wasm),{repetitions,cells:pool.length,roots:pool.reduce((n,m)=>n+m.count,0)})
       }
     }
     if(include('meadow')){
@@ -244,6 +255,42 @@ try{
       if(!wasm.lawn_field)throw Error('Missing lawn field');
       equal(grassBands(null),grassBands(wasm),'grass field');
       run('grass-field',()=>grassBands(null),()=>grassBands(wasm),{pixels:128*128})
+    }
+    if(include('sheets')){
+      const {atlasTiles,atlasKernel,atlasAlpha}=await import('/src/atlas-kernel.js');
+      const kernel=atlasKernel();
+      if(!kernel)throw Error('SIMD unavailable');
+      for(const side of [256,512]){
+        for(const [name,base,layers,cols,size,color] of [
+          ['canopy',52,20,4,side,true],['natural',32,20,4,side,true],
+          ['perennials',72,4,2,side,true],['close',0,8,4,side*2,false]]){
+          const image=await getImage(name,side===256);
+          const canvas=document.createElement('canvas');
+          canvas.width=image.width;canvas.height=image.height;
+          const ctx=canvas.getContext('2d',{willReadFrequently:true});
+          ctx.setTransform(1,0,0,-1,0,image.height);
+          ctx.drawImage(image,0,0);
+          const src=ctx.getImageData(0,0,image.width,image.height).data;
+          const line=size*4,bytes=size*line;
+          const out=new Uint8Array((base+layers)*bytes);
+          const original=()=>{
+            for(let i=0;i<layers;i++){
+              const layer=base+i;
+              let j=(layers-cols*(1+Math.floor(i/cols)))*bytes+i%cols*line;
+              for(let y=0;y<size;y++,j+=cols*line)out.set(src.subarray(j,j+line),layer*bytes+y*line);
+              if(color&&(layer>=48||layer>=32&&layer<=35||layer>=40&&layer<=43))
+                atlasAlpha(new Uint8ClampedArray(out.buffer,layer*bytes,bytes),kernel)
+            }
+          };
+          const fused=()=>atlasTiles(src,out,size,cols,base,layers,color,kernel);
+          original();
+          const ref=out.slice(base*bytes);
+          out.fill(0,base*bytes);
+          if(!fused())throw Error('Atlas fallback');
+          equal(ref,out.subarray(base*bytes),name);
+          run('transpose-'+name+'-'+side,original,fused,{layers,size,bytes:src.length})
+        }
+      }
     }
     if(include('atlas')){
       const {atlasKernel,atlasAlpha}=await import('/src/atlas-kernel.js');

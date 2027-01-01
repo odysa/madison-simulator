@@ -635,8 +635,10 @@ export class Street{
     const start=performance.now();
     while(this.todo.length&&(jump||performance.now()-start<1.75)){
       const {key,items,lod,d}=this.todo.shift();
+      // A downgrade can run after the frame that scheduled it. Its
+      // previous close-up contact shadows must leave in this frame too.
+      if(!lod||this.visible.get(key)?.lod===0)rebatch=true;
       this.build(key,items,lod);
-      if(!lod)rebatch=true;
       if(d<45)shadows=true
     }
     if(rebatch)this.contact.update(this.visible);

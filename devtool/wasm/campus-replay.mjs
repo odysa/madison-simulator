@@ -42,6 +42,9 @@ try{
         owner.update=(...args)=>{
           let changed=update(...args);
           while(owner[list].length)changed=update(...args)||changed;
+          // Older builds forget to drop contact shadows if a tile is
+          // demoted on a later time slice. Apply the same final invariant.
+          if(owner.contact)owner.contact.update(owner.visible);
           return changed
         }
       }

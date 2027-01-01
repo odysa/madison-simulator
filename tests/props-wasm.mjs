@@ -57,4 +57,29 @@ let traps=0;
 const build=wasm=>renderProps(rack,street.surface,0,world,true,wasm).geometry;
 same(build(null),build({...api,panel_grades(){traps++;throw Error('grade')}}),'grade trap');
 assert.equal(traps,1);
-console.log({cells:groups.length,calls,meshes,vertices,grades});
+// Force one build per update. A stale contact tile on State Street used
+// to survive downgrades that fell just outside the first time slice.
+const now=Object.getOwnPropertyDescriptor(performance,'now');
+const buildTile=street.build;
+let tick=0,downgrades=0;
+try{
+  Object.defineProperty(performance,'now',{configurable:true,value:()=>tick});
+  street.build=function(key,items,lod){
+    if(lod>0&&this.visible.get(key)?.lod===0)downgrades++;
+    buildTile.call(this,key,items,lod);tick+=2
+  };
+  for(let i=0;i<8;i++){
+    do{
+      street.update(640+12*i,260+2*i,1,30);
+      const tiles=[...street.visible.values()].filter(t=>t.lod===0);
+      assert.equal(street.contact.tiles.length,tiles.length);
+      tiles.forEach(({items},i)=>assert.equal(street.contact.tiles[i],items))
+    }while(street.todo.length)
+  }
+  assert(downgrades>0)
+}finally{
+  delete street.build;
+  if(now)Object.defineProperty(performance,'now',now);
+  else delete performance.now
+}
+console.log({cells:groups.length,calls,meshes,vertices,grades,downgrades});

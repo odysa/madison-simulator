@@ -1,10 +1,11 @@
+import {embeddedBytes} from './embedded-bytes.js';
 // Worker-only. Transfer independent arrays to Three, never WASM memory.
 import binary from './terrain-binary.js';
 import {steps,specialTile} from './terrain-geometry.js';
 import {sampleTerrain} from './terrain-sample.js';
 
 export function districtKernels(){
-  const bytes=Uint8Array.from(atob(binary),c=>c.charCodeAt(0));
+  const bytes=embeddedBytes(binary);
   return new WebAssembly.Instance(new WebAssembly.Module(bytes),{math:Math,vectors:{len3:Math.hypot}}).exports;
 }
 

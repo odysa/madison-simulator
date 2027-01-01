@@ -58,7 +58,7 @@ pub extern "C" fn atlas_alpha(bytes: usize) {
 // 2048-wide sheet. Output is 2 or 4 contiguous slices, one per array
 // layer. Fold alpha into the transpose so there is no second pixel pass.
 #[no_mangle]
-pub extern "C" fn atlas_tiles(line: usize, cols: usize, alpha: bool) -> *const u8 {
+pub extern "C" fn atlas_tiles(line: usize, cols: usize, alpha: u32) -> *const u8 {
     assert!(matches!(line, 1024 | 2048 | 4096) && matches!(cols, 2 | 4));
     let src = atlas_page();
     let dest = core::ptr::addr_of_mut!(TILES).cast::<u8>();
@@ -71,7 +71,7 @@ pub extern "C" fn atlas_tiles(line: usize, cols: usize, alpha: bool) -> *const u
             unsafe {
                 let from = src.add((row * cols + col) * line);
                 let to = dest.add((col * rows + row) * line);
-                if alpha {
+                if alpha & (1 << col) != 0 {
                     for i in (0..line).step_by(16) {
                         let value = v128_load(from.add(i).cast());
                         v128_store(to.add(i).cast(), premultiply(value))

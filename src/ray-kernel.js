@@ -1,3 +1,4 @@
+import {embeddedBytes} from './embedded-bytes.js';
 import binary from './ray-binary.js';
 import {rayKernel} from './ray-bridge.js';
 import {fieldSelector} from './ray-selection.js';
@@ -6,7 +7,7 @@ import {hierarchy} from './ray-bvh.js';
 // Synchronous compilation is confined to the dedicated worker. Keeping the
 // small module inline also works in the offline game's blob worker.
 function instantiate(){
-  const bytes=Uint8Array.from(atob(binary),c=>c.charCodeAt(0));
+  const bytes=embeddedBytes(binary);
   const wasm=new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports;
   return Object.assign(rayKernel(wasm),{select:fieldSelector(wasm)})
 }

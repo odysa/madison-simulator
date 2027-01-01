@@ -8,7 +8,7 @@ import {isShore} from './waterfront.js';
 import {material,common,getImage,cutoutMaterial} from './light.js';
 import {nativeKernels} from './walk-bridge.js';
 import {premultiply} from './specimen-kernel.js';
-import {atlasAlpha,atlasKernel} from './atlas-kernel.js';
+import {atlasAlpha,atlasKernel,atlasTiles} from './atlas-kernel.js';
 import {physicallyBased} from './surface.js';
 
 const vertex=`
@@ -98,9 +98,17 @@ export function woodlandTexture(image,wasm){
   // complete layers without rearranging thousands of small typed arrays.
   const side=image.width/4,bytes=side*side*4;
   const d=new Uint8Array(16*bytes);
-  const c=document.createElement('canvas');c.width=side;c.height=4*side;
+  const c=document.createElement('canvas');
+  c.width=wasm?.page?image.width:side;c.height=4*side;
   const ctx=c.getContext('2d',{willReadFrequently:true});
-  for(let y=0;y<4;y++){
+  let tiled=false;
+  if(wasm?.page){
+    ctx.drawImage(image,0,0);
+    const p=ctx.getImageData(0,0,c.width,c.height).data;
+    tiled=atlasTiles(p,d,side,4,0,16,true,wasm,true);
+    if(!tiled)c.width=side
+  }
+  if(!tiled)for(let y=0;y<4;y++){
     ctx.clearRect(0,0,side,4*side);
     for(let x=0;x<4;x++)ctx.drawImage(image,x*side,y*side,side,side,0,x*side,side,side);
     const p=ctx.getImageData(0,0,side,4*side).data;

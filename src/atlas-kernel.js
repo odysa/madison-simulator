@@ -1,10 +1,11 @@
+import {embeddedBytes} from './embedded-bytes.js';
 import binary from './atlas-binary.js';
 
 let shared;
 export function atlasKernel(){
   if(shared!==undefined)return shared;
   try{
-    const code=Uint8Array.from(atob(binary),c=>c.charCodeAt(0));
+    const code=embeddedBytes(binary);
     const api=new WebAssembly.Instance(new WebAssembly.Module(code)).exports;
     const page=new Uint8Array(api.memory.buffer,api.atlas_page(),65536);
     return shared={api,page}
@@ -33,7 +34,7 @@ export function atlasAlpha(data,kernel){
 // The Canvas readback is vertically flipped. Restore atlas row order but
 // keep each layer upside down (as expected by the array texture). A trap
 // returns control to the caller to rewrite the whole sheet from src.
-export function atlasTiles(src,target,size,cols,base,count,color,kernel){
+export function atlasTiles(src,target,size,cols,base,count,color,kernel,woodland=false){
   const line=size*4,bytes=line*size;
   if(!kernel||![256,512,1024].includes(size)||(cols!==2&&cols!==4)||count%cols||
     src.byteLength!==count*bytes||target.length<(base+count)*bytes)return false;
@@ -42,9 +43,10 @@ export function atlasTiles(src,target,size,cols,base,count,color,kernel){
     const input=new Uint8Array(src.buffer,src.byteOffset,src.byteLength);
     let slices;
     for(let row=0;row<count;row+=cols){
-      const first=base+row,from=(count-cols-row)*bytes;
-      // Alpha is constant across a complete row of the game atlases.
-      const alpha=color&&(first>=48||first===32||first===40);
+      const first=base+row,from=(woodland?row:count-cols-row)*bytes;
+      // Woodland has pairs of color and surface detail layers. Its
+      // even columns are premultiplied. Other sheets select whole rows.
+      const alpha=woodland?5:color&&(first>=48||first===32||first===40)?15:0;
       for(let i=0;i<bytes;i+=chunk){
         const j=from+i*cols;
         page.set(input.subarray(j,j+page.length));

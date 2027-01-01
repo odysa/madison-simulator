@@ -33,8 +33,11 @@ export function danceBeat(dance,standing,moving,now=performance.now(),software=f
   return software?Math.max(1.14,beat):beat
 }
 
-const {cos,sin,PI}=Math;
+const {cos,sin,tanh,PI}=Math;
 const ease=t=>{t=clamp(t);return t*t*(3-2*t)};
+// Snappy "hit-stop" wave: accelerates rapidly across zero and briefly locks at ±1 for crisp dance pops.
+const HIT_GAIN=1/tanh(2.1);
+const snap=x=>tanh(2.1*sin(x))*HIT_GAIN;
 const sides=[['l',-1],['r',1]];
 const ankles=[new Vector3(),new Vector3()],hips=[new Vector3(),new Vector3()];
 const targets=[new Vector3(),new Vector3()];
@@ -94,15 +97,25 @@ export function dancePose(actor,entry,floor,kind,beat,reduce){
   const weight=ease((t-.48)/1.06)*ease((3.52-t)/1.06);
   const lateral=dir*((space?.244:.062)*weight-.065*(sin(PI*clamp(t))**2+sin(PI*clamp(t-3))**2));
   const pulse=sin(phase-.29),sweep=dir*sin(t*PI)*cos(t*PI*.25);
-  // Hidden "jntm" choreography: energetic basketball crossover bounce + rapid shoulder shimmy + wing swagger.
-  const shimmy=sin(2*phase),crossBeat=sin(phase);
-  const sway=stepping?lateral:jntm?.105*crossBeat:twist?.066*sin(phase-.92):.062*sin(half-.41);
-  const pelvis=pace*amount*(jntm?-.28*crossBeat:twist?-.34*pulse:stepping?-.19*sweep:.127*sin(half));
-  const roll=pace*amount*(jntm?.135*shimmy:stepping?.098*sweep:twist?.071*sin(phase):.057*cos(half));
+  // Hidden "jntm" choreography (8-count):
+  //   0.0..2.2: athletic crossover basketball dribble bounce
+  //   2.2..4.6: iconic "Tie Shan Kao" shoulder-drop & hip-thrust hit-stop
+  //   4.6..8.0: high-elbow wide wing-swing + double-time shoulder shimmy
+  const wB=jntm?ease((b-1.95)/.45)*(1-ease((b-4.45)/.45)):0;
+  const wC=jntm?ease((b-4.45)/.45):0;
+  const wA=jntm?Math.max(0,1-wB-wC):0;
+  const hit1=snap(phase),hit2=snap(2*phase),hitHalf=snap(half);
+  const bounce=.5+.5*cos(2*phase-.55);
+  const jntmSway=wA*(.072*hit1)+wB*(.118*hit1)+wC*(.088*hit1);
+  const jntmPelvis=wA*(-.20*hit1)+wB*(-.36*hit1)+wC*(-.24*hit1);
+  const jntmRoll=wA*(.075*hit2)+wB*(.165*hit1)+wC*(.145*hit2);
+  const sway=stepping?lateral:jntm?jntmSway:twist?.066*sin(phase-.92):.062*sin(half-.41);
+  const pelvis=pace*amount*(jntm?jntmPelvis:twist?-.34*pulse:stepping?-.19*sweep:.127*sin(half));
+  const roll=pace*amount*(jntm?jntmRoll:stepping?.098*sweep:twist?.071*sin(phase):.057*cos(half));
   center.setFromMatrixPosition(m.body);
   center.x=mix(center.x,sway*pace,amount);
-  center.y-=amount*(.011+pace*((jntm?.088:.045)*dip+(twist?.023:jntm?.035:0)));
-  center.z-=pace*amount*(.016+.019*dip);
+  center.y-=amount*(.011+pace*((jntm?.072*bounce+wA*.058+wB*.046+wC*.032:.045*dip)+(twist?.023:0)));
+  center.z-=pace*amount*(jntm?.024+.018*bounce:.016+.019*dip);
 
   for(let i=0;i<2;i++){
     const [s,side]=sides[i],shoe=m[s+'shoe'];
@@ -110,7 +123,7 @@ export function dancePose(actor,entry,floor,kind,beat,reduce){
     if(!reduce){
       if(stepping)step(ankle,space&&targets[i],side===dir,t);
       else{
-        const lift=twist?.208*Math.max(0,side*pulse)**2:.144*Math.max(0,side*sin(half))**2;
+        const lift=jntm?.185*Math.max(0,side*hit1)**2:twist?.208*Math.max(0,side*pulse)**2:.144*Math.max(0,side*sin(half))**2;
         heel(actor,i,shoe,ankle,lift*amount)
       }
       shoe.setPosition(ankle)
@@ -121,34 +134,39 @@ export function dancePose(actor,entry,floor,kind,beat,reduce){
     const reach=.904**2-(hip.x-ankle.x)**2-(hip.z-ankle.z)**2;
     center.y=Math.min(center.y,ankle.y+Math.sqrt(Math.max(0,reach))-hip.y)
   }
-  const yaw=jntm?.34*crossBeat:stepping?.222*sweep:twist?.465*pulse:.197*sin(half-.37);
-  const lean=jntm?.12*shimmy:stepping?-.115*dir*weight:twist?.083*cos(phase):-.089*sin(half);
-  orient(m.body,euler,center,(jntm?.13:.058)+pace*(.032*dip-(groove?.065:0)),yaw,lean*pace,amount);
-  const look=jntm?.26*crossBeat:stepping?.21*dir*sin(t*PI/2):twist?.13*sin(phase+.36):.24*sin(half+.49);
+  const jntmYaw=wA*(.24*hit1)+wB*(-.42*hit1)+wC*(.28*hit1);
+  const jntmPitch=wA*.22+wB*.15+wC*.11+.042*bounce;
+  const jntmLean=wA*(.07*hit2)+wB*(.155*hit1)+wC*(.125*hit2);
+  const yaw=jntm?jntmYaw:stepping?.222*sweep:twist?.465*pulse:.197*sin(half-.37);
+  const lean=jntm?jntmLean:stepping?-.115*dir*weight:twist?.083*cos(phase):-.089*sin(half);
+  orient(m.body,euler,center,(jntm?jntmPitch:.058+pace*(.032*dip-(groove?.065:0))),yaw,lean*pace,amount);
+  // Counter-rotate head toward camera on the shoulder-drop hit for authentic meme swagger.
+  const look=jntm?wB*(.34*hit1)+wA*(-.14*hit1)+wC*(.18*hitHalf):stepping?.21*dir*sin(t*PI/2):twist?.13*sin(phase+.36):.24*sin(half+.49);
   const neck=shoulderPoint(actor,0,style,breath);
-  orient(m.head,euler,neck,(groove?-.058:jntm?.09:.04)+pace*.071*cos(2*phase-.94),look,.48*lean,amount*.86);
+  orient(m.head,euler,neck,(groove?-.058:jntm?.065+.055*bounce:.04+pace*.071*cos(2*phase-.94)),look,.48*lean,amount*.86);
   turn.makeRotationY(yaw*amount);
   for(let i=0;i<2;i++){
     const [s,side]=sides[i],hip=hips[i];hip.y+=center.y;
-    const swivel=-amount*pace*(side*.187+(jntm?.42*crossBeat:twist?.435*pulse:stepping?.29*sweep:.128*sin(half)));
+    const swivel=-amount*pace*(side*.187+(jntm?.44*hit1:twist?.435*pulse:stepping?.29*sweep:.128*sin(half)));
     reachTarget(m[s+'thigh'],m[s+'shin'],hip,ankles[i],.459,.447,1,swivel);
     const arm=m[s+'arm'],fore=m[s+'fore'],hand=m[side<0?'front':'rear'];
     const shoulder=shoulderPoint(actor,side,style,breath);
     let up,out,bend,across,palm;
     if(jntm){
-      // Counts 0..4: low basketball crossover dribble + shoulder pop;
-      // Counts 4..8: wide rhythmic wing-swing & double-shoulder shimmy!
-      if(b<4){
-        const dribble=.5+.5*sin(2*phase+side*PI);
-        up=.22+.36*dribble;out=.42+.24*dribble;
-        bend=1.45+.55*dribble;across=-.38+.26*side*crossBeat;
-        palm=.65+.35*dribble;
-      }else{
-        const flap=.5+.5*sin(2*phase);
-        up=.68+.95*flap;out=.92+.42*flap;
-        bend=1.15+.65*(1-flap);across=-.18+.22*side*shimmy;
-        palm=.42+.48*flap;
-      }
+      // Phase A: crisp low basketball crossover dribble (alternating pumping hand + balance arm)
+      const drib=.5+.5*snap(2*phase+side*PI);
+      const upA=.26+.36*drib,outA=.40+.18*drib,bendA=1.35+.55*drib,accA=-.30+.18*side*hit1,palmA=.55+.35*drib;
+      // Phase B: "Tie Shan Kao" — lead shoulder drops forward-in, trailing elbow whips high & wide
+      const lead=side*hit1; // +1 on thrust side, -1 on drop side
+      const upB=.68+.46*lead,outB=.52+.24*lead,bendB=1.55+.36*(-lead),accB=-.20+.24*lead,palmB=.45+.35*lead;
+      // Phase C: high-elbow wide wing-swing & double-time shoulder shimmy (out strictly < 0.88 for unit-vector swing!)
+      const wing=.5+.5*snap(2*phase+side*.45);
+      const upC=.92+.68*wing,outC=.66+.20*wing,bendC=1.24+.50*(1-wing),accC=-.14+.16*side*hit2,palmC=.38+.42*wing;
+      up=wA*upA+wB*upB+wC*upC;
+      out=wA*outA+wB*outB+wC*outC;
+      bend=wA*bendA+wB*bendB+wC*bendC;
+      across=wA*accA+wB*accB+wC*accC;
+      palm=wA*palmA+wB*palmB+wC*palmC;
     }else if(stepping){
       const drive=-side*sweep;
       up=.166+.41*drive;out=.24-.066*drive;

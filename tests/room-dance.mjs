@@ -7,7 +7,7 @@ import * as T from 'three';
 import {CHARACTERS} from '../src/characters.js';
 import {People} from '../src/people.js';
 import {Company} from '../src/room-avatars.js';
-import {DANCES,DANCE_MS,danceBeat} from '../src/room-dance.js';
+import {DANCES,DANCE_MS,HIDDEN_DANCES,danceBeat} from '../src/room-dance.js';
 import {decodeVisitors} from '../src/visitor-library.js';
 import {parts,position} from './visitor-skin.mjs';
 
@@ -45,7 +45,7 @@ for(const {id} of CHARACTERS){
   const soles=parts(actor,5,10).filter(i=>actor.mesh.geometry.attributes.position.getY(i)<.053);
   assert(soles.length);
   const sidesOf=soles.map(i=>actor.mesh.geometry.attributes.jointIds.getX(i)===5?0:1);
-  for(const {kind} of DANCES){
+  for(const kind of [...DANCES.map(v=>v.kind),...HIDDEN_DANCES]){
     fresh(kind);
     let height=0,twist=0,x=0,last;
     for(let t=0;t<=DANCE_MS;t+=40){

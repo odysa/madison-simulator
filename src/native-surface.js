@@ -861,8 +861,8 @@ fn surface(i:Vary,front:bool)->vec4f {
         let basicLit=albedo*mix(vec3f(1.),vec3f(.25,.32,.45),night)+emissive;
         let weatherHaze=frame.weather.z;
         let haze=1.-exp(-max(0.,dist-7.)*(.00114+weatherHaze));
-        let fogged=mix(sqrt(max(basicLit,vec3f(0.))),skyTint,haze);
-        return vec4f(fogged*fogged,opacity);
+        let stdFog=mix(sqrt(max(basicLit,vec3f(0.))),skyTint,haze);
+        return vec4f(stdFog*stdFog,opacity);
       }
       var shStd=1.;
       if(frame.sun.w>0.){shStd=visibility(point,n);}
@@ -890,8 +890,8 @@ fn surface(i:Vary,front:bool)->vec4f {
       if(opacity<.9){opacity=mix(opacity,min(.88,opacity+.54),grazing*gloss);}
       let weatherHaze=frame.weather.z;
       let haze=1.-exp(-max(0.,dist-7.)*(.00114+weatherHaze));
-      let fogged=mix(sqrt(max(litStd+emissive,vec3f(0.))),skyTint,haze);
-      return vec4f(fogged*fogged,opacity);
+      let stdFog=mix(sqrt(max(litStd+emissive,vec3f(0.))),skyTint,haze);
+      return vec4f(stdFog*stdFog,opacity);
     }
   }
   if(k==11){return vec4f(interior(i),interiorOpacity(i));}

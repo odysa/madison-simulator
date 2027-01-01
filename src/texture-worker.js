@@ -20,7 +20,7 @@ async function work(){
 self.onmessage=({data})=>{
   if(data.side){
     count=sheetIds(data.part).length;
-    atlas=packSheets(data.side,new OffscreenCanvas(1,1),data.part);
+    atlas=packSheets(data.side,new OffscreenCanvas(1,1),data.part,data.wasm);
     limit=data.limit;return
   }
   queue.push(data);work()

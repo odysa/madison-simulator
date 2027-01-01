@@ -2,7 +2,9 @@ import {sheets,sheetIds,packSheets} from './atlas-pixels.js';
 import {openModule} from './module-worker.js';
 import {asset,imageFromBlob} from './game-assets.js';
 
-async function threaded(source,side,downloads,part){
+const params=new URLSearchParams(globalThis.location?.search);
+const enabled=params.get('wasm')!=='off'&&params.get('atlasWasm')!=='off';
+async function threaded(source,side,downloads,part,wasm){
   const {worker,url}=openModule(source,'Campus textures');
   let timer,running=true;
   try{
@@ -13,7 +15,7 @@ async function threaded(source,side,downloads,part){
         if(data.error)reject(Error(data.error));
         else resolve(data)
       };
-      worker.postMessage({side,part,limit:navigator.hardwareConcurrency>=4?3:2});
+      worker.postMessage({side,part,wasm,limit:navigator.hardwareConcurrency>=4?3:2});
       let sent=0;
       // Dispatch each sheet as it becomes available. Start the timeout
       // only when the last network request has actually completed.
@@ -34,17 +36,17 @@ async function threaded(source,side,downloads,part){
   }
 }
 
-export async function loadSheets(compact,source=null,part='all'){
+export async function loadSheets(compact,source=null,part='all',wasm=enabled){
   const side=compact?256:512;
   const folder=compact?'art/compact/':'art/';
   const downloads=sheetIds(part).map(i=>[i,asset(folder+sheets[i]+'.webp',r=>r.blob())]);
   if(source&&typeof Worker==='function'&&typeof OffscreenCanvas==='function'&&typeof createImageBitmap==='function'){
     try{
-      const data=await threaded(source,side,downloads,part);
+      const data=await threaded(source,side,downloads,part,wasm);
       return {...data,threaded:true}
     }catch{/* Older WebKit and blocked workers use the same downloaded bytes. */}
   }
-  const {copy,data}=packSheets(side,document.createElement('canvas'),part);
+  const {copy,data}=packSheets(side,document.createElement('canvas'),part,wasm);
   const blobs=await Promise.all(downloads.map(([,p])=>p));
   for(const [i,blob] of blobs.entries()){
     copy(await imageFromBlob(blob),downloads[i][0])

@@ -16,7 +16,7 @@ export class CampusLife {
     this.traffic.update(camera,timeSeconds,deltaSeconds,quality,this.people.active,walker,moto);
     return changed
   }
-  triggerHotdogDance(x,z,radius=50,duration=6.5){
+  triggerHotdogDance(x,z,radius=50,duration=8.4){
     this.people.triggerDance(x,z,radius,duration,'jntm',dancePose);
   }
   // What a motorcycle has to stop for. Cars fade in and out at the ends of their lanes.

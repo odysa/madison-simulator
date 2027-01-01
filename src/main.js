@@ -362,12 +362,12 @@ function mode(to){
   for(const m of allModes)for(const b of all(`[data-do="${m}"]`))b.setAttribute('aria-pressed',String(m===to));
   $('#speed').hidden=to==='walk'||to==='sail';
   $('#view-button').setAttribute('aria-pressed',String(seenFromBehind()));
-  const bell=$('#speed button'),horn=to==='car';
+  const bell=$('#speed button'),car=to==='car',horn=car||to==='hotdog';
   bell.title=horn?'Sound the horn (R)':'Ring bell (R)';bell.setAttribute('aria-label',horn?'Sound the horn':'Ring bike bell');
-  hud.classList.toggle('driving',horn);
+  hud.classList.toggle('driving',car);
   radio.vehicle(view==='game'&&!flying()&&to);
   hud.classList.toggle('bike',wheeled||horn||isAfloat(to)||to==='moto');
-  rides?.show(to==='moto',horn);
+  rides?.show(to==='moto',car);
   hud.classList.toggle('sail',to==='sail');
   if(to==='sail'&&active())helm?.update();
   hud.classList.toggle('kayak',to==='kayak');
@@ -771,7 +771,7 @@ function toggleHotdogDoor(){
 function honkHotdog(){
   audio.honk();
   const pose=game?.hotdog?.pose??state;
-  game?.life?.triggerHotdogDance(pose.x,pose.z,50,6.5);
+  game?.life?.triggerHotdogDance(pose.x,pose.z,50,8.4);
 }
 
 function nearHotdog(){
@@ -1281,7 +1281,11 @@ function telemetry(start=false){
   const nearby=nearbyGame();
   for(const {id,button} of invitations)button.hidden=nearby!==id;
   const hdRole=nearby?null:nearHotdog();
-  const hdDoorAvailable=!!(game?.hotdog&&!game.interior&&(state.mode==='hotdog'||dist(state.x,state.z,game.hotdog.pose.x,game.hotdog.pose.z)<=5.5));
+  const hdDoorNear=!!(game?.hotdog&&!nearby&&!flying()&&!game.cars?.boarding&&state.mode==='walk'&&
+    !player.raised&&!player.airborne&&!player.chair&&!game.fishing.busy&&!game.snack?.active&&
+    !guide.active&&!indoors.seat&&indoors.action.hidden&&!counters?.near&&
+    dist(state.x,state.z,game.hotdog.pose.x,game.hotdog.pose.z)<=5.5);
+  const hdDoorAvailable=!!(game?.hotdog&&!game.interior&&(state.mode==='hotdog'||hdDoorNear));
   hotdogDoorBtn.hidden=!hdDoorAvailable;
   if(hdDoorAvailable){
     const dLabel=hotdogDoorBtn.querySelector('span');

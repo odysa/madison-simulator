@@ -1,8 +1,10 @@
 // Approximate water column in metres for the game. Derived from the 1981
 // DNR chart by scripts/mendota_depth.py. Never use for real navigation.
+import {inflateSync} from 'three/addons/libs/fflate.module.js';
+import {embeddedBytes} from './embedded-bytes.js';
 import field from './mendota-depth.json' with {type:'json'};
 
-const {left,top,step,width,rows}=field,height=rows.length;
+const {left,top,step,width,height}=field;
 let data;
 
 // Delta codes repeat over the flats. The small table needs no extra fetch
@@ -10,15 +12,14 @@ let data;
 // across anglers, sailors and the water shader.
 export function depthGrid(){
   if(!data){
-    data=new Uint8Array(width*height);
-    for(let j=0;j<height;j++){
-      const line=atob(rows[j]);
-      let value=0;
-      for(let i=0;i<width;i++){
-        value+=line.charCodeAt(i);
-        data[j*width+i]=value
-      }
+    // Reuse the roof decoder. Accumulation wraps at 256 and starts over
+    // at each row, exactly as it did for the separate base64 rows.
+    const grid=inflateSync(embeddedBytes(field.deflate),{out:new Uint8Array(width*height)});
+    if(grid.length!==width*height)throw Error('Incomplete lake depth grid');
+    for(let row=0;row<grid.length;row+=width){
+      for(let i=row+1;i<row+width;i++)grid[i]+=grid[i-1]
     }
+    data=grid
   }
   return {left,top,width,height,step,data}
 }

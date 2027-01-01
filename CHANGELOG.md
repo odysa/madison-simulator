@@ -10,6 +10,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 ### Performance
 - On GitHub Pages, load interiors and motorcycle models when needed and keep recent versions available for open tabs (#339).
 - Move campus geometry, street lookups, vegetation, lighting and WebGPU mesh preparation into browser-side Rust/WebAssembly with a JavaScript fallback (#438, #439).
+- Pack the same Lake Mendota depth readings into a smaller download for the browser and offline game (#339, #494).
 
 ### Added
 - **University Avenue corridor realism pass:** Upgraded 20 buildings from Charter/Park St and University Square through Lake St, Frances St, Gilman St, and Bassett/Gorham with authentic stepped architecture, Prairie-style Fluno Center detailing, recessed mullioned storefronts with warm evening interior glow, unobstructed signage, and recognizable UW–Madison student venues (University Square / Fresh Madison Market, Varsity, Kung Fu Tea, Liquid, Estación Inka, Sushi Express, A8 China, Hair Forum, Wando's Bar & Grill, Vintage Spirits & Grill, The Eleanor / Poke It Up & Bill's Key Shop, Gilman Plaza, Cheba Hut, The James podium, The Crossing, and St. Francis House) on both WebGPU and WebGL 2.

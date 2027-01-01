@@ -1,5 +1,6 @@
 // Real campus geometry, both pier layouts and the generated depth field.
 // The historical chart is a reference for gameplay, not a navigation aid.
+import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import assert from 'node:assert/strict';
@@ -14,6 +15,10 @@ const {data,width,height,step,left,top}=depthGrid();
 assert.equal(data,depthGrid().data);
 assert.equal(width*height,data.length);
 assert(data.length<150000);
+// Preserve every sample and its location from the original chart (#21).
+assert.deepEqual({left,top,width,height,step},{left:-3584,top:-1792,width:545,height:233,step:8});
+assert.equal(createHash('sha256').update(data).digest('hex'),
+  '21aecbb795db635aec5ac5c7a455c1fc75562b7d2401723956e13cb7ca119c53');
 for(const [x,z] of [[41,30],[0,400],[-1842,-998],[NaN,0],[0,-Infinity],[1,1e7],[-4000,-600]])
   assert.equal(depth(x,z),0,'unexpected water at '+x+','+z);
 const fits=(x,z,lo,hi)=>{

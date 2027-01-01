@@ -3,6 +3,15 @@
 // Small light charts are allocated in submission order. Larger rectangles
 // are handed back to Charts.complete for its full-room stable sort.
 use std::cell::RefCell;
+use std::f64::consts::TAU;
+
+// Use the same trigonometry as Workshop. A one-bit change in a face's
+// dimensions can affect the light coordinates of every subsequent face.
+#[link(wasm_import_module = "math")]
+unsafe extern "C" {
+    safe fn sin(x: f64) -> f64;
+    safe fn cos(x: f64) -> f64;
+}
 
 const PAGE: usize = 1024;
 type Command = [f64; 43];
@@ -44,10 +53,16 @@ fn sub(a: V, b: V) -> V {
 fn length(v: V) -> f64 {
     (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt()
 }
+fn cross([x, y, z]: V, [u, v, w]: V) -> V {
+    [y * w - z * v, z * u - x * w, x * v - y * u]
+}
+fn added(a: V, b: V, t: f64) -> V {
+    std::array::from_fn(|i| a[i] + b[i] * t)
+}
 fn normal(a: V, b: V, d: V) -> V {
-    let [x, y, z] = sub(b, a);
-    let [u, v, w] = sub(d, a);
-    let n = [y * w - z * v, z * u - x * w, x * v - y * u];
+    unit(cross(sub(b, a), sub(d, a)))
+}
+fn unit(n: V) -> V {
     let len = length(n);
     if len == 0. {
         n
@@ -107,8 +122,137 @@ impl Room {
             [[a, b], [c, b], [c, d], [a, d]]
         }
     }
-    fn face(&mut self, i: usize, base: u32, limit: u32) {
-        let d = &self.faces[i];
+    // Compact commands share the transform, colour and density with
+    // arbitrary quads. Emit into the same chart allocator in author order.
+    fn primitive(cmd: &Command) -> Command {
+        let mut f = [0.; 43];
+        f[12..20].copy_from_slice(&cmd[12..20]);
+        f
+    }
+    fn points(f: &mut Command, p: V, q: V, r: V, s: Option<V>) {
+        f[..3].copy_from_slice(&p);
+        f[3..6].copy_from_slice(&q);
+        f[6..9].copy_from_slice(&r);
+        f[9..12].copy_from_slice(&s.unwrap_or(r));
+        f[20] = if s.is_some() { 4. } else { 3. };
+    }
+    fn cuboid(&mut self, d: &Command, base: u32, limit: u32) {
+        let [x, y, z, w, h, depth] = [d[0], d[1], d[2], d[3], d[4], d[5]];
+        let [l, r, n, a, b, t] = [
+            x - w * 0.5,
+            x + w * 0.5,
+            z - depth * 0.5,
+            z + depth * 0.5,
+            y - h * 0.5,
+            y + h * 0.5,
+        ];
+        let [p, q, u, v] = [[l, b, a], [r, b, a], [r, t, a], [l, t, a]];
+        let [p2, q2, u2, v2] = [[l, b, n], [r, b, n], [r, t, n], [l, t, n]];
+        let open = d[6] as usize;
+        let mut f = Self::primitive(d);
+        f[21] = 4.;
+        let mut side = |mask, [i, j, k, m]: [V; 4], uv: [f64; 4]| {
+            if open & mask != 0 {
+                return;
+            }
+            Self::points(&mut f, i, j, k, Some(m));
+            f[22..26].copy_from_slice(&uv);
+            self.face(&f, base, limit)
+        };
+        side(1, [p, q, u, v], [l, b, w, h]);
+        side(2, [q2, p2, v2, u2], [-r, b, w, h]);
+        side(4, [p2, p, v, v2], [n, b, depth, h]);
+        side(8, [q, q2, u2, u], [-a, b, depth, h]);
+        side(16, [v, u, u2, v2], [l, -a, w, depth]);
+        side(32, [p2, q2, q, p], [l, n, w, depth]);
+    }
+    fn tube(&mut self, d: &Command, base: u32, limit: u32) {
+        let a = [d[0], d[1], d[2]];
+        let b = [d[3], d[4], d[5]];
+        let (r, s, count, caps) = (d[6], d[7], d[8] as usize, d[9] != 0.);
+        let axis = unit(sub(b, a));
+        let up = if axis[1].abs() > 0.99 {
+            [0., 0., 1.]
+        } else {
+            [0., 1., 0.]
+        };
+        let u = unit(cross(axis, up));
+        let v = cross(axis, u);
+        let h = length(sub(a, b));
+        let k = (r - s) / h;
+        let l = TAU / d[8] * r;
+        let (mut p, mut q, mut n) = (added(a, u, r), added(b, u, s), unit(added(u, axis, k)));
+        let mut f = Self::primitive(d);
+        for i in 1..=count {
+            let t = i as f64 * TAU / d[8];
+            let (x, y) = (cos(t), sin(t));
+            let w = std::array::from_fn(|i| u[i] * x + v[i] * y);
+            let (next_p, next_q, next_n) =
+                (added(a, w, r), added(b, w, s), unit(added(w, axis, k)));
+            Self::points(&mut f, p, next_p, next_q, Some(q));
+            f[21] = 4.;
+            f[22..26].copy_from_slice(&[l * (i - 1) as f64, 0., l, h]);
+            f[30] = 4.;
+            for (buf, v) in f[31..].chunks_exact_mut(3).zip([n, next_n, next_n, n]) {
+                buf.copy_from_slice(&v)
+            }
+            self.face(&f, base, limit);
+            if caps {
+                f[21] = 0.;
+                f[30] = 0.;
+                Self::points(&mut f, a, next_p, p, None);
+                self.face(&f, base, limit);
+                Self::points(&mut f, b, q, next_q, None);
+                self.face(&f, base, limit)
+            }
+            (p, q, n) = (next_p, next_q, next_n)
+        }
+    }
+    fn band(&mut self, d: &Command, base: u32, limit: u32) {
+        let [x, z, lo, r, hi, s, n, a0, a1, disk] = std::array::from_fn(|i| d[i]);
+        let (h, t) = (hi - lo, r - s);
+        let point = |angle: f64| {
+            let (sa, ca) = (sin(angle), cos(angle));
+            (
+                [x + r * sa, lo, z + r * ca],
+                [x + s * sa, hi, z + s * ca],
+                unit([h * sa, t, h * ca]),
+            )
+        };
+        let mut a = a0;
+        let (mut p, mut top, mut normal) = point(a);
+        let mut f = Self::primitive(d);
+        f[21] = 8.;
+        for i in 1..=n as usize {
+            let b = a0 + i as f64 * (a1 - a0) / n;
+            let (q, high, next) = point(b);
+            let triangle = r == 0. || s == 0.;
+            if triangle {
+                Self::points(&mut f, p, if s == 0. { q } else { high }, top, None)
+            } else {
+                Self::points(&mut f, p, q, high, Some(top))
+            }
+            let uv = if r == 0. && s != 0. {
+                let (u, v) = if disk != 0. { (-8., -9.) } else { (lo, hi) };
+                [0., u, b * s, v, a * s, v, 0., 0.]
+            } else {
+                [a * r, lo, b * r, lo, b * s, hi, a * s, hi]
+            };
+            f[22..30].copy_from_slice(&uv);
+            f[30] = f[20];
+            for (buf, v) in f[31..].chunks_exact_mut(3).zip([
+                normal,
+                next,
+                if triangle { normal } else { next },
+                normal,
+            ]) {
+                buf.copy_from_slice(&v)
+            }
+            self.face(&f, base, limit);
+            (p, top, normal, a) = (q, high, next, b)
+        }
+    }
+    fn face(&mut self, d: &Command, base: u32, limit: u32) {
         let count = d[20] as usize;
         let pts: [V; 4] = std::array::from_fn(|j| [d[j * 3], d[j * 3 + 1], d[j * 3 + 2]]);
         let [p, q, r, last] = pts;
@@ -116,7 +260,6 @@ impl Room {
         let height = length(sub(p, last)).max(length(sub(q, r)));
         let start = base + self.position.len() as u32;
         let chart = self.chart(start, count as u32, width, height, d[19], limit);
-        let d = &self.faces[i];
         let [ox, oy, oz, c, s] = [d[12], d[13], d[14], d[15], d[16]];
         let color = d[17] as i64 as u32;
         let tint = [
@@ -172,9 +315,19 @@ pub extern "C" fn indoor_page(n: usize, base: u32, limit: u32) -> *const usize {
         r.finish.clear();
         r.index.clear();
         r.large.clear();
-        for i in 0..n {
-            r.face(i, base, limit)
+        // The input commands are reused after return. No additional
+        // allocations are needed to expand a primitive into its faces.
+        let inputs = std::mem::take(&mut r.faces);
+        for cmd in &inputs[..n] {
+            match cmd[20] as i32 {
+                -1 => r.cuboid(cmd, base, limit),
+                -2 => r.tube(cmd, base, limit),
+                -3 => r.band(cmd, base, limit),
+                3 | 4 => r.face(cmd, base, limit),
+                _ => unreachable!(),
+            }
         }
+        r.faces = inputs;
         r.info = [
             r.position.len(),
             r.index.len(),

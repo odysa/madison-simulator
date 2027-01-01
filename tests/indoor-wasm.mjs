@@ -46,8 +46,29 @@ function check(Type,parts,api){
     vertices+=x.vertices;pages++
   }
   assert.deepEqual(b.seats,a.seats);
-  assert.equal(Object.hasOwn(b,'quad'),false)
+  for(const key of ['quad','lathe','tube','box','flush','end'])assert.equal(Object.hasOwn(b,key),false)
 }
+// Verify the page really contains compact commands. A trap after expansion
+// must reproduce the same chart packing, UVs and cap normals from JS.
+const mixed=room=>{
+  room.batch('Faces');
+  room.at(1,3,7,.42,()=>{
+    room.box(1,2,3,2.7,1.2,.91,0x548934,4,1|16);
+    room.tube([1,2,3],[-2,3,2],.15,.3,0x1438ff,3,11,true);
+    room.lathe(-4,3,[[1,0],[1,.8,0xa172ff,23],[3,.65],[3,0]],0x221100,8,13,.12,4.9)
+  });
+  room.face(-1,5,3,1,1,0x112233);
+  room.batch('After');
+  room.box(2,3,9,1,1,1,0x223344)
+};
+let commands=0;
+check(Workshop,[mixed],{...api,indoor_page(n,...args){commands+=n;return api.indoor_page(n,...args)}});
+assert.equal(commands,7);
+let retried=0;
+check(Workshop,[mixed],{...api,indoor_page(...args){
+  api.indoor_page(...args);api.memory.grow(1);retried++;throw Error('interrupt')
+}});
+assert.equal(retried,1);
 check(Workshop,union,wasm);
 check(Workshop,union.slice(0,2),broken);
 if(process.argv.includes('--full')){

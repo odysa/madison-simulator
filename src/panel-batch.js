@@ -28,6 +28,14 @@ class Panels extends Batch{
     Object.defineProperties(this,fields);
     this.data=null;this.pages=[];this.used=page*stride
   }
+  // Room and shop tags depend on finished positions. Limit their scan
+  // to the original building, even when the next one shares a material.
+  deferWindows(fn){
+    (this.windows??=[]).push([fn,this.tile.length])
+  }
+  tagWindows(attributes){
+    for(const [fn,end] of this.windows??[])fn(attributes,end)
+  }
   begin(n,c,u,v){
     if(this.used===stride*page){
       this.data=pool.pop()??new Float64Array(page*stride);
@@ -63,9 +71,15 @@ class Panels extends Batch{
     return this
   }
   expand(wasm){
-    const {pages,used,tile,idx}=this;
+    const {pages,used,tile,idx,wallTargets}=this;
+    const ptrWalls=wasm.panel_walls(wallTargets?.length??0);
     const ptr=wasm.panel_input(),memory=wasm.memory.buffer;
     const scratch=new Float64Array(memory,ptr,stride*page);
+    const delta=wallTargets&&new Int8Array(tile.length*3);
+    if(delta){
+      const walls=new Float64Array(memory,ptrWalls,wallTargets.length*7);
+      for(let j=0;j<wallTargets.length;j++)walls.set(wallTargets[j],7*j)
+    }
     const pos=new Float32Array(tile.length*3),ns=new Float32Array(pos.length);
     const uv=new Float32Array(tile.length*2),col=new Float32Array(pos.length);
     let n=0;
@@ -73,20 +87,23 @@ class Panels extends Batch{
       const end=d===this.data?used:d.length;
       scratch.set(d.subarray(0,end));
       const layout=wasm.panel_expand(end/stride);
-      const [k,p,t,u,c]=new Uint32Array(memory,layout,5);
+      const [k,p,t,u,c,w]=new Uint32Array(memory,layout,6);
       pos.set(new Float32Array(memory,p,k*3),n*3);
       ns.set(new Float32Array(memory,t,k*3),n*3);
       uv.set(new Float32Array(memory,u,k*2),n*2);
       col.set(new Float32Array(memory,c,k*3),n*3);
+      if(delta)delta.set(new Int8Array(memory,w,k*3),n*3);
       n+=k
     }
     if(n!==tile.length)throw Error('Incomplete facade geometry');
+    this.tagWindows({pos,ns,uv,tile});
     const g=new T.BufferGeometry();
     g.setAttribute('position',new T.BufferAttribute(pos,3));
     g.setAttribute('normal',new T.BufferAttribute(ns,3));
     g.setAttribute('uv',new T.BufferAttribute(uv,2));
     g.setAttribute('tint',new T.BufferAttribute(col,3));
     g.setAttribute('tile',new T.Float32BufferAttribute(tile,1));
+    if(delta)g.setAttribute('wallDelta',new T.BufferAttribute(delta,3,true));
     g.setIndex(idx);
     g.computeBoundingSphere();
     return g
@@ -116,7 +133,9 @@ class Panels extends Batch{
       delete this[key];
       this[key]=m[key]
     }
-    this.v=m.v;this.quad=m.quad;this.wasm=null
+    this.v=m.v;this.quad=m.quad;this.wasm=null;
+    this.deferWindows=null;
+    this.tagWindows(this)
   }
   finish(){
     if(!this.wasm||!this.idx.length)return this;

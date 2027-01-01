@@ -23,8 +23,12 @@ const programs=new Map([
 export function dressWindows(m,id,start,base){
   const select=programs.get(id);
   if(!select||m.buildingLod>1)return;
+  if(m.deferWindows)return m.deferWindows((batch,end)=>tagRooms(batch,end,select,start,base));
+  tagRooms(m,m.tile.length,select,start,base)
+}
+function tagRooms(m,end,select,start,base){
   const {pos:p,tile:t,uv}=m;
-  for(let i=start;i<=t.length-4;i++){
+  for(let i=start;i<=end-4;i++){
     if(![-1,-13,-14,-26].includes(Math.round(t[i]))||t[i+3]!==t[i])continue;
     const j=i*2,a=i*3;
     if(uv[j]||uv[j+1]||uv[j+3]||uv[j+6]||!uv[j+7]||uv[j+2]>=roomStride||

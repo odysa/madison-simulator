@@ -17,9 +17,30 @@ struct Panels {
     normals: Vec<Vec3>,
     colors: Vec<Vec3>,
     uv: Vec<[f32; 2]>,
-    layout: [usize; 5],
+    walls: Vec<[f64; 7]>,
+    wall: usize,
+    offset: usize,
+    delta: Vec<[i8; 3]>,
+    layout: [usize; 6],
 }
 thread_local! {static PANELS: RefCell<Panels> = RefCell::default();}
+
+// Targets are appended in vertex order. Carry the active interval over
+// page boundaries. Evaluate before position rounding, just like Batch.
+#[no_mangle]
+pub extern "C" fn panel_walls(count: usize) -> *mut [f64; 7] {
+    PANELS.with_borrow_mut(|s| {
+        s.walls.resize(count, [0.; 7]);
+        s.wall = 0;
+        s.offset = 0;
+        s.walls.as_mut_ptr()
+    })
+}
+
+fn byte(v: f64) -> i8 {
+    let lo = v.floor();
+    (lo + if v - lo >= 0.5 { 1. } else { 0. }) as i8
+}
 
 #[no_mangle]
 pub extern "C" fn panel_input() -> *mut Command {
@@ -30,6 +51,7 @@ pub extern "C" fn panel_input() -> *mut Command {
             s.normals.resize(PAGE * 4, [0.; 3]);
             s.colors.resize(PAGE * 4, [0.; 3]);
             s.uv.resize(PAGE * 4, [0.; 2]);
+            s.delta.resize(PAGE * 4, [0; 3]);
         }
         s.input.as_mut_ptr()
     })
@@ -74,11 +96,27 @@ pub extern "C" fn panel_expand(count: usize) -> *const usize {
             for j in 0..corners {
                 let i = 16 + 3 * j;
                 let (x, y, z) = (c[i], c[i + 1], c[i + 2]);
-                s.positions[n] = [
-                    (c[0] + x * co - z * si) as f32,
-                    (c[1] + y) as f32,
-                    (c[2] + x * si + z * co) as f32,
-                ];
+                let (px, py, pz) = (c[0] + x * co - z * si, c[1] + y, c[2] + x * si + z * co);
+                s.positions[n] = [px as f32, py as f32, pz as f32];
+                if !s.walls.is_empty() {
+                    let at = ((s.offset + n) * 3) as f64;
+                    s.delta[n] = [0; 3];
+                    while s.wall < s.walls.len() && s.walls[s.wall][1] <= at {
+                        s.wall += 1
+                    }
+                    if let Some(&[start, _, x, z, nx, nz, top]) = s.walls.get(s.wall) {
+                        if start <= at {
+                            let d = (x - px) * nx + (z - pz) * nz;
+                            if d.abs() <= 0.25 {
+                                s.delta[n] = [
+                                    byte(508. * d * nx),
+                                    byte(508. * (top - py).clamp(-0.25, 0.)),
+                                    byte(508. * d * nz),
+                                ]
+                            }
+                        }
+                    }
+                }
                 s.normals[n] = normal;
                 s.colors[n] = color;
                 s.uv[n] = [
@@ -88,12 +126,14 @@ pub extern "C" fn panel_expand(count: usize) -> *const usize {
                 n += 1;
             }
         }
+        s.offset += n;
         s.layout = [
             n,
             s.positions.as_ptr() as usize,
             s.normals.as_ptr() as usize,
             s.uv.as_ptr() as usize,
             s.colors.as_ptr() as usize,
+            s.delta.as_ptr() as usize,
         ];
         s.layout.as_ptr()
     })

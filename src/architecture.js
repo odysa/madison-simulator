@@ -1,4 +1,4 @@
-import {flattenToWall} from './building-morph.js';
+import {flattenToWall,wallCursor} from './building-morph.js';
 import {ecbId,skywalkId} from './ecb-site.js';
 import {engineeringCenters,engineeringBridge} from './ecb-building.js';
 import {highlandLink} from './highland-link.js';
@@ -316,7 +316,7 @@ function buildFacade(m,b,w,lod){
       if(id===37965212&&p===rings[0]&&i===14){slichter(m,b,w,lod);continue}
       if(id===173709889&&p===rings[0]&&dejopeFront(m,b,i/2,lod))continue;
       if(langdon&&p===rings[0]&&langdon(m,b,w,i/2))continue;
-      let trimStart=m.pos.length;
+      let trimStart=wallCursor(m);
       let floor=Math.min(w.altitude(x,z),w.altitude(X,Z),w.altitude(midX,midZ),base)-.91;
       const wall=(lo,hi,co,mt,rep=3,out=0)=>{
         let u=x+nx*out,v=z+nz*out,U=X+nx*out,V=Z+nz*out;
@@ -357,7 +357,7 @@ function buildFacade(m,b,w,lod){
           windowBand(m,A,B,base,div,tint,128,count,n-1);
           windowBand(m,A,B,div,top,tint,131,count,1)
         }else windowBand(m,A,B,base,top,tint,material,count,n);
-        trimStart=m.pos.length;
+        trimStart=wallCursor(m);
         if(near&&!cut&&a>3.88&&historic&&n>0){
           // Extruded jambs and projecting sills on the historic low floors.
           const rows=Math.min(n,3),H=(top-base)/n;
@@ -382,7 +382,7 @@ function buildFacade(m,b,w,lod){
         }
       }
       if(near)flattenToWall(m,trimStart,x,z,nx,nz);
-      trimStart=m.pos.length;
+      trimStart=wallCursor(m);
       if(a>1.1&&(near||decorated&&!simple)){
         wall(top-.46,top-.28,0x84776b,0,1,.048);
         wall(top-.28,top+.12,tile===7?0xb4866f:0xe4d9c7,0,1,.107);

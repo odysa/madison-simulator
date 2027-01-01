@@ -1,9 +1,13 @@
 // Record only architectural surfaces whose analytic parent plane is known.
 // Unrelated wings, lettering and custom roofs keep their own topology.
 // Coordinates are in the shared world frame, before mesh partitioning.
+// A pending panel has one layer code per vertex before its positions
+// exist. Reading the positions themselves would flush every page to JS.
+export const wallCursor=m=>m.tile?3*m.tile.length:m.pos.length;
 export function flattenToWall(m,first,x,z,nx,nz,top=Infinity){
-  if(first===m.pos.length)return;
-  (m.wallTargets??=[]).push([first,m.pos.length,x,z,nx,nz,top])
+  const end=wallCursor(m);
+  if(first===end)return;
+  (m.wallTargets??=[]).push([first,end,x,z,nx,nz,top])
 }
 
 // Signed bytes give ~2 mm steps over the 22 cm reveal depth, no data on

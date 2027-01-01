@@ -19,7 +19,7 @@ const heights=read('height');
 const world=new Campus(JSON.parse(read('campus')),new Int16Array(heights.buffer,heights.byteOffset,heights.length/2));
 const {blocks}=blocksFor(world);
 const full=process.argv.includes('--full');
-const sample=[[0,0],[384,256],[640,384],[128,128],[-128,0],[-256,128],[-512,128]];
+const sample=[[0,0],[384,256],[640,384],[128,128],[-128,0],[-256,128],[-512,128],[128,384]];
 const cells=full?[...blocks.cells.values()]:sample.map(([x,z])=>blocks.get(x,z)).filter(b=>b.length);
 assert(await pavement().ready);
 const client=nativeKernels('panels'),worker=districtKernels();

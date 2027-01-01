@@ -137,7 +137,7 @@ try{
         const {blocks}=blocksFor(world);
         // Include a hand-edited block as well as dense and ordinary blocks.
         // Keep subdivision on the same path on both sides of this comparison.
-        const sample=[[0,0],[384,256],[640,384],[128,128],[-128,0],[-256,128],[-512,128]];
+        const sample=[[0,0],[384,256],[640,384],[128,128],[-128,0],[-256,128],[-512,128],[128,384]];
         const groups=sample.map(([x,z])=>blocks.get(x,z)).filter(items=>items.length);
         for(const lod of [0,1,2]){
           const api=lod===2?wasm:district;

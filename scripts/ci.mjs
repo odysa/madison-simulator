@@ -39,11 +39,11 @@ const suites={
   roads:{node:'babcock-turning roadside roadside-signals railroad stops life-traffic ray-vehicles henry road-rules street-guard ride ride-traffic motorcycle-performance bus-clock bus-plan bus-late bus-held bus-street bus-coach bus-body bus-stops bus-board bus-ride cars native-traffic'},
   climate:{node:'climate night-lights night-crowd fireworks',browser:'native-climate'},
   shaders:{node:'shader-warmup native-lawn native-shadow native-timing shadow-proxy',browser:'ray-shaders webgpu-precipitation'},
-  native:{node:'building-morph district-buffers level-stream native-field-wire native-garden native-lawn native-machine native-recovery native-shadow native-shore-packets native-snack-pose native-timing native-traffic renderer-option shadow-proxy window-programs',
+  native:{node:'building-morph district-buffers level-stream native-field-wire native-garden native-lawn native-machine native-recovery native-shadow native-shore-packets native-snack-pose native-timing native-traffic native-vegetation-fade renderer-option shadow-proxy window-programs',
     browser:'webgpu-precipitation native-windows native-climate native-lens native-needles native-ray-kernel native-ray-receivers native-trail native-livery'},
   optics:{browser:'optics native-lens'},
   indoors:{node:'dining-doors indoor indoor-stairs college-upper running snack-life bake-flags redgym rathskeller rathskeller-visit college-access snack-fit native-snack-pose',browser:'indoor-layout'},
-  foliage:{node:'tree-view tree-swap street-canopy leaf-fall near-groundcover native-garden',browser:'leaf-lighting lod-fade ray-shaders native-needles'},
+  foliage:{node:'tree-view tree-swap street-canopy leaf-fall near-groundcover native-garden native-vegetation-fade',browser:'leaf-lighting lod-fade ray-shaders native-needles'},
   visitors:{node:'motorcycle motorcycle-garage motorcycle-sport motorcycle-tourer motorcycle-vfour motorcycle-racer motorcycle-cruiser motorcycle-cockpit motorcycle-mirrors human-gait night-crowd visitor-arrival visitor-wardrobe visitor-cast visitor-attention visitor-accessories visitor-reflections visitor-lens world-avatars characters native-machine',
     browser:'visitor-grip motorcycle-livery'}
 };

@@ -96,6 +96,10 @@ export function classify(material,geometry,object){
     // The second floor of College Library adds two to the hour of the light.
     y=(u.late?.value||0)+(u.letters?2:0);
     z=object.name==='Hearths'?3:material.transparent?1:0
+  }else if(kind===20&&u.woodReach?.value){
+    x=u.woodReach.value.x;y=u.woodReach.value.y
+  }else if(kind===21){
+    x=object.isInstancedMesh&&!object.instanceColor?1:0
   }else if(kind===28){
     const phases=u.campusSignals.value
     return {kind,extra:[phases.x,phases.z,phases.y,phases.w],transparent:material.transparent}
@@ -598,8 +602,17 @@ fn foliageColor(i:Vary,k:i32,id:i32)->vec4f{
     return vec4f(leaf.rgb*leaf.a,leaf.a);
   }
   if(id<1){return vec4f(1.);}
-  let d=distance(i.world,frame.eyeTime.xyz)/frame.lawnInfo.z;
-  return paletteAt(id,i.uv)*mix(shootMask(i.tile,i.uv),1.,smoothstep(33.,78.,d));
+  let rawDist=distance(i.world,frame.eyeTime.xyz);
+  let d=rawDist/frame.lawnInfo.z;
+  var leaf=paletteAt(id,i.uv)*mix(shootMask(i.tile,i.uv),1.,smoothstep(33.,78.,d));
+  if((i.tile>39.5&&i.tile<43.5)||(i.tile>73.5&&i.tile<75.5)){
+    // Fade riverbank and garden shrubs smoothly before their 16 m landscape
+    // cells stream out (39 / 59 / 79 m) so ground bushes never pop abruptly.
+    let q=frame.lawnInfo.w;
+    let shrubEnd=select(select(75.,55.,q<1.5),35.,q<.5);
+    leaf*=1.-smoothstep(shrubEnd-10.,shrubEnd,rawDist);
+  }
+  return leaf;
 }
 fn castsShadow(uv:vec2f,tile:f32)->bool{
   let k=i32(obj.params.x);

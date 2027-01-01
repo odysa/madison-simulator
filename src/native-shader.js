@@ -264,11 +264,55 @@ fn sceneVertex(v:Vertex)->Vary{
   let axle=v.hinge.x+v.hinge.y;
   if(coach){p=coachPoint(p,axle,v.n.xyz,false);}
   else if(kind==9.){p=carPoint(p,axle,v.n.xyz,false);}
-  let twig=kind==3.&&obj.fade.z>0.;
-  if(twig){p=mix(v.hinge.xyz,p,twigLife(v));}
-  var world=(m*vec4f(p,1.)).xyz;
   let tile=v.coat.w;
+  var woodGrow=1.;
+  let woodLevel=p.y;
+  if(kind==20.&&obj.fade.w>0.&&obj.extra.x>0.){
+    let instScale=length(m[0].xyz);
+    let cap=select(select(min(obj.extra.y,9.+instScale*22.),obj.extra.y+5.,abs(tile-6.)<.5),obj.extra.x,tile<2.5);
+    let instDist=length(m[3].xz-frame.eyeTime.xz);
+    // Smoothly grow ground plants & stones out of the lawn over the outer 5.5 m
+    // of their draw range so vegetation never pops into view in a single frame.
+    woodGrow=1.-smoothstep(max(3.,cap-5.5),max(3.001,cap),instDist);
+    if(woodGrow<=.001){var absent:Vary;absent.pos=vec4f(2.,2.,2.,1.);return absent;}
+    p*=woodGrow;
+  }
+  var gardenBend=0.;
+  if(kind==21.){
+    if(obj.fade.w>0.){
+      if(obj.extra.x>.5){
+        let d=distance(frame.eyeTime.xz,m[3].xz);
+        let grow=1.-smoothstep(5.96,8.83,d);
+        if(grow<=.001){var absent:Vary;absent.pos=vec4f(2.,2.,2.,1.);return absent;}
+        p*=grow;
+        gardenBend=.036*max(0.,p.y)*v.y.y;
+      }else{
+        gardenBend=.014*max(0.,p.y)*v.y.y;
+      }
+    }else if(tile==2.){
+      gardenBend=.011*v.uv.y*v.uv.y;
+    }
+  }
+  let twig=kind==3.&&obj.fade.z>0.;
+  if(twig){
+    let life=twigLife(v);
+    if(life<.012){var absent:Vary;absent.pos=vec4f(2.,2.,2.,1.);return absent;}
+    p=mix(v.hinge.xyz,p,life);
+  }
+  var world=(m*vec4f(p,1.)).xyz;
   if(kind==2.){world=grassWorld(v,world);}
+  if(kind==20.&&((tile>=3.&&tile<6.)||tile>6.5)){
+    let lean=sin(world.x*.93+world.z*.79+frame.eyeTime.w*1.461)+.54*sin(world.z*1.83-frame.eyeTime.w*2.637);
+    let breeze=select(0.,1.,frame.wind.z>.001);
+    world.x+=.043*lean*woodLevel*woodLevel*woodGrow*breeze;
+    world.z+=.027*lean*woodLevel*woodGrow*breeze;
+  }
+  if(kind==21.&&gardenBend>0.){
+    let phase=world.x*.77+frame.eyeTime.w*1.51+world.z*.51;
+    let sway=sin(phase)+.62*cos(world.z*1.41+frame.eyeTime.w*1.89);
+    let breeze=select(0.,1.,frame.wind.z>.001);
+    world+=vec3f(.894,0.,.447)*sway*gardenBend*breeze;
+  }
   if(kind==3.&&(tile<29.5||tile>31.5)){
     let t=frame.eyeTime.w;
     let phase=world.x*.77+t*1.51+world.z*.51;

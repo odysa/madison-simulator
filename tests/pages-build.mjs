@@ -21,7 +21,8 @@ assert.deepEqual(violations(graph),[]);
 
 const manifest=JSON.parse(readFileSync('dist-pages/.vite/manifest.json'));
 const initial=staticFiles(manifest,'index.html');
-for(const key of ['src/native-renderer.js','src/college-visit.js','src/motorcycle-sport-model.js']){
+for(const key of ['src/pool.js','src/bags-session.js','src/bowling-session.js','src/field-goal-session.js',
+  'src/badminton-session.js','src/native-renderer.js','src/college-visit.js','src/motorcycle-sport-model.js']){
   assert(manifest[key].isDynamicEntry&&!initial.has(manifest[key].file),key)
 }
 const dir=mkdtempSync(join(tmpdir(),'pages-'));

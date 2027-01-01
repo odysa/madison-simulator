@@ -23,13 +23,9 @@ import {COURSES} from './regatta.js';
 import {RegattaSession} from './regatta-session.js';
 import {FlockSession} from './flamingo-session.js';
 import {onLand} from './flamingo-hunt.js';
-import {PoolSession} from './pool.js';
-import {BagsSession,BAGS_SPOT} from './bags-session.js';
-import {atBags} from './bags-sim.js';
+import {ActivityRegistry,activities} from './activity-registry.js';
+import {atBags,BAGS_SPOT} from './bags-sim.js';
 import {BagsCourt} from './bags-court.js';
-import {BowlingSession} from './bowling-session.js';
-import {FieldGoalSession} from './field-goal-session.js';
-import {BadmintonSession} from './badminton-session.js';
 import {Indoors} from './indoors.js';
 import {findSite} from './indoor-sites.js';
 import {Counters} from './counters.js';
@@ -155,11 +151,11 @@ let initialSeat=!initialVisit&&!initialCast&&(origin.id==='terrace'||origin.id==
 let initialRace=!invited&&!initialVisit&&!initialSeat&&!initialCast&&COURSES.find(c=>c.id===link.get('race'));
 let initialFlock=!invited&&!initialRace&&!initialVisit&&!initialCast&&!initialSeat&&link.get('hunt')==='flamingos';
 let initialTrip=!invited&&!initialVisit&&!initialSeat&&!initialCast&&!initialRace&&!initialFlock&&tripStop(link.get('trip'));
-const venues={bags:'terrace',bowling:'union',fieldgoal:'stadium',badminton:'nick'};
-const gameIds=Object.keys(venues);
+const registry=new ActivityRegistry();
+const gameIds=Object.keys(activities).filter(id=>activities[id].venue);
 let initialGame=!invited&&!initialVisit&&!initialSeat&&!initialCast&&!initialRace&&!initialFlock&&!initialTrip&&
   gameIds.find(id=>link.get(id)==='1');
-if(initialGame)origin=resolveDestination(venues[initialGame]);
+if(initialGame)origin=resolveDestination(activities[initialGame].venue);
 if(initialTrip)origin=place(initialTrip.pin);
 if(initialRace)origin=place('terrace');
 if(initialFlock)origin=place('bascom');
@@ -217,17 +213,15 @@ function persist(changed){
 let view='title',panelName='',previous='',area=origin.name;
 let bugReport=null,disposeBugReport=null;
 let game,player,atlas,guide,friends,helm,pilot,counters,indoors,banners,booting,problem,zoom=1,showed=false,zoomDirty=false;
-let pool,race,flock,buckyUI,runOnFoot=false;
+let lastOffer,race,flock,buckyUI,runOnFoot=false;
 let rides;
-const localGames={};
-const sessions={bags:BagsSession,bowling:BowlingSession,fieldgoal:FieldGoalSession,badminton:BadmintonSession};
 // The campus pins are viewpoints across the street. Follow the approach
 // to The Sett, the west arcade on Breese Terrace and the north doors of the
 // Nick as visitors walk in.
 const sett=VENUE_BY_ID.get('sett-pub');
 const approaches={bowling:[sett.x,sett.z],fieldgoal:[-1125,799,-1123,817,-1128,833],badminton:[83.2,683]};
 const invitations=gameIds.map(id=>{
-  const {x,z}=resolveDestination(venues[id]);
+  const {x,z}=resolveDestination(activities[id].venue);
   return {id,button:$('#'+id+'-near'),path:[x,z,...(approaches[id]||[x,z])]}
 });
 let lastDraw=0,lastTick=0,lastInfo=0,queued=0,toastTimer,hintTimer,touch=isTouch;
@@ -439,11 +433,8 @@ function screen(to,{unavailable=false}={}){
   if(to==='title'){
     if(state.mode==='car')mode('walk');
     game?.cars?.reset();endFlight();race?.stop();flock?.stop();
-    for(const id of Object.keys(localGames)){
-      localGames[id].close(false);
-      delete localGames[id];
-      if(import.meta.env.DEV&&game)game[id]=null
-    }
+    if(import.meta.env.DEV&&game)for(const id of registry.sessions.keys())game[id]=null;
+    registry.clear();
     game?.bagsCourt?.clear();
     if(!unavailable)clearLaunchHints();
     counters?.servings.pack();game?.fishing?.stow();indoors?.leave();friends?.leave();
@@ -824,35 +815,20 @@ function nearbyGame(){
     if(id==='bags'?atBags(state):closest(path,state.x,state.z).dist<10)return id
   }
 }
-function playLocal(id){
-  if(view!=='game'||nearbyGame()!==id)return;
+async function playLocal(id){
+  if(view!=='game'||(id==='pool'?!indoors.nearTable():nearbyGame()!==id))return;
   stop();view=id;
-  const Session=sessions[id];
   try{
-    const session=localGames[id]??=new Session({game,audio,mute:()=>dispatch('sound'),
+    const session=await registry.open(id,{game,audio,mute:()=>dispatch('sound'),
       reduce:()=>settings.reduce,leave:()=>screen('game')});
+    if(!session)return;
     if(import.meta.env.DEV)game[id]=session;
-    session.open();
     track('minigame_opened',{game:id})
   }catch(err){
-    localGames[id]?.close(false);
-    delete localGames[id];
+    if(view!==id)return;
     screen('game');
     console.warn('Game unavailable',id,err);
     toast('This game could not open. Try again.',3000)
-  }
-}
-function playPool(){
-  if(view!=='game'||!indoors.nearTable())return;
-  stop();view='pool';
-  pool??=new PoolSession({game,audio,mute:()=>dispatch('sound'),reduce:()=>settings.reduce,leave:()=>screen('game')});
-  if(import.meta.env.DEV)game.pool=pool;
-  try{pool.open();track('minigame_opened',{game:'pool'})}
-  catch(err){
-    pool.close(false);
-    screen('game');
-    console.warn('Pool table unavailable',err);
-    toast('The pool table could not open. Try again.',3000)
   }
 }
 function doorway(){
@@ -874,7 +850,7 @@ async function startActivity(id,source='menu'){
   if(view!=='title'&&action.inside){
     if(await enter(findSite(action.inside,action.start))){
       flock.stop();
-      if(action.pool)playPool()
+      if(action.pool)playLocal('pool')
     }
     return
   }
@@ -903,6 +879,7 @@ async function travel(destination=origin,to,activity){
   const play=activity?.game||(launch&&!invitation(location.hash)&&state.mode==='walk'&&initialGame);
   // A public join opens the socket after arrival. Keep its Play button visible.
   const openGame=play&&panelName!=='online';
+  if(table||openGame)registry.preload(table?'pool':play);
   if(play==='bags')destination={...place('terrace'),...BAGS_SPOT,name:'Alumni Park'};
   if(!launch)clearLaunchHints();
   dismiss(true);stop();endFlight();audio.init();view='loading';
@@ -936,7 +913,7 @@ async function travel(destination=origin,to,activity){
       view='title';
       if(await enter(visit)){
         if(launch)track('game_entered',{mode:launchMode});
-        friends.welcome();if(table)playPool();return
+        friends.welcome();if(table)playLocal('pool');return
       }
       view='loading';loading.hidden=false;
       loading.querySelector('strong').textContent=destination.name
@@ -1250,6 +1227,8 @@ function telemetry(start=false){
   counters?.update();
   const room=indoors.update();
   const nearby=nearbyGame();
+  const offer=nearby||(!indoors.pool.hidden?'pool':null);
+  if(offer!==lastOffer){lastOffer=offer;if(offer)registry.preload(offer)}
   for(const {id,button} of invitations)button.hidden=nearby!==id;
   const hdRole=nearby?null:nearHotdog();
   hotdogBtn.hidden=!hdRole;
@@ -1561,6 +1540,7 @@ function dispatch(what){
   if(view==='loading')return;
   if(what!=='sound'&&audio.enabled&&audio.ctx?.state!=='running')audio.init();
   if(what!=='sound'&&audio.enabled)friends?.voice?.unlockAudio();
+  if(Object.hasOwn(activities,what))return playLocal(what);
   switch(what){
     case 'play':
       if(view==='title')track('play_clicked',{mode:invitation(location.hash)?'online':'solo'});
@@ -1579,8 +1559,6 @@ function dispatch(what){
       }
       break;
     case 'door':doorway();break;
-    case 'bags':case 'bowling':case 'fieldgoal':case 'badminton':playLocal(what);break;
-    case 'pool':playPool();break;
     case 'flock':
       if(!flock?.hunt)break;
       if(view==='game'&&!panelName)flock.interact();
@@ -1936,7 +1914,7 @@ document.addEventListener('visibilitychange',()=>{
   if(!document.hidden&&active()&&!queued)queued=requestAnimationFrame(update)
 });
 canvas.addEventListener('webglcontextlost',e=>{
-  e.preventDefault();pool?.close(false);stop();screen('title');
+  e.preventDefault();stop();screen('title');
   popup('error','The graphics context was lost. Reload to continue with your saved discoveries.')
 });
 

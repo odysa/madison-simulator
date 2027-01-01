@@ -17,7 +17,7 @@ const suites={
   badminton:{node:'badminton-score badminton-flight badminton-sim badminton-opponent badminton-entry',
     browser:'badminton-layout badminton-canvas'},
   bags:{node:'bags-sim bags-court bags-walk',browser:'bags-layout'},
-  pool:{node:'pool-sim pool-opponent',browser:'pool-view'},
+  pool:{node:'activity-registry pool-sim pool-opponent',browser:'pool-view'},
   flock:{node:'flamingo-hunt flamingo-flock flamingo-map flamingo-trail',browser:'flamingo-layout'},
   bucky:{node:'bucky'},
   lake:{node:'regatta regatta-log regatta-marks sailing sailing-geometry sailing-traffic fishing-sim fishing-view fishing-water fishing-trip fishing-tactics native-shore-packets',

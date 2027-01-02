@@ -645,7 +645,16 @@ export class Runtime{
     this.regattaMarks?.update(this.time);
     this.flock?.render();
     light.u.time.value=this.time;
-    if(!flying&&!this.settings.reduce&&light.u.leafWake){
+    // Footsteps and pedals should not launch ground litter into the camera.
+    // Clear the shared wake on dismount, including any recent motor trail.
+    const quietLeaves=this.state.mode==='walk'||this.state.mode==='bike'||this.state.mode==='recumbent';
+    if(quietLeaves||flying||this.settings.reduce){
+      if(this._wakeX!==undefined){
+        for(const wake of light.u.leafWake.value)wake.set(0,0,-999,0);
+        light.u.leafVel.value.set(0,0);
+        this._wakeX=this._wakeZ=undefined
+      }
+    }else if(light.u.leafWake){
       const px=this._wakeX??x,pz=this._wakeZ??z,dx=x-px,dz=z-pz;
       const dist=Math.hypot(dx,dz);
       const speed=dt>.001?dist/dt:0;

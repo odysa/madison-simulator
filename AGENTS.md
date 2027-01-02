@@ -9,6 +9,8 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before you change anything. The parts th
 - Leave the license and the repository settings alone. Ask before you change `src/room-wire.js` or `server/`.
 - Run `npm run build` and the tests for the part you changed, then look at the change in the running game. In the pull request, say what you ran and what you did not.
 
+Ground leaf displacement is shared by both renderers through the runtime wake uniforms. Keep this separate from tree wind and seasonal leaf coverage.
+
 ## Self-updating docs & changelog
 
 - **Update `CHANGELOG.md`:** For every pull request with user-facing or notable technical changes, add a concise bullet under `## [Unreleased]` (`Added`, `Changed`, `Fixed`, or `Performance`) in plain visitor-facing language with the issue/PR reference. Skip trivial typo or comment-only edits.

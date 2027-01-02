@@ -62,10 +62,15 @@ export class VenueMirror{
     g.setIndex(new BufferAttribute(new Uint32Array(faces),1));g.computeBoundingSphere();
     group.add(new Mesh(g,material));
     // The light of the room, again whenever the hour changes it.
+    // Roll off HDR emitter peaks using the hallTone knee so linear HDR floor
+    // blending on WebGPU matches post-tonemapped blending on WebGL 2.
     return ()=>{
       for(const s of from)if(s.version!==s.light.version){
         s.version=s.light.version;color.needsUpdate=true;
-        s.own.forEach((v,i)=>{for(let n=0;n<3;n++)color.array[3*(s.first+i)+n]=s.light.array[3*v+n]*s.mean[n]})
+        s.own.forEach((v,i)=>{for(let n=0;n<3;n++){
+          const x=s.light.array[3*v+n]*s.mean[n];
+          color.array[3*(s.first+i)+n]=x>.844?.844+.156*(1-Math.exp(-(x-.844)/.156)):x
+        }})
       }
     }
   }

@@ -188,10 +188,16 @@ function soup(m){
   herb(m,[-7,15.773,1.627],19.067,[.19,-.617,.217])
 }
 
-// Four fans of carved roast on rice. Keep the last portion for the fork.
-function roastRice(m){
+// Each quadrant has a different topping. The last is also on the fork.
+const riceCuts={
+  'four-roast':[[0xcd5741,0x982415],[0xc28656,0x833417],[0xe8ad83,0xc47028],[0xf6cf97,0xba5322]],
+  clay:[[0xc75c42,0x982415],[0x79953c,0xa6bf57],[0xc27341,0x9b4525],[0xcb6043,0x983014]],
+  salt:Array(4).fill([0xf6dcad,0xf1c46c]),
+  eggplant:[[0xa45c3a,0x793a24],[0xd6b07e,0x532945],[0xcca868,0x683358],[0xbc754f,0x813823]],
+  breakfast:[[0x8eaf45,0xc3d66b],[0x55312a,0x382621],[0xefba4d,0xffcd53],[0xffda67,0xffec93]]
+};
+function riceBowl(m,cuts){
   turn(m,0,0,[[2,49],[16,54],[21,39],[22,.04]],0xfff3d6,S.inside,32);
-  const cuts=[[0xcd5741,0x982415],[0xc28656,0x833417],[0xe8ad83,0xc47028],[0xf6cf97,0xba5322]];
   cuts.forEach(([flesh,skin],i)=>m.when(4-i,()=>{
     m.place([0,0,0],[0,i*PI/2,0],()=>{
       for(let j=-1;j<=1;j++)m.place([j*10,25,29-Math.abs(j)*2],[0,.2*j,.21],()=>{
@@ -219,7 +225,7 @@ function servingBowl(m,item){
         [i*.079,a,-.13],f==='vegetable')
     });
     dip(m,0,2.391,1.117,14.113,22.714,'chili')
-  }else if(f==='four-roast')roastRice(m);
+  }else if(riceCuts[f])riceBowl(m,riceCuts[f]);
   else pasta(m,f);
   return {kind:'bowl',hand:grip(44.921,.247),center:[0,-23.741,0]}
 }
@@ -309,10 +315,11 @@ function mouthful(m,item){
       for(let i=0;i<2;i++)breaded(m,[(i-.5)*7.617,103.183+18.531*i,5.571],27.13,14.112,13.617,
         [.217,i,.471*i+.519],f==='tots'?'tot':'curd')
     }
-  }else if(f==='four-roast'){
+  }else if(riceCuts[f]){
+    const [flesh,skin]=riceCuts[f][3];
     bead(m,[0,110,3],[12,14,5],0xfff3d6,S.inside,9,5);
-    chunk(m,[0,111,9],[9,11,4],0xcc6543,S.meat,8);
-    chunk(m,[0,111,13],[9,11,1],0x982415,S.barbecue,8)
+    chunk(m,[0,111,9],[9,11,4],flesh,S.meat,8);
+    chunk(m,[0,111,13],[9,11,1],skin,S.barbecue,8)
   }else if(f==='noodles'){
     // A loose forkful, with the topmost strand trailing over the tines.
     for(let j=0;j<10;j++){

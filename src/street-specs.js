@@ -196,6 +196,30 @@ function larkLobby(m,b){
   m.box(x,3.36,.86,6.1,.62,1.82,0x243135,ENAMEL);
   lettering(m,'LARK AT KOHL',x,3.36,1.78,4.65,.39,0xf6f4e5)
 }
+// West Johnson corner of Hampton Inn. The recessed counter and booth
+// positions are estimated from the street, not a survey of the hotel.
+function brunchClub(m,b){
+  m.at(526.5,b[3],508.1,Math.atan2(-8.2,8.6));
+  const x=3.15;
+  entrance(m,'Bassett Street Brunch Club',x,0,.17);
+  const frame=0x263232;
+  m.box(5.91,1.68,.094,11.76,3.89,.18,frame,ENAMEL);
+  for(const u of [1.06,5.14,7.02,8.9,10.78]){
+    m.panel(u,1.83,.193,1.78,2.99,0x98b7bc,IRON_SASH,1,2);
+    if(!m.buildingLod){
+      m.box(u,.72,.212,1.74,.63,.027,0x953829,ENAMEL);
+      m.box(u,1.07,.222,1.35,.064,.048,0xeed7b4,ENAMEL)
+    }
+  }
+  for(const side of [-1,1]){
+    m.panel(x+side*.49,1.36,.196,.9,2.73,0xabc4c2,IRON_SASH,1,1);
+    m.box(x+side*.11,1.16,.25,.04,.5,.08,0xd8b470,ENAMEL)
+  }
+  m.box(5.93,3.93,.5,11.82,1.08,1.12,0x204c4a,ENAMEL);
+  m.box(5.93,3.41,.51,11.82,.07,1.16,0xe6a05a,ENAMEL);
+  lettering(m,'BASSETT STREET',5.93,4.23,1.07,4.42,.24,0xffdaa3);
+  lettering(m,'BRUNCH CLUB',5.93,3.83,1.07,6.55,.46,0xfff3da)
+}
 function raisingCanes(m,b){
   // 579 State: the door is in the second bay east of the corner cafe.
   m.at(364.2,b[3],245.3,Math.PI);
@@ -322,6 +346,7 @@ export const streetSpecs=new Map(Object.entries({
     mansard:{tint:0x7a7670,trim:0xb3a589,pitch:3.6}},
   // Hampton Inn: terracotta end walls, long strips of glass, cream piers.
   245020875:{
+    extra:brunchClub,
     pick:(e,b)=>e.len>24||Math.abs(e.nx+.7)<.2&&e.len>15?0:1,
     zones:[[{h:7.2,wall:[S,0x9d8263],bays:[bay(3.7,2)],belt:0xb49b78},
       {wall:[S,0xd2bd99],strip:[P,0xa9bdc0],bays:[bay(2,1.25,2.3,.5,{c:1}),bay(2.2,.5,.6,1.5,{c:1,strip:[S,0xd2bd99]})]}],

@@ -296,7 +296,7 @@ function univ612(m,b,w,lod){
 function a8China(m,b,w,lod){
   const id=b[0],mw=finWall(id,SI,0xdab9b0);
   block(m,b,w,lod,{wall:mw,crown:coping(limestone,.24,.12),
-    walls:[[0,strip(id,mw,.32,[S1('A8 CHINA','CHINESE CUISINE',0x8e1e24,0x2a1f1f,0xc92c28,2,{i:0xfbe496,n:'610',bl:['CHINA']})])]],
+    walls:[[0,strip(id,mw,.32,[S1('A8 CHINA','CHINESE CUISINE',0x8e1e24,0x2a1f1f,0xc92c28,2,{i:0xfbe496,n:'608',bl:['CHINA']})])]],
     extra:crowns([0],.16,.58,mw)})
 }
 function univ604(m,b,w,lod){

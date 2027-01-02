@@ -68,6 +68,14 @@ const player=new Player(world,state,{step(){steps++}},()=>{});
 const guide=new Guide(player,atlas);
 const all=process.argv.includes('--all');
 
+for(const id of ['towers','lark-kohl']){
+  const p=resolveDestination(id);
+  assert(!world.collide(p.x,p.z,.65),id+' arrival');
+  if(id==='lark-kohl')for(let d=.25;d<4.1;d+=.25){
+    const x=p.x+Math.sin(p.yaw*RAD)*d,z=p.z-Math.cos(p.yaw*RAD)*d;
+    assert(!world.onLawn(x,z),'Lark approach crosses grass at '+d)
+  }
+}
 const failures=[];
 let meters=0,trips=0,tests=0;
 function check(p,fn) {

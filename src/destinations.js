@@ -44,7 +44,7 @@ const apartments=[
   {
     id: 'lark-kohl', name: 'Lark at Kohl', icon: 'Landmark',
     aliases: ['Lark Kohl', 'Lark at Kohl apartments', 'North Bedford Street'],
-    x: 477.7, z: 777.3, yaw: 226, pitch: 14, radius: 9,
+    x: 474.55, z: 774.1, yaw: 226, pitch: 14, radius: 9,
     note: 'Look up from North Bedford Street at the apartment tower near the Kohl Center.'
   },
 ];

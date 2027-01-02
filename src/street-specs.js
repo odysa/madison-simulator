@@ -185,7 +185,7 @@ function stateStreetBrats(m,b,plan){
 // Anchor to the first long Bedford bay. Local +Z faces the sidewalk.
 function larkLobby(m,b){
   m.at(464.9,b[3],770.4,Math.atan2(-13.4,-13));
-  const x=-14.0;
+  const x=-9.5;
   entrance(m,'Lark at Kohl',x,0,.12);
   m.box(x,1.61,.09,5.2,3.62,.18,0x252d30,ENAMEL);
   for(const s of [-1,1]){

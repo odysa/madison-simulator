@@ -1,0 +1,130 @@
+#hud.flying #phone-button{display:none}
+@media(max-width:1900px){
+  #hud .shortcuts #phone-button{width:44px;height:44px;padding:0}
+  #phone-button :is(span,kbd){display:none}
+}
+@media(max-width:465px){
+  #hud.bike .shortcuts #phone-button{position:absolute;bottom:54px;right:0}
+}
+#panel:is([data-name=phone],[data-name=canvas-course]){
+  position:fixed;inset:auto max(3vw,14px) max(3vh,12px) auto;margin:0;
+  width:min(355px,calc(100vw - 24px));height:min(698px,94dvh);max-height:94dvh;
+  overflow:hidden;border:8px solid #111316;border-radius:43px;background:#111316;
+  box-shadow:0 0 0 2px #767578,0 0 0 4px #242630,0 16px 52px #0d11195c;
+  animation:draw-phone .36s cubic-bezier(.19,.83,.28,1) both;transform-origin:75% 120%
+}
+#panel:is([data-name=phone],[data-name=canvas-course])::backdrop{background:#06172525;backdrop-filter:none;-webkit-backdrop-filter:none}
+@keyframes draw-phone{from{transform:translateY(110%) rotate(12deg) scale(.89)}to{transform:none}}
+.handset{
+  --red:#b31229;position:relative;display:flex;flex-direction:column;isolation:isolate;
+  background:#fff;height:100%;border-radius:35px;color:#24313d;overflow:hidden;font-size:14px
+}
+.cell-status,.cell-nav,.cell-foot{flex:none;display:flex;align-items:center;justify-content:space-between}
+.cell-status,.cell-nav{color:white;background:var(--red)}
+.cell-status{height:38px;padding:4px 23px 0;font-size:12px;font-weight:780}
+.cell-status i{position:absolute;left:50%;transform:translateX(-50%);width:86px;height:21px;background:#090a0d;border-radius:25px}
+.cell-status b{display:inline-block;width:19px;height:10px;border:1px solid;border-radius:3px;margin-left:3px;background:linear-gradient(to right,white 80%,transparent 80%);box-shadow:inset 0 0 0 1px #0003}
+.cell-nav{height:48px;padding:0 6px 4px}
+.cell-nav h2{font-size:17px;outline:0;letter-spacing:-.03em}
+.cell-nav button{height:44px;min-width:44px;gap:1px;font-size:13px}
+.cell-body{overflow:auto;overscroll-behavior:contain;flex:1;scrollbar-width:thin;padding:17px 16px;line-height:1.45}
+.cell-body h3{margin:0 0 12px;line-height:1.3}
+.cell-card,.cell-row,.cell-choice,.cell-primary,.cell-notice{display:flex;width:100%;text-align:left}
+.cell-primary{justify-content:center;min-height:44px;color:#fff}
+.cell-primary:disabled{opacity:.45;cursor:default}
+.cell-meta{margin:12px 0}
+.cell-choice{min-height:46px;justify-content:start;padding:8px 12px}
+.handset progress{display:block;width:100%;height:6px;accent-color:var(--red);margin-bottom:21px}
+.cell-score{font-size:32px;color:#263643;margin:5px 0 12px}
+.cell-score small{font:600 14px 'DM Sans Variable',sans-serif;margin-left:8px}
+.handset article{border-top:1px solid #d5dce1;margin-top:16px;padding-top:13px}
+.handset article b{display:block;color:#167249;margin:6px 0}
+.cell-foot{border-top:1px solid #dfe3e8;padding:0 18px;color:#596875;font-size:11px}
+
+.cell-bar{flex:none;height:24px}
+.cell-bar:after{content:'';height:4px;width:34%;background:currentColor;border-radius:9px}
+.handset[data-screen=home]{color:white;background:#173248}
+.handset[data-screen=home] :is(.cell-nav,.cell-status){background:transparent}
+.handset[data-screen=home] .cell-nav{padding-left:20px}
+.handset[data-screen=home] .cell-foot{display:none}
+.handset[data-screen=home] .cell-body{display:flex;flex-direction:column;padding-top:3vh}
+.cell-wall,.cell-wall:after{position:absolute;inset:0;z-index:-1;background:center/cover}
+.cell-wall:after{content:'';background:linear-gradient(#051832b0,#14273f44 58%,#081627a8)}
+.cell-time{font-size:clamp(44px,9vh,76px);line-height:1;font-weight:550;text-align:center;letter-spacing:-.075em}
+.cell-city{text-align:center;margin:5px 0 28px}
+.cell-notice{padding:14px;background:#fffc;backdrop-filter:blur(15px);border-radius:19px;color:#475360;font-size:12px;margin-bottom:24px}
+.cell-apps{margin-top:auto;display:grid;grid-template-columns:repeat(4,1fr);border-radius:24px;background:#ffffff32;backdrop-filter:blur(18px);padding:14px 4px 10px}
+.cell-apps button{flex-direction:column;font-size:12px;gap:5px;text-shadow:0 1px 4px #0008}
+.cell-apps i,.cell-notice i{display:grid;place-items:center;width:48px;height:48px;border-radius:14px;background:linear-gradient(145deg,#ec4352,#aa001c);color:white}
+.cell-notice i{width:36px;height:36px;border-radius:10px;flex:none}
+.cell-apps button:nth-child(2) i{background:linear-gradient(135deg,#50c391,#12887e)}
+.cell-apps button:nth-child(3) i{background:linear-gradient(145deg,#ffbf46,#e6641f)}
+.cell-apps button:nth-child(4) i{background:linear-gradient(145deg,#8b9db3,#415168)}
+.handset:not([data-screen=home]){font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;font-weight:400;color:#24313d}
+.handset:not([data-screen=home]) :is(.cell-nav,.cell-status){background:#394b58}
+.handset.in-course :is(.cell-nav,.cell-status){background:#a20b25}
+.cell-nav h2{font-size:16px;font-weight:600;letter-spacing:0}
+.handset[data-screen=dashboard] h2{display:flex;gap:7px;align-items:center}
+.cell-mark{display:block;width:22px;height:22px;border:4px dotted white;border-radius:50%}
+.cell-body h3{letter-spacing:0;font-weight:500;font-size:19px}
+.handset:not([data-screen=home]) .cell-body p{margin:8px 0 12px}
+.course-heading{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:12px}
+.course-heading button{color:#006eb0;font-size:14px;font-weight:400;min-height:36px}
+.course-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin-bottom:24px}
+.course-tile{position:relative}
+.cell-card{border:1px solid #c7cdd1;border-radius:6px;box-shadow:0 2px 4px #27374615;overflow:hidden;display:block;font-weight:400}
+.course-image{display:block;position:relative;height:97px;background:#aa0020}
+.course-image img,.course-hero img{width:100%;height:100%;object-fit:cover;opacity:.39}
+.course-name{padding:10px 9px 17px;display:block;color:#a4142a;line-height:1.32;font-size:15px}
+.course-name small,.cell-row small{display:block;color:#556572;font-size:12px;margin-top:4px;font-weight:400}
+.course-more{position:absolute;top:8px;right:8px;width:28px;height:28px;background:white;border-radius:50%}
+.course-hero{position:relative;background:#a20b25;color:white;margin:-17px -16px 14px;padding:32px 10px;text-align:center;isolation:isolate}
+.course-hero img{position:absolute;inset:0;opacity:.25;z-index:-1}
+.course-hero h3{font-size:22px;font-weight:600;margin:0}
+.handset[data-screen=course] .cell-body .course-hero p{font-size:14px;margin:3px 0}
+.cell-row{min-height:47px;justify-content:flex-start;padding:11px 2px;font-weight:400;font-size:15px;border-bottom:1px solid #dce0e3}
+.cell-row svg{color:#b1122a}
+.cell-row svg:last-child{color:#788892;margin-left:auto}
+.course-hero+.cell-row{border:1px solid #e3e6e8;box-shadow:0 2px 4px #23334420;padding:10px 14px;font-size:18px}
+.cell-row:hover,.cell-card:hover{background:#f3f7fa}
+.cell-foot{justify-content:space-around;padding:0 2px}
+.cell-foot button{display:flex;flex-direction:column;gap:3px;font-size:clamp(9px,2.55vw,10px);font-weight:400;min-width:16%;height:52px;color:#586874}
+.cell-foot button[aria-current]{color:#006daf;font-weight:600}
+.handset .cell-primary{border-radius:4px;background:#0872af;margin:12px 0;font-weight:500}
+.handset .cell-primary:hover{background:#045d90}
+.handset .cell-meta span{float:right}
+.handset .cell-choice{border:0;border-bottom:1px solid #c7cdd1;border-radius:0;margin:0;font-weight:400}
+.handset .cell-choice b{width:16px;height:16px;border:1px solid #73818d;border-radius:50%;flex:none}
+.handset .cell-choice[aria-pressed=true]{background:#eaf6ff;box-shadow:none}
+.cell-choice[aria-pressed=true] b{border:5px solid #0675b4}
+@media(max-width:500px){
+  #panel:is([data-name=phone],[data-name=canvas-course]){inset:0;margin:auto}
+}
+@media(max-height:540px){
+  .cell-status{display:none}.cell-nav{padding:2px 12px;height:42px}
+  .cell-bar{height:16px}.cell-foot button{height:40px}
+  .cell-city{margin:2px 0 10px}.cell-notice{margin-bottom:12px;padding:8px}
+}
+@media(prefers-reduced-motion:reduce){
+  #panel:is([data-name=phone],[data-name=canvas-course]){animation:none}
+}
+@media(max-height:400px){
+  .handset[data-screen=home] .cell-body{padding:0 14px 4px}
+  .cell-city{display:none}
+  .cell-time{font-size:32px;margin-bottom:7px}
+  .cell-apps{padding:6px 2px}
+  .cell-apps i{width:36px;height:36px;border-radius:10px}
+  .cell-apps button{gap:2px;font-size:11px}
+  .cell-body{padding:10px 14px}
+  .course-hero{margin:-10px -14px 10px;padding:20px 10px}
+  .handset[data-screen=quiz] h3{font-size:15px;margin-bottom:8px}
+  .handset[data-screen=quiz] .cell-meta{margin:0}
+  .handset progress{margin:4px 0 8px}
+  .cell-choice{min-height:36px;margin-bottom:5px}
+  .cell-primary{margin-top:5px}
+}
+@media(max-width:665px),(pointer:coarse) and (max-height:450px) and (orientation:landscape){
+  #hud:is(.moto,.driving) .shortcuts #phone-button{
+    position:fixed;top:calc(var(--top) + 122px);bottom:auto;right:calc(var(--edge) + 108px)
+  }
+}

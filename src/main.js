@@ -1705,6 +1705,7 @@ function dispatch(what){
     case 'taste':if(view==='game')counters.servings.taste();break;
     case 'pack':if(view==='game')counters.servings.pack();break;
     case 'sit':if(view==='game')indoors.sit();break;
+    case 'phone':case 'canvas-course':popup(what);break;
     case 'friends':if(friends&&(view==='game'||view==='pause'))popup('friends');break;
     case 'bug':openBugReport();break;
     case 'chat':if(friends?.chat&&(view==='game'||view==='pause'))popup('chat');break;
@@ -1894,6 +1895,7 @@ window.addEventListener('keydown',e=>{
     // here keeps both in agreement. Escape that ends text composition stays put.
     if(key==='Escape'&&!e.isComposing){e.preventDefault();if(!e.repeat)dismiss(false,true);return}
     if((key==='KeyO'||key==='KeyI')&&panelName==='market'&&!e.repeat)dismiss(false,true);
+    if(key==='Digit9'&&(panelName==='phone'||panelName==='canvas-course')&&!e.repeat)dismiss();
     if(key==='Digit6'&&panelName==='activities'&&!e.repeat)dismiss(false,true);
     if(key==='Digit7'&&panelName==='bikes'&&!e.repeat)dismiss(false,true);
     if(key==='KeyN'&&panelName==='gestures'&&!e.repeat)dismiss(false,true);
@@ -1961,6 +1963,7 @@ window.addEventListener('keydown',e=>{
   if(key==='KeyP'&&active())return photo();
   if(view==='photo'){if(key==='Enter')save();if(key==='KeyL')changeFocus();if(key==='KeyN')dispatch('net');return}
   if(key==='KeyH'||e.key==='?')return popup('help');
+  if(key==='Digit9'&&view==='game'&&!flying())return popup('phone');
   if(key==='Digit6'&&(view==='title'||view==='game'))return popup('activities');
   if(key==='Digit1'||key==='Digit2'||key==='Digit3'||key==='Digit4'||key==='Digit5'||key==='Digit7'||key==='KeyB'){
     hintOff();

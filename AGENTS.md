@@ -30,6 +30,7 @@ For the Computer Sciences exterior, keep the Orchard Street recess in `src/compu
 
 ## Client checks
 
+- For Lighting Lab shader hooks, run `node tests/lab-hooks.mjs` without a GPU. After `npm run build` and `npm run build:lab`, run `CHROME=/path/to/chrome RENDERER=webgpu npm run test:lab` to check the compiled diagnostics.
 - For cross-tab voice, run `node tests/voice-consent.mjs` and `go test -race ./...` from `server/go` for the relay. With Node 22+, Vite and a dedicated loopback Go world, run `CHROME=/path/to/chrome URL=http://127.0.0.1:5173/ node tests/background-voice.mjs` for two Chrome tabs with simulated microphones. Use a local world only.
 - Local background listening is separate from voice and vehicle PA. Use `node tests/sound-recovery.mjs` and, with Node 22+, `CHROME=/path/to/chrome URL=http://127.0.0.1:5173/ node tests/background-listening.mjs` against Vite with a local Go world. The latter switches real tabs using a synthetic microphone and the lake recording.
 - For garden water or reflection changes, run `node tests/botany-garden.mjs`, `node tests/garden-pond.mjs` and `node tests/renderer-parity.mjs --tier=2`. See [the footbridge camera](tests/botany-garden.md).

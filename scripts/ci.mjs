@@ -39,7 +39,7 @@ const suites={
   paint:{browser:'crossing-mask'},
   roads:{node:'babcock-turning roadside roadside-signals railroad stops life-traffic ray-vehicles henry hilldale hilldale-mall road-rules street-guard ride ride-traffic motorcycle-performance bus-clock bus-plan bus-late bus-held bus-street bus-coach bus-body bus-stops bus-board bus-ride cars native-traffic native-streaming-fade'},
   climate:{node:'climate night-lights night-crowd fireworks',browser:'native-climate'},
-  shaders:{node:'shader-warmup native-contact-mask native-lawn native-shadow native-timing shadow-proxy',browser:'ray-shaders webgpu-precipitation renderer-parity'},
+  shaders:{node:'shader-warmup lab-hooks native-contact-mask native-lawn native-shadow native-timing shadow-proxy',browser:'ray-shaders webgpu-precipitation renderer-parity'},
   native:{node:'building-morph district-buffers level-stream native-contact-mask native-depth native-field-wire native-garden native-lawn native-machine native-recovery native-shadow native-shore-packets native-snack-pose native-timing native-traffic native-vegetation-fade native-streaming-fade renderer-option shadow-proxy window-programs',
     browser:'webgpu-precipitation native-windows native-climate native-lens native-needles native-ray-kernel native-ray-receivers native-trail native-livery renderer-parity'},
   optics:{browser:'optics native-lens renderer-parity'},

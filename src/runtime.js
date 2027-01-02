@@ -146,21 +146,20 @@ export class Runtime{
     const params=new URLSearchParams(location.search);
     this.textureWorker=params.get('textures')==='sync'?null:textureURL;
     const threaded=typeof Worker!=='undefined'&&ram>=3&&params.get('stream')!=='sync';
-    // While the texture worker is decoding, the main thread can already
-    // build the campus. No material is drawn until both are complete.
-    // Start fetching the 5.4 MB visitor library immediately in the background,
-    // attaching error handling right away so an early failure cannot reject
-    // unhandled while geometry builds. Only block first-frame startup indoors.
-    this._visitorsPromise=null;
-    this._heroPromise=null;
-    const visitorsPromise=this.ensureVisitors();
-    const heroPromise=this.ensureHeroAvatars();
     // The compact pass adds a second download. Keep touch, Data Saver and
     // explicit High on the original path, as well as native and indoor starts.
     const progressiveDetails=!this.native&&!phone&&!compact&&!inside&&this.q<2&&
       this.settings.quality!=='2'&&!navigator.connection?.saveData;
     const geometry=Promise.all([readCampus(),unpack(afternoon?'afternoon':'light')])
       .then(([world,bounce])=>this.build(world,bounce,afternoon,threaded,inside));
+    // Queue the survey and light bake first so the 5 MB of visitor data
+    // cannot occupy five of six HTTP/1.1 slots ahead of campus assembly.
+    // No await here: visitors still overlap the material downloads and
+    // are required before arrival indoors.
+    this._visitorsPromise=null;
+    this._heroPromise=null;
+    const visitorsPromise=this.ensureVisitors();
+    const heroPromise=this.ensureHeroAvatars();
     const [,palette,initialDetails,visitors,heroVisitors,crowns,outside]=await Promise.all([
       geometry,loadPalette(compact,afternoon,this.textureWorker,(inside||progressiveDetails)&&!this.native),
       progressiveDetails
@@ -574,7 +573,7 @@ export class Runtime{
       this.camera.aspect=w/h;
     }
   }
-  render(dt,{force=false,photo=false,save=false,zoom=1,primed=false,moveLens=false,settle=false}={}){
+  render(dt,{force=false,photo=false,save=false,zoom=1,primed=false,moveLens=false,settle=false,paced=false}={}){
     const {camera,scene,renderer,player,light,q,drone}=this;
     const perf=profiling&&this.perf?.active?this.perf:null;
     if(profiling&&this.stream){
@@ -590,7 +589,9 @@ export class Runtime{
     force=force||this.force||save;this.force=false;
     this.time+=dt;this.frame++;
     this.handling=player.speed>.12||player.airborne||player.keys.size?.72:Math.max(0,this.handling-dt);
-    this.size(dt,photo,save,force);
+    // A menu's deliberate wait is not GPU load. Keep the actual elapsed
+    // time for animation and resize the canvas normally.
+    this.size(paced?0:dt,photo,save,force);
     // On touch hardware, retain fine twigs and sunlit rigging at the
     // Auto resolution budget. Performance remains the low-memory option.
     this.optics.lens=photo?this.focus:null;
@@ -715,7 +716,7 @@ export class Runtime{
     // Only defer the first scan. apply() resets frame on travel and settings
     // changes. An existing worker still needs to invalidate or stop immediately.
     if(photo||this.rays.worker||this.frame>10)this.rays.update(photo);
-    this.optics.rayBudget.update(camera,dt,this.rays.active,this.settings.quality==='auto',this.software);
+    this.optics.rayBudget.update(camera,paced?0:dt,this.rays.active,this.settings.quality==='auto',this.software);
     perf?.endCpu('raybvh');
     // Center the sun map on the ground below, where its shadows land.
     const shaded=flying?this.shadowEye.set(x,drone.ground(x,z),z):

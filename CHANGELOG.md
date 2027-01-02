@@ -8,6 +8,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 ## [Unreleased]
 
 ### Performance
+- Queue campus data before visitor models, avoid redundant WebGPU leaf uploads, and redraw the world less often behind live menus while standing still in solo play (#548).
 - Public Campus sends smaller movement updates when both sides support them. Distant players update less often, while nearby players and fast vehicles keep frequent updates (#444).
 - Frame-budgeted incremental WebGL shader warmup (`src/shader-warmup.js`): compile 1–2 probes per slice with adaptive backoff, pause during active movement/turning, and yield between probe-building stages to eliminate main-thread CPU spikes.
 - Outdoor starts can show the campus while player models and unused vehicles finish loading. Indoor visits, badminton and photo exports wait for the models they need (#504).

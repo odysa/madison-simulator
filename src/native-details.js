@@ -1,3 +1,5 @@
+import {lastFoliageEdit} from './foliage-upload.js';
+
 // Extend the campus module so litter sees the same ground probes, lights and
 // cascade blend as the material below it. The extra group holds the current
 // 48 m survey and the lens parameters for the distant lamp billboards.
@@ -192,7 +194,17 @@ export async function createDetails(d,game,surface,layout,lighting,module,count=
     pipeline('underVS','underFS',blade),pipeline('glowVS','glowFS',lantern,true)]);
   const heights=d.createTexture({size:[24,24],format:'rgba32float',
     usage:GPUTextureUsage.COPY_DST|GPUTextureUsage.TEXTURE_BINDING});
+  // Glow shares the litter uniform. Submit it only when the packed
+  // camera, survey, haze or wake bits actually change.
   const data=new Float32Array(32);
+  const bits=new Uint32Array(data.buffer),sent=new Uint32Array(bits.length);
+  function syncDetail(){
+    for(let i=0;i<bits.length;i++)if(bits[i]!==sent[i]){
+      d.queue.writeBuffer(constant,0,data);
+      sent.set(bits);
+      break
+    }
+  }
   const constant=d.createBuffer({size:data.byteLength,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.UNIFORM});
   const group=d.createBindGroup({layout:detailLayout,entries:[
     {binding:0,resource:heights.createView()},{binding:1,resource:{buffer:constant}}
@@ -243,8 +255,9 @@ export async function createDetails(d,game,surface,layout,lighting,module,count=
     data[2]=game.light.u.haze.value;data[4]=projection[0];data[5]=projection[5];
     const light=game.light.u;
     light.leafVel.value.toArray(data,6);
-    light.leafWake.value.forEach((wake,i)=>wake.toArray(data,8+4*i));
-    d.queue.writeBuffer(constant,0,data);
+    const wakes=light.leafWake.value;
+    for(let i=0;i<wakes.length;i++)wakes[i].toArray(data,8+4*i);
+    syncDetail();
     pass.setBindGroup(0,renderer.page(0).group,[view,0]);
     pass.setBindGroup(1,surface.group);pass.setBindGroup(2,renderer.receiver);pass.setBindGroup(3,group);
     if(u){
@@ -270,7 +283,7 @@ export async function createDetails(d,game,surface,layout,lighting,module,count=
     const renderer=game.renderer;
     const projection=game.camera.projectionMatrix.elements;
     data[2]=game.light.u.haze.value;data[4]=projection[0];data[5]=projection[5];
-    d.queue.writeBuffer(constant,0,data);
+    syncDetail();
     pass.setBindGroup(0,renderer.page(0).group,[view,0]);
     pass.setBindGroup(1,surface.group);pass.setBindGroup(2,renderer.receiver);pass.setBindGroup(3,group);
     pass.setPipeline(halo);
@@ -289,13 +302,23 @@ export async function createDetails(d,game,surface,layout,lighting,module,count=
 }
 
 export function uploadDetailInstances(queue,entry,a,count){
-  // patchView can reveal an unchanged tail without bumping version.
-  // After a reorder only the newly uploaded prefix is known to match.
+  // Keep any untouched prefix and tail on the GPU even when patchView
+  // reorders part of a visible patch. A skipped edit or a non-foliage
+  // revision (e.g. a lantern) still needs the whole visible prefix.
   const end=count*(a.stride||a.itemSize);
-  const start=a.version===entry.version?entry.uploaded:0;
-  if(end>start){
-    queue.writeBuffer(entry.buffer,start*a.array.BYTES_PER_ELEMENT,a.array,start,end-start);
-    entry.version=a.version;
-    entry.uploaded=end
+  let start=entry.uploaded||0,stop=end;
+  if(a.version!==entry.version){
+    const edit=entry.version>=0&&entry.version+1===a.version&&lastFoliageEdit(a);
+    if(edit&&edit.version===a.version){
+      if(end<=start)stop=Math.min(end,edit.stop);
+      start=Math.min(start,edit.start);
+      // A hidden dirty slot cannot be assumed current on re-expansion.
+      if(end<edit.stop)entry.uploaded=start
+    }else entry.uploaded=start=0;
+    entry.version=a.version
+  }
+  if(stop>start){
+    queue.writeBuffer(entry.buffer,start*a.array.BYTES_PER_ELEMENT,a.array,start,stop-start);
+    entry.uploaded=Math.max(entry.uploaded||0,stop)
   }
 }

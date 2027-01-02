@@ -1443,6 +1443,12 @@ function update(){
   // Environment and reflection changes must be visible on the first frame
   // on resume, even if the idle renderer is currently throttled.
   const still=game.software&&view==='game'&&!game.force&&!game.snack?.busy&&!zoomDirty&&game.handling<=0&&!player.keys.size&&!player.goal&&player.speed<.02&&!player.airborne&&!(flying()&&game.drone.moving);
+  // The gear and Friends dialogs leave the world live. Pace only the
+  // obscured background while stationary in solo play. The simulation,
+  // HUD and input above still tick, and chat never enters this path.
+  const paced=!!panelName&&view==='game'&&isLivePanel(panelName)&&!sharing()&&
+    !flying()&&!game.bus?.riding&&!game.fishing.busy&&!game.snack?.busy&&
+    !player.keys.size&&!player.goal&&!player.airborne&&player.speed<.02;
   if(game.frames&&!game.frames.ready(now,still)){
     queued=requestAnimationFrame(update);
     return
@@ -1460,10 +1466,10 @@ function update(){
       game.frames?.submit(now);
       perf?.endFrame(performance.now())
     }
-  }else if(game.force||zoomDirty||ms>=(still?136:9)){
+  }else if(game.force||zoomDirty||ms>=(still?136:paced?100:9)){
     lastDraw=now;zoomDirty=false;
     perf?.beginFrame(now,ms,simMs,uiMs);
-    game.render(Math.min(ms*.001,.48));
+    game.render(Math.min(ms*.001,.48),paced?{paced:true}:undefined);
     game.frames?.submit(now);
     perf?.beginCpu('ui');
     atlas.projectLabels(game.camera,flying()?{...state,x:game.drone.x,z:game.drone.z,target:null}:state,!game.interior);

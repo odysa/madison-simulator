@@ -48,13 +48,13 @@ fn sliceShadow(k:u32,p:vec3f,n:vec3f)->f32{
   let offset=normal*tile.w*(.09+.36*slope);
   let q=(frame.maps[k]*vec4f(p+offset,1.)).xyz*vec3f(.5,-.5,.5)+.5;
   let px=tile.xy+clamp(q.xy*tile.z,vec2f(2.),vec2f(tile.z-2.));
-  let size=vec2f(textureDimensions(depths));
+  let invSize=1./vec2f(textureDimensions(depths));
   let dz=tile.w/(299.+tile.w*tile.z);
   // Y is inverted in the WebGPU viewport, including the receiver plane.
   let gradient=(frame.maps[k]*vec4f(normal,0.)).xy*vec2f(1.,-1.)*(tile.w*tile.z*.5/max(abs(facing),.22));
   let guard=dot(abs(gradient),vec2f(1.));
   if(frame.lawnInfo.w<.5||(k>=2u&&frame.lawnInfo.w<1.5)||frame.counts.w==3.){
-    return textureSampleCompareLevel(depths,pcf,px/size,q.z-dz*(.13+.92*guard));
+    return textureSampleCompareLevel(depths,pcf,px*invSize,q.z-dz*(.13+.92*guard));
   }
   // Smooth 3-tap blocker search + continuous Poisson PCF on the two near
   // cascades (matching WebGL 2's sunReaching() in light.js). Eliminates
@@ -75,25 +75,33 @@ fn sliceShadow(k:u32,p:vec3f,n:vec3f)->f32{
     let g1=select(0.,max(0.,(q.z-z1)*span),z1<1.);
     let g2=select(0.,max(0.,(q.z-z2)*span),z2<1.);
     let gap=max(g0,max(g1,g2));
-    let l0=textureLoad(foliageCasters,p0,0).r*smoothstep(.91,4.,g0);
-    let l1=textureLoad(foliageCasters,p1,0).r*smoothstep(.91,4.,g1);
-    let l2=textureLoad(foliageCasters,p2,0).r*smoothstep(.91,4.,g2);
-    let leaf=(l0+l1+l2)/3.;
+    var sway=vec2f(0.);
+    if(gap>.91){
+      let l0=textureLoad(foliageCasters,p0,0).r*smoothstep(.91,4.,g0);
+      let l1=textureLoad(foliageCasters,p1,0).r*smoothstep(.91,4.,g1);
+      let l2=textureLoad(foliageCasters,p2,0).r*smoothstep(.91,4.,g2);
+      let leaf=(l0+l1+l2)/3.;
+      if(leaf>0.){
+        let phase=dot(p.xz,vec2f(.67,.39))+frame.eyeTime.w*1.51;
+        let stir=sin(phase)+.54*cos(frame.eyeTime.w*1.89+p.z*1.17);
+        sway=vec2f(.0476*stir,-.0242*sin(phase*1.61))*(leaf/tile.w);
+      }
+    }
     let radius=min(3.8,.00465*max(0.,gap-.106)/tile.w);
-    let phase=dot(p.xz,vec2f(.67,.39))+frame.eyeTime.w*1.51;
-    let stir=sin(phase)+.54*cos(frame.eyeTime.w*1.89+p.z*1.17);
-    let sway=vec2f(.0476*stir,-.0242*sin(phase*1.61))*(leaf/tile.w);
     let highQ=frame.lawnInfo.w>1.5;
     let baseR=select(.743,.861,highQ);
     let spread=baseR+radius*select(.827,.631,highQ);
     let ring=array<vec2f,8>(vec2f(.813,.309),vec2f(-.813,-.309),vec2f(.309,-.813),vec2f(-.309,.813),
       vec2f(-.571,1.388),vec2f(.571,-1.388),vec2f(1.388,.571),vec2f(-1.388,-.571));
+    let tileMin=tile.xy+.5;
+    let tileMax=tile.xy+tile.z-.5;
+    let baseDepth=q.z-dz*(.105+.94*guard);
     var soft=0.;
     let taps=select(4,8,highQ);
     for(var i=0;i<taps;i++){
       let tap=ring[i]*spread+sway;
-      let samplePx=clamp(px+tap,tile.xy+.5,tile.xy+tile.z-.5);
-      soft+=textureSampleCompareLevel(depths,pcf,samplePx/size,q.z-dz*(.105+.94*guard-dot(gradient,samplePx-px)));
+      let samplePx=clamp(px+tap,tileMin,tileMax);
+      soft+=textureSampleCompareLevel(depths,pcf,samplePx*invSize,baseDepth+dz*dot(gradient,samplePx-px));
     }
     return soft/f32(taps);
   }
@@ -111,7 +119,7 @@ fn sliceShadow(k:u32,p:vec3f,n:vec3f)->f32{
     let t=vec2f(f32(x),f32(y));
     let tap=mix(low,high,t);
     let w=mix(mass,1.-mass,t);
-    total+=w.x*w.y*textureSampleCompareLevel(depths,pcf,(px+tap)/size,depth+dz*dot(gradient,tap));
+    total+=w.x*w.y*textureSampleCompareLevel(depths,pcf,(px+tap)*invSize,depth+dz*dot(gradient,tap));
   }}
   return total;
 }

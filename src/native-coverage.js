@@ -37,8 +37,8 @@ export async function createCoverage(device){
     group=device.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:[{binding:0,resource:views.depth}]});
     return views
   }
-  function resolve(encoder,view){
-    const pass=encoder.beginRenderPass({label:'Resolve depth',colorAttachments:[],
+  function resolve(encoder,view,timer){
+    const pass=encoder.beginRenderPass({label:'Resolve depth',timestampWrites:timer?.pass('resolve'),colorAttachments:[],
       depthStencilAttachment:{view,depthLoadOp:'clear',depthClearValue:1,depthStoreOp:'store'}});
     pass.setPipeline(pipeline);pass.setBindGroup(0,group);pass.draw(3);pass.end()
   }

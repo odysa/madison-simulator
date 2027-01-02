@@ -311,10 +311,12 @@ class NativeRenderer{
       const idx=this.count++,page=this.page(Math.floor(idx/capacity)),data=page.data,k=idx%capacity*64;
       o.matrixWorld.toArray(data,k);
       if(!shadow||cut){
-        const c=m.color;
-        data.set([c?.r??1,c?.g??1,c?.b??1,m.opacity??1],k+16);
-        data.set([info.kind,a.tile||a.coat?1:0,a.tint||a.color||a.coat?1:0,a.normal?1:0],k+20);
-        data.set(info.extra||[0,0,0,0],k+24);data[k+28]=info.kind===28||info.kind===10?info.prop||0:info.kind===7?0:info.extra?.[3]||0;
+        const c=m.color,ex=info.extra;
+        data[k+16]=c?.r??1;data[k+17]=c?.g??1;data[k+18]=c?.b??1;data[k+19]=m.opacity??1;
+        data[k+20]=info.kind;data[k+21]=a.tile||a.coat?1:0;data[k+22]=a.tint||a.color||a.coat?1:0;data[k+23]=a.normal?1:0;
+        if(ex){data[k+24]=ex[0];data[k+25]=ex[1];data[k+26]=ex[2];data[k+27]=ex[3]}
+        else{data[k+24]=0;data[k+25]=0;data[k+26]=0;data[k+27]=0}
+        data[k+28]=info.kind===28||info.kind===10?info.prop||0:info.kind===7?0:info.extra?.[3]||0;
         if((info.kind===64||info.kind===65)&&!writeSnack(this,data,k,m))continue;
         if(info.kind===7&&!writeRider(this,data,k,m.uniforms))continue;
         if(info.kind===9)writeTraffic(data,k+32,m.uniforms);
@@ -417,13 +419,13 @@ class NativeRenderer{
     if(outside)eye.spray.draw(pass,g);
     if(outside)eye.fireworks.draw(pass,g);
     pass.end();
-    if(ms)eye.coverage.resolve(encoder,this.z);
+    if(ms)eye.coverage.resolve(encoder,this.z,this.timer);
     if(outside)p.contact.render(this,view);
     else if(g.interior)p.contact.release();
     if(trace)rays.render(view,scene,cam,opaque,alpha,overlay);
     if(!overlay)this.particleInstances=0;
     if(wet){
-      color.loadOp='load';
+      color.view=this.hdr;color.loadOp='load';
       const drops=encoder.beginRenderPass({label:'Weather',timestampWrites:this.timer?.pass('weather'),colorAttachments:[color]});
       this.particleInstances=p.weather.draw(drops,this.z,cam,this.color.width,this.color.height,fx);
       drops.end()

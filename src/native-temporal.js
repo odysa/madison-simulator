@@ -19,7 +19,7 @@ struct Capture {
 @group(1) @binding(2) var<uniform> capture:Capture;
 @group(1) @binding(3) var overlayZ:texture_depth_2d;
 
-fn pitch()->vec2f{return 1./vec2f(textureDimensions(previous));}
+fn pitch()->vec2f{return config.xy;}
 fn readHistory(uv:vec2f)->vec4f{
   return textureSampleLevel(previous,linearClamp,uv,0.);
 }
@@ -49,10 +49,10 @@ fn reconstruct(uv:vec2f)->vec4f{
   last+=readHistory(vec2f(mid.x,base.y+2.*pixel.y))*w12.x*w3.y;
   return last/(1.-(w0.x+w3.x)*(w0.y+w3.y));
 }
-fn lit(uv:vec2f)->vec3f{
-  return sqrt(bloomInput(sampleScene(uv)));
+fn litAt(xy:vec2i)->vec3f{
+  return sqrt(bloomInput(textureLoad(source,xy,0).rgb));
 }
-fn stabilize(uv:vec2f,depth:f32,c:vec3f)->vec3f{
+fn stabilize(xy:vec2i,uv:vec2f,depth:f32,c:vec3f)->vec3f{
   let amount=capture.lens.w;
   if(amount<0.){
     let last=readHistory(uv).rgb;
@@ -72,13 +72,12 @@ fn stabilize(uv:vec2f,depth:f32,c:vec3f)->vec3f{
   if(last.a>=.99){return c;}
   let drift=abs(last.a-packDepth(coord.z*.5+.5));
   let moving=smoothstep(1.,11.,length((oldUV-uv)/pixel));
-  let dx=vec2f(pixel.x,0.);
-  let dy=vec2f(0.,pixel.y);
-  let a=lit(uv+dx);
-  let b=lit(uv-dx);
-  let d=lit(uv+dy);
-  let e=lit(uv-dy);
-  let center=lit(uv);
+  let limit=vec2i(textureDimensions(source))-1;
+  let a=litAt(min(xy+vec2i(1,0),limit));
+  let b=litAt(max(xy-vec2i(1,0),vec2i(0)));
+  let d=litAt(min(xy+vec2i(0,1),limit));
+  let e=litAt(max(xy-vec2i(0,1),vec2i(0)));
+  let center=litAt(xy);
   let hi=max(center,max(max(a,b),max(d,e)));
   let lo=min(center,min(min(a,b),min(d,e)));
   let average=(a+b+d+e+center)*.2;
@@ -99,7 +98,7 @@ fn stabilize(uv:vec2f,depth:f32,c:vec3f)->vec3f{
   // through the world matrix, or leave it in the history of revealed pixels.
   if(capture.overlay.x>0.&&textureLoad(overlayZ,xy,0)<1.){return vec4f(c,1.);}
   let z=textureLoad(sceneZ,xy,0);
-  return vec4f(stabilize(p.xy*pitch(),z,c),packDepth(z));
+  return vec4f(stabilize(xy,p.xy*pitch(),z,c),packDepth(z));
 }
 
 fn distanceAt(uv:vec2f)->f32{

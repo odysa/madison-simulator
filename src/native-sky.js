@@ -604,13 +604,14 @@ export async function createPost(d,format){
     return d.createBindGroup({layout,entries:[src,glow,sampler,{buffer:uniform},{buffer:fx}]
       .map((resource,binding)=>({resource,binding}))})
   }
-  function pass(encoder,pipeline,group,view,timer){
-    const p=encoder.beginRenderPass({timestampWrites:timer?.pass('post'),colorAttachments:[{view,loadOp:'clear',storeOp:'store'}]});
+  function pass(encoder,pipeline,group,view,timer,label){
+    const p=encoder.beginRenderPass({label,timestampWrites:timer?.pass('post'),colorAttachments:[{view,loadOp:'clear',storeOp:'store'}]});
     p.setPipeline(pipeline);p.setBindGroup(0,group);p.draw(3);p.end()
   }
   let raw,glow,first,last,down,blurred,final,previous;
+  const viewCache=new Map();
   function release(){
-    raw?.destroy();glow?.destroy();
+    raw?.destroy();glow?.destroy();viewCache.clear();
     raw=glow=previous=down=blurred=final=first=last=null
   }
   function draw(encoder,hdrView,outputView,exposure,bloomEnabled,width,height,timer,temporal,overlay){
@@ -620,19 +621,24 @@ export async function createPost(d,format){
       const descriptor={size:[w,h],format:'rgba16float',
         usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING};
       raw=d.createTexture(descriptor);glow=d.createTexture(descriptor);
-      first=raw.createView();last=glow.createView();blurred=bind(first);previous=null
+      first=raw.createView();last=glow.createView();blurred=bind(first);previous=null;viewCache.clear()
     }
     if(previous!==hdrView){
-      down=bind(hdrView);final=bloomEnabled?bind(hdrView,last):down;previous=hdrView
+      const hit=!globalThis.__lightLab&&viewCache.get(hdrView);
+      if(hit){down=hit.down;final=hit.final;previous=hdrView}
+      else{
+        down=bind(hdrView);final=bloomEnabled?bind(hdrView,last):down;previous=hdrView;
+        if(!globalThis.__lightLab)viewCache.set(hdrView,{down,final})
+      }
     }
     const mode=temporal.mode??+temporal.outdoor;
     values[0]=1/width;values[1]=1/height;values[2]=mode>.5?exposure:1;values[3]=bloomEnabled&&mode>.5 ? .067 : 0;
     d.queue.writeBuffer(uniform,0,values);
     effects[0]=temporal.time;effects[1]=mode;effects[2]=temporal.spatial;effects[3]=temporal.afternoon??0;
     d.queue.writeBuffer(fx,0,effects);
-    if(bloomEnabled){pass(encoder,extract,down,first,timer);pass(encoder,blur,blurred,last,timer)}
+    if(bloomEnabled){pass(encoder,extract,down,first,timer,'Bloom extract');pass(encoder,blur,blurred,last,timer,'Bloom blur')}
     if(temporal.active)temporal.draw(encoder,final,outputView,timer,overlay);
-    else pass(encoder,display,final,outputView,timer)
+    else pass(encoder,display,final,outputView,timer,'Display')
   }
   let history;
   return {draw,prepare(temporal){

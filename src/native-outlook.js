@@ -137,15 +137,26 @@ fn ripple(uv:vec2f)->f32{return scan(uv,vec2f(1.,0.)).g-.592;}
   if(d.y<bottom+.002){
     let path=min(7200.,frame.eyeTime.y/max(.0007,-d.y));
     let p=d.xz*path+frame.eyeTime.xz;
-    let phase=obj.extra.z*vec2f(.072,.145);
-    let f=ripple(p*vec2f(.017,.062)-phase*.134);
-    let g=ripple(p*vec2f(.047,.138)+phase*.16);
-    let n=.74*f+.56*g+.039*sin(p.y*3.4+f*41.+obj.extra.z);
-    let sky=daylight(normalize(vec3f(d.x,-d.y+n*.553+.142,d.z)));
-    let deep=hourTint(mix(vec3f(.105,.303,.369),vec3f(.206,.332,.344),obj.extra.x));
-    var water=mix(sky*.767,deep,saturate(.387-.84*d.y+n*1.27));
-    water+=vec3f(.651,.722,.69)*pow(saturate(n*3.28),3.)*(1.-.93*hourNight());
-    water=mix(water,air,.25*smoothstep(117.,1321.,path));
+    let frozen=smoothstep(.5,.95,frame.foliageYear.x*obj.extra.w);
+    var water:vec3f;
+    if(frozen>.5){
+      let drift=ripple(p*vec2f(.012,.038))*.55+ripple(p*vec2f(.055,.14))*.45+.5;
+      let snowPatch=smoothstep(.18,.78,drift+frame.weather.y*.38-.15);
+      let ice=mix(vec3f(.28,.44,.58),vec3f(.84,.89,.95),snowPatch);
+      let sky=daylight(normalize(vec3f(d.x,-d.y+.08,d.z)));
+      water=mix(hourTint(ice),sky*.85,(.12+.32*saturate(1.+d.y*3.))*(1.-.82*snowPatch));
+      water=mix(water,air,.32*smoothstep(140.,1450.,path));
+    }else{
+      let phase=obj.extra.z*vec2f(.072,.145);
+      let f=ripple(p*vec2f(.017,.062)-phase*.134);
+      let g=ripple(p*vec2f(.047,.138)+phase*.16);
+      let n=.74*f+.56*g+.039*sin(p.y*3.4+f*41.+obj.extra.z);
+      let sky=daylight(normalize(vec3f(d.x,-d.y+n*.553+.142,d.z)));
+      let deep=hourTint(mix(vec3f(.105,.303,.369),vec3f(.206,.332,.344),obj.extra.x));
+      water=mix(sky*.767,deep,saturate(.387-.84*d.y+n*1.27));
+      water+=vec3f(.651,.722,.69)*pow(saturate(n*3.28),3.)*(1.-.93*hourNight());
+      water=mix(water,air,.25*smoothstep(117.,1321.,path));
+    }
     view=mix(view,water,1.-smoothstep(bottom-.0009,bottom+.0001,d.y));
   }
   if(d.y<top+.0017&&d.y>bottom-.0016){

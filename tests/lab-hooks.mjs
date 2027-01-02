@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {lightingLab} from '../devtool/lab/vite-plugin.mjs';
+import {instrument} from '../devtool/lab/webgl.js';
 
 const lab=lightingLab();
 function transform(file){
@@ -18,6 +19,26 @@ for(const file of readdirSync('src').filter(name=>/^native-.*\.js$/.test(name)))
 const renderer=modules.get('native-renderer.js');
 assert.match(renderer,/const trace=!globalThis\.__lightLab\.component&&rays\.active&&/);
 assert.match(renderer,/if\(trace\)rays\.render\(/);
+
+// The ice branch returns the same color expression as open water. A
+// first-match edit can put the wave diagnostics into the wrong scope.
+const weather=readFileSync('src/weather.js','utf8');
+// WebGL sees assembled GLSL at runtime, after the build strips indentation.
+const lakeGL=source=>instrument('uniform vec3 sun;float lowSun(){return 0.;}'+source);
+for(const [lake,output] of [
+  [modules.get('native-water.js'),'return vec4f(color*color,'],
+  [lakeGL(weather),'gl_FragColor=vec4(color,.111);'],
+  [lakeGL(weather.replace(/^[ \t]+/gm,'')),'gl_FragColor=vec4(color,.111);']
+]){
+  const parts=lake.split(output);
+  assert.equal(parts.length,3);
+  const [ice,water]=parts;
+  assert.match(ice,/body=litSurf\*\(1\.-fres\)/);
+  assert.match(ice,/IceSpec=color-mix/);
+  assert.doesNotMatch(ice,/body=basin|whitecaps=|crests=/);
+  assert.match(water,/body=basin/);
+  assert.match(water,/whitecaps=|crests=/);
+}
 
 // Outdoor grading exits before the indoor code. All five views need a tap
 // there, in order, before vignette and dither.

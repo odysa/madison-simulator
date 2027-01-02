@@ -1,6 +1,7 @@
 import {LakeSpectrum} from './wave-spectrum.js';
 import {frameWGSL,shadowWGSL} from './native-shader.js';
 import {skyWGSL} from './native-sky.js';
+import {WINTER_LIBERTY} from './winter-lake-site.js';
 
 // World-space slopes, bathymetry, paddle stamps and the FFT are the
 // simulation's original fields. This shader never samples a GL target.
@@ -27,10 +28,11 @@ struct WaterPoint {
 }
 @vertex fn lakeVS(@location(0) ring:vec3f)->WaterPoint{
   let q=frame.eyeTime.xz+ring.xz;
+  let frozen=smoothstep(.5,.95,frame.foliageYear.x);
   let k=vec3f(1.33,-1.91,-1.76);
   let l=vec3f(2.04,1.1,-2.84);
   let phase=q.x*k+q.y*l-frame.eyeTime.w*vec3f(4.89,4.65,5.72);
-  let amplitude=vec3f(.0081,.0043,.0029)*(1.-smoothstep(5.1,13.8,length(ring.xz)));
+  let amplitude=vec3f(.0081,.0043,.0029)*(1.-smoothstep(5.1,13.8,length(ring.xz)))*(1.-frozen);
   let ds=amplitude*cos(phase);
   let p=vec3f(q.x,dot(amplitude,sin(phase)),q.y);
   let c=frame.vp*vec4f(p,1.);
@@ -112,6 +114,18 @@ fn waterReceiver(q:vec2f,bank:f32,d:f32)->f32{
   }
   return max(max(shore,hull),sail*(1.-smoothstep(13.,19.,d)));
 }
+fn iceHash(p:vec2f)->f32{
+  var a=fract(p.xyx*vec3f(.1031,.1030,.0973));
+  a+=dot(a,a.yzx+33.33);
+  return fract((a.x+a.y)*a.z);
+}
+fn iceNoise(p:vec2f)->f32{
+  let i=floor(p);
+  var f=fract(p);
+  f=f*f*(3.-2.*f);
+  return mix(mix(iceHash(i),iceHash(i+vec2f(1.,0.)),f.x),
+    mix(iceHash(i+vec2f(0.,1.)),iceHash(i+vec2f(1.,1.)),f.x),f.y);
+}
 fn lakePixel(i:WaterPoint,receiver:bool)->vec4f{
   let delta=frame.eyeTime.xyz-i.p;
   let d=length(delta);
@@ -120,6 +134,107 @@ fn lakePixel(i:WaterPoint,receiver:bool)->vec4f{
   let t=frame.eyeTime.w;
   let q=i.p.xz;
   let bank=shoal(q);
+  let frozen=smoothstep(.5,.95,frame.foliageYear.x);
+  if(frozen>.5){
+    if(receiver){discard;}
+    let dx=dpdx(q);
+    let dy=dpdy(q);
+    let footprint=max(length(dx),length(dy));
+    let snow=frame.weather.y;
+    let night=frame.climate.w;
+    let cloud=frame.climate.x;
+    let sun=frame.dir.xyz;
+    let late=skyLowSun();
+    let wRot=mat2x2f(.82,.57,-.57,.82);
+    let wq=wRot*q;
+    let d1=iceNoise(wq*vec2f(.017,.054));
+    let d2=iceNoise(wq*vec2f(.072,.205)+vec2f(4.3));
+    let d3=iceNoise(q*.62+vec2f(11.7));
+    let drift=d1*.52+d2*.33+d3*.15;
+    let rinkMask=1.-smoothstep(.76,1.03,length((q-vec2f(76.,-25.))/vec2f(10.4,6.2)));
+    let shoreSnow=(1.-smoothstep(0.,4.6,bank))*.66;
+    var snowMask=clamp(smoothstep(.34,.78,drift+snow*.38-.20)*smoothstep(.04,.48,snow)+shoreSnow,0.,1.);
+    snowMask*=1.-.88*rinkMask;
+    let depth=max(.04,column(q,bank));
+    let iceDeep=mix(vec3f(.24,.38,.49),vec3f(.10,.19,.30),1.-exp(-depth*.44));
+    let frost=iceNoise(q*.34+vec2f(2.1))*.62+iceNoise(q*1.42-vec2f(3.7))*.38;
+    var iceBase=mix(iceDeep,vec3f(.53,.66,.77),frost*.54+(1.-smoothstep(0.,8.,bank))*.22);
+    let aa=1.-smoothstep(.07,.52,footprint);
+    let warp1=iceNoise(q*.11)*2.6+iceNoise(q*.37)*.7;
+    let r1=abs(fract(dot(q,vec2f(.047,.031))+warp1*.28)-.5);
+    let r2=abs(fract(dot(q,vec2f(-.035,.051))+warp1*.33+.37)-.5);
+    let cMacro=max(1.-smoothstep(.003,.023,r1),1.-smoothstep(.003,.021,r2));
+    let warp2=iceNoise(q*.43+vec2f(7.1))*1.4;
+    let r3=abs(fract(dot(q,vec2f(.17,-.11))+warp2*.35)-.5);
+    let cFine=(1.-smoothstep(.004,.032,r3))*(1.-smoothstep(14.,52.,d));
+    let crack=clamp(cMacro*.85+cFine*.52,0.,1.)*aa*(1.-smoothstep(28.,145.,d))*(1.-snowMask*.86);
+    iceBase=mix(iceBase,vec3f(.79,.89,.97),crack*.70);
+    let gIce=(textureSample(slopes,waves,q*.085).rg-.5)*(.038+.072*snowMask);
+    let nIce=normalize(vec3f(gIce.x,1.,gIce.y));
+    let rIce=reflect(-view,nIce);
+    let rough=smoothstep(.04,.22,footprint);
+    let flatRay=vec3f(-view.x,view.y,-view.z);
+    let sky=skyDisplay(normalize(mix(rIce,flatRay,.24*rough)),true);
+    var env=sky;
+    if(frame.counts.w!=3.&&lake.state.w>.01&&d<165.&&i.mirror.w>.01){
+      let tilt=lake.view*vec4f(nIce.x,0.,nIce.z,0.);
+      let uv=i.mirror.xy/i.mirror.w*vec2f(.5,-.5)+.5-tilt.xz*vec2f(.08,.14)*(.51+.56*exp(-d*.018));
+      let border=min(uv,1.-uv);
+      let usable=smoothstep(.006,.075,min(border.x,border.y))*(1.-smoothstep(72.,165.,d));
+      let mirror=textureSampleLevel(mirrored,bankSampler,uv,0.);
+      let rgb=sqrt(max(mirror.rgb/max(.001,mirror.a),vec3f(0.)));
+      env=mix(env,rgb,usable*lake.state.w*mirror.a*(1.-.84*snowMask));
+    }
+    let snowCol=vec3f(.86,.90,.95)*(.91+.14*d3);
+    let surf=mix(iceBase,snowCol,snowMask);
+    let wet=visibility(i.p,vec3f(0.,1.,0.));
+    let directPower=frame.sun.w;
+    let wetVis=wet*directPower;
+    let fill=mix(vec3f(.56,.62,.71),vec3f(.50,.54,.61),late);
+    let directTint=mix(vec3f(.68,.60,.50),vec3f(.82,.60,.38),late);
+    let climateTone=mix(vec3f(1.),vec3f(1.21,1.23,1.25),cloud)*mix(vec3f(1.),mix(vec3f(.5,.515,.585),vec3f(.565,.52,.485),cloud),night);
+    var litSurf=surf*(fill+directTint*wetVis*pow(max(0.,dot(nIce,sun)),.72));
+    litSurf=mix(litSurf,vec3f(dot(litSurf,vec3f(.3,.6,.1)))*vec3f(.97,1.03,1.07),.35*cloud)*climateTone;
+    let nv=saturate(dot(nIce,view));
+    let fres=(.08+.56*pow(1.-nv,4.1))*(1.-.86*snowMask);
+    var color=mix(litSurf,env,fres);
+    let direct=mix(wetVis,smoothstep(.14,.93,wetVis),late);
+    let sunAlign=saturate(dot(sun,rIce));
+    let rayTint=mix(vec3f(1.,.96,.88),vec3f(1.,.74,.44),late);
+    color+=direct*rayTint*(pow(sunAlign,180.)*(1.-.88*snowMask)*1.55+pow(sunAlign,22.)*(.12+.08*(1.-snowMask)));
+    if(skyParams.dusk.w>.004){
+      let auroraShimmer=skyAurora(normalize(mix(rIce,flatRay,.16*rough)))*(1.-.9*cloud);
+      color+=auroraShimmer*(.14+.52*fres)*(1.-.68*snowMask)*smoothstep(-.08,.12,rIce.y);
+    }
+    let flicker=1.+.09*sin(t*7.3)+.05*sin(t*13.7);
+    let nightTorch=clamp(night*1.25+skyParams.dusk.z*.55,0.,1.);
+    var warmGlow=vec3f(0.);
+    if(nightTorch>.01){
+      let lp=vec3f(${WINTER_LIBERTY.torchX},${WINTER_LIBERTY.torchY},${WINTER_LIBERTY.torchZ})-i.p;
+      let ld2=dot(lp,lp);
+      let att=1./(1.+ld2*.0095)*exp(-ld2*.0011);
+      let ldir=lp*inverseSqrt(max(.01,ld2));
+      let lspec=pow(saturate(dot(rIce,ldir)),48.)*(1.-.78*snowMask);
+      warmGlow+=vec3f(1.,.68,.24)*nightTorch*flicker*(surf*att*1.15+vec3f(1.,.82,.42)*lspec*att*1.65);
+    }
+    let fireVis=.14+nightTorch*.85;
+    let fp0=vec3f(33.,1.35,-17.)-i.p;
+    let fd0=dot(fp0,fp0);
+    let fa0=1./(1.+fd0*.065)*exp(-fd0*.0055);
+    let fs0=pow(saturate(dot(rIce,fp0*inverseSqrt(max(.01,fd0)))),36.)*(1.-.78*snowMask);
+    warmGlow+=vec3f(1.,.52,.16)*fireVis*flicker*(surf*fa0*.85+vec3f(1.,.72,.35)*fs0*fa0*1.0);
+    let fp1=vec3f(60.,1.35,-17.)-i.p;
+    let fd1=dot(fp1,fp1);
+    let fa1=1./(1.+fd1*.065)*exp(-fd1*.0055);
+    let fs1=pow(saturate(dot(rIce,fp1*inverseSqrt(max(.01,fd1)))),36.)*(1.-.78*snowMask);
+    warmGlow+=vec3f(1.,.52,.16)*fireVis*flicker*(surf*fa1*.85+vec3f(1.,.72,.35)*fs1*fa1*1.0);
+    color+=warmGlow/(vec3f(1.)+warmGlow*.65);
+    let far=mix(vec3f(.68,.75,.82),vec3f(.127,.172,.213)+sky*.458,late);
+    let air=1.-exp(-max(0.,d-85.)*.00057-max(0.,d-7.)*frame.weather.z);
+    color=mix(color,skyAtmosphere(far,-view),air);
+    if(skyParams.weather.z<.5){color=weatherTint(color);}
+    return vec4f(color*color,select(1.,.111,frame.counts.w==0.));
+  }
   var local=0.;
   if(receiver){
     local=waterReceiver(q,bank,d);

@@ -24,11 +24,12 @@ const parts={
   legs:{keep:[PELVIS,right.thigh,right.shin,right.shoe,left.thigh,left.shin,left.shoe],trunk:PELVIS}
 };
 // Shirt fabric over the shoulder moves mostly with the chest, but a sleeve
-// without it ends in mid-air.
-const SHOULDER_WEIGHT=.02;
-// The glove's cuff covers the wrist, watch included. The sleeve narrows as
-// it goes in, so that its cut edge stays out of sight.
-const UNDER_CUFF=.03,OUT_OF_CUFF=.085,TUCKED=.02,LOOSE=.07;
+// without it ends in mid-air. Keep shoulder-cap fabric near the upper-arm
+// axis while excluding chest/back torso vertices that flare out as shards.
+const SHOULDER_WEIGHT=.02,SHOULDER_RADIUS=.095;
+// The glove's cuff covers the wrist, watch included. Keep the hidden cut edge
+// inside the cuff throat, then release quickly so the visible forearm keeps volume.
+const UNDER_CUFF=.03,CUFF_THROAT=.048,OUT_OF_CUFF=.070,TUCKED=.023,LOOSE=.07;
 // An opening this close to the shoulder is closed with a rounded end.
 const SHOULDER_END=.09,ROUNDING=.45;
 const cut=new WeakMap();
@@ -53,7 +54,8 @@ function tuck(p,{wrist,fore}){
   const along=p.sub(wrist).dot(fore);
   if(along<OUT_OF_CUFF){
     p.addScaledVector(fore,-along);
-    p.clampLength(0,TUCKED+(LOOSE-TUCKED)*Math.max(0,(along-UNDER_CUFF)/(OUT_OF_CUFF-UNDER_CUFF))**2);
+    const t=Math.max(0,(along-CUFF_THROAT)/(OUT_OF_CUFF-CUFF_THROAT));
+    p.clampLength(0,TUCKED+(LOOSE-TUCKED)*t);
     p.addScaledVector(fore,Math.max(UNDER_CUFF,along))
   }
   return p.add(wrist)
@@ -112,8 +114,12 @@ export function limbGeometry(asset,part){
   const wanted=k=>{
     if(region.getX(k)>=.5)return false;
     if(!bones)return keep.includes(strongest(source,k));
-    const {side}=position.getX(k)<0?bones[0]:bones[1];
-    return keep.includes(strongest(source,k))||weightOf(source,k,side.arm)>SHOULDER_WEIGHT
+    const {side,shoulder,up}=position.getX(k)<0?bones[0]:bones[1];
+    if(keep.includes(strongest(source,k)))return true;
+    if(weightOf(source,k,side.arm)<=SHOULDER_WEIGHT)return false;
+    p.fromBufferAttribute(position,k).sub(shoulder);
+    const along=p.dot(up);
+    return p.addScaledVector(up,-along).length()<SHOULDER_RADIUS
   };
   const hidden=k=>{
     const {wrist,fore}=position.getX(k)<0?bones[0]:bones[1];

@@ -20,6 +20,8 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - Pack the same Lake Mendota depth readings into a smaller download for the browser and offline game (#339, #494).
 
 ### Added
+- **Frozen Lake Mendota, Lady Liberty on ice & Winter Carnival:** In Winter, Lake Mendota freezes into a walkable and drivable snow-drifted blue ice sheet with pressure cracks, aurora reflections, and matching indoor window views on both WebGL 2 and WebGPU. Walk, bike, ride or drive out from Memorial Union Terrace to visit UW-Madison’s iconic Lady Liberty rising from the ice (with her torch warmly lit at dusk and night) alongside Winter Carnival kites, warming fire pits, canopy booths, bunting banners, and a cleared pond-hockey rink. Seasonal summer piers, boats, open-water fishing, swimming mallards, and lapping wave audio automatically clear for winter, and the redundant Settings → Summer piers toggle has been removed (#581).
+- Automatically upload bug-report screenshots when clicking **Open GitHub Issue** (opt-out checkbox in the Report a bug dialog) so the image embeds directly in the pre-filled GitHub issue without manual copy/paste, falling back to clipboard copy or PNG download when offline, unchecked, or talking to an older server.
 - Record campus footage with a 30 FPS Film preset, up to 4K, in Settings → Graphics (#570).
 - See small groups of mallards and loose flocks of gulls along Lake Mendota (#575).
 - Order at A8 China and Bassett Street Brunch Club, or try 四拼饭 at Hong Kong Station and the Caniac Combo at Raising Cane’s. Find The Towers on State and the Lark at Kohl entrance on the map (#543).
@@ -57,6 +59,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - **Live Madison clock default:** Time of day now defaults to live Madison time (`Auto`) so visitors immediately experience current campus daylight or night fireworks.
 
 ### Fixed
+- Replace flat cartoon window interiors on Memorial Union, The Nick, College Library, and State Street & University Avenue storefronts with recessed 3D architectural interiors and realistic daylight reflections on both WebGPU and WebGL 2 (#583).
 - Keep the Nick and other interiors available across eight campus updates in an open tab. If a room module expires, the game suggests refreshing (#562).
 - Restore the developer Lighting Lab build and its WebGPU material and color grading views (#582).
 - Friends shows the Public Campus total on the button and lists people outside the nearby area by name (#559).

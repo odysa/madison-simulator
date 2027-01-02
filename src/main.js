@@ -61,7 +61,7 @@ import {resolveDestination} from './destinations.js';
 import {enableLook,enablePad,motionKeys} from './player.js';
 
 import {PhotoSession} from './photo-session.js';
-import {captureCanvasSnapshot,collectDiagnostics,mountBugReport} from './bug-report.js';
+import {bugScreenshotEndpoint,captureCanvasSnapshot,collectDiagnostics,mountBugReport} from './bug-report.js';
 const photoSession=new PhotoSession();
 const canvas=$('#game'),title=$('#title'),panel=$('#panel'),hud=$('#hud'),loading=$('#loading');
 const action=name=>document.querySelector(`#tools [data-do="${name}"]`);
@@ -326,6 +326,10 @@ function mode(to){
     if(to!=='sail')race?.stop();
     // Without a street in reach nothing changes, except that a boat still lands.
     if(riding&&!player.ride.mount(state))return isAfloat(prev)?mode('walk'):undefined;
+    if(isAfloat(to)&&game?.world?.lakeFrozen){
+      if(view==='game')toast('Lake Mendota is frozen in winter · Walk, bike or drive onto the ice',2800,'Snowflake');
+      return
+    }
     if(isAfloat(to)&&!isAfloat(prev)&&player&&active()&&!waterModesVisible(game?.world,state,game?.interior,waterModesShown)){
       toast(`Move within ${WATER_MODE_RANGE} m of Lake Mendota to ${to==='sail'?'sail':'kayak'}`,2400,'Waves');
       return
@@ -672,7 +676,14 @@ document.addEventListener('pointerdown',e=>{
 async function applyScenery(scene){
   await prepare();
   if(problem)throw problem;
-  await game.setOutlook(scene)
+  const hadPiers=game.world?.summerPiers,wasMode=state.mode;
+  await game.setOutlook(scene);
+  if(game.world?.summerPiers!==hadPiers){
+    atlas?.updateDocks?.();
+    if(state.target)atlas?.routeTo?.(state.target,state)
+  }
+  if(state.mode!==wasMode)mode(state.mode);
+  syncWaterModes(true)
 }
 function noteScenery(scene){
   settings.afternoon=state.afternoon=scene.afternoon;
@@ -995,8 +1006,8 @@ async function travel(destination=origin,to,activity){
     if(activity||course)flock.stop();
     indoors.leave();game.bus?.leave();
     game.cars?.reset();
-    if(to)mode(to);
-    else if(state.mode==='car')mode('walk');
+    if(to)mode(game.world?.lakeFrozen&&isAfloat(to)?'walk':to);
+    else if(state.mode==='car'||game.world?.lakeFrozen&&isAfloat(state.mode))mode('walk');
     if(play)counters.servings.pack();
     state.target=null;atlas.routeTo(null,state);zoom=1;
     if(visit){
@@ -1578,7 +1589,7 @@ async function openBugReport(){
     });
     const snapshot=await captureCanvasSnapshot(game,canvas);
     if(view!=='game'&&view!=='pause')return;
-    bugReport={diagnostics,snapshot};
+    bugReport={diagnostics,snapshot,uploadEndpoint:bugScreenshotEndpoint()};
     popup('bug')
   }finally{openBugReport.busy=false}
 }
@@ -1752,15 +1763,6 @@ function dispatch(what){
     case 'character':case 'help':case 'activities':case 'locations':case 'about':case 'options':case 'pause':case 'bikes':popup(what);break;
     case 'touch':case 'keyboard':
       touch=what==='touch';showPage('help',{touch},!!previous);break;
-    case 'piers':
-      settings.summerPiers=!settings.summerPiers;
-      panel.querySelector('[data-do="piers"]').setAttribute('aria-checked',String(settings.summerPiers));
-      if(game?.ready){
-        cancelGuide();
-        game.setPiers(settings.summerPiers);atlas.updateDocks();
-        if(state.target)atlas.routeTo(state.target,state)
-      }
-      persist('summerPiers');break;
     case 'background-voice':{
       catchUp();
       settings.backgroundVoice=!settings.backgroundVoice;

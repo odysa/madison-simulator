@@ -1,6 +1,8 @@
-// Street-scale rooms. Intersect a bounded vertical slab, back wall and
-// two furnishing planes. X and elevation are shared by adjacent panes,
-// including transoms. Only private rooms key furniture off an opening.
+// Architectural 3D interior-mapped rooms behind campus and street glazing.
+// Analytically intersects ceiling, floor, 3D side return walls or structural
+// columns, and a deeply recessed rear wall with depth falloff, corner AO, and
+// warm architectural fixtures. Kept in lockstep with campusRoomWGSL in
+// src/native-surface.js for WebGPU <-> WebGL 2 parity.
 export const campusRooms=`
 float deskMask(vec2 uv,vec2 halfSize,float aa){
   vec2 d=abs(uv)-halfSize;
@@ -11,168 +13,268 @@ float furnishing(vec2 q,float x,float y,float w,float h,float aa){
   return deskMask(q-vec2(x,y),vec2(w,h),aa);
 }
 vec3 campusRoom(float s,vec2 p,vec2 slope,float height,vec2 pane,float seed,float range){
+  bool lakeview=s==1.,armory=s==2.;
+  bool books=s==3.||s==4.||s==5.;
+  bool grainger=s==6.,commons=s==7.,dorm=s==8.,bascom=s==9.,usouth=s==10.;
   bool retail=s>=11.,coffee=s==11.,scoop=s==12.,store=s==13.,tea=s==14.;
-  bool books=s==3.||s==4.||s==5.,dorm=s==8.,lounge=s==1.||s==7.||s==10.;
-  float base=s==1.?4.26:coffee?4.56:scoop?7.78:store?3.46:tea?7.45:s==7.?8.02:0.;
-  float rise=max(3.12,height+.88);
-  if(base>0.){
-    p.y-=base;
-    rise=s==1.?3.504:s==7.?4.76:3.58;
+  bool openHall=lakeview||armory||commons||usouth||grainger;
+
+  // Derive local floor height from the surveyed elevation on Memorial Union
+  // Lakeview (so transoms stay continuous across rails) and from each opening
+  // elsewhere so hillside buildings (The Nick, University Ave, etc.) never
+  // project below floor level.
+  float rise=max(3.25,height+.82);
+  if(lakeview&&p.y>3.9&&p.y<8.1){
+    p.y-=4.26;
+    rise=3.504;
+  }else if(retail&&height<1.35){
+    // Storefront transom above a ground-floor door/window bay.
+    p.y=max(2.25,3.52-pane.y*height);
+    rise=3.62;
   }else{
-    p.y=(1.-pane.y)*height+(height>2.5?.19:.81);
+    p.y=(1.-pane.y)*height+(height>2.35?.14:.76);
+    rise=max(3.35,height+(height>2.35?.72:1.05));
   }
-  if(dorm)p.x+=seed*6.;
-  float rear=retail?4.65:dorm?3.72:s==2.?7.7:6.16;
-  float up=clamp(p.y,.001,rise-.001);
-  float stop=min(rear,(slope.y>0.?up:rise-up)/max(.00001,abs(slope.y)));
-  vec2 back=p-slope*stop;
-  float aa=clamp(.0011*(range+stop)*(1.+length(slope)),.004,.103);
-  float pitch=retail?3.15:books?3.46:4.18;
-  vec2 q=vec2(bayX(back.x,pitch),back.y);
-  float bay=floor(back.x/pitch+.5);
-  float var=hash12(vec2(bay,s));
-  vec3 timber=vec3(.346,.237,.161),iron=vec3(.102,.113,.115);
-  vec3 glow=vec3(1.08,.953,.74);
-  vec3 plaster=vec3(.49,.451,.392);
-  vec3 c=plaster;
-  if(stop<rear){
-    vec2 cell=abs(vec2(bayX(back.x,1.38),bayX(stop,1.22)));
-    if(slope.y<0.){
-      float grid=1.-smoothstep(.043-aa,.043+aa,min(cell.x,cell.y));
-      c=mix(plaster*1.03,s==1.||s==2.?timber:plaster*.71,grid);
-      float strip=deskMask(cell-vec2(.345,.305),vec2(.24,.045),aa);
-      float coffer=s==1.?0.:retail?.22:.062;
-      c+=glow*coffer*(.66*strip+.14*exp(-5.*length(cell-vec2(.345,.305))))*(1.-smoothstep(12.,30.,range));
-    }else{
-      c=mix(timber*.88,plaster*.62,retail||s==6.?1.:.25);
-      c*=.56+.48*smoothstep(.02,1.1,abs(stop-1.71)+.27*abs(q.x));
-      c+=.14*exp(-stop*.83);
-    }
-  }else if(books){
-    // Book stacks and pale limestone piers behind the reading tables.
-    float row=q.y*2.95;
-    vec2 slot=vec2(q.x*13.+floor(row)*.3,row);
-    float book=hash12(floor(slot)+bay);
-    vec3 spine=mix(vec3(.153,.19,.193),vec3(.523,.343,.215),book);
-    float cover=deskMask(fract(slot)-vec2(.5,.44),vec2(.43,.286+.096*book),min(.25,aa*4.));
-    vec3 stack=mix(timber*.52,spine,cover);
-    stack+=.082*smoothstep(.85,.99,fract(row));
-    c=mix(plaster,stack,furnishing(q,0.,1.25,1.53,1.25,aa));
-    if(s==5.)c=mix(c,vec3(.253,.354,.39),furnishing(q,0.,2.38,1.28,.48,aa));
-  }else if(retail||s==1.){
-    c=coffee?vec3(.085,.32,.287):tea?vec3(.644,.534,.46):scoop?vec3(.34,.534,.437):plaster;
-    if(store){
-      c=mix(c,vec3(.52,.074,.074),furnishing(q,0.,2.38,1.54,.24,aa));
-    }else{
-      vec2 board=vec2(bayX(q.x,.89),q.y-2.17);
-      c=mix(c,timber,furnishing(q,0.,1.12,1.54,.51,aa));
-      float menu=deskMask(board,vec2(.39,.46),aa);
-      if((s==1.&&mod(bay,3.)!=0.)||(retail&&mod(bay,2.)==0.)){
-        menu=0.;
-        c=mix(c,timber,furnishing(q,0.,2.04,1.31,.51,aa));
-        c=mix(c,mix(vec3(.165,.254,.31),vec3(.347,.425,.446),smoothstep(1.68,2.57,q.y)),furnishing(q,0.,2.04,1.25,.463,aa));
+  if(dorm)p.x+=seed*5.7;
+
+  float bayW=openHall?4.8:books?3.9:dorm?3.3:retail?3.6:4.1;
+  float halfW=bayW*.5;
+  float rear=lakeview?7.2:openHall?6.6:books?5.8:dorm?3.8:retail?4.9:5.6;
+  float up=clamp(p.y,.01,rise-.01);
+
+  // Intersect floor/ceiling and 3D bay side planes (solid partition walls for
+  // enclosed rooms/shops; recurring 3D structural columns for open halls).
+  float tVert=abs(slope.y)>.0001?(slope.y>0.?up:rise-up)/abs(slope.y):rear+1.;
+  float lx=bayX(p.x,bayW);
+  float tSide=rear+1.;
+  bool hitPier=false;
+  if(abs(slope.x)>.0002){
+    float dirX=-slope.x;
+    float t0=(halfW-sign(dirX)*lx)/abs(dirX);
+    if(t0>.04&&t0<rear){
+      if(!openHall){
+        tSide=t0;hitPier=true;
+      }else{
+        // Open halls use deep architectural columns every 2.85 m instead of
+        // opaque walls so sightlines stay spacious with crisp 3D parallax.
+        float stepT=bayW/abs(dirX);
+        for(int k=0;k<3;k++){
+          float tc=t0+float(k)*stepT;
+          if(tc>=rear)break;
+          float colCell=fract(tc/2.85);
+          if(colCell<.24){tSide=tc;hitPier=true;break;}
+        }
       }
-      float line=deskMask(vec2(board.x,bayX(board.y,.105)),vec2(.28,.012),aa);
-      c=mix(c,iron+line*vec3(.46,.398,.31),menu);
-      c+=glow*.29*furnishing(q,0.,1.58,1.51,.026,aa);
     }
+  }
+
+  float tHit=min(rear,min(tVert,tSide));
+  bool isVert=tVert<=tSide&&tVert<rear;
+  bool isCeil=isVert&&slope.y<0.;
+  bool isFloor=isVert&&slope.y>=0.;
+  bool isSide=!isVert&&hitPier&&tSide<rear;
+
+  vec2 hit=p-slope*tHit;
+  float hx=bayX(hit.x,bayW);
+  float bay=floor(hit.x/bayW+.5);
+  float vSeed=hash12(vec2(bay,s));
+  float aa=clamp(.0011*(range+tHit)*(1.+length(slope)),.004,.095);
+
+  // Architectural palette (calibrated for physical glass transmission; never
+  // chalky white or saturated cartoon primaries).
+  vec3 oak=vec3(.235,.156,.098);
+  vec3 darkOak=vec3(.138,.092,.061);
+  vec3 stone=vec3(.285,.264,.234);
+  vec3 warmWall=vec3(.315,.282,.236);
+  vec3 slate=vec3(.165,.176,.186);
+  vec3 iron=vec3(.078,.084,.088);
+  vec3 lampWarm=vec3(1.05,.86,.58);
+  vec3 lampClean=vec3(.96,.92,.82);
+  vec3 lampTint=commons||grainger||books?mix(lampWarm,lampClean,.48):lampWarm;
+
+  // Overhead fixture grid used both on the ceiling and for soft light pools
+  // cast across walls, piers and floors.
+  float lPitchX=openHall?2.4:1.9;
+  float lPitchZ=openHall?2.35:1.85;
+  vec2 lCell=vec2(bayX(hit.x,lPitchX),bayX(tHit-1.15,lPitchZ));
+  float lDist=length(lCell);
+  float pool=exp(-lDist*lDist*.82)*(1.-smoothstep(18.,44.,range));
+
+  vec3 c=warmWall;
+  if(isCeil){
+    // Coffered timber ceiling grid (Lakeview, Armory, Union South, Bascom) or
+    // sleek dark architectural acoustic/slat ceiling (The Nick, libraries, retail).
+    vec2 grid=abs(vec2(bayX(hit.x,1.42),bayX(tHit,1.34)));
+    float beamW=lakeview||armory?.068:.036;
+    float beam=1.-smoothstep(beamW-aa,beamW+aa,min(grid.x,grid.y));
+    vec3 deck=lakeview?vec3(.215,.184,.145):commons||retail?vec3(.145,.148,.152):
+      armory?vec3(.185,.145,.112):vec3(.245,.236,.218);
+    vec3 rib=lakeview||armory||usouth?darkOak:slate*.78;
+    c=mix(deck,rib,beam);
+    // Crisp recessed architectural downlights or linear troffers.
+    float can=1.-smoothstep(.072-aa,.115+aa,lDist);
+    float strip=deskMask(lCell,vec2(.42,.042),aa);
+    float linearStyle=commons||grainger||books?1.:0.;
+    float fixture=mix(can,strip,linearStyle)*smoothstep(.35,.95,tHit);
+    float halo=exp(-lDist*3.8)*.16*smoothstep(.35,.95,tHit);
+    c+=lampTint*(fixture*.88+halo)*(1.-smoothstep(18.,46.,range));
+  }else if(isFloor){
+    // Hardwood plank flooring or architectural terrazzo with realistic depth
+    // shading and soft overhead light pools.
+    float plank=hash12(vec2(floor(hit.x*4.2),floor(tHit*.65)));
+    float seam=1.-smoothstep(.01,.04+aa,abs(fract(hit.x*4.2)-.5));
+    vec3 woodFloor=vec3(.175,.124,.082)*(.86+.22*plank)*(1.-.18*seam);
+    vec3 stoneFloor=vec3(.155,.152,.148)*(.92+.14*hash12(floor(vec2(hit.x,tHit)*.9)));
+    c=mix(woodFloor,stoneFloor,commons||books||grainger||usouth?.82:.15);
+    c*=.72+.36*pool;
+  }else if(isSide){
+    // 3D side return walls and structural piers/columns.
+    float wainscot=1.-smoothstep(1.12-aa,1.18+aa,hit.y);
+    float rail=1.-smoothstep(.02,.048+aa,abs(hit.y-1.17));
+    if(openHall){
+      // Oak-clad columns (Lakeview/Union South) or poured concrete/steel piers (Nick/Armory).
+      vec3 pierCol=lakeview||usouth?oak:armory?vec3(.205,.125,.092):vec3(.225,.222,.215);
+      float band=1.-smoothstep(.018,.045+aa,min(abs(hit.y-1.17),abs(hit.y-(rise-.32))));
+      c=mix(pierCol,darkOak*.75,band*.65);
+    }else{
+      vec3 sideWall=books?stone:retail?mix(warmWall,oak,.28):warmWall*.9;
+      c=mix(sideWall,darkOak,wainscot*(lakeview||bascom||coffee?.85:.35));
+      c=mix(c,iron,rail*.35);
+    }
+    c*=.68+.34*exp(-abs(hit.y-1.65)*.38)*(.75+.25*pool);
   }else{
-    // Red Gym ironwork, campus display cases and wood-panelled offices.
-    c=mix(c,timber*.81,1.-smoothstep(.96,1.01,q.y));
-    vec2 frame=q-vec2(.26,1.85);
-    c=mix(c,iron,deskMask(frame,vec2(.94,.603),aa));
-    vec3 art=mix(vec3(.29,.38,.41),vec3(.53,.263,.16),var);
-    c=mix(c,art*(.83+.23*smoothstep(-.21,.23,frame.y+.16*sin(frame.x*7.))),deskMask(frame,vec2(.865,.53),aa));
-    if(s==2.){
-      float brace=abs(abs(q.x)-1.98+.67*max(0.,q.y-1.22));
-      c=mix(c,iron,1.-smoothstep(.06-aa,.06+aa,brace));
-    }
-  }
-  c*=.69+.38*smoothstep(0.,1.76,back.y);
-  if(stop>3.04){
-    // A second layer sits well in front of the wall.
-    vec2 f=p-slope*3.04;
-    float x=bayX(f.x,pitch);
-    vec2 v=vec2(x,f.y);
-    if(store){
-      float rail=furnishing(v,0.,1.96,1.52,.019,aa);
-      c=mix(c,iron,rail);
-      vec2 shirt=vec2(bayX(f.x,.63),f.y-1.44);
-      float code=hash12(vec2(floor(f.x/.63+.5),7.));
-      vec3 cotton=code>.64?vec3(.65,.63,.6):code<.2?iron:vec3(.684,.084,.097);
-      float cloth=max(deskMask(shirt,vec2(.193,.385),aa),furnishing(shirt,0.,.24,.295,.112,aa));
-      c=mix(c,cotton*(.9+.105*sin(shirt.x*54.)),cloth);
-      c+=.28*furnishing(shirt,0.,.133,.127,.042,aa);
-    }else if(retail||s==1.){
-      float top=scoop||tea?1.28:1.04;
-      float panel=abs(bayX(f.x,.28));
-      vec3 front=scoop?vec3(.69,.649,.534):timber*(.85+.24*smoothstep(.012,.04,panel));
-      if(scoop){
-          vec2 dotUV=vec2(bayX(f.x+.42*floor(f.y*2.9),.78),bayX(f.y,.345));
-          front*=.75+.25*smoothstep(.073,.114,length(dotUV));
-        }
-      if(scoop||tea){
-        float bin=hash12(vec2(floor(f.x*3.),s));
-        vec3 pastry=mix(vec3(.68,.414,.216),vec3(.91,.794,.599),bin);
-        front=mix(front,pastry,smoothstep(.72,.78,f.y));
-        front=mix(front,vec3(.318,.434,.447)+.32*smoothstep(.84,1.29,f.y),smoothstep(.91,.96,f.y));
-        front+=glow*(.42*smoothstep(1.21,1.28,f.y)+.24*exp(-43.*abs(f.y-.94)));
-        front*=.48+.52*smoothstep(.012,.035,abs(bayX(f.x,1.76)));
-        if(tea&&f.y>.58){
-          vec2 tray=vec2(bayX(f.x,.197),bayX(f.y-.73,.22));
-          float bun=1.-smoothstep(.061-aa,.083+aa,length(tray*vec2(.87,1.29)));
-          front=mix(vec3(.183,.121,.09),pastry,bun)*(.86+.17*bin);
-          front+=glow*.34*smoothstep(.077,.108,abs(tray.y));
-        }
-      }else{
-        float machine=step(.5,mod(floor(f.x/pitch+.5),2.));
-        c=mix(c,coffee?vec3(.786,.372,.086):iron,machine*furnishing(v,.61,1.27,.442,.212,aa));
-        c+=.37*machine*furnishing(v,.61,1.43,.411,.031,aa);
-        c=mix(c,iron,furnishing(v,-.54,1.35,.126,.31,aa));
-      }
-      c=mix(c,front,1.-smoothstep(top-aa,top+aa,f.y));
-      c+=glow*.36*(1.-smoothstep(.012,.044,abs(f.y-top)));
-    }else if(dorm){
-      float post=furnishing(abs(v),1.02,1.031,.045,1.03,aa);
-      c=mix(c,timber*1.27,max(post,furnishing(v,0.,1.39,1.06,.105,aa)));
-      c=mix(c,mix(vec3(.192,.298,.349),vec3(.597,.334,.213),seed),furnishing(v,0.,1.6,1.,.127,aa));
-      c=mix(c,plaster*1.44,furnishing(v,-.71,1.785,.272,.077,aa));
+    // Deep recessed architectural back wall.
+    float colPilaster=1.-smoothstep(.16-aa,.21+aa,halfW-abs(hx));
+    float wainscot=1.-smoothstep(1.14-aa,1.20+aa,hit.y);
+    float rail=1.-smoothstep(.018,.048+aa,abs(hit.y-1.19));
+    float crown=smoothstep(rise-.26,rise-.16,hit.y);
+    if(books){
+      // Deep architectural library stacks: finely varied muted cloth & leather
+      // book spines set into dark oak shelving between limestone piers.
+      float shelfY=hit.y*2.85;
+      float shelfRow=floor(shelfY);
+      float bookX=hx*14.5+shelfRow*.37;
+      float bHash=hash12(vec2(floor(bookX)+bay*19.,shelfRow+s*7.));
+      float bTone=hash12(vec2(floor(bookX)*1.7,shelfRow*3.1));
+      vec3 spine=mix(vec3(.11,.13,.15),vec3(.31,.21,.14),bHash);
+      spine=mix(spine,vec3(.24,.11,.10),step(.78,bTone)*.65);
+      spine=mix(spine,vec3(.16,.21,.16),step(.88,fract(bHash*5.3))*.65);
+      float shelfBoard=1.-smoothstep(.04,.11,fract(shelfY));
+      float gap=smoothstep(.04,.14,abs(fract(bookX)-.5));
+      float bookH=step(fract(shelfY),.72+.16*bTone);
+      vec3 stack=mix(darkOak*.65,spine*(.78+.28*gap),bookH*(1.-shelfBoard));
+      stack=mix(stack,darkOak*.9,shelfBoard);
+      float caseMask=furnishing(vec2(hx,hit.y),0.,1.24,halfW-.28,1.22,aa);
+      c=mix(stone*.92,stack,caseMask);
+      c=mix(c,stone*.85,colPilaster);
+    }else if(lakeview){
+      // Memorial Union Lakeview Lounge (matches src/rathskeller-lake.js):
+      // warm oak wainscoting, dark oak trim rail, warm cream-stone upper wall,
+      // recessed oak-framed architectural niches and warm indirect cove wash.
+      c=mix(warmWall*.94,oak,wainscot);
+      c=mix(c,darkOak,rail);
+      // Warm architectural cove strip near ceiling & subtle framed timber panels.
+      float niche=furnishing(vec2(hx,hit.y),0.,2.06,halfW-.72,.58,aa);
+      float frameOut=furnishing(vec2(hx,hit.y),0.,2.06,halfW-.64,.65,aa)-niche;
+      vec3 artGrad=mix(vec3(.185,.155,.122),vec3(.265,.225,.175),smoothstep(1.5,2.6,hit.y));
+      artGrad*=.88+.16*sin(hx*1.8+bay*2.3);
+      c=mix(c,artGrad,niche*.72);
+      c=mix(c,darkOak,frameOut*.85);
+      c=mix(c,oak*.82,colPilaster);
+      // Warm indirect cove uplight & backlit counter depth in center bays.
+      float cove=exp(-abs(hit.y-(rise-.34))*6.5)*.22;
+      c+=lampWarm*cove;
+    }else if(commons||grainger||usouth){
+      // Modern collegiate athletics/commons (The Nick, Grainger, Union South):
+      // clean muted stone/concrete wall, warm wood acoustic accent band, dark
+      // structural mullions & linear cove lighting (zero cartoon red sofas!).
+      vec3 wallBase=commons?vec3(.215,.222,.228):stone;
+      float woodBand=smoothstep(.88,.96,hit.y)*(1.-smoothstep(2.25,2.34,hit.y));
+      float slat=.88+.12*sin(hx*28.);
+      vec3 accentWood=oak*slat;
+      c=mix(wallBase,accentWood,woodBand*(commons?.75:.55));
+      c=mix(c,slate*.72,1.-smoothstep(.82,.88,hit.y));
+      c=mix(c,slate*.85,colPilaster);
+      float cove=exp(-abs(hit.y-2.34)*9.)*.24+exp(-abs(hit.y-(rise-.28))*7.)*.18;
+      c+=lampTint*cove;
+    }else if(armory){
+      // Red Gym / Armory: deep heritage masonry, dark timber wainscot, dark
+      // structural iron cross-bracing.
+      vec3 brickWall=vec3(.245,.142,.105)*(.9+.12*hash12(floor(vec2(hx*3.,hit.y*6.))));
+      c=mix(brickWall,darkOak,wainscot);
+      float brace=abs(abs(hx)-halfW+.62*max(0.,hit.y-1.1));
+      c=mix(c,iron,1.-smoothstep(.055-aa,.075+aa,brace));
+      c=mix(c,darkOak*.85,colPilaster);
+    }else if(retail){
+      // State Street & University Ave storefronts: recessed architectural
+      // shelving/counters and warm wall washes (no flat MS-Paint sprites).
+      vec3 tintWall=coffee?vec3(.205,.188,.168):scoop?vec3(.245,.268,.258):
+        store?vec3(.255,.225,.192):vec3(.268,.224,.182);
+      c=mix(tintWall,darkOak,wainscot*.92);
+      c=mix(c,darkOak*.75,rail);
+      // Recessed warm-lit shelving bays (books, mugs, bottles, goods).
+      float shelfY=hit.y*2.4;
+      float shelfLine=1.-smoothstep(.04,.11,fract(shelfY));
+      float itemHash=hash12(vec2(floor(hx*7.5+bay*11.),floor(shelfY)));
+      float itemOcc=step(.28,itemHash)*step(fract(shelfY),.66)*smoothstep(1.22,1.3,hit.y)*(1.-smoothstep(2.45,2.55,hit.y));
+      vec3 itemCol=mix(vec3(.19,.16,.13),vec3(.34,.26,.19),fract(itemHash*4.7));
+      float bayRecess=furnishing(vec2(hx,hit.y),0.,1.9,halfW-.38,.66,aa);
+      c=mix(c,mix(tintWall*.76,itemCol,itemOcc),bayRecess*.85);
+      c=mix(c,darkOak*.82,shelfLine*bayRecess);
+      c=mix(c,darkOak*.85,colPilaster);
+      float underShelf=exp(-abs(hit.y-1.26)*8.)*.24+exp(-abs(hit.y-2.55)*7.)*.22;
+      c+=lampWarm*underShelf*bayRecess;
     }else{
-      vec3 fabric=lounge?vec3(.411,.143,.113):s==6.?vec3(.56,.122,.134):vec3(.142,.229,.247);
-      c=mix(c,fabric,furnishing(v,0.,.59,lounge?1.269:.753,.443,aa));
-      c=mix(c,iron,furnishing(v,0.,.164,1.19,.068,aa));
+      // Bascom Hall & dorm rooms: classic muted plaster, dark walnut wainscot,
+      // subtle architectural molding and soft interior depth.
+      c=mix(warmWall*(.88+.12*vSeed),darkOak,wainscot*(bascom?.9:.45));
+      c=mix(c,darkOak*.75,rail*(bascom?1.:.4));
+      c=mix(c,stone*.78,colPilaster*(bascom?.9:.45));
+    }
+    c=mix(c,darkOak*.72,crown*.65);
+    // Soft warm wall-wash from overhead recessed lights.
+    float wash=exp(-lCell.x*lCell.x*1.1)*exp(-abs(hit.y-(rise-.75))*.95);
+    c+=lampTint*wash*.18;
+  }
+
+  // Subtle recessed dark-wood service counter silhouette (only for cafes/retail
+  // and Lakeview center bays, with soft shading—never cardboard stick figures).
+  if((retail||lakeview)&&tHit>3.15){
+    vec2 mid=p-slope*3.15;
+    float counterH=1.02;
+    if(mid.y<counterH+.04){
+      float mask=1.-smoothstep(counterH-aa,counterH+aa,mid.y);
+      float slat=.9+.1*sin(mid.x*18.);
+      vec3 die=darkOak*slat*(.68+.32*smoothstep(0.,counterH,mid.y));
+      float topEdge=1.-smoothstep(.008,.038+aa,abs(mid.y-counterH));
+      vec3 counterCol=mix(die,oak*1.18+lampWarm*.08,topEdge);
+      c=mix(c,counterCol,mask*(lakeview?.72:.88));
     }
   }
-  if(stop>1.71){
-    vec2 f=p-slope*1.71;
-    vec2 v=vec2(bayX(f.x,books?2.78:2.42),f.y);
-    if(!scoop&&!tea&&s!=7.){
-      float w=books?.993:store?.842:coffee?.372:.582;
-      float legs=furnishing(abs(v),w*.81,.371,.039,.37,aa);
-      c=mix(c,iron,legs);
-      c=mix(c,timber*1.53,furnishing(v,0.,.774,w,.048,aa));
-      c+=.134*furnishing(v,0.,.808,w,.012,aa);
-      if(books||s==9.){
-        c=mix(c,vec3(.651,.478,.201),furnishing(v,0.,1.038,.019,.235,aa));
-        c=mix(c,s==3.?vec3(.083,.413,.242):plaster*1.27,furnishing(v,0.,1.29,.212,.073,aa));
-        c+=glow*.58*furnishing(v,0.,1.219,.206,.018,aa);
-      }else if(store){
-        for(int i=0;i<3;i++){
-          float y=.89+float(i)*.116;
-          c=mix(c,i==1?plaster*1.25:vec3(.63,.085,.089),furnishing(abs(v),.34,y,.26,.05,aa));
-        }
-      }else{
-        vec2 chair=vec2(abs(v.x)-.713,v.y);
-        c=mix(c,iron,furnishing(chair,0.,.444,.18,.039,aa));
-        c=mix(c,lounge?vec3(.52,.177,.109):timber,furnishing(chair,.148,.733,.048,.282,aa));
-        c=mix(c,iron,furnishing(chair,.12,.226,.024,.215,aa));
-      }
-    }
-    vec2 bulb=v-vec2(0.,rise-.94);
-    float radius=length(bulb);
-    c=mix(c,iron,furnishing(bulb,0.,.54,.013,.48,aa));
-    c+=glow*(.18*exp(-radius*5.7)+.69*(1.-smoothstep(.114-aa,.114+aa,radius)))*(1.-smoothstep(15.,35.,range));
+
+  // Subtle soft suspended pendant glow (Lakeview & cafes only — delicate warm
+  // orb & thin rod at z=1.9m, properly depth-tested against ceiling/columns).
+  if((lakeview||coffee||tea)&&tHit>1.95){
+    vec2 pend=p-slope*1.95;
+    float px=bayX(pend.x,lakeview?3.4:2.8);
+    float py=pend.y-(rise-.78);
+    float rad=length(vec2(px,py));
+    float rod=deskMask(vec2(px,pend.y-(rise-.38)),vec2(.009,.38),aa);
+    float shadeCap=deskMask(vec2(px,py-.055),vec2(.075,.024),aa);
+    float orb=1.-smoothstep(.042-aa,.062+aa,rad);
+    float softGlow=exp(-rad*8.5)*.22;
+    float nearFade=1.-smoothstep(16.,38.,range);
+    c=mix(c,iron,max(rod*.65,shadeCap*.8)*nearFade);
+    c+=lampWarm*(orb*.72+softGlow)*nearFade;
   }
-  return c*(.965+.111*exp(-stop*.55))*(s==1.?.82:1.);
+
+  // True 3D box ambient occlusion (floor/ceiling/wall seams) + natural
+  // window-to-depth daylight falloff so rooms read as deep 3D volumes.
+  float aoY=smoothstep(0.,.38,hit.y)*smoothstep(0.,.38,rise-hit.y);
+  float aoZ=isVert||isSide?smoothstep(0.,.55,rear-tHit):1.;
+  float aoX=isSide?1.:smoothstep(0.,.36,halfW-abs(hx));
+  float ao=(.64+.36*aoY)*(.76+.24*aoZ)*(.82+.18*aoX);
+  float depthFalloff=.38+.62*exp(-tHit*.21);
+  return c*ao*depthFalloff;
 }
 `;

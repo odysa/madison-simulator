@@ -70,11 +70,13 @@ export class Driving{
       const hit=world.collide(a,b,BODY)||world.deck(a,b)&&'pier'||bridgeBlocked(a,b,BODY,state.foot)&&'bridge';
       if(hit)return hit
     }
-    if(Math.abs(this.floor(x,z)-state.foot)>STEEPEST*moved+.03)return 'bank';
+    const steep=world.lakeFrozen&&(world.onWater(x,z)||world.onWater(state.x,state.z))?Math.max(STEEPEST*moved+.03,.42):STEEPEST*moved+.03;
+    if(Math.abs(this.floor(x,z)-state.foot)>steep)return 'bank';
     return this.traffic({x,z,dx,dz})
   }
   paved(x,z){
     const {world}=this.player;
+    if(world.lakeFrozen&&world.onWater(x,z))return true;
     return !!world.roadway(x,z)||world.paved.get(x,z).some(a=>a[0]===LOT&&inPolygon(a[1],x,z))
   }
   readSign(){

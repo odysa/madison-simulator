@@ -26,6 +26,7 @@ import {Terrace} from './terrace.js';
 import {AlumniPark} from './alumni-park.js';
 import {PicnicPoint} from './picnic-point.js';
 import {Lake} from './lake.js';
+import {WinterLake} from './winter-lake.js';
 import {Wildlife} from './wildlife.js';
 import {Bucky} from './bucky.js';
 import {drive} from './ramp.js';
@@ -196,7 +197,8 @@ export class Runtime{
     if(this.outlook)light.setScene(this.outlook);
     if(outside)await this.finishOutside(outside);
     if(this.native)await this.native.prepare(this);
-    if(this.world.summerPiers!==!!this.settings.summerPiers)this.setPiers(this.settings.summerPiers);
+    const wantPiers=this.world.lakeFrozen?false:this.settings.summerPiers!==false;
+    if(this.world.summerPiers!==wantPiers)this.setPiers(wantPiers);
     this.ready=true;
     return this
   }
@@ -250,7 +252,9 @@ export class Runtime{
     indexRoadways(world,nativeKernels('roads'));
     indexTrees(world,nativeKernels('treeIndex'));
     indexFootprints(world,nativeKernels('footprints'));
-    if(this.settings.summerPiers)world.setPiers(true);
+    const frozen=!!this.outlook?.frozen;
+    world.setLakeFrozen(frozen);
+    if(!frozen&&this.settings.summerPiers)world.setPiers(true);
     await breathe();
     const light=this.light=new Light(this.renderer,null,this.q,world,bounce,{compact:this.compact,afternoon});
     light.software=this.software;
@@ -276,6 +280,7 @@ export class Runtime{
     // Piers, seated guests and street furniture are also used in the
     // indoor lake views, map routes and multiplayer meeting points.
     this.lake=await prepareScenery(Lake,this.scene,world,light);
+    this.winterLake=new WinterLake(this.scene,world,light);
     world.moorings=this.lake.moored;
     world.sailFleet=this.lake.fleet;
     await breathe();
@@ -409,9 +414,35 @@ export class Runtime{
     const {climate,foliageYear}=light.u;
     const before=[...climate.value,...foliageYear.value];
     light.setScene(scene);
-    const changed=[...climate.value,...foliageYear.value].some((v,i)=>Math.abs(v-before[i])>.05);
+    const frozen=!!scene.frozen;
+    const frozeChanged=!!this.world&&this.world.lakeFrozen!==frozen;
+    if(frozeChanged)this.applyLakeFreeze(frozen);
+    const changed=frozeChanged||[...climate.value,...foliageYear.value].some((v,i)=>Math.abs(v-before[i])>.05);
     if(changed||light.afternoon!==afternoon||light.sun.distanceToSquared(sun)>SUN_JUMP){this.optics.temporal.reset();this.optics.rays.reset()}
     this.force=true
+  }
+  applyLakeFreeze(frozen){
+    const w=this.world;
+    if(!w)return;
+    w.setLakeFrozen(frozen);
+    this.winterLake?.setVisible(frozen);
+    this.rays.invalidate();
+    this.nightLights?.invalidate?.();
+    if(frozen)this.fishing?.stow();
+    const wantPiers=frozen?false:this.settings.summerPiers!==false;
+    if(w.summerPiers!==wantPiers)this.setPiers(wantPiers);
+    if(!this.ready||this.interior)return;
+    const s=this.state;
+    if(frozen&&isAfloat(s.mode)){
+      s.mode='walk';
+      this.player.relocate({...s,foot:0});
+      this.toast?.('Lake Mendota froze over · Stepping onto the ice',3200,'Snowflake')
+    }else if(!frozen&&!isAfloat(s.mode)&&w.floor(s.x,s.z)<.14){
+      if(s.mode==='car'){this.cars?.reset();s.mode='walk'}
+      else if(s.mode==='moto'){this.player.ride.leave();s.mode='walk'}
+      if(!this.player.landShore())this.player.relocate({x:49.2,z:6.67,yaw:330,pitch:-12});
+      this.toast?.('Lake Mendota thawed · Returned to shore',3200,'Waves')
+    }
   }
   setPiers(show){
     if(!!show===this.world.summerPiers)return;
@@ -426,7 +457,7 @@ export class Runtime{
     this.optics.temporal.reset();this.optics.rays.reset();
     if(this.ready&&isAfloat(this.state.mode)){
       this.player.launchWater(true)
-    }else if(!this.interior&&this.ready&&this.world.floor(x,z)<.14){
+    }else if(!this.interior&&this.ready&&!this.world.lakeFrozen&&this.world.floor(x,z)<.14){
       this.player.relocate({x:49.2,z:6.67,yaw:330,pitch:-12})
     }
     this.force=true
@@ -698,6 +729,7 @@ export class Runtime{
     this.busRiders.update(camera,this.time,dt,q);
     this.nightLights.update(camera,this.state,!this.thirdPerson.active&&!this.drone.flying);
     this.lake.update(this.time,camera);
+    this.winterLake?.update(this.time,camera,light.u.climate.value.y);
     this.wildlife.update(camera,this.time,dt,q);
     const buckyEligible=!this.interior&&!flying&&!photo&&!this.fishing?.busy&&!player.chair&&
       (this.state.mode==='walk'||this.state.mode==='bike'||this.state.mode==='recumbent');

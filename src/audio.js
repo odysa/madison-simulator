@@ -190,7 +190,7 @@ export class Outdoors {
     const t=this.ctx.currentTime,afloat=isAfloat(s.mode);
     const near=(afloat||this.world.deck(s.x,s.z)) ? 1 : clamp(1-this.bankDist/24)**2;
     const level=sailing?.759+.197*clamp(s.speed/4):s.mode==='kayak'?.85:.40;
-    this.bed.lake=this.indoor?0:near*level*ambience;
+    this.bed.lake=this.indoor||this.world?.lakeFrozen?0:near*level*ambience;
     this.bed.grove=(this.indoor ? .012 : .055+.135*near)*ambience;
     this.tracks.lake?.gain.setTargetAtTime(this.bed.lake,t,.18);
     this.tracks.grove?.gain.setTargetAtTime(this.bed.grove,t,.28);

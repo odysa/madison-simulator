@@ -86,16 +86,27 @@ void main(){
   if(d.y<bottom+.002){
     float path=min(7200.,cameraPosition.y/max(.0007,-d.y));
     vec2 p=d.xz*path+cameraPosition.xz;
-    vec2 phase=seconds*vec2(.072,.145);
-    float f=ripple(p*vec2(.017,.062)-phase*.134);
-    float g=ripple(p*vec2(.047,.138)+phase*.16);
-    float n=.74*f+.56*g+.039*sin(p.y*3.4+f*41.+seconds);
-    vec3 sky=daylight(normalize(vec3(d.x,-d.y+n*.553+.142,d.z)));
-    float fresnel=sat(.387-.84*d.y+n*1.27);
-    vec3 deep=hourTint(mix(vec3(.105,.303,.369),vec3(.206,.332,.344),late));
-    vec3 water=mix(sky*.767,deep,fresnel);
-    water+=vec3(.651,.722,.69)*pow(sat(n*3.28),3.)*(1.-.93*climate.y);
-    water=mix(water,air,.25*smoothstep(117.,1321.,path));
+    float frozen=smoothstep(.5,.95,foliageYear.x);
+    vec3 water;
+    if(frozen>.5){
+      float drift=ripple(p*vec2(.012,.038))*.55+ripple(p*vec2(.055,.14))*.45+.5;
+      float snowPatch=smoothstep(.18,.78,drift+climate.z*.38-.15);
+      vec3 ice=mix(vec3(.28,.44,.58),vec3(.84,.89,.95),snowPatch);
+      vec3 sky=daylight(normalize(vec3(d.x,-d.y+.08,d.z)));
+      water=mix(hourTint(ice),sky*.85,(.12+.32*sat(1.+d.y*3.))*(1.-.82*snowPatch));
+      water=mix(water,air,.32*smoothstep(140.,1450.,path));
+    }else{
+      vec2 phase=seconds*vec2(.072,.145);
+      float f=ripple(p*vec2(.017,.062)-phase*.134);
+      float g=ripple(p*vec2(.047,.138)+phase*.16);
+      float n=.74*f+.56*g+.039*sin(p.y*3.4+f*41.+seconds);
+      vec3 sky=daylight(normalize(vec3(d.x,-d.y+n*.553+.142,d.z)));
+      float fresnel=sat(.387-.84*d.y+n*1.27);
+      vec3 deep=hourTint(mix(vec3(.105,.303,.369),vec3(.206,.332,.344),late));
+      water=mix(sky*.767,deep,fresnel);
+      water+=vec3(.651,.722,.69)*pow(sat(n*3.28),3.)*(1.-.93*climate.y);
+      water=mix(water,air,.25*smoothstep(117.,1321.,path));
+    }
     view=mix(view,water,1.-smoothstep(bottom-.0009,bottom+.0001,d.y));
   }
   if(d.y<top+.0017&&d.y>bottom-.0016){
@@ -111,9 +122,10 @@ void main(){
 
 export function lakeSky(group,w,u){
   const field=bankProfile(w);
+  const zero=()=>({value:new T.Vector4(0,0,0,0)});
   const material=new T.ShaderMaterial({
     name:'Mendota through glass',vertexShader:vertex,fragmentShader:sky,
-    uniforms:{...u,bank:{value:field}},defines:u.panorama?.value?{SKY_DOME:1}:{},
+    uniforms:{climate:zero(),foliageYear:zero(),keyLight:zero(),dusk:zero(),...u,bank:{value:field}},defines:u.panorama?.value?{SKY_DOME:1}:{},
     side:T.BackSide,depthWrite:false,toneMapped:false
   });
   const view=new T.Mesh(new T.SphereGeometry(1,24,12),material);

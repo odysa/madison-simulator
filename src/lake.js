@@ -1273,6 +1273,7 @@ function skyline(scene,world,light){
 export class Lake {
   constructor(scene,w,light){buildNow(this.assemble(scene,w,light))}
   *assemble(scene,w,light){
+    this.world=w;
     this.fleet=[];
     const group=this.group=new T.Group();scene.add(group);
     this.shared=light.solid;
@@ -1283,7 +1284,9 @@ export class Lake {
       else pier(group,p,finish,w,i-(w.summerPiers?1:0))
       if(i%4===0)yield
     }
+    const beforeMoored=group.children.length;
     this.moored=yield* marina(w,finish,group);
+    this.mooredMeshes=new Set(group.children.slice(beforeMoored));
     this.pierModels=group.children.slice();
     const n=group.children.length;
     breakwater(group,w,light);
@@ -1328,16 +1331,18 @@ export class Lake {
   }
   update(t,camera){
     const {x:px,z:pz}=camera.position;
+    const frozen=!!this.world?.lakeFrozen;
     for(const items of [this.stones,this.pierModels]){
       const range=items===this.stones?132:412;
       for(const m of items){
+        if(frozen&&this.mooredMeshes?.has(m)){m.visible=false;continue}
         const {center:c,radius:r}=m.geometry.boundingSphere;
         m.visible=!m.nearRef?.visible&&(px-c.x)**2+(pz-c.z)**2<((m.userData.range||range)+r)**2
       }
     }
     for(const obj of this.fleet){
       const {boat,x,z,phase,open}=obj;
-      boat.visible=dist(px,pz,x,z)<1220;
+      boat.visible=!frozen&&dist(px,pz,x,z)<1220;
       if(!boat.visible)continue;
       const t1=t+phase;
       if(open)underway(obj,t);
@@ -1346,7 +1351,9 @@ export class Lake {
       boat.rotation.x=heel+.033*Math.sin(t1*1.07);
       boat.rotation.z=.018*Math.cos(t1*1.34)
     }
-    this.wake.update(t,px,pz)
+    if(frozen){
+      this.wake.g.setDrawRange(0,0);
+    }else this.wake.update(t,px,pz)
   }
 }
 

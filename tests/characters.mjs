@@ -65,6 +65,27 @@ console.log('Own sleeves and trousers: every character, closed at the shoulders'
         assert(skinned(bike.arms,i).y<0,id+' sleeve crosses eye level')
     }
   }
+  // Portrait phone framing keeps uniform 1:1 proportions and keeps shoulder
+  // caps off-screen even when looking down.
+  const cam=new T.PerspectiveCamera(64,390/844,.04,1000);
+  const noop={autoClear:true,clearDepth(){},render(){}};
+  bike.wear('f09');
+  for(const pitch of [-3,-18]){
+    bike.lastYaw=null;bike.raising=1;
+    bike.render(noop,cam,{speed:0,turn:0,bob:0,distance:0,keys:new Set(),state:{mode:'bike',yaw:0,pitch}},.5,false,false);
+    assert.equal(bike.bars.scale.x,bike.bars.scale.y,'uniform bicycle cockpit scale in portrait');
+    assert.equal(bike.bars.scale.y,bike.bars.scale.z,'uniform bicycle cockpit scale in portrait');
+    bike.cam.updateMatrixWorld(true);bike.bars.updateMatrixWorld(true);
+    const {position}=bike.arms.mesh.geometry.attributes,{joints}=models.get('f09');
+    const q=new T.Vector3();
+    for(let i=0;i<position.count;i++){
+      q.fromBufferAttribute(position,i);
+      const [top,bend]=['UpperArm','Forearm'].map(k=>new T.Vector3(...joints[(q.x<0?'R ':'L ')+k]));
+      if(q.sub(bend).dot(top.sub(bend).normalize())<=.23)continue;
+      const p=skinned(bike.arms,i).clone().applyMatrix4(bike.bars.matrixWorld).project(bike.cam);
+      assert(Math.abs(p.x)>=1||Math.abs(p.y)>=1,`f09 shoulder visible in portrait at pitch ${pitch}`)
+    }
+  }
 }
 
 // A sailor who flies the drone lets go of the boat, then takes it back.

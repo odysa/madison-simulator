@@ -7,18 +7,14 @@ try{
   await start();
   await page.waitForFunction(()=>document.getElementById('area').textContent==='Lakeside Steps');
   await shot('summer-steps');
-  for(const active of [false,true]){
-    await key('Escape');await click('#panel [data-do=options]');
-    const btn=page.locator('[data-do=piers]');
-    assert.equal(await btn.getAttribute('aria-checked'),String(!active));
-    await btn.click();
-    await page.waitForFunction(show=>JSON.parse(localStorage.getItem('mendota.v1')).summerPiers===show,active);
-    await click('#panel [data-do=close]');await click('#panel [data-do=resume]');
+  for(const [active,label] of [[false,'october-docks'],[true,'august-docks']]){
+    await page.evaluate(show=>window.tour.game.setPiers(show),active);
+    await page.waitForFunction(show=>window.tour.game.world.summerPiers===show,active);
     await key('m');
     await click('[data-place=mendota]');await click('[data-action=travel]');
     await page.waitForSelector('#hud:visible');
     await page.waitForFunction(()=>document.getElementById('area').textContent==='Goodspeed Family Pier');
-    await shot(active?'august-docks':'october-docks');
+    await shot(label);
     await key('m');await click('[data-place=steps]');await click('[data-action=route]');
     await page.waitForSelector('#nav:visible');
     assert.match(await page.locator('#nav-info').textContent(),/Lakeside Steps.*\d+ m/);

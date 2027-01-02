@@ -348,7 +348,7 @@ export class Friends{
     if(!destination){
       // Prediction can briefly carry a moving peer past the edge of a dock.
       const last=p.motion.samples?.at(-1)??s;
-      if(pierMismatch(world,last))this.note(`In Settings, turn Summer piers ${world.summerPiers?'off':'on'} and try Meet again.`,7000);
+      if(pierMismatch(world,last))this.note('Your seasonal pier layout differs from this friend’s link · Open their invite link to match docks.',7000);
       else this.note('No clear spot nearby. Ask your friend to move a few steps.');
       return
     }

@@ -3,7 +3,7 @@
 // negative block of 64 repeats, well beyond the widest untagged sash.
 export const roomStride=64;
 const programs=new Map([
-  [-19355831,(x,y,z)=>x>26&&x<69&&z<96&&y>4.22&&y<7.78?1:0], // Lakeview
+  [-19355831,(x,y,z)=>x>26.8&&x<69&&z<96&&y>4.22&&y<7.78?1:0], // Lakeview
   [37804098,()=>2], // Armory
   [37804099,()=>3], // Historical Society
   [101606146,()=>4], // Memorial Library

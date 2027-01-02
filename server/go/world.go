@@ -93,6 +93,7 @@ type world struct {
 
 	hunt            huntRound
 	diag            diagnostics
+	bugShots        *bugShotStore
 	mu              sync.Mutex
 	nextID          int
 	nextTeamID      int

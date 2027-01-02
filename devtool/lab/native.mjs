@@ -266,10 +266,40 @@ var<private> labCloud:f32;`);
     }
   }`);
       break;
-    case 'native-water.js':
+    case 'native-water.js':{
+      // Ice exits early, before any wave, foam or basin data exists.
+      const output='return vec4f(color*color,select(1.,.111,frame.counts.w==0.));';
+      after('    var env=sky;','    var labIcePlanar=0.;');
+      after('env=mix(env,rgb,usable*lake.state.w*mirror.a*(1.-.84*snowMask));',
+        '      labIcePlanar=usable*lake.state.w*mirror.a*(1.-.84*snowMask);');
+      after('pow(sunAlign,22.)*(.12+.08*(1.-snowMask)));','    let labIceSpec=color-mix(litSurf,env,fres);');
+      before(output+'\n  }',`if(labMode()!=0){
+      let refl=env*fres;
+      let body=litSurf*(1.-fres);
+      let fog=skyAtmosphere(far,-view);
+      var x=vec3f(0.);
+      switch labMode(){
+        case 2:{x=vec3f(1.-wet);}
+        case 8:{x=labIceSpec*labIceSpec;}
+        case 9,56:{x=refl*refl;}
+        case 11:{x=surf*surf;}
+        case 12:{x=.5+.5*nIce;}
+        case 22:{x=color*color;}
+        case 27:{x=fog*fog;}
+        case 28:{x=vec3f(air);}
+        case 29:{x=fog*fog*air*air;}
+        case 53:{x=labValue;}
+        case 55:{x=vec3f(snowMask);}
+        case 57:{x=body*body;}
+        case 58:{x=vec3f(fres);}
+        case 63:{x=vec3f(labIcePlanar);}
+        default:{}
+      }
+      return vec4f(x,1.);
+    }`);
       before('  var env=ambient;','  var labPlanar=0.;');
       after('    env=mix(env,rgb,usable*lake.state.w*mirror.a);','    labPlanar=usable*lake.state.w*mirror.a;');
-      before('  return vec4f(color*color,',`  if(labMode()!=0){
+      before(output+'\n}',`if(labMode()!=0){
     let fog=far*(1.-.75*night);
     let haze=1.-exp(-max(0.,d-85.)*.00057);
     let refl=env*fres*(.74+.26*wet);
@@ -296,6 +326,7 @@ var<private> labCloud:f32;`);
     return vec4f(x,1.);
   }`);
       break;
+    }
     case 'native-details.js':
       after('@fragment fn underFS(i:Leaf)->@location(0) vec4f{','  if(labMode()!=0){discard;}');
       after('@fragment fn glowFS(i:Lantern)->@location(0) vec4f{','  if(labMode()!=0){discard;}');

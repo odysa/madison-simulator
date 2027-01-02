@@ -226,9 +226,17 @@ fn driftNoise(p:vec2f)->f32{
   return mix(mix(campusHash(a),campusHash(a+vec2f(1.,0.)),f.x),
     mix(campusHash(a+vec2f(0.,1.)),campusHash(a+1.),f.x),f.y);
 }
+fn snowDrift(p:vec3f)->f32{
+  return .62*driftNoise(p.xz*.73)+.38*driftNoise(p.xz*3.9+p.y);
+}
 fn snowDepth(p:vec3f,exposure:f32)->f32{
-  let drift=.62*driftNoise(p.xz*.73)+.38*driftNoise(p.xz*3.9+p.y);
-  return smoothstep(0.,.3,frame.weather.y*exposure*1.32-drift);
+  return smoothstep(0.,.3,frame.weather.y*exposure*1.32-snowDrift(p));
+}
+// climate-shader.js snowOn for exposed surfaces, including stone and oak.
+fn snowOn(p:vec3f,up:f32)->f32{
+  let drift=snowDrift(p);
+  let slope=smoothstep(.42,.77,up+.24*(drift-.5));
+  return slope*smoothstep(0.,.3,frame.weather.y*1.32-drift)*smoothstep(1.05,1.62,distance(frame.eyeTime.xyz,p));
 }
 fn seamMask(uv:vec2f,halfGap:vec2f)->f32{
   let d=.5-abs(fract(uv)-.5);
@@ -433,14 +441,14 @@ fn terrainAt(i:Vary,dist:f32)->TerrainSample {
   }
   // The same splat weights drive snow retention. Cleared, worn
   // pavement remains darker than turf, especially along brick joints.
+  let woodland=(1.-smoothstep(.12,.479,m.r))*smoothstep(.483,.703,m.b)*smoothstep(.478,.713,m.g);
   let cover=frame.weather.y;
   if(cover>0.){
-    let cleared=max(max(m.r,m.g),trail*.62);
+    let cleared=max(max(m.r,m.g),trail*.62)*(1.-woodland);
     let exposure=1.-cleared*select(.79,.52,frame.climate.z>.5);
     let frost=vec3f(.902,.921,.951)*(.96+.04*tint.g);
     tint=mix(tint*(1.-.12*cover),frost,snowDepth(i.world,exposure));
   }
-  let woodland=(1.-smoothstep(.12,.479,m.r))*smoothstep(.483,.703,m.b)*smoothstep(.478,.713,m.g);
   let clearing=smoothstep(.73,.998,mask.a+detail.z*.226);
   let turf=max(bed,woodland*clearing);
   let dirtMask=m.b>.5;
@@ -2910,6 +2918,12 @@ fn surface(i:Vary,front:bool)->vec4f {
   if(frame.sun.w>0.){sh=visibility(point+shOffset,n);}
   if(k==8&&obj.extra.w>.5){sh=sliceShadow(0u,point,n);}
   if(useDaylight){
+    // These facade materials finish before the generic snow pass.
+    // Match climate-shader.js coverage after dampening the diffuse color.
+    if(snow>.004&&n.y>.299){
+      let damp=1.-.27*rain*smoothstep(-.1,.75,n.y);
+      color=mix(color,vec3f(.902,.921,.951)/damp,snowOn(point,n.y));
+    }
     var litD=daylightLit(color,n,point,view,sh,rough,dCavity,dGloss)*dMul;
     litD+=dShScale*(.482+.33*sh*frame.sun.w)*climateToneColor()+dAdd;
     let fogD=facadeFog(litD,point,dist);
@@ -3025,6 +3039,17 @@ fn surface(i:Vary,front:bool)->vec4f {
     lit*=armoryIrradiance(point,n);
   }
   if(k==12&&id== -56){
+    if(snow>.004){
+      // WebGL mixes the sky and trees with a snow-covered bed before
+      // applying the scene tone. Keep the reflection out of PBR lighting.
+      let bed=mix(i.tint*obj.base.rgb*(1.-.24*rain),vec3f(.902,.921,.951),snowOn(point,geoNormal.y));
+      let under=litAtRaw(bed,geoNormal,sh,point);
+      let pool=pondColor(point,view,i.pos.xy/frame.counts.xy,under*under);
+      var display=sqrt(max(pool,vec3f(0.)))*climateToneColor();
+      if(night>.004){display+=display*localLights(point,geoNormal);}
+      let fog=facadeFog(display,point,dist);
+      return vec4f(fog*fog,opacity);
+    }
     lit=pondColor(point,view,i.pos.xy/frame.counts.xy,lit);
   }
   if(window>.01){

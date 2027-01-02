@@ -186,9 +186,9 @@ export class Friends{
     this.button.classList.toggle('in-room',!!room&&!room.closed);
     const size=this.button.querySelector('span');
     const live=room?.status==='live';
-    const badge=live?String(room.peers.size+(room.public?0:1)):room&&!room.closed?'…':'';
+    const badge=live?String(room.public?room.online:room.peers.size+1):room&&!room.closed?'…':'';
     if(size.textContent!==badge)size.textContent=badge;
-    this.button.setAttribute('aria-label',badge?'Friends, '+(live?badge+(room.public?' nearby':' in room'):room.status):'Friends')
+    this.button.setAttribute('aria-label',badge?'Friends, '+(live?badge+(room.public?' online':' in room'):room.status):'Friends')
   }
   mount(){
     const box=this.query('#friends');
@@ -232,6 +232,7 @@ export class Friends{
     const callbacks={read:()=>forFriends(this.read()),change:room=>this.changed(room)};
     this.room=code?new FriendRoom({...callbacks,code,endpoint:this.endpoint,direct}):
       new World({...callbacks,endpoint:this.worldEndpoint});
+    this.room.onTeamMap=()=>this.updateMap(performance.now());
     this.lastStatus=this.room.status;
     if(this.room.public){
       this.chat=new WorldChat(this.room);
@@ -329,6 +330,11 @@ export class Friends{
     if(this.view()==='game')this.toast('Near '+p.name,2100,'Navigation')
   }
   voiceChanged(){
+    const key=[...this.voice.teamMembers.keys()].join(',');
+    if(this.teamKey!==key&&this.room){
+      this.teamKey=key;
+      this.updateMap(performance.now())
+    }
     this.voiceHud?.render();
     if(this.open)this.refresh()
   }
@@ -377,12 +383,31 @@ export class Friends{
     const canTeam=this.voice.teamSupported;
     const peers=[...r.peers.values()].sort((a,b)=>a.seat-b.seat);
     const signature=[r.id,r.seat,canTeam?1:0,...peers.map(p=>p.id+'-'+p.seat)].join('/');
-    if(signature!==this.rosterKey){
+    const directory=live&&r.public&&r.roster&&r.roster.size===r.online&&peers.every(p=>r.roster.has(p.id))?r.roster:null;
+    if(signature!==this.rosterKey||this.directory!==directory){
       list.innerHTML=(self?rosterCard('',self):'')+peers.map(p=>rosterCard(p.id,p,!r.public,canTeam)).join('');
+      // Directory entries are name-only. They must never get a nearby
+      // player's location, voice controls or invitation buttons.
+      if(directory){
+        const extra=[];
+        for(const [id,name] of directory){
+          if(id===r.id||r.peers.has(id))continue;
+          const person=worldIdentity(+id);
+          const item=document.createElement('li');
+          item.dataset.online=id;
+          item.innerHTML=`<span class="friend-disc" style="background:${person.color};color:${person.ink}">${icon('Bird',20)}</span>
+            <div><strong dir="auto"></strong><small>Online</small></div>`;
+          item.querySelector('strong').textContent=name;
+          extra.push(item)
+        }
+        list.append(...extra)
+      }
+      this.directory=directory;
       this.rosterKey=signature
     }
     const time=performance.now(),{state}=this.read();
     for(const item of list.children){
+      if(item.dataset.online)break;
       const p=r.peers.get(item.dataset.member);
       const small=item.querySelector('small'),name=p?.name||r.profile?.name||self?.name;
       setText(item.querySelector('strong'),p?name:name+' · You');
@@ -435,6 +460,7 @@ export class Friends{
     this.query('[data-room="wave"]').disabled=!live||!count;
     if(time>=this.noticeUntil)setText(this.query('.room-status'),!live?
       (r.status==='reconnecting'?'Trying again. Solo play is still available.':'Connecting…'):
+      r.public&&!directory&&r.online>count+1?'Only nearby names are available right now.':
       r.public?`You can see up to ${WORLD_NEARBY} players within 185 m.`:
       !count?'Share the link with someone you trust.':'Pick Meet to travel to a friend.')
   }
@@ -554,12 +580,21 @@ export class Friends{
     return list
   }
   updateMap(now){
-    const peers=[];
-    for(const [id,p] of this.room?.peers||[]){
+    const room=this.room,peers=[],team=[];
+    for(const [id,p] of room?.peers||[]){
       const s=p.motion.read(now,this.game.interior??this.game.outdoorChairs);
-      if(s&&p.age<19000&&!disguised(this.room.hunt,id))peers.push({id,name:p.name,color:p.color,x:s.x,z:s.z,yaw:s.yaw})
+      if(!s||p.age>=19000||disguised(room.hunt,id))continue;
+      const mate=room.status==='live'&&this.voice.isTeammate(id);
+      (mate?team:peers).push({id,name:p.name,color:p.color,x:s.x,z:s.z,yaw:s.yaw,team:mate})
     }
-    this.atlas.setPeers?.(peers)
+    // The far feed never enters room.peers, voice, collisions or the avatar renderer.
+    // Prefer interpolated nearby poses. A team member gets exactly one pin.
+    if(room?.status==='live')for(const [id,s] of room.teamPositions||[]){
+      if(!this.voice.isTeammate(id)||disguised(room.hunt,id)||team.some(p=>p.id===id))continue;
+      team.push({id,...s,name:this.voice.teamMembers.get(id).name,color:worldIdentity(+id).color,team:true})
+    }
+    this.teamPins=team;
+    this.atlas.setPeers?.(team.length?team.concat(peers):peers)
   }
   projectChat(labels,camera,photo){
     if(!this.chat)return;
@@ -665,6 +700,7 @@ export class Friends{
     if(now-(this.lastMap||0)>128){this.lastMap=now;this.updateMap(now)}
   }
   cleanup(){
+    this.directory=null;
     this.hunt?.dispose();this.hunt=null;
     this.voice.detach();
     this.gestures.reset();
@@ -673,6 +709,7 @@ export class Friends{
     for(const {label} of this.records.values())label.remove();
     this.records.clear();
     this.company?.dispose();this.company=null;
+    this.teamPins=[];
     this.atlas.setPeers?.([])
   }
   leave(){

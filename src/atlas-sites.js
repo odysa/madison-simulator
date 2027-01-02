@@ -164,8 +164,12 @@ export class SiteLayer {
     // draw a short leader from the exact location when two icons overlap.
     const anchor=(place,tint,friend=false)=>{
       const X=pos.x+place.x*k,Y=pos.y+place.z*k;
-      if (X<0||Y<0||X>w||Y>h) return;
+      if (!place.team&&(X<0||Y<0||X>w||Y>h)) return;
       let x=X,y=Y;
+      if(place.team){
+        const k=Math.max(1,Math.abs(X-w/2)/(w/2-26),Math.abs(Y-h/2)/(h/2-26));
+        x=w/2+(X-w/2)/k;y=h/2+(Y-h/2)/k
+      }
       const pad=friend?12:19;
       const fits=()=>available(x-pad,y-pad,x+pad,y+pad);
       for (let i=0;i<(friend?32:70)&&!fits();i++) {
@@ -173,8 +177,8 @@ export class SiteLayer {
         x=clamp(X+Math.cos(t)*r,24,w-24);
         y=clamp(Y+Math.sin(t)*r,24,h-24);
       }
-      if (friend&&!fits()) return;
-      if (dist(X,Y,x,y)>2) {
+      if (friend&&!fits()&&!place.team) return;
+      if (dist(X,Y,x,y)>2&&X>=0&&X<=w&&Y>=0&&Y<=h) {
         ctx.beginPath();ctx.moveTo(X,Y);ctx.lineTo(x,y);
         ctx.lineWidth=3;ctx.strokeStyle='#fffbee';ctx.stroke();
         ctx.lineWidth=1.5;ctx.strokeStyle=tint;ctx.stroke();
@@ -195,7 +199,9 @@ export class SiteLayer {
       const spot=anchor(peer,ink(peer.color),true);
       if (!spot) continue;
       const b=this.button('peer:'+id,null);
-      const name=Array.from(String(peer.name||'').trim()).slice(0,24).join('')||'Guest';
+      b.classList.toggle('teammate',!!peer.team);
+      const label=Array.from(String(peer.name||'').trim()).slice(0,24).join('')||'Guest';
+      const name=peer.team?'Team · '+label:label;
       if (name!==b.title) {
         b.title=b.lastChild.textContent=name;
         b.setAttribute('aria-label',name);

@@ -590,8 +590,13 @@ function miniMap(canvas,base,state,s,dpr,route,peers,run,flock) {
   }
   if(flock)drawFlockMap(ctx,flock,pos,k,s,shown,null,false,!rim);
   for (const peer of peers.values()) {
-    const dx=(peer.x-x)*k,dy=(peer.z-z)*k;
-    if (Math.hypot(dx,dy)>r-6) continue;
+    let dx=(peer.x-x)*k,dy=(peer.z-z)*k;
+    const d=Math.hypot(dx,dy);
+    if(d>r-(peer.team?8:6)){
+      if(!peer.team)continue;
+      dx*=(r-8)/d;dy*=(r-8)/d
+    }
+    if(peer.team)disk(ctx,r+dx,r+dy,6.5*factor,'#08716c');
     disk(ctx,r+dx,r+dy,4.6*factor,'#fffcf3');
     const tint=typeof peer.color==='string'&&/^#[0-9a-f]{6}$/i.test(peer.color)?peer.color:'#465c91';
     disk(ctx,r+dx,r+dy,3.35*factor,tint);

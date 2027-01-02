@@ -60,7 +60,14 @@ fn pondColor(p:vec3f,view:vec3f,screen:vec2f,bottom:vec3f)->vec3f{
   let ray=reflect(-view,n);
   let sky=campusSky(ray)*mix(vec3f(1.),vec3f(.063,.113,.246),frame.climate.w);
   var outside=sky;
-  if(textureDimensions(pondMirror).x>1u&&frame.counts.w==0.){
+  // Only Allen Centennial Garden owns the planar target. At the Botany
+  // Garden binding 12 holds a sky dome, not a screen-space reflection.
+  // Use the same local wall and tree grids as the WebGL pond material.
+  if(abs(p.y-${water})>.01){
+    let range=distance(frame.eyeTime.xyz,p);
+    let detail=select(1.-smoothstep(42.,91.,range),.52*(1.-smoothstep(12.,36.,range)),frame.lawnInfo.w<.5);
+    outside=facadeReflection(p,n,view,detail);
+  }else if(textureDimensions(pondMirror).x>1u&&frame.counts.w==0.){
     // Reflecting the camera up vector reverses handedness on X.
     let uv=vec2f(1.-screen.x,screen.y)+wave*vec2f(.019,.057);
     let pixel=textureSampleLevel(pondMirror,clamped,uv,0.);

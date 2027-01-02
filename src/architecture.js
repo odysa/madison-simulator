@@ -1,3 +1,5 @@
+import {gazeboId} from './botany-site.js';
+import {botanyGarden} from './botany-garden.js';
 import {csId} from './computer-sciences-site.js';
 import {computerSciences} from './district-computer-sciences.js';
 import {flattenToWall,wallCursor} from './building-morph.js';
@@ -238,6 +240,7 @@ function buildFacade(m,b,w,lod){
   const district=districtStyles.get(id)?.name;
   const start=m.tile.length;
   if(district==='village'||district==='eagle'||district==='heights')return apartments(m,b,w,lod,district);
+  if(id===gazeboId)return botanyGarden(m,b,w,lod);
   if(district==='greenhouse')return greenhouse(m,b,w,lod);
   if(district==='ashlar')return kronshage(m,b,w,lod);
   if(id===38226215&&rings[0].length===52)return holtCenter(m,b,w,lod);

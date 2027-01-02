@@ -529,6 +529,9 @@
 .atlas-site.compact:hover i svg { display:block }
 .atlas-overlay .atlas-site.peer { --spot:var(--peer-tint); opacity:1 }
 .atlas-site.peer span { color:#282331 }
+.atlas-overlay .atlas-site.teammate { z-index:3 }
+.atlas-site.teammate i { box-shadow:0 0 0 2px white,0 0 0 5px #08716c }
+.atlas-site.teammate span { color:white; background:#075c59; -webkit-text-stroke:0; border-radius:7px; padding:2px 4px; text-shadow:none }
 .atlas-site.peer i::after {
   content:""; display:block; border:5px solid transparent; margin-top:-4px;
   border-bottom:9px solid white; transform:translateY(-2px);

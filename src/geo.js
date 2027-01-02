@@ -1,3 +1,4 @@
+import {gazeboId,gazeboCollisions,gradeBotanyPool,bridgeGrade} from './botany-site.js';
 import {prepareComputerSciences} from './computer-sciences-site.js';
 import {footprintHit} from './footprint-kernel.js';
 import {indexedRoad} from './roadway-kernel.js';
@@ -240,6 +241,7 @@ export class Campus {
     gradeCourts(this);
     gradePergola(this);
     gradePond(this);
+    gradeBotanyPool(this);
     yield;
     gradePorticoes(this);
     gradeDairy(this);
@@ -269,6 +271,11 @@ export class Campus {
       // A fully elevated link still belongs in the drawing and roof
       // grids. An empty set of ground rings has no street contact.
       if(b[0]===skywalkId&&b[6][0].length===8)b.groundRings=[];
+      if(b[0]===gazeboId){
+        b.groundRings=[];
+        gazeboCollisions(this,b)
+        this.botanyGazebo=b;
+      }
       if(b.groundRings?.length===0)continue;
       if(b[0]===ecbId&&b[6][0].length===40)b.groundRings=[ecbFootprint(b[6][0])];
       // At street level the canopy has only a glass back and open ends.
@@ -282,6 +289,8 @@ export class Campus {
     for (let i=0;i<this.trees.length;i++){
       if(i%4096===4095)yield;
       const t=this.trees[i];t.id=i;
+      // The mapped row beside Lathrop Drive is evergreen.
+      if(this.botanyGazebo&&t[0]>=-347.1&&t[0]<=-336.2&&t[1]>=354.9&&t[1]<=359.9)t[3]=1;
       this.circle(t[0],t[1],.08+t[2]*.012,'tree');
     }
     this.minX=a+110;this.minZ=b+50;this.maxX=c-150;this.maxZ=d-128;
@@ -372,6 +381,8 @@ export class Campus {
   }
   floor(x,z){
     const y=this.altitude(x,z);
+    if(this.botanyGazebo&&x> -341&&x< -329&&z>368&&z<376)return bridgeGrade(x,z,y);
+    if(x> -346&&x< -340&&z>=363&&z<=369&&this.botanyGazebo&&contains(this.botanyGazebo[6][0],x,z))return this.botanyGazebo[3]+.16;
     if(x> -1127&&x< -1096&&z>23&&z<36)return bridgeFloor(x,z,y);
     if(x> -1121&&x< -1097&&z> -29&&z<13)return gardenFloor(x,z,y);
     if(x>=-3024.55&&x<=-3017.15&&z>=718.595&&z<=721)return this.chamberlainFloor(x,z,y);

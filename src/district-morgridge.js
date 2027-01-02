@@ -1,26 +1,14 @@
 import {shade} from './mesh.js';
-import {CUT_STONE,ENAMEL,IRON_SASH,LOUVRES} from './landmark-surfaces.js';
+import {CUT_STONE,ENAMEL,IRON_SASH,GLASS} from './landmark-surfaces.js';
 import {elevations,curtain,blade,soffit,plantRoom,lobbyDoor} from './district-kit.js';
 import {morgridgeBase,morgridgePiers} from './district-ground.js';
 
-// University Avenue. The laboratory block at Charter clears two ground
-// levels. Its short, angled face runs back towards Brogden Psychology.
-// Each successive north band steps back, while the diagonal prow stays
-// aligned. The white louvred penthouse is a separate volume.
-const podium=[-586.87,421.46,-519.18,421.56,-519.18,426.5,-510.6,432.37,
-  -510.64,439.23,-506.89,447.9,-520.1,459.1,-542.2,475.5,-542.2,516.3,-585.9,516.1];
-const east=[-519.18,423.87,-508.91,423.89,-495.09,441.93,-506.89,447.9,
-  -510.64,439.23,-510.6,432.37,-519.18,426.5];
-const stepped=[
-  [-585.07,423.77,-508.91,423.89,-495.09,441.93,-542.2,475.5,-542.2,514.68,-585.9,514.49],
-  [-582.1,425.64,-540.1,425.7,-539.87,423.84,-508.91,423.89,-495.09,441.93,
-    -542.2,475.5,-542.2,511.89,-582.86,511.72],
-  [-579.35,427.26,-532.16,427.33,-510.32,423.88,-508.91,423.89,-495.09,441.93,
-    -542.2,475.5,-542.2,506.21,-580,506.03]
-];
-const gold=0xd2b88e,cap=0xcfc6b8,frame=0x3d4140,stone=0x9e9e9b;
-const bands=[6.468,14.366,23.16,27.42,32.484];
-const y=7.47;
+import {origin,floor as y,thresholds,LEVELS} from './morgridge-place.js';
+import {ground,lower,tower,seminar,terrace} from './morgridge-shell.js';
+
+const ring=points=>points.flatMap(([u,v])=>[origin.x+u,origin.z+v]);
+const podium=ring(lower),labs=ring(tower),hub=ring(seminar);
+const gold=0xe0c397,cap=0xcfc6b8,frame=0x3d4140,stone=0x9e9e9b;
 function base(m,l,r,b,lod){
   if(r-l<.03)return;
   m.panel((l+r)*.5,b*.5-.701,0,r-l,b+1.402,stone,CUT_STONE);
@@ -36,36 +24,25 @@ function glazing(m,l,r,b,t,lod){
 }
 function lobby(m,l,r,x,b,lod){
   const w=5.958,u=x-w*.5,v=x+w*.5;
-  glazing(m,l,u,b+.422,6.468,lod);
-  glazing(m,v,r,b+.422,6.468,lod);
+  glazing(m,l,u,b+.422,6.47,lod);
+  glazing(m,v,r,b+.422,6.47,lod);
   base(m,u,v,b+.052,lod);
   lobbyDoor(m,x,b,.034,6,lod,'MORGRIDGE HALL',w/6);
-  curtain(m,u,v,b+2.521,6.468,5,3,lod,0,[1.034,1.172,1.129]);
+  curtain(m,u,v,b+2.521,6.47,5,3,lod,0,[1.034,1.172,1.129]);
   if(lod)return;
-  for(const a of [u-.066,v+.066])blade(m,a,b,6.468,.123,.166,frame,ENAMEL);
+  for(const a of [u-.066,v+.066])blade(m,a,b,6.47,.123,.166,frame,ENAMEL);
   m.box(x,b+3.646,.193,w+.39,.122,.55,frame,ENAMEL)
 }
 
 function plinth(m,a,i,lod){
-  if(i===0){
-    // The measured west entrance lies along the Orchard approach.
-    glazing(m,0,39.137,.551,6.468,lod);
-    lobby(m,39.137,60.8,51.563,-.043,lod);
-    glazing(m,60.8,a,.398,6.468,lod)
-  }else if(i===1){
-    glazing(m,0,42.511,1.013,6.468,lod);
-    m.panel(50.41,2.732,0,15.798,7.472,stone,10);
-    if(!lod){
-      m.panel(48.88,2.942,.036,.979,4.173,0x494948,LOUVRES);
-      for(let j=0;j<6;j++)m.panel(50.41,1.16+.91*j,.019,15.798,.018,0x67676a)
-    }
-    glazing(m,58.309,a,.917,6.468,lod)
-  }else if(i===3){
-    lobby(m,0,a,a*.5,.906,lod)
-  }else if(i===8){
-    m.panel(a/2,2.59,0,a,7.756,0xbcb6aa,10);
-    curtain(m,3.26,a-3.41,1.56,5.87,16,2,lod,.025)
-  }else glazing(m,0,a,i===4||i===5||i===6?1.345:.779,6.468,lod)
+  const index=[13,3,5].indexOf(i);
+  if(index>=0){
+    const [u,v]=thresholds[index],p=ground[i];
+    lobby(m,0,a,Math.hypot(u-p[0],v-p[1]),[0,.84,.74][index],lod)
+  }else if(i===7||i===8||i===9){
+    m.panel(a/2,2.59,0,a,7.756,0xbcb6aa,CUT_STONE);
+    curtain(m,.55,a-.55,1.56,5.87,Math.round(a/2),2,lod,.025)
+  }else glazing(m,0,a,(i>=10||!i) ? .55 : 1.27,6.47,lod)
 }
 
 function bays(m,a,b,t,n,lod,pier=.47,court=false){
@@ -110,62 +87,76 @@ function bays(m,a,b,t,n,lod,pier=.47,court=false){
 }
 
 
+// The edges of the second and seventh storeys are planted roof decks,
+// not lab space. The east end of the tower clears the diagonal doors.
+function deck(m,poly,at,lod){
+  if(lod===2)return;
+  elevations(m,poly,at,(a,i)=>{
+    if(i>0&&i<poly.length/2-2)return;
+    m.panel(a/2,.58,0,a,1.04,0xcbd2cf,GLASS);
+    m.panel(a/2,1.13,.06,a,.055,frame,ENAMEL);
+    if(!lod)for(let j=0;j<a;j+=1.8)m.panel(j,.56,.053,.055,1.12,frame,ENAMEL)
+  })
+}
 export function morgridge(m,b,w,lod){
-  const bridge=10.374;
   elevations(m,morgridgeBase,y,(a,i)=>plinth(m,a,i,lod));
-  soffit(m,podium,y+bands[0],0x92795c);
-  elevations(m,podium,y,(a,i)=>{
-    if(i===2){
-      curtain(m,0,a,bands[0],bridge,3,2,lod);
-      m.panel(a-1.155,(bridge+bands[1])/2,0,2.31,bands[1]-bridge,gold,CUT_STONE);
-      return
-    }
-    if(i===3||i===4||i===5){
-      curtain(m,0,a,bands[0],bridge,Math.max(2,Math.round(a/1.921)),2,lod);
-      return
-    }
-    const n=Math.max(1,Math.round(a/3.096));
-    bays(m,a,bands[0],bands[1],n,lod)
-  });
-  m.flat([podium],y+bands[1],0xaeaca9,10,4.54);
-  soffit(m,east,y+bridge,0xb09873);
-  elevations(m,east,y,(a,i)=>{
-    if(i===1||i===2||i===3)bays(m,a,bridge,bands[1],Math.max(1,Math.round(a/3.179)),lod,i===2?.31:.446)
-  });
-  m.flat([east],y+bands[1],0xabacab,10,4.37);
-  for(const [x,z] of morgridgePiers){
-    m.at(x,y,z,.922);
-    m.box(0,4.65,0,.713,11.48,.729,0xb39b78,CUT_STONE)
-  }
-  m.at();
-  for(let level=0;level<3;level++){
-    const p=stepped[level],lo=bands[level+1],hi=bands[level+2];
-    soffit(m,p,y+lo+.013,0x987d62);
+  const band=(p,lo,hi,corner)=>{
+    soffit(m,p,y+lo,0xab9171);
     elevations(m,p,y,(a,i)=>{
-      const prow=level===0?i===2:i===4;
-      const long=i===1;
-      const n=Math.max(1,Math.round(a/(prow?2.834:3.14)));
-      bays(m,a,lo,hi,n,lod,prow?.254:.469,long&&level===0)
+      const prow=corner&&(i===4||i===5);
+      if(p===hub&&i>=7)curtain(m,0,a,lo,hi,Math.round(a/1.8),2,lod);
+      else bays(m,a,lo,hi,Math.max(1,Math.round(a/(prow?2.84:3.12))),lod,prow?.26:.47,i===2)
     });
     m.flat([p],y+hi,0xb7b7b1,10,4.1)
+  };
+  band(podium,LEVELS[2],LEVELS[3],false);
+  band(labs,LEVELS[3],LEVELS[5],true);
+  band(labs,LEVELS[5],LEVELS[7],true);
+  band(hub,LEVELS[7],35.35,true);
+  for(const [x,z] of morgridgePiers){
+    m.at(x,y,z,.922);
+    m.box(0,5.6,0,.713,13.3,.729,0xb39b78,CUT_STONE)
   }
-  const top=y+bands.at(-1);
-  plantRoom(m,[-569.4,438.6,-553.6,438.7,-553.8,484.1,-569.6,484],top,top+5.336,lod,0xaca8a3);
-  plantRoom(m,[-553.7,436.7,-531.3,436.84,-531.38,450.13,-553.76,450],top,top+2.34,lod);
+  m.at();
+  // Triangular glazing above the seven-storey stair, behind the
+  // parapet and independent of both mechanical enclosures.
+  const top=y+35.35;
+  if(lod!==2){
+    m.at(origin.x,top,origin.z);
+    for(let i=0;i<6;i++){
+      const x=16+i*19/6,h=k=>.45+1.4*Math.sin(k*Math.PI/6);
+      const a=[x,h(i),23],b=[x,h(i),42],c=[x+19/6,h(i+1),42],d=[x+19/6,h(i+1),23];
+      m.quad(a,b,c,d,0xa8c8d8,GLASS,1,5);
+      m.quad([x,0,23],a,d,[d[0],0,23],cap,ENAMEL);
+      m.quad([c[0],0,42],c,b,[x,0,42],cap,ENAMEL);
+      if(!lod){
+        m.tube(a,b,.078,.078,cap,5,ENAMEL);
+        m.tube(a,c,.061,.061,cap,5,ENAMEL)
+      }
+    }
+    for(const x of [16,35])m.box(x,.22,32.5,.16,.46,19,cap,ENAMEL);
+    m.at()
+  }
+  plantRoom(m,ring([[8,8],[31,8],[31,20],[8,20]]),top,top+2.27,lod,0xaca8a3);
+  plantRoom(m,ring([[40,9],[72,9],[72,18],[40,18]]),top,top+2.27,lod);
+  deck(m,ring([[0,77.8],[25.3,77.8],[43.4,58.6],[43.4,93],[0,93]]),y+LEVELS[3],lod);
+  const garden=ring(terrace);
+  m.flat([garden],y+LEVELS[7]+.02,0xc4bda9,10,3);
+  soffit(m,garden,y+LEVELS[7]-.23,0xbab8ab);
+  elevations(m,garden,y+LEVELS[7],a=>m.panel(a/2,-.105,0,a,.25,cap,ENAMEL));
+  deck(m,garden,y+LEVELS[7],lod);
   if(lod===2)return;
-  m.at(-533,top,438.61,.006);
-  for(let i=0;i<6;i++){
-    const x=i*2.84;
-    m.cyl(x,1.879,0,.729,3.75,0xb4b3b2,lod?6:9,.873,ENAMEL);
-    m.cyl(x,4.18,0,.668,1.16,0xc1bfbc,lod?6:9,.52,ENAMEL)
+  m.at(origin.x,y+LEVELS[7],origin.z);
+  for(const u of [5.2,14.8])for(let v=54;v<80;v+=6.25){
+    m.box(u,1.82,v,.16,3.64,.16,frame,ENAMEL);
+    m.box(u,3.65,v-2,.16,.22,6.3,frame,ENAMEL)
   }
-  // South roof terrace on the setback below the seminar floor.
-  m.at(-561.68,y+27.42,507.31,.006);
-  m.box(0,3.296,0,22.19,.262,3.86,0x484a4a,ENAMEL);
-  m.panel(0,1.06,3.888,39,.061,0x777779,ENAMEL);
-  for(let j=-2;j<=2;j++)m.box(j*5.25,1.672,-1.37,.17,3.36,.177,frame,ENAMEL);
-  if(!lod){
-    for(let j=-10;j<=10;j++)m.panel(j*1.85,.513,3.885,.057,1.01,frame,ENAMEL)
+  for(let i=0;i<20;i++)m.box(10,3.84,50+i*1.5,11.6,.14,1.39,0x39495b,ENAMEL);
+  m.at(origin.x,y+LEVELS[3],origin.z);
+  for(const u of [6,42])for(let i=0;i<3;i++){
+    const z=u===6?84:66;
+    m.box(u,.32,z+i*3,2,.65,2.98,stone,CUT_STONE);
+    m.box(u,.8,z+i*3,1.84,.46,2.9,0x75804a)
   }
   m.at()
 }

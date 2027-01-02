@@ -19,6 +19,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - Pack the same Lake Mendota depth readings into a smaller download for the browser and offline game (#339, #494).
 
 ### Added
+- Visit Morgridge Hall through three entrances and explore the atrium, garden level and upper floors (#510).
 - Order at A8 China and Bassett Street Brunch Club, or try 四拼饭 at Hong Kong Station and the Caniac Combo at Raising Cane’s. Find The Towers on State and the Lark at Kohl entrance on the map (#543).
 - Press 9 or tap Phone to open Canvas, enroll in WISC 101 and take a campus memories quiz. Your progress stays on this browser (#427).
 - Meet Bucky on the Memorial Union Terrace landing below the lake-facing doors, or visit him on Bascom Hill as before (#521).

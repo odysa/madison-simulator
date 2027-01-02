@@ -1,3 +1,4 @@
+import { orchardStop } from './morgridge-place.js';
 import { gamesAt } from './activities.js';
 import { BAGS_SPOT } from './bags-sim.js';
 import { bakke } from './bakke-place.js';
@@ -19,6 +20,7 @@ export const TEACHING=buildings.map(([
   address,aliases,departments,type,code,facility,mapId,osm,labelX,labelZ,
   rooms:rows.map(([number,capacity,flag])=>({number,capacity,offline:flag===1})),
   x,z,yaw,pitch,radius:2.4,approach,note:approach+' · Exterior stop',
+  ...(mapId===729&&{...orchardStop,note:'Enter Morgridge Hall from Orchard Street'}),
 }));
 
 // A separate stop on the green, without changing the 17 landmark stamps.

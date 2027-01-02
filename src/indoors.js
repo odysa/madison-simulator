@@ -16,6 +16,7 @@ const create={
   fugu:async options=>(await import('./fugu.js')).createFugu(options),
   bookstore:async options=>(await import('./bookstore.js')).createBookstore(options),
   nick:async options=>(await import('./nick-room.js')).createNick(options),
+  morgridge:async options=>(await import('./morgridge-room.js')).createMorgridge(options),
   bakke:async options=>(await import('./bakke-room.js')).createBakke(options)
 };
 export class Indoors{

@@ -218,3 +218,14 @@ The package imports `#engine/*` and `#madison/*` point to each owner's runtime. 
 3. Preserve file names where possible. Change paths, entry points and manifests together. Check the [source archive](../scripts/package.mjs), dynamic imports and Worker URLs. Compare hosted asset URLs with offline file keys.
 4. Run `npm run check:imports`, `npm run check:contracts`, `npm run build` and the affected tests. Follow the [Pages checks](pages-build.md) for loading changes. Check the relevant development targets and play through the affected route.
 5. Review dependency direction before calling anything engine code. A small engine test must work with Madison absent. A release build must work with the editor and developer entries excluded.
+
+### Path checks during migration
+
+The planner maps only explicit moves in [scripts/layout.mjs](../scripts/layout.mjs) to the original CI rules. Unlisted modules retain the existing fallback rules. The import check follows actual filenames, including relative imports and package aliases, from either bootstrap entry. A CI mapping alone does not move a file or rewrite its imports.
+
+| Before moving | Check |
+| --- | --- |
+| Bootstrap and kernels | Update the direct file list in `tsconfig.contracts.json`, the script in `index.html`, callers and source fixtures as applicable. |
+| Assets, rooms and activities | Keep the #609 registrations in the engine assets and Madison runtime trees covered by both contract configs, `npm run test:registries` and the alias map in `package.json`. |
+| Lazy entries | Update manifest keys in `scripts/pages-report.mjs` and `tests/pages-build.mjs`. Check the entry graph with a static re-export and a dynamic import. |
+| Workers and archives | Preserve the worker URL imports in `runtime.js` and `ray-world.js`, the packed worker handling in `module-worker.js`, and Vite and standalone builds. `scripts/package.mjs` collects JS and TS in all three trees. Extend its filters before moving non-code assets. |

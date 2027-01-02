@@ -29,6 +29,19 @@ const engine='engine/code/runtime/assets/registry.js';
 graph.set(engine,dependencies(engine,"import '#madison/audio/sounds.js'"));
 assert.match(violations(graph)[0],/couples the engine/);
 
+for(const main of ['src/main.js','projects/madison/code/runtime/bootstrap/main.js']){
+  const pool='projects/madison/code/runtime/gameplay/activities/pool/pool.js';
+  const mixed=new Map([
+    [main,dependencies(main,"import '#madison/gameplay/activities/activity-registry.js'")],
+    [registry,dependencies(registry,"export * from './pool/pool.js'")]
+  ]);
+  assert.deepEqual(violations(mixed),[main+' → '+registry+' → '+pool+' bypasses lazy loading']);
+  mixed.set(registry,dependencies(registry,"import('./pool/pool.js')"));
+  assert.deepEqual(violations(mixed),[]);
+  mixed.set(pool,dependencies(pool,"import '#madison/bootstrap/runtime.js'"));
+  assert.match(violations(mixed)[0],/application entry layer/)
+}
+
 const manifest=JSON.parse(readFileSync('dist-pages/.vite/manifest.json'));
 const initial=staticFiles(manifest,'index.html');
 for(const key of ['src/pool.js','src/bags-session.js','src/bowling-session.js','src/field-goal-session.js',

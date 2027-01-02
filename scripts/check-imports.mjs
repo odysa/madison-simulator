@@ -2,6 +2,7 @@ import {globSync,readFileSync} from 'node:fs';
 import {posix,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import ts from 'typescript';
+import {originalPath} from './layout.mjs';
 
 const {imports}=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'));
 function resolveLocal(file,spec){
@@ -28,15 +29,24 @@ export function dependencies(file,source){
   return edges
 }
 
+// Only policy matching uses the leaf name. Traverse actual paths so two
+// distinct modules never share a graph node during a partial move.
+function runtimeLeaf(file){
+  if(file.startsWith('src/')||file.startsWith('engine/code/runtime/')||
+    file.startsWith('projects/madison/code/runtime/'))return posix.basename(file);
+  return ''
+}
+
 export function violations(graph){
   const errors=[];
   for(const [file,edges] of graph){
     for(const {path} of edges){
       if(file.startsWith('engine/')&&!path.startsWith('engine/'))
         errors.push(`${file} → ${path} couples the engine to project code`);
-      if(path==='src/main.js'||(path==='src/runtime.js'&&file!=='src/main.js'))
+      const target=originalPath(path);
+      if(target==='src/main.js'||(target==='src/runtime.js'&&originalPath(file)!=='src/main.js'))
         errors.push(`${file} → ${path} imports the application entry layer`);
-      if(/-(sim|kernel)\.js$/.test(file)&&/^src\/(indoors|atlas|player|world|native-renderer)\.js$/.test(path))
+      if(/-(sim|kernel)\.js$/.test(file)&&/^(indoors|atlas|player|world|native-renderer)\.js$/.test(runtimeLeaf(path)))
         errors.push(`${file} → ${path} couples computation to the game`);
     }
   }
@@ -46,11 +56,11 @@ export function violations(graph){
     if(seen.has(file))return;
     seen.add(file);
     const next=[...chain,file];
-    if(/^src\/(pool|bags-session|bowling-session|badminton-session|field-goal-session|native-renderer|college-visit|nick-room|bakke-room|redgym|rathskeller|fugu|bookstore|snack|motorcycle-[\w-]+-model)\.js$/.test(file))
+    if(/^(pool|bags-session|bowling-session|badminton-session|field-goal-session|native-renderer|college-visit|nick-room|bakke-room|redgym|rathskeller|fugu|bookstore|snack|motorcycle-[\w-]+-model)\.js$/.test(runtimeLeaf(file)))
       errors.push(next.join(' → ')+' bypasses lazy loading');
     for(const edge of graph.get(file)||[])if(!edge.dynamic)walk(edge.path,next)
   }
-  walk('src/main.js',[]);
+  for(const file of graph.keys())if(originalPath(file)==='src/main.js')walk(file,[]);
   return errors
 }
 

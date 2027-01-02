@@ -52,6 +52,7 @@ import {bikeOf,isBike} from './motorcycle-garage.js';
 import {playerProfile,validName} from './profile.js';
 import {Guide} from './guide.js';
 import {Atlas} from './atlas.js';
+import {drawTeamBearings} from './team-bearings.js';
 import {CarTalk} from './car-talk.js';
 import {BuckyUI} from './bucky-ui.js';
 import {resolveDestination} from './destinations.js';
@@ -1352,6 +1353,7 @@ function telemetry(start=false){
   $('#visited').textContent=room?'Campus map':visited.size+' / '+PLACES.length+' visited';
   const bearing=state.mode==='sail'?player.sail.viewYaw:state.mode==='car'?player.driving.viewYaw:state.mode==='moto'?player.ride.viewYaw:state.yaw;
   $('#ribbon').style.transform='translateX('+(-2.4*bearing)+'px)';
+  drawTeamBearings($('#team-bearings'),friends?.teamPins,state,bearing);
   $('#speed b').textContent=(state.speed*2.23694).toFixed(state.speed<4?1:0);
   if(state.mode==='sail')helm.update();
   let nav=room?null:atlas.draw(state);

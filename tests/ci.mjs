@@ -251,3 +251,12 @@ test('renderer parity runs for native, lighting, optics, sky, water, foliage and
   }
   assert.deepEqual(select(['tests/renderer-parity.mjs']),{...none,browser:'renderer-parity'})
 });
+
+test('both garden ponds run terrain checks and renderer parity',()=>{
+  for(const path of ['src/botany-pool.js','src/pond-site.js','src/native-pond.js']){
+    const plan=select([path]);
+    includes(plan.node,'botany-garden');
+    includes(plan.node,'garden-pond');
+    includes(plan.browser,'renderer-parity')
+  }
+});

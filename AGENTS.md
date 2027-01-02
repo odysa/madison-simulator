@@ -26,9 +26,11 @@ For the Computer Sciences exterior, keep the Orchard Street recess in `src/compu
 
 ## Client checks
 
+- For garden water or reflection changes, run `node tests/botany-garden.mjs`, `node tests/garden-pond.mjs` and `node tests/renderer-parity.mjs --tier=2`. See [the footbridge camera](tests/botany-garden.md).
+
 - Lakeshore grades use the two-metre survey before worker upload. After adjusting path heights or clearance, replay both directions with `node tests/lakeshore-ride.mjs` and check the marina with `node tests/temin-marina.mjs`.
 
-- For Public Campus sync changes, keep the initial JSON handshake and legacy fallback. Only send vehicle radio packets after the server advertises `radio: true`. Run `node tests/world-binary.mjs` from the root and `go test -race ./...` from `server/go`. Check the mixed-client and voice paths. The Go server is deployed separately from Pages.
+- For Public Campus sync changes, keep the initial JSON handshake and legacy fallback. Only send vehicle radio packets after the server advertises `radio: true`. Run `node tests/world-binary.mjs` from the root and `go test -race ./...` from `server/go`. Check the mixed-client and voice paths. The Go server is deployed separately from Pages. Keep the public roster name-only and separate from nearby motion. Check `tests/world.mjs` against a dedicated server.
 - Register modal games in `src/activity-registry.js`. Sessions own their frame loop and release resources on `close(false)`. Run `node tests/activity-registry.mjs` and the Pages checks after changing launch paths. With the dev server running, `BAGS_LOAD_FAILURE=1 node tests/bags-live.mjs` also checks recovery from a failed Cornhole import.
 - Run `npm run check:imports` for entry and lazy module boundaries and `npm run check:contracts` for the strict JS files in `tsconfig.contracts.json`.
 - Pages uses `npm run build:pages`, then `npm run report:pages` and `node tests/pages-build.mjs`. Keep `npm run build` for standalone packaging and hosts without release history. See [build notes](docs/pages-build.md).
@@ -40,6 +42,8 @@ For the Computer Sciences exterior, keep the Orchard Street recess in `src/compu
 - Keep the same-job JS fallback and compare its output against Rust. Rebuild checked-in binaries with `node scripts/build-walk-wasm.mjs` (client), `node scripts/build-terrain-wasm.mjs` (district worker) or `node scripts/build-atlas-wasm.mjs` (texture sheets) using Rust with the `wasm32-unknown-unknown` target.
 - Run the matching `tests/*-wasm.mjs` checks. For CPU comparisons use `CHROME=/path/to/chromium node devtool/wasm/browser-replay.mjs`. Distinguish these measurements from in-game frame rates.
 - For building changes, run `BASE=/path/to/main node devtool/wasm/block-replay.mjs` with dependencies installed in both checkouts. If frame captures differ, run `node devtool/wasm/pixel-replay.mjs /path/to/frames.json` to diagnose the differences without replacing the strict PNG comparison.
+
+- Team map positions are game coordinates only. Public Campus clients advertise support with `?teamMap=1`. Keep this team-only feed separate from nearby avatars, collision and voice. Check `node tests/team-bearings.mjs` and the Go team tests when changing it.
 
 ## Capitol Square
 

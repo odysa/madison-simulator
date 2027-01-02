@@ -215,7 +215,7 @@ function volumeRow(id,name,hint,value,max=100){
 function pauseRow(name,action,image){
   return `<button class="pause-item" data-do="${action}">${icon(image)}${name}${icon('ChevronRight',17)}</button>`
 }
-export const worldPrivacy='Nearby players see your nickname, character, location, activity and anything you hold. Campus chat is public. Keep personal details private.';
+export const worldPrivacy='Everyone online can see your nickname. Nearby players also see your character, location, activity and anything you hold. Campus chat is public. Keep personal details private.';
 export function page(key,{origin,settings,audio,paused=true,touch,area,character,race,flock,moto,canStartHunt}){
   switch(key){
     case 'flock':return [flock.hunt.complete?'Flock reunited':'Find the flock',flock.info()];

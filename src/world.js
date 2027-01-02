@@ -23,9 +23,10 @@ export function worldEndpoint(location){
   const host=import.meta.env?.VITE_WORLD_URL;
   if(!host||location.protocol==='file:')return null;
   try{
-    const url=new URL('/api/world/v1',host);
+    const url=new URL('/api/world/v1?teamMap=1',host);
     if(url.protocol==='https:')url.protocol='wss:';
     if(url.protocol==='http:')url.protocol='ws:';
+    url.searchParams.set('roster','1');
     if(url.protocol==='wss:'||url.protocol==='ws:'&&location.protocol==='http:')return url.href
   }catch{}
   return null
@@ -197,6 +198,11 @@ function validTeamEvent(data){
   if(data.teamEvent==='inviteResult'){
     return positive(data.target)&&TEAM_RESULTS.has(data.status)
   }
+  if(data.teamEvent==='positions'){
+    return positive(data.teamId)&&Array.isArray(data.points)&&data.points.length<=7&&
+      data.points.every(p=>Array.isArray(p)&&p.length===4&&p.every(Number.isSafeInteger)&&
+        positive(p[0])&&p[1]>=-358400&&p[1]<=179200&&p[2]>=-179200&&p[2]<=128000&&p[3]>=0&&p[3]<3600)
+  }
   if(data.teamEvent==='state'){
     return Number.isSafeInteger(data.teamId)&&data.teamId>=0&&
       (data.scope==='team'||data.scope==='all')&&
@@ -204,6 +210,20 @@ function validTeamEvent(data){
       data.members.every(m=>m&&positive(m.id)&&(m.name===undefined||m.name===''||validName(m.name)))
   }
   return false
+}
+
+// Keep names out of peers. That map drives avatar rendering, proximity
+// voice, gestures and map pins. The public directory only drives Friends.
+function campusRoster(rows,self){
+  if(!Array.isArray(rows)||rows.length>65535)return null;
+  const names=new Map();
+  for(const row of rows){
+    if(!positive(row?.id)||!validName(row.name)||Object.keys(row).length!==2)return null;
+    const id=String(row.id);
+    if(names.has(id))return null;
+    names.set(id,row.name||worldIdentity(row.id).name)
+  }
+  return names.has(self)?names:null
 }
 
 export class World{
@@ -219,6 +239,9 @@ export class World{
   voiceListening=false;
   voiceSent=false;
   teamSupported=false;
+  teamPositions=new Map();
+  mapTeamId=0;
+  mapMembers=new Set();
   binSupported=false;
   binSent=false;
   constructor({endpoint,read,change}){
@@ -252,8 +275,16 @@ export class World{
       }
       let data;
       try{
-        if(typeof event.data!=='string'||event.data.length>snapshotLimit)return this.retry();
+        if(typeof event.data!=='string'||event.data.length>snapshotLimit&&
+          (!event.data.startsWith('{"roster":')||event.data.length>65535*96))return this.retry();
         data=JSON.parse(event.data);
+        if(data.roster!==undefined){
+          const names=campusRoster(data.roster,this.id);
+          if(!names||Object.keys(data).length!==1)return this.retry();
+          this.roster=names;
+          this.change(this);
+          return
+        }
         if(data.chat!==undefined||data.chatError!==undefined){
           if(data.name!==undefined&&!validName(data.name))return this.retry();
           if(!(positive(data.from)&&validChat(data.chat))&&!['rate','invalid'].includes(data.chatError))return this.retry()
@@ -336,7 +367,26 @@ export class World{
       });
       return
     }
+    if(data.teamEvent==='positions'){
+      if(data.teamId!==this.mapTeamId||this.status!=='live')return;
+      this.teamPositions.clear();
+      for(const [seat,x,z,yaw] of data.points){
+        if(this.mapMembers.has(seat)&&String(seat)!==this.id)this.teamPositions.set(String(seat),{x:x/100,z:z/100,yaw:yaw/10})
+      }
+      // A stalled location stream must not leave stale pins on an open map.
+      clearTimeout(this.mapExpiry);
+      this.mapExpiry=setTimeout(()=>{
+        this.teamPositions.clear();
+        this.onTeamMap?.()
+      },3000);
+      this.onTeamMap?.();
+      return
+    }
     if(data.teamEvent==='state'){
+      clearTimeout(this.mapExpiry);
+      this.mapTeamId=data.teamId;
+      this.mapMembers=new Set(data.members.map(m=>m.id));
+      this.teamPositions.clear();
       this.onTeamEvent?.({
         teamEvent:'state',
         teamId:data.teamId,
@@ -514,11 +564,15 @@ export class World{
       ws.onopen=ws.onmessage=ws.onclose=null;
       ws.close();this.socket=null
     }
+    this.roster=undefined;this.online=0;
     this.peers.clear();this.profile=this.activity=undefined;
     this.hunt=null;this.carsSupported=false;this.cars={};
     this.hotdog=null;this.hotdogSupported=false;
     this.voiceSupported=false;this.radioSupported=false;this.parkedRadioSupported=false;this.voiceSent=false;
     this.teamSupported=false;
+    clearTimeout(this.mapExpiry);
+    if(this.mapTeamId)this.onTeamEvent?.({teamEvent:'state',teamId:0,scope:'team',members:[]});
+    this.mapTeamId=0;this.mapMembers.clear();this.teamPositions.clear();
     this.binSupported=false;this.binSent=false;
     this.id=this.seat=undefined
   }

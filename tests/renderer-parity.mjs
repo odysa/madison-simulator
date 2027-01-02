@@ -128,6 +128,10 @@ const TIER2_VIEWPOINTS=[
   {name:'nick-dayton',kind:'outdoor',spot:{id:'nick-dayton',x:94,z:683.3,yaw:248,pitch:7,mode:'walk'},time:'morning'},
   {name:'liz-waters',kind:'outdoor',spot:{id:'liz-waters',x:-570.1,z:55.5,yaw:0,pitch:9,mode:'walk'},time:'morning'},
   {name:'terrace-sunset',kind:'outdoor',spot:place('terrace'),time:'sunset'},
+  // Look across the north basin from the footbridge. A sky-only
+  // reflection washes out the silhouettes of the surrounding trees.
+  {name:'botany-pond',kind:'outdoor',spot:{id:'botany-pond',x:-335.3,z:372,yaw:357,pitch:-23,mode:'walk'},time:'sunset'},
+  {name:'botany-winter',kind:'outdoor',spot:{id:'botany-winter',x:-335.3,z:372,yaw:357,pitch:-23,mode:'walk'},time:'night',season:'winter',weather:'fog'},
   {name:'library-night',kind:'outdoor',spot:place('library'),time:'night'},
   ...INDOORS.map(site=>({name:`indoor-${site.slug}`,kind:'indoor',site:site.slug,entry:0,time:'morning'}))
 ];
@@ -333,9 +337,9 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
         if(g.weather?.water?.material?.uniforms?.time)g.weather.water.material.uniforms.time.value=12;
       };
 
-      const setTime=async time=>{
+      const setTime=async (time,season='fall',weather='clear')=>{
         settings.time=time;
-        const scene=conditions({time,weather:'clear',season:'fall'},new Date(fixedDate));
+        const scene=conditions({time,season,weather},new Date(fixedDate));
         await g.setOutlook(scene);
         pinClocks()
       };
@@ -645,7 +649,7 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
         g.camera.updateProjectionMatrix();
 
         for(const vp of tier2Viewpoints){
-          await setTime(vp.time);
+          await setTime(vp.time,vp.season,vp.weather);
           let rgba,geomMask=null,skyMask=null;
           if(vp.kind==='outdoor'){
             if(g.interior)indoors.leave();
@@ -741,17 +745,52 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
   })
 }
 
+const luma=(pixels,i)=>.2126*pixels[i]+.7152*pixels[i+1]+.0722*pixels[i+2];
+
 function lumaStats(rgba,mask=null){
   let sum=0,sumSq=0,n=0;
   for(let p=0;p<rgba.length/4;p++){
     if(mask&&!mask[p])continue;
     const i=p*4;
-    const y=.2126*rgba[i]+.7152*rgba[i+1]+.0722*rgba[i+2];
+    const y=luma(rgba,i);
     sum+=y;sumSq+=y*y;n++
   }
   const mean=n?sum/n:0;
   const std=n?Math.sqrt(Math.max(0,sumSq/n-mean*mean)):0;
   return {mean,std,count:n}
+}
+
+// Keep the railing, bank and lily pads out of the measurement. A flat
+// sky or a displaced reflection can have the right mean brightness, so
+// also require local contrast and matching tree silhouettes.
+function checkPond(a,b,failures){
+  const mask=new Uint8Array(WIDTH*HEIGHT);
+  for(let y=168;y<208;y++)mask.fill(1,y*WIDTH+144,y*WIDTH+424);
+  const gpu=lumaStats(a,mask),gl=lumaStats(b,mask);
+  let covariance=0;
+  for(let p=0;p<mask.length;p++)if(mask[p]){
+    covariance+=(luma(a,p*4)-gpu.mean)*(luma(b,p*4)-gl.mean)
+  }
+  const correlation=covariance/(gpu.count*gpu.std*gl.std);
+  const contrast=gpu.std/gl.std;
+  console.log(`Botany pond: correlation ${correlation.toFixed(3)}, contrast ratio ${contrast.toFixed(2)}`);
+  if(!(gpu.std>=6&&gl.std>=6&&contrast>=.75&&contrast<=1.25&&correlation>=.85)){
+    failures.push(`Botany pond: tree reflections differ (correlation ${correlation.toFixed(3)}, luma std ${gpu.std.toFixed(2)} vs ${gl.std.toFixed(2)})`)
+  }
+}
+
+// Grade water and the two exposed surfaces separately. A snowless
+// deck can otherwise hide in a dim but well-matched night scene.
+function checkWinter(a,b,failures){
+  for(const [surface,x,y,w,h] of [
+    ['water',144,168,280,40],['deck',480,327,70,28],['bank',357,67,103,23]
+  ]){
+    const mask=new Uint8Array(WIDTH*HEIGHT);
+    for(let j=y;j<y+h;j++)mask.fill(1,j*WIDTH+x,j*WIDTH+x+w);
+    const {mae}=comparePixels(a,b,mask);
+    console.log(`Botany winter ${surface}: MAE ${mae.toFixed(2)}/255`);
+    if(mae>TIER2_BAR.outdoor.maxMae)failures.push(`Botany winter ${surface}: MAE ${mae.toFixed(2)}/255`)
+  }
 }
 
 function comparePixels(a,b,mask=null){
@@ -1016,6 +1055,8 @@ try{
       const stA=lumaStats(a),stB=lumaStats(b);
       if(stA.std<=4)failures.push(`Tier 2 ${vp.name}: WebGPU frame looks blank/flat (std=${stA.std.toFixed(2)})`);
       if(stB.std<=4)failures.push(`Tier 2 ${vp.name}: WebGL 2 frame looks blank/flat (std=${stB.std.toFixed(2)})`);
+      if(vp.name==='botany-winter')checkWinter(a,b,failures);
+      if(vp.name==='botany-pond')checkPond(a,b,failures);
       const bar=TIER2_BAR[vp.kind];
       const m=comparePixels(a,b);
       const geomMask=rGL.geomMask?new Uint8Array(Buffer.from(rGL.geomMask,'base64')):null;

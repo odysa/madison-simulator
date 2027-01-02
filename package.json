@@ -3,6 +3,11 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
+  "imports": {
+    "#engine/*": "./engine/code/runtime/*",
+    "#madison/*": "./projects/madison/code/runtime/*",
+    "#src/*": "./src/*"
+  },
   "scripts": {
     "dev": "vite",
     "build:rooms": "npm run build && node scripts/build-rooms.mjs",

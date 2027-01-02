@@ -263,3 +263,12 @@ test('both garden ponds run terrain checks and renderer parity',()=>{
     includes(plan.browser,'renderer-parity')
   }
 });
+
+test('registry moves keep the client checks and offline package',()=>{
+  const expected=select(['src/game-assets.js','scripts/package.mjs']);
+  for(const path of ['engine/code/runtime/assets/registry.js','engine/tests/unit/registry.mjs',
+    'projects/madison/code/runtime/gameplay/activities/activity-registry.js',
+    'projects/madison/code/runtime/world/levels/campus/interiors/scene-registry.js',
+    'projects/madison/code/runtime/render/materials/art.js','projects/madison/code/runtime/audio/sounds.js',
+    'projects/madison/tests/world/registries.mjs'])assert.deepEqual(select([path]),expected,path)
+});

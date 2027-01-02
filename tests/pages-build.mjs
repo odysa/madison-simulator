@@ -10,14 +10,24 @@ import {staticFiles} from '../scripts/pages-report.mjs';
 import {dependencies,violations} from '../scripts/check-imports.mjs';
 
 const graph=new Map([
-  ['main.js',dependencies('main.js',"import './shared.js';")],
-  ['shared.js',dependencies('shared.js',"export * from './snack.js';")],
-  ['activities/demo.js',dependencies('activities/demo.js',"import('../runtime.js');")]
+  ['src/main.js',dependencies('src/main.js',"import './shared.js';")],
+  ['src/shared.js',dependencies('src/shared.js',"export * from './snack.js';")],
+  ['src/activities/demo.js',dependencies('src/activities/demo.js',"import('../runtime.js');")]
 ]);
 assert.equal(violations(graph).length,2);
-graph.set('shared.js',dependencies('shared.js',"import('./snack.js');"));
-graph.delete('activities/demo.js');
+graph.set('src/shared.js',dependencies('src/shared.js',"import('./snack.js');"));
+graph.delete('src/activities/demo.js');
 assert.deepEqual(violations(graph),[]);
+
+const registry='projects/madison/code/runtime/gameplay/activities/activity-registry.js';
+graph.set('src/main.js',dependencies('src/main.js',"import '#madison/gameplay/activities/activity-registry.js'"));
+graph.set(registry,dependencies(registry,"import '#src/bags-session.js'"));
+assert.match(violations(graph)[0],/bypasses lazy loading/);
+graph.set(registry,dependencies(registry,"import('#src/bags-session.js')"));
+assert.deepEqual(violations(graph),[]);
+const engine='engine/code/runtime/assets/registry.js';
+graph.set(engine,dependencies(engine,"import '#madison/audio/sounds.js'"));
+assert.match(violations(graph)[0],/couples the engine/);
 
 const manifest=JSON.parse(readFileSync('dist-pages/.vite/manifest.json'));
 const initial=staticFiles(manifest,'index.html');

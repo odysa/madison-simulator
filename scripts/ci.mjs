@@ -55,6 +55,7 @@ const full='world film portable directory perf '+client;
 // First matching rule per path. Unclassified files (including new CI or
 // configuration) run everything. A mixed PR gets the union, never just one.
 const rules=[
+  [/^(engine\/(code\/runtime\/assets|tests\/unit)|projects\/madison\/(code\/runtime\/(render\/materials|audio|gameplay\/activities|world\/levels\/campus\/interiors)|tests\/world))\//, 'portable '+client],
   [/^devtool\/perf\/.*\.md$/, ''],
   [/^devtool\/perf\//, 'perf'],
   [/^(docs\/(watch\/|reels\.md$)|tests\/(watch|reel)[.-])/, 'film'],

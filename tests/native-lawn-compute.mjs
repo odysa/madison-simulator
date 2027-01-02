@@ -24,12 +24,10 @@ try{
     const d=await adapter.requestDevice({requiredFeatures:blocks?[blocks.feature]:[]});
     d.pushErrorScope('validation');
     const gpu=await lawnCompute(d),cache=new MeshCache(d);
-    cache.computeLawn=true;cache.begin();gpu.begin();
-    const encoder=d.createCommandEncoder();
+    cache.computeLawn=true;
     const planes=Array.from({length:6},(_,i)=>({
       normal:{x:1,y:0,z:0,toArray:(out,j)=>out.set([1,0,0],j)},constant:i?100:0
     }));
-    const eye={x:0,y:0,z:0},renderer={cache,frustum:{planes},game:{camera:{position:eye},q:2},encoder};
     const items=[64,196,256,63].map((n,k)=>{
       const a=new Float32Array(16*n);
       for(let i=0;i<n;i++){
@@ -41,8 +39,6 @@ try{
         instanceMatrix:{array:a},instanceColor:{getX:i=>i,getY:()=>1,getZ:()=>0}};
       return {g,o,m:{uniforms:{tufts:{}}},instances:n,count:9,first:k}
     });
-    gpu.prepare(renderer,items.slice(0,1));
-    gpu.prepare(renderer,items.slice(1));
     // Consume the computed ranges in the same submission as the visibility pass.
     const module=d.createShaderModule({code:`
       @vertex fn vert(@location(0) root:vec4f)->@builtin(position) vec4f{return root;}
@@ -56,37 +52,49 @@ try{
         attributes:[{shaderLocation:0,offset:48,format:'float32x4'}]}]},
       fragment:{module,targets:[{format}]}
     });
-    const pass=encoder.beginRenderPass({colorAttachments:[
-      {view:target.createView(),loadOp:'clear',storeOp:'discard'}
-    ]});
-    pass.setPipeline(pipeline);
-    pass.setIndexBuffer(indices,'uint32');
-    for(const item of items.slice(0,3)){
-      pass.setVertexBuffer(0,gpu.output,item.lawnOffset);
-      pass.drawIndexedIndirect(gpu.indirect,item.indirectOffset)
-    }
-    pass.end();
-    const read=buffer=>{
+    const read=(encoder,buffer)=>{
       const dst=d.createBuffer({size:buffer.size,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ});
       encoder.copyBufferToBuffer(buffer,0,dst,0,buffer.size);
       return dst
     };
-    const args=read(gpu.indirect),verts=read(gpu.output);
-    d.queue.submit([encoder.finish()]);
-    await Promise.all([args,verts].map(b=>b.mapAsync(GPUMapMode.READ)));
-    const commands=new Uint32Array(args.getMappedRange()),out=new Float32Array(verts.getMappedRange());
-    const expected=new Float32Array(256*20),counts=[];
-    for(const item of items.slice(0,3)){
-      const n=packLawn(item.o,eye,2,planes,expected,0,null),j=item.indirectOffset/4;
-      const actual=out.subarray(item.lawnOffset/4,item.lawnOffset/4+n);
-      if(commands.slice(j,j+5).join()!==[9,n/20,item.first,0,0].join()||
-        actual.some((x,i)=>x!==expected[i])){
-        const error=await d.popErrorScope();
-        throw Error(error?.message||'GPU packing differs for '+item.instances+' roots')
+    const compare=async eye=>{
+      cache.begin();gpu.begin();
+      for(const item of items){delete item.lawnOffset;delete item.indirectOffset}
+      const encoder=d.createCommandEncoder();
+      const renderer={cache,frustum:{planes},game:{camera:{position:eye},q:2},encoder};
+      gpu.prepare(renderer,items.slice(0,1));
+      gpu.prepare(renderer,items.slice(1));
+      const pass=encoder.beginRenderPass({colorAttachments:[
+        {view:target.createView(),loadOp:'clear',storeOp:'discard'}
+      ]});
+      pass.setPipeline(pipeline);
+      pass.setIndexBuffer(indices,'uint32');
+      for(const item of items.slice(0,3)){
+        pass.setVertexBuffer(0,gpu.output,item.lawnOffset);
+        pass.drawIndexedIndirect(gpu.indirect,item.indirectOffset)
       }
-      counts.push(n/20)
-    }
-    if(items[3].indirectOffset!==undefined)throw Error('Small patch escaped CPU fallback');
+      pass.end();
+      const args=read(encoder,gpu.indirect),verts=read(encoder,gpu.output);
+      d.queue.submit([encoder.finish()]);
+      await Promise.all([args,verts].map(b=>b.mapAsync(GPUMapMode.READ)));
+      const commands=new Uint32Array(args.getMappedRange()),out=new Float32Array(verts.getMappedRange());
+      const expected=new Float32Array(256*20),counts=[];
+      for(const item of items.slice(0,3)){
+        const n=packLawn(item.o,eye,2,planes,expected,0,null),j=item.indirectOffset/4;
+        const actual=out.subarray(item.lawnOffset/4,item.lawnOffset/4+n);
+        if(commands.slice(j,j+5).join()!==[9,n/20,item.first,0,0].join()||
+          actual.some((x,i)=>x!==expected[i])){
+          const error=await d.popErrorScope();
+          throw Error(error?.message||'GPU packing differs for '+item.instances+' roots at y='+eye.y)
+        }
+        counts.push(n/20)
+      }
+      if(items[3].indirectOffset!==undefined)throw Error('Small patch escaped CPU fallback');
+      args.destroy();verts.destroy();
+      return counts
+    };
+    const counts=await compare({x:0,y:0,z:0});
+    const elevated=await compare({x:0,y:20,z:0});
     let bytes;
     if(blocks){
       const data=await closeBlocks(blocks);
@@ -95,11 +103,12 @@ try{
       texture.destroy()
     }
     const error=await d.popErrorScope();
-    target.destroy();indices.destroy();args.destroy();verts.destroy();cache.destroy();gpu.destroy();d.destroy();
-    return {counts,bytes,error:error?.message}
+    target.destroy();indices.destroy();cache.destroy();gpu.destroy();d.destroy();
+    return {counts,elevated,bytes,error:error?.message}
   });
   assert.equal(result.error,undefined);
   assert.deepEqual(result.counts,[0,98,256]);
+  assert.deepEqual(result.elevated,[0,0,0]);
   if(result.bytes)assert.equal(result.bytes,11185024);
   console.log('Visible instances and compressed surface bytes',result)
 }finally{await browser.close()}

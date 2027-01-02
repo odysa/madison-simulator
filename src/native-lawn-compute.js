@@ -4,6 +4,7 @@ const shader=`
 struct Patch {
   planes:array<vec4f,6>,
   eye:vec4f,
+  limits:vec4f,
   range:vec4u,
   draw:vec4u,
 }
@@ -23,10 +24,10 @@ fn cull(@builtin(local_invocation_index) i:u32){
   if(keep){
     let matrix=roots[i].transform;
     let p=matrix[3].xyz;
-    let delta=p.xz-batch.eye.xy;
+    let delta=p-batch.eye.xyz;
     // Small outward bias for float32 relative to packLawn's JS doubles.
-    let pad=batch.eye.w*length(matrix[0].xz)+0.141;
-    keep=dot(delta,delta)<=batch.eye.z+0.001;
+    let pad=batch.limits.y*length(matrix[0].xz)+0.141;
+    keep=dot(delta,delta)<=batch.limits.x+0.001;
     for(var j=0u;j<6u;j++){
       let plane=batch.planes[j];
       keep=keep && dot(plane,vec4f(p,1.))>=-pad-2.5*abs(plane.y);
@@ -77,7 +78,7 @@ export async function lawnCompute(device){
         let group=groups.get(source);
         if(!group){
           group=device.createBindGroup({layout,entries:[
-            {binding:0,resource:{buffer:params,size:144}},
+            {binding:0,resource:{buffer:params,size:160}},
             {binding:1,resource:{buffer:source}},
             {binding:2,resource:{buffer:output}},
             {binding:3,resource:{buffer:indirect}}
@@ -92,8 +93,8 @@ export async function lawnCompute(device){
         frustum.planes.forEach(({normal,constant},i)=>{
           normal.toArray(floats,j+i*4);floats[j+i*4+3]=constant
         });
-        floats.set([eye.x,eye.z,reach*reach,g.userData.radius],j+24);
-        ints.set([instances,this.roots,this.draws,0,item.count,item.first],j+28);
+        floats.set([eye.x,eye.y,eye.z,0,reach*reach,g.userData.radius,0,0],j+24);
+        ints.set([instances,this.roots,this.draws,0,item.count,item.first,0,0],j+32);
         pass.setBindGroup(0,group,[offset]);pass.dispatchWorkgroups(1);
         item.lawnOffset=this.roots*record;
         item.indirectOffset=this.draws*20;

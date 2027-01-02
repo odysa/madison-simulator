@@ -39,6 +39,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - Two Terrace students and the navy-jacket profile have new faces and outfits. Three profiles keep the same look at a distance and appear in ray-traced reflections (#480).
 
 ### Changed
+- Waves fade out within 24 metres of shore and the outdoor wind bed is quieter inland (#553).
 - **Hot Dog Mobile horn dance orientation & "Tie Shan Kao" pose:** All campus NPCs within 50 m who hear the Hot Dog Mobile horn now orient radially facing away from the vehicle (backs turned to the truck) and perform the iconic one-legged backward heel-tuck shoulder-drop pose during the hidden `jntm` dance.
 - **Night at College Library (#460):** The windows, the sun on the floor and the view outside follow the hour. After dark the lamps stay on, the glass reflects the room, and street lamps and windows across the street are lit.
 - **Live Madison clock default:** Time of day now defaults to live Madison time (`Auto`) so visitors immediately experience current campus daylight or night fireworks.

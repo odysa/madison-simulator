@@ -14,7 +14,7 @@ export class Outdoors {
     this.world=world;this.enabled=enabled;
     this.volume=clamp(Number.isFinite(volume)?volume:1,0,1);
     this.duck=1;
-    this.buffers={};this.tracks={};this.due={};this.prev=-1;this.bankDist=0;
+    this.buffers={};this.tracks={};this.due={};this.prev=-1;this.bankDist=Infinity;
     this.px=Infinity;this.pz=Infinity;this.zone='title';
     this.layers=new Map();
     this.hotdog=new HotdogAudio(this);
@@ -74,13 +74,16 @@ export class Outdoors {
     const hidden=typeof document!=='undefined'&&document.hidden;
     const base=this.zone==='game'?.87:this.zone==='title'?.47:.22;
     this.mix.gain.setTargetAtTime(!this.enabled||hidden?0:base*this.volume*this.duck,t,.11);
-    this.tracks.grove?.gain.setTargetAtTime(this.indoor?.046:.61,t,.55);
+    // Never restore a title-screen lake loop in an inland pause menu.
+    if(this.zone!=='game'){
+      this.tracks.grove?.gain.setTargetAtTime(this.zone==='title'?.18:0,t,.2);
+      this.tracks.lake?.gain.setTargetAtTime(this.zone==='title'?.12:0,t,.2)
+    }
     if(this.zone!=='game'||!this.enabled||hidden){
       for(const key of this.layers.keys())this.layer(key,0);
       this.motor?.engine(false);
       this.hotdog.stop();
       this.tracks.bike?.gain.setTargetAtTime(0,t,.094);
-      this.tracks.lake?.gain.setTargetAtTime(.25,t,.51);
     }
   }
   mode(zone){this.zone=zone;this.fade()}
@@ -167,15 +170,17 @@ export class Outdoors {
     if(hotdogPos)this.hotdog.setSource(hotdogPos,inCab);
     if((s.mode==='hotdog'&&this.radioPlaying)||hotdogRadioMuted)this.hotdog.stop();
     else this.hotdog.update(s,this.indoor);
-    if(dist(this.px,this.pz,s.x,s.z)>3){
+    if(dist(this.px,this.pz,s.x,s.z)>(this.bankDist<32 ? .75 : 3)){
       this.bankDist=closest(this.world.water[0][0],s.x,s.z,true).dist;
       this.px=s.x;this.pz=s.z;
     }
-    let water=clamp(1-this.bankDist/89)**2;
-    if(this.world.deck(s.x,s.z)||isAfloat(s.mode))water=1;
-    const t=this.ctx.currentTime;
-    if(this.indoor)water*=.08;
-    this.tracks.lake?.gain.setTargetAtTime(water*(s.mode==='sail'?.759+.197*clamp(s.speed/4):s.mode==='kayak'?.85:.673),t,.63);
+    // The grove recording includes wind. Retain a quiet campus bed away
+    // from the water, with no surf indoors. Preserve the mix aboard boats.
+    const t=this.ctx.currentTime,afloat=isAfloat(s.mode);
+    const near=(afloat||this.world.deck(s.x,s.z)) ? 1 : clamp(1-this.bankDist/24)**2;
+    const level=sailing?.759+.197*clamp(s.speed/4):s.mode==='kayak'?.85:.40;
+    this.tracks.lake?.gain.setTargetAtTime(this.indoor?0:near*level,t,.18);
+    this.tracks.grove?.gain.setTargetAtTime(this.indoor?.012:.055+.135*near,t,.28);
     if(this.tracks.bike){
       const wheeled=s.mode==='bike'||s.mode==='recumbent';
       const maxSpeed=travelSpeed(s.mode,true);

@@ -405,10 +405,10 @@ fn visitorCinemaShade(
 
   let sh=shIn*frame.sun.w;
   let lateDay=lowSunFactor();
-  let sunLux=mix(vec3f(1.47,1.274,.989),vec3f(1.887,1.143,.54),lateDay);
+  let sunLux=mix(vec3f(1.66,1.37,.99),vec3f(2.04,1.18,.52),lateDay);
   let skyUp=saturate(n.y*.5+.5);
-  let skyIrr=mix(vec3f(.207,.211,.224),vec3f(.347,.416,.539),skyUp)*mix(vec3f(1.),vec3f(.809,.818,.879),lateDay);
-  let groundLight=mix(vec3f(.069,.046,.026),vec3f(.084,.048,.023),lateDay)*(1.-skyUp)*(.48+.52*sh);
+  let skyIrr=mix(vec3f(.175,.188,.224),vec3f(.295,.368,.498),skyUp)*mix(vec3f(1.),vec3f(.809,.818,.879),lateDay);
+  let groundLight=mix(vec3f(.058,.040,.023),vec3f(.072,.042,.020),lateDay)*(1.-skyUp)*(.48+.52*sh);
   let diffProbe=indirect(point,n);
   let envFill=skyIrr*diffProbe+groundLight;
 
@@ -518,8 +518,9 @@ fn visitorCinemaShade(
       lit+=min(vec3f(1.2),sunLux*spS*fS*nl*sh)+envHorizon*fS*(.22*(1.-rS))*totalAO;
     }
   }
-  var col=sqrt(max(vec3f(0.),lit))*climateToneColor();
-  if(frame.climate.w>.004){col+=col*localCol;}
+  let baseCol=sqrt(max(vec3f(0.),lit));
+  var col=baseCol*climateToneColor();
+  if(frame.climate.w>.004){col+=baseCol*localCol;}
   return col*col;
 }
 

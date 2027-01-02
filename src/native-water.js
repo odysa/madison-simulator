@@ -192,7 +192,7 @@ fn lakePixel(i:WaterPoint,receiver:bool)->vec4f{
     let wetVis=wet*directPower;
     let fill=mix(vec3f(.56,.62,.71),vec3f(.50,.54,.61),late);
     let directTint=mix(vec3f(.68,.60,.50),vec3f(.82,.60,.38),late);
-    let climateTone=mix(vec3f(1.),vec3f(1.21,1.23,1.25),cloud)*mix(vec3f(1.),mix(vec3f(.5,.515,.585),vec3f(.565,.52,.485),cloud),night);
+    let climateTone=mix(vec3f(1.),vec3f(1.21,1.23,1.25),cloud)*mix(vec3f(1.),mix(vec3f(.295,.328,.425),vec3f(.385,.358,.365),cloud),night);
     var litSurf=surf*(fill+directTint*wetVis*pow(max(0.,dot(nIce,sun)),.72));
     litSurf=mix(litSurf,vec3f(dot(litSurf,vec3f(.3,.6,.1)))*vec3f(.97,1.03,1.07),.35*cloud)*climateTone;
     let nv=saturate(dot(nIce,view));
@@ -278,7 +278,7 @@ fn lakePixel(i:WaterPoint,receiver:bool)->vec4f{
   }
   let depth=max(.04,i.p.y+column(q,bank));
   let path=depth/(.29+.71*max(0.,view.y));
-  var basin=mix(vec3f(.083,.267,.247),vec3f(.022,.197,.274),1.-exp(-path*.51))+down*vec3f(.024,.006,-.019);
+  var basin=mix(vec3f(.062,.205,.232),vec3f(.018,.128,.242),1.-exp(-path*.54))+down*vec3f(.024,.006,-.019);
   let wet=visibility(i.p,vec3f(0.,1.,0.));
   let dx=dpdx(q);
   let dy=dpdy(q);
@@ -306,7 +306,7 @@ fn lakePixel(i:WaterPoint,receiver:bool)->vec4f{
   let sun=frame.dir.xyz;
   let cloud=frame.climate.x;
   let late=skyLowSun();
-  let climateTone=mix(vec3f(1.),vec3f(1.21,1.23,1.25),cloud)*mix(vec3f(1.),mix(vec3f(.5,.515,.585),vec3f(.565,.52,.485),cloud),night);
+  let climateTone=mix(vec3f(1.),vec3f(1.21,1.23,1.25),cloud)*mix(vec3f(1.),mix(vec3f(.295,.328,.425),vec3f(.385,.358,.365),cloud),night);
   basin=mix(basin,vec3f(dot(basin,vec3f(.3,.6,.1)))*vec3f(.98,1.09,1.12),.6*cloud)*climateTone;
   let directPower=frame.sun.w;
   let wetVis=wet*directPower;
@@ -335,7 +335,7 @@ fn lakePixel(i:WaterPoint,receiver:bool)->vec4f{
   let foam=mix(vec3f(.81,.885,.936),vec3f(.927,.756,.546)*(.47+.97*saturate(dot(n,sun))),late)*climateTone;
   color+=direct*foam*(.249+.51*glitter)*crest*(.158+sparkle)*(.59+.41*smoothstep(.22,5.,bank))*(1.-.683*down);
   color=mix(color*(1.-.389*wake.w),foam*(.742+.163*wetVis),min(wake.z,.746));
-  let far=mix(vec3f(.379,.532,.658),vec3f(.127,.172,.213)+ambient*.458,late);
+  let far=mix(vec3f(.31,.47,.64),vec3f(.127,.172,.213)+ambient*.458,late);
   let air=1.-exp(-max(0.,d-85.)*.00057-max(0.,d-7.)*frame.weather.z);
   color=mix(color,skyAtmosphere(far,-view),air);
   if(skyParams.weather.z<.5){color=weatherTint(color);}

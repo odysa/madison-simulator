@@ -9,13 +9,13 @@ import {alumniParkSpots,alumniPoleLights} from './alumni-park-site.js';
 import {WINTER_LAKE_LIGHTS} from './winter-lake-site.js';
 
 const STRIDE=9,GLOW_RANGE=230,SIGNAL_RANGE=170,BEAM_RANGE=95;
-const WARM=[1,.76,.47],WHITE=[1,.94,.82],TAIL=[1,.1,.05];
+const WARM=[1,.67,.28],WHITE=[1,.94,.82],TAIL=[1,.1,.05];
 const LENSES=[[1,.13,.05],[1,.55,.06],[.08,1,.72]];
 // Where the light sits on each post: over the road, and above ground.
 const LAMPS={
-  'road-lamp':{reach:HEAD.reach,height:HEAD.height,power:1.05,glow:2.5},
-  street_lamp:{reach:0,height:4.64,power:.86,glow:1.5},
-  'mall-light':{reach:1.107,height:4.34,power:.86,glow:1.5}
+  'road-lamp':{reach:HEAD.reach,height:HEAD.height,power:1.18,glow:2.9},
+  street_lamp:{reach:0,height:4.64,power:1.02,glow:1.95},
+  'mall-light':{reach:1.107,height:4.34,power:1.05,glow:2.0}
 };
 const BIKE_LAMP={height:.96,ahead:.62,drop:-.13,power:.8};
 const OWN_LAMPS={bike:BIKE_LAMP,recumbent:BIKE_LAMP,moto:{height:.81,ahead:1.05,drop:-.05,power:1.1}};
@@ -24,7 +24,7 @@ const CAR_LAMP={height:.68,across:.68,drop:-.045,power:1.1},BUS_LAMP={...CAR_LAM
 // The fixtures over the Terrace stage, in the frame of bandstand.js.
 const STAGE={x:26.54,z:10.483,turn:.129,front:3.1,height:4.05,spots:[-2.9,0,2.9],power:.62,glow:1.1};
 // Light from windows and doors reaches a few meters past the walls. An estimate.
-const SPILL={spacing:9,out:2.4,height:3.6,power:.36};
+const SPILL={spacing:9,out:2.4,height:3.6,power:.54};
 const HOMES=new Set(['house','detached','semidetached_house','allotment_house','garage','garages','shed','parking']);
 
 function stageSpots(world){

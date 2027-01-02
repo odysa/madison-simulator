@@ -50,8 +50,8 @@ uniform float lmGain,lmBloom;`);
   if(lmScreen==39){gl_FragColor=vec4(color*lmGain,1.);return;}
   if(lmScreen==44){gl_FragColor=vec4(vec3(lmConfidence),1.);return;}
   if(lmScreen==45){gl_FragColor=vec4(.5+(color-lmBeforeRay)*lmGain,1.);return;}`);
-  after('  color+=glow*vec3(.18,.158,.132)*(1.-color*.61);','  if(lmScreen==34){gl_FragColor=vec4(color*lmGain,1.);return;}');
-  edit('  color+=glow*vec3(.18,.158,.132)', '  color+=glow*lmBloom*vec3(.18,.158,.132)');
+  after('  color+=glow*vec3(.23,.195,.152)*(1.-color*.58);','  if(lmScreen==34){gl_FragColor=vec4(color*lmGain,1.);return;}');
+  edit('  color+=glow*vec3(.23,.195,.152)', '  color+=glow*lmBloom*vec3(.23,.195,.152)');
   before('  color=tone(color);',`
   if(lmScreen==40||lmScreen==42){gl_FragColor=vec4(color*lmGain,1.);return;}
   if(lmScreen==41){gl_FragColor=vec4(0.,0.,0.,1.);return;}`);

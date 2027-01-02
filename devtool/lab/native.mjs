@@ -184,11 +184,9 @@ var<private> labCloud:f32;`);
     case 55:{labValue=vec3f(labSnow);}
     default:{}
   }`);
-      edit('  if(night>.004){col+=col*localLights(point,n);}',`  if(night>.004){
-    let lamps=col*localLights(point,n);
-    if(labMode()==7){labValue=lamps*lamps;}
-    col+=lamps;
-  }`);
+      edit('    col+=baseCol*lamps;',`    let lampPart=baseCol*lamps;
+    if(labMode()==7){labValue=lampPart*lampPart;}
+    col+=lampPart;`);
       edit('    return vec4f(fogD*fogD,opacity);',`    if(labMode()!=0){
       labSampled=true;
       switch labMode(){

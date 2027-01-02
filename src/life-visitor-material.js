@@ -487,10 +487,10 @@ void main(){
       // irradiance and sun colour while omitting its small glossy lobe.
       float late=lowSun(),up=.5+.5*n.y;
       float nl=max(0.,dot(n,sun));
-      vec3 key=mix(vec3(1.47,1.274,.989),vec3(1.887,1.143,.54),late);
-      vec3 fill=mix(vec3(.207,.211,.224),vec3(.347,.416,.539),up);
+      vec3 key=mix(vec3(1.66,1.37,.99),vec3(2.04,1.18,.52),late);
+      vec3 fill=mix(vec3(.175,.188,.224),vec3(.295,.368,.498),up);
       fill*=mix(vec3(1.),vec3(.809,.818,.879),late)*indirectLight(world,n);
-      fill+=vec3(.073,.047,.024)*(1.-up)*(.48+.52*sunlit);
+      fill+=vec3(.062,.042,.022)*(1.-up)*(.48+.52*sunlit);
       vec3 color=base*sqrt(.962*fill+nl*(sunlit*key+vec3(.056,.039,.023)))*shadow;
       color+=head*base*vec3(.107,.084,.068)*(1.-nl*sunlit);
       #ifdef COCKPIT_VISITOR
@@ -566,10 +566,10 @@ void main(){
       float totalAO=bakedAO*shadow;
       vec3 lin=base*base;
       float lateDay=lowSun();
-      vec3 sunLux=mix(vec3(1.47,1.274,.989),vec3(1.887,1.143,.54),lateDay);
+      vec3 sunLux=mix(vec3(1.66,1.37,.99),vec3(2.04,1.18,.52),lateDay);
       float skyUp=sat(n.y*.5+.5);
-      vec3 skyIrr=mix(vec3(.207,.211,.224),vec3(.347,.416,.539),skyUp)*mix(vec3(1.),vec3(.809,.818,.879),lateDay);
-      vec3 groundLight=mix(vec3(.069,.046,.026),vec3(.084,.048,.023),lateDay)*(1.-skyUp)*(.48+.52*sh);
+      vec3 skyIrr=mix(vec3(.175,.188,.224),vec3(.295,.368,.498),skyUp)*mix(vec3(1.),vec3(.809,.818,.879),lateDay);
+      vec3 groundLight=mix(vec3(.058,.040,.023),vec3(.072,.042,.020),lateDay)*(1.-skyUp)*(.48+.52*sh);
       vec3 diffProbe=indirectLight(world,n);
       vec3 envFill=skyIrr*diffProbe+groundLight;
       vec3 hVec=normalize(view+sun);

@@ -77,18 +77,18 @@ fn streetLight(p:vec3f,n:vec3f)->vec3f{
     reservedPool+=incident;
     power+=incident*lampShade(bounce.slots[j].xyz,-delta,nl)+2.*lamp.w*exp(-14.*r2);
   }
-  // pathLights already includes the twilight gain. On level surfaces,
-  // fill the gaps beyond the live shadowed lamps with the city's static
-  // light pools. Clustered road lights only add a vertical response.
-  var result=vec3f(1.,.71,.39)*power;
-  if(n.y>.18&&bounce.pools.z>0.){
+  // pathLights already includes the twilight gain. Fill gaps beyond the
+  // live shadowed lamps with the city's static warm light pools across
+  // sidewalks, brick facades and lower tree canopies.
+  var result=vec3f(1.22,.76,.32)*power;
+  if(bounce.pools.z>0.){
     let field=textureSampleLevel(lampMap,fieldSampler,(p.xz-bounce.pools.xy)*bounce.pools.zw,0.);
-    let fall=1.-smoothstep(4.5,10.5,p.y-field.a*63.75);
+    let fall=1.-smoothstep(5.5,14.,p.y-field.a*63.75);
     let level=field.rb*2.-1.;
     let toward=vec3f(level.x,sqrt(max(.04,1.-dot(level,level))),level.y);
-    let wrap=.3+.8*max(0.,dot(n,toward));
-    let pool=field.g*field.g*1.6*wrap*fall*smoothstep(.18,.8,n.y)*frame.climate.w;
-    result+=vec3f(1.,.79,.55)*max(0.,pool*.76-reservedPool);
+    let wrap=.34+.82*max(0.,dot(n,toward));
+    let pool=field.g*field.g*1.6*wrap*fall*frame.climate.w;
+    result+=vec3f(1.42,.91,.39)*max(0.,pool-reservedPool*.85);
   }
   let q=(p.xz-bounce.origin.xy)*.5;
   let edge=max(abs(q.x-20.),abs(q.y-20.));
@@ -99,7 +99,7 @@ fn streetLight(p:vec3f,n:vec3f)->vec3f{
     let b=textureSampleLevel(lampFlux,fieldSampler,uv+vec2f(0.,1./3.),0.).rgb;
     let c=textureSampleLevel(lampFlux,fieldSampler,uv+vec2f(0.,2./3.),0.).rgb;
     let flux=mix(mix(a.rgb,b,min(height,1.)),c,saturate(height-1.));
-    result+=bounce.origin.z*vec3f(.44,.31,.17)*flux*(1.-smoothstep(16.,20.,edge))*(1.-smoothstep(2.,3.,height));
+    result+=bounce.origin.z*vec3f(.52,.33,.15)*flux*(1.-smoothstep(16.,20.,edge))*(1.-smoothstep(2.,3.,height));
   }
   return result+headlights(p,n);
 }

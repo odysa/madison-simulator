@@ -256,13 +256,13 @@ fn lowSunFactor()->f32{
 }
 fn climateToneColor()->vec3f{
   let tone=mix(vec3f(1.),vec3f(1.21,1.23,1.25),frame.climate.x);
-  return tone*mix(vec3f(1.),mix(vec3f(.5,.515,.585),vec3f(.565,.52,.485),frame.climate.x),frame.climate.w);
+  return tone*mix(vec3f(1.),mix(vec3f(.295,.328,.425),vec3f(.385,.358,.365),frame.climate.x),frame.climate.w);
 }
 fn surfaceAir(clear:vec3f,ray:vec3f)->vec3f{
   let cloud=frame.climate.x;
   let night=frame.climate.w;
   var air=mix(clear,vec3f(.702,.735,.768),cloud);
-  air=mix(air,mix(vec3f(.082,.094,.158),vec3f(.212,.19,.178),cloud),night);
+  air=mix(air,mix(vec3f(.056,.076,.145),vec3f(.172,.152,.146),cloud),night);
   let duskStr=saturate((1.-frame.light.b)/.55);
   if(duskStr>.001){
     let sunXZ=normalize(frame.dir.xz+vec2f(.00001));
@@ -299,7 +299,8 @@ fn campusSky(r:vec3f)->vec3f {
           textureSampleLevel(roomProbe,repeating,vec2f(u+drift,v),.02).rgb,useBaySky);
         let vivid=1.-smoothstep(.54,.89,a.r);
         a*=mix(vec3f(1.,1.013,1.),vec3f(.879,1.014,1.058),vivid);
-        a=mix(a,a*vec3f(1.16,1.22,1.14)+vec3f(.035,.055,.065),(1.-late)*vivid*.5);
+        let zenith=smoothstep(.04,.72,r.y);
+        a=mix(a,a*mix(vec3f(.93,.99,1.06),vec3f(.74,.87,1.10),zenith),(1.-late)*vivid*.60);
         if(late>.01){
           let horizon=1.-smoothstep(.0,.36,r.y);
           let side=saturate(dot(r,s));
@@ -309,7 +310,7 @@ fn campusSky(r:vec3f)->vec3f {
           a+=vec3f(.64,.49,.33)*disc+vec3f(.138,.097,.044)*pow(side,487.);
           a=mix(a,vec3f(.96,.76,.60),horizon*.32);
         }
-        a=mix(a,mix(vec3f(.812,.864,.916),vec3f(.96,.77,.62),late),.327*(1.-smoothstep(.0,.14,v)));
+        a=mix(a,mix(vec3f(.755,.828,.915),vec3f(.95,.73,.55),late),.27*(1.-smoothstep(.0,.13,v)));
         sky=mix(a,mix(vec3f(.702,.735,.768),vec3f(.67,.696,.727),smoothstep(.01,.35,r.y)),smoothstep(0.,.85,cloud));
       }else{
         sky=mix(vec3f(.702,.735,.768),vec3f(.67,.696,.727),smoothstep(.01,.35,r.y));
@@ -317,7 +318,7 @@ fn campusSky(r:vec3f)->vec3f {
     }
     if(night>.004){
       let up=saturate(r.y);
-      let nAir=mix(vec3f(.071,.086,.15),vec3f(.018,.028,.069),smoothstep(0.,.62,up))+vec3f(.16,.105,.062)*exp(-up*7.);
+      let nAir=mix(vec3f(.095,.134,.238),vec3f(.022,.040,.098),smoothstep(0.,.58,up))+vec3f(.195,.118,.056)*exp(-up*6.5);
       let cCloud=mix(vec3f(.212,.19,.178),vec3f(.125,.117,.128),smoothstep(.02,.6,r.y));
       sky=mix(sky,mix(nAir,cCloud,cloud*.94),night);
     }
@@ -917,7 +918,8 @@ fn glassColorParts(i:Vary,n:vec3f,view:vec3f)->GlassResult {
   let openingSeed=campusHash(floor(i.uv)+floor(n.xz*73.)+floor(dot(n,i.world)*.46));
   let lit=select(select(.451,openingSeed,id>=0),round(i.local.x*255.)/255.,registered);
   let surveyed=style==1||(style>=11&&style<=14);
-  let shop=surveyed||((id== -1||id== -14)&&tenant!=0);
+  let plated=surveyed||tenant!=0;
+  let shop=surveyed||id== -14||(id== -1&&tenant!=0);
   let pane=select(vec2f(.5),clamp(vec2f(fract(i.uv.x),.5-.5*i.local.y/max(.01,i.local.z)),vec2f(0.),vec2f(1.)),registered);
   let height=select(0.,i.local.z,registered);
 
@@ -990,8 +992,14 @@ fn glassColorParts(i:Vary,n:vec3f,view:vec3f)->GlassResult {
   // Return pre-climateTone glass color and separate night room glow
   // (building-glazing.js adds climate.y * nightGlow AFTER vColor tinting & paneBlend).
   let occupancy=step(.34,fract(lit*7.31));
-  let warmGlow=mix(vec3f(.98,.67,.34),vec3f(.87,.84,.71),fract(lit*23.7))*(.62+.5*fract(lit*3.17))*occupancy;
-  let lamp=select(warmGlow*(.32+1.55*dot(room,vec3f(.4,.5,.1))),room*vec3f(.68,.56,.40),shop)*(1.-.35*blind);
+  let warmGlow=mix(vec3f(1.12,.68,.26),vec3f(.96,.84,.58),fract(lit*23.7))*(.72+.56*fract(lit*3.17))*occupancy;
+  let shopGrad=.45+.55*smoothstep(.0,.72,pane.y);
+  let shopWarm=select(
+    room*vec3f(1.65,1.24,.74)+vec3f(.22,.135,.052)*shopGrad,
+    room*vec3f(1.38,1.05,.64)+vec3f(.11,.065,.022)*shopGrad,
+    plated
+  );
+  let lamp=select(warmGlow*(.46+1.80*dot(room,vec3f(.4,.5,.1))),shopWarm,shop)*(1.-.35*blind);
   return GlassResult(col,lamp);
 }
 fn glassColor(i:Vary,n:vec3f,view:vec3f)->vec3f {
@@ -1234,26 +1242,34 @@ fn daylightLitWith(baseIn:vec3f,n:vec3f,point:vec3f,view:vec3f,shIn:f32,roughIn:
   let albedo=base*base;
   let lateDay=lowSunFactor();
   let shade=shIn*frame.sun.w;
-  let sunLux=mix(vec3f(1.47,1.274,.989),vec3f(1.887,1.143,.54),lateDay);
+  let sunLux=mix(vec3f(1.66,1.37,.99),vec3f(2.04,1.18,.52),lateDay);
   let skyUp=saturate(n.y*.5+.5);
-  var skyIrr=mix(vec3f(.207,.211,.224),vec3f(.347,.416,.539),skyUp);
+  var skyIrr=mix(vec3f(.158,.175,.216),vec3f(.272,.352,.498),skyUp);
   skyIrr*=mix(vec3f(1.),vec3f(.809,.818,.879),lateDay);
-  let groundLight=mix(vec3f(.069,.046,.026),vec3f(.084,.048,.023),lateDay)*(1.-skyUp)*(.48+.52*shade);
+  let groundLight=mix(vec3f(.054,.037,.022),vec3f(.070,.039,.019),lateDay)*(1.-skyUp)*(.48+.52*shade);
   let diffuseProbe=indirect(point,n);
   var ambient=(skyIrr*diffuseProbe+groundLight)*cavity;
-  ambient+=vec3f(.058,.041,.024)*saturate(nl)*cavity;
+  ambient+=vec3f(.052,.036,.021)*saturate(nl)*cavity;
   let diffuse=albedo*(ambient+sunLux*nl*shade*(.9+.1*cavity));
-  let highlight=gloss*sunLux*min(.79,spec*2.34)*nl*shade;
+  let highlight=gloss*sunLux*min(.92,spec*2.75)*nl*shade;
   let reflected=reflect(-view,n);
   let fView=.038+(1.-r*.75)*pow(1.-nv,5.);
   let skyAmount=.23+.77*smoothstep(-.34,.81,reflected.y);
-  var horizon=mix(vec3f(.122,.087,.055),vec3f(.457,.538,.633),skyAmount);
+  var horizon=mix(vec3f(.102,.078,.054),vec3f(.39,.49,.65),skyAmount);
   horizon*=mix(vec3f(1.),vec3f(1.064,.943,.886),lateDay);
-  let env=gloss*horizon*mix(vec3f(1.),diffuseProbe,.626)*fView*(.694-.52*r)*(.38+.62*shade)*cavity;
+  let env=gloss*horizon*mix(vec3f(1.),diffuseProbe,.626)*fView*(.72-.52*r)*(.38+.62*shade)*cavity;
   var col=sqrt(max(vec3f(0.),diffuse+highlight+env));
+  let baseCol=col;
   let night=frame.climate.w;
   col*=climateToneColor();
-  if(night>.004){col+=col*localLights(point,n);}
+  if(night>.004){
+    let lamps=localLights(point,n);
+    col+=baseCol*lamps;
+    if(n.y>.45&&gloss>.12){
+      let nightSheen=gloss*smoothstep(.45,.95,n.y)*(.08+.92*pow(1.-nv,5.))*max(0.,1.06-r)*cavity;
+      col+=lamps*nightSheen*.34;
+    }
+  }
   return col;
 }
 fn daylightLitExposed(baseIn:vec3f,n:vec3f,point:vec3f,view:vec3f,shIn:f32,roughIn:f32,cavity:f32,glossIn:f32,exposure:f32)->vec3f{
@@ -1269,13 +1285,14 @@ fn litAtRaw(baseIn:vec3f,n:vec3f,shIn:f32,point:vec3f)->vec3f{
   let face=dot(n,sun);
   let late=lowSunFactor();
   let sh=shIn*frame.sun.w;
-  let fill=mix(vec3f(.505,.554,.64),vec3f(.481,.518,.578),late)*(.91+.131*n.y+.061*face);
-  let direct=mix(vec3f(.68,.59,.475),vec3f(.795,.589,.354),late)*pow(max(0.,face),.683)*sh;
+  let fill=mix(vec3f(.425,.488,.608),vec3f(.415,.458,.542),late)*(.89+.15*n.y+.06*face);
+  let direct=mix(vec3f(.78,.66,.50),vec3f(.88,.63,.36),late)*pow(max(0.,face),.683)*sh;
   return base*(fill*sqrt(max(vec3f(0.),indirect(point,n)))+direct);
 }
 fn litAtDisplay(base:vec3f,n:vec3f,shIn:f32,point:vec3f)->vec3f{
-  var col=litAtRaw(base,n,shIn,point)*climateToneColor();
-  if(frame.climate.w>.004){col+=col*localLights(point,n);}
+  let raw=litAtRaw(base,n,shIn,point);
+  var col=raw*climateToneColor();
+  if(frame.climate.w>.004){col+=raw*localLights(point,n);}
   return col;
 }
 fn facadeFog(c:vec3f,point:vec3f,dist:f32)->vec3f{
@@ -1283,8 +1300,8 @@ fn facadeFog(c:vec3f,point:vec3f,dist:f32)->vec3f{
   let dir=ray/max(.001,dist);
   let d=max(0.,dist-7.);
   let sunSide=pow(max(0.,dot(dir,frame.dir.xyz)),5.);
-  var sky=mix(vec3f(.805,.867,.918),vec3f(1.,.92,.77),sunSide*.72);
-  sky=mix(sky,mix(vec3f(.746,.779,.801),vec3f(.988,.782,.579),.25+.75*sunSide),lowSunFactor());
+  var sky=mix(vec3f(.755,.828,.915),vec3f(1.,.91,.74),sunSide*.72);
+  sky=mix(sky,mix(vec3f(.70,.74,.80),vec3f(.98,.76,.55),.25+.75*sunSide),lowSunFactor());
   let baseHaze=select(.000578,.000887,frame.lawnInfo.w<.5);
   let h=saturate(1.-exp(-d*(baseHaze+frame.weather.z)));
   return mix(c,surfaceAir(sky,dir),h);
@@ -2228,15 +2245,13 @@ fn surface(i:Vary,front:bool)->vec4f {
     if(frame.sun.w>0.){shW=visibility(point,n);}
     let faceW=dot(n,sunDir);
     let lateW=lowSunFactor();
-    let fillW=mix(vec3f(.505,.554,.64),vec3f(.481,.518,.578),lateW)*(.91+.131*n.y+.061*faceW);
-    let directW=mix(vec3f(.68,.59,.475),vec3f(.795,.589,.354),lateW)*pow(max(0.,faceW),.683)*(shW*frame.sun.w);
+    let fillW=mix(vec3f(.425,.488,.608),vec3f(.415,.458,.542),lateW)*(.89+.15*n.y+.06*faceW);
+    let directW=mix(vec3f(.78,.66,.50),vec3f(.88,.63,.36),lateW)*pow(max(0.,faceW),.683)*(shW*frame.sun.w);
     let litW=baseW*(fillW+directW);
     let rimW=1.-max(0.,dot(view,n));
-    var colW=mix(litW,baseW,reflectedW);
-    colW+=vec3f(.066,.078,.084)*rimW*rimW;
-    colW+=.14*pow(max(0.,dot(sunDir,reflect(-view,n))),54.);
-    colW*=climateToneColor();
-    if(night>.004){colW+=colW*localLights(point,n);}
+    let rawW=mix(litW,baseW,reflectedW)+vec3f(.066,.078,.084)*rimW*rimW+.14*pow(max(0.,dot(sunDir,reflect(-view,n))),54.);
+    var colW=rawW*climateToneColor();
+    if(night>.004){colW+=rawW*localLights(point,n);}
     let fogW=facadeFog(colW,point,dist);
     return vec4f(fogW*fogW,1.);
   }else if(k==13){
@@ -2386,10 +2401,11 @@ fn surface(i:Vary,front:bool)->vec4f {
       colC=mix(colC,surr,clearcoat);
     }
     colC+=spec*pow(glint,power)*shVis*mix(vec3f(1.,.932,.82),vec3f(1.077,.827,.587),lateC);
-    colC*=climateToneColor();
+    let rawC=colC;
+    colC=rawC*climateToneColor();
     if(night>.004){
       let nGlow=b*emission*select(.7,1.35,obj.ride.y>.01||b.g>.32);
-      colC+=night*(nGlow+colC*localLights(point,n));
+      colC+=night*(nGlow+rawC*localLights(point,n));
     }
     let fogC=facadeFog(colC,point,dist);
     return vec4f(fogC*fogC,opC);
@@ -2559,8 +2575,9 @@ fn surface(i:Vary,front:bool)->vec4f {
       resE=mix(resE,envE*(.72+.28*shVisE),clearE);
     }
     resE+=specE*pow(sunHalf,powE)*shVisE*mix(vec3f(1.,.932,.82),vec3f(1.077,.827,.587),lowSunFactor());
-    resE*=climateToneColor();
-    if(night>.004){resE+=resE*localLights(point,n);}
+    let rawE=resE;
+    resE=rawE*climateToneColor();
+    if(night>.004){resE+=rawE*localLights(point,n);}
     let fogE=facadeFog(resE,point,dist);
     return vec4f(fogE*fogE,1.);
   }else if(k==24){
@@ -3115,8 +3132,9 @@ fn surface(i:Vary,front:bool)->vec4f {
     let warmL=mix(vec3f(1.,.949,.769),vec3f(1.,.769,.519),lowSunFactor());
     let trans=select(select(.045,.087,id==72||id==73),.221,id==2||id==3);
     litG+=color*(.064+trans*(.246+shVis*wrap)*warmL);
-    litG*=climateToneColor();
-    if(night>.004){litG+=litG*localLights(point,n);}
+    let rawG=litG;
+    litG=rawG*climateToneColor();
+    if(night>.004){litG+=rawG*localLights(point,n);}
     let fogG=facadeFog(litG,point,dist);
     return vec4f(fogG*fogG,opacity);
   }
@@ -3153,9 +3171,9 @@ fn surface(i:Vary,front:bool)->vec4f {
   }
   let lin=color*color;
   let towards=dot(n,sunDir);
-  let key=keyRadiance()*vec3f(1.083,.962,.834)*sh;
+  let key=keyRadiance()*vec3f(1.22,1.04,.84)*sh;
   let overcast=mix(vec3f(1.),vec3f(1.46,1.51,1.56),cloud);
-  let fill=mix(vec3f(.277,.317,.388)*overcast,vec3f(.064,.081,.140),night)*(.72+.33*up+.11*towards);
+  let fill=mix(vec3f(.215,.265,.365)*overcast,vec3f(.042,.056,.105),night)*(.72+.33*up+.11*towards);
   let direct=key*pow(saturate(towards),.74);
   let skyBounce=vec3f(.0021,.0034,.0061)*night*(1.-.76*up);
   var lit=lin*(fill*indirect(point,n)+direct+localLights(point,n))+skyBounce;
@@ -3165,8 +3183,8 @@ fn surface(i:Vary,front:bool)->vec4f {
   }
   if(k==31&&i.tile> -.5){
     let backSh=select(1.,visibility(point-.11*n,-n),frame.sun.w>0.);
-    let backFill=mix(vec3f(.277,.317,.388)*overcast,vec3f(.064,.081,.140),night)*(.72+.33*saturate(-n.y)-.11*towards);
-    let backDirect=keyRadiance()*vec3f(1.083,.962,.834)*backSh*pow(saturate(-towards),.74);
+    let backFill=mix(vec3f(.215,.265,.365)*overcast,vec3f(.042,.056,.105),night)*(.72+.33*saturate(-n.y)-.11*towards);
+    let backDirect=keyRadiance()*vec3f(1.22,1.04,.84)*backSh*pow(saturate(-towards),.74);
     let backLit=lin*(backFill*indirect(point,-n)+backDirect+localLights(point,-n))+skyBounce;
     lit=mix(lit,backLit,.22);
   }
@@ -3214,8 +3232,9 @@ fn surface(i:Vary,front:bool)->vec4f {
       // applying the scene tone. Keep the reflection out of PBR lighting.
       let under=litAtRaw(i.tint*obj.base.rgb,geoNormal,sh,point);
       let pool=pondColor(point,view,i.pos.xy/frame.counts.xy,under*under);
-      var display=sqrt(max(pool,vec3f(0.)))*climateToneColor();
-      if(night>.004){display+=display*localLights(point,geoNormal);}
+      let rawDisp=sqrt(max(pool,vec3f(0.)));
+      var display=rawDisp*climateToneColor();
+      if(night>.004){display+=rawDisp*localLights(point,geoNormal);}
       let fog=facadeFog(display,point,dist);
       return vec4f(fog*fog,opacity);
     }
@@ -3230,7 +3249,7 @@ fn surface(i:Vary,front:bool)->vec4f {
     var pane=sqrt(max(vec3f(0.),fRoom*fRoom*(1.-fFres)+fSky*fSky*fFres))*climateToneColor();
     if(night>.004){
       let occ=step(.34,fract(fSeed*7.31));
-      pane+=night*occ*(1.-snowOn(point,n.y))*mix(vec3f(.98,.67,.34),vec3f(.87,.84,.71),fract(fSeed*23.7))*(.44+.35*fract(fSeed*3.17));
+      pane+=night*occ*(1.-snowOn(point,n.y))*mix(vec3f(1.12,.68,.26),vec3f(.96,.84,.58),fract(fSeed*23.7))*(.52+.42*fract(fSeed*3.17));
     }
     lit=mix(lit,pane*pane,window);
   }
@@ -3240,8 +3259,8 @@ fn surface(i:Vary,front:bool)->vec4f {
   let haze=1.-exp(-path);
   let rayFog=(point-frame.eyeTime.xyz)/max(.001,dist);
   let sunSideFog=pow(max(0.,dot(rayFog,sunDir)),5.);
-  var clearFog=mix(vec3f(.805,.867,.918),vec3f(1.,.92,.77),sunSideFog*.72);
-  clearFog=mix(clearFog,mix(vec3f(.746,.779,.801),vec3f(.988,.782,.579),.25+.75*sunSideFog),lowSunFactor());
+  var clearFog=mix(vec3f(.755,.828,.915),vec3f(1.,.91,.74),sunSideFog*.72);
+  clearFog=mix(clearFog,mix(vec3f(.70,.74,.80),vec3f(.98,.76,.55),.25+.75*sunSideFog),lowSunFactor());
   let airFog=surfaceAir(clearFog,rayFog);
   let fogged=mix(sqrt(max(lit+glow,vec3f(0.))),airFog,haze);
   return vec4f(fogged*fogged,opacity);

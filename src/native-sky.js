@@ -125,7 +125,7 @@ fn skyAtmosphere(clear:vec3f,ray:vec3f)->vec3f{
   let cloud=frame.climate.x;
   let night=frame.climate.w;
   var air=mix(clear,vec3f(.702,.735,.768),cloud);
-  air=mix(air,mix(vec3f(.082,.094,.158),vec3f(.212,.19,.178),cloud),night);
+  air=mix(air,mix(vec3f(.056,.076,.145),vec3f(.172,.152,.146),cloud),night);
   if(skyParams.dusk.z>.001){
     let side=dot(normalize(ray.xz+vec2f(.00001)),skyParams.dusk.xy)*.5+.5;
     let low=exp(-max(0.,ray.y)*4.6);
@@ -136,7 +136,7 @@ fn skyAtmosphere(clear:vec3f,ray:vec3f)->vec3f{
 }
 fn skyNightAir(ray:vec3f)->vec3f{
   let up=saturate(ray.y);
-  return mix(vec3f(.071,.086,.15),vec3f(.018,.028,.069),smoothstep(0.,.62,up))+vec3f(.16,.105,.062)*exp(-up*7.);
+  return mix(vec3f(.095,.134,.238),vec3f(.022,.040,.098),smoothstep(0.,.58,up))+vec3f(.195,.118,.056)*exp(-up*6.5);
 }
 fn skyCityCloud(ray:vec3f)->vec3f{
   return mix(vec3f(.212,.19,.178),vec3f(.125,.117,.128),smoothstep(.02,.6,ray.y));
@@ -234,7 +234,8 @@ fn skyClearDome(ray:vec3f)->vec3f{
   var a=textureSampleLevel(skyTable,domeSampler,vec2f(u+drift,v),0.).rgb;
   let vivid=1.-smoothstep(.54,.89,a.r);
   a*=mix(vec3f(1.,1.013,1.),vec3f(.879,1.014,1.058),vivid);
-  a=mix(a,a*vec3f(1.16,1.22,1.14)+vec3f(.035,.055,.065),(1.-late)*vivid*.5);
+  let zenith=smoothstep(.04,.72,ray.y);
+  a=mix(a,a*mix(vec3f(.93,.99,1.06),vec3f(.74,.87,1.10),zenith),(1.-late)*vivid*.60);
   if(late>.01){
     let horizon=1.-smoothstep(.0,.36,ray.y);
     let side=saturate(dot(ray,frame.dir.xyz));
@@ -244,7 +245,7 @@ fn skyClearDome(ray:vec3f)->vec3f{
     a+=vec3f(.64,.49,.33)*disc+vec3f(.138,.097,.044)*pow(side,487.);
     a=mix(a,vec3f(.96,.76,.60),horizon*.32);
   }
-  return mix(a,mix(vec3f(.812,.864,.916),vec3f(.96,.77,.62),late),.327*(1.-smoothstep(.0,.14,v)));
+  return mix(a,mix(vec3f(.755,.828,.915),vec3f(.95,.73,.55),late),.27*(1.-smoothstep(.0,.13,v)));
 }
 fn openSky(ray:vec3f)->vec3f{
   let cloud=frame.climate.x;
@@ -464,22 +465,21 @@ fn develop(p:vec4f)->vec4f{
     var c=sqrt(color);
     if(config.w>0.){
       let gl=sqrt(max(bloomInput(textureSampleLevel(glow,linearClamp,uv,0.).rgb),vec3f(0.)));
-      c+=gl*vec3f(.18,.158,.132)*(vec3f(1.)-c*.61);
+      c+=gl*vec3f(.23,.195,.152)*(vec3f(1.)-c*.58);
     }
     c*=1.+(config.z-1.)*(1.-.938*smoothstep(vec3f(.43),vec3f(.986),c));
     let y=dot(c,vec3f(.25,.67,.08));
-    var s=mix(vec3f(y),c,.905);
-    let skyW=smoothstep(.44,.9,y);
-    s*=mix(vec3f(.96,.997,1.066),vec3f(1.053,1.012,.946),skyW*.89+.12);
+    var s=mix(vec3f(y),c,mix(.97,.88,smoothstep(.55,.96,y)));
+    s*=mix(vec3f(.935,.985,1.072),vec3f(1.058,1.012,.938),smoothstep(.26,.86,y));
     let af=mix(vec3f(.984,.994,1.057),vec3f(1.057,1.003,.945),smoothstep(.19,.687,y));
     s*=mix(vec3f(1.),af,finishFX.w);
     s=shoulder(s);
-    s+=.213*s*(vec3f(1.)-s)*(s*2.-vec3f(.867));
-    s+=vec3f(.011,.009,.006)*smoothstep(.024,.188,y)*(1.-smoothstep(.194,.407,y));
+    s+=.29*s*(vec3f(1.)-s)*(s*2.-vec3f(.93));
+    s+=vec3f(.004,.004,.005)*smoothstep(.01,.10,y)*(1.-smoothstep(.10,.24,y));
     let lens=(uv-.5)*1.5;
     let phase=p.xy+floor(finishFX.x*17.);
     let noise=fract(52.982*fract(dot(phase,vec2f(.06711056,.00583715))));
-    s=s*(1.024-.121*dot(lens,lens))+(noise-.5)*.0105;
+    s=s*(1.028-.135*dot(lens,lens))+(noise-.5)*.0105;
     return vec4f(s,1.);
   }
   if(config.w>0.){color+=config.w*bloomInput(textureSampleLevel(glow,linearClamp,uv,0.).rgb);}

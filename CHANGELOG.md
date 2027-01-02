@@ -19,6 +19,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - Pack the same Lake Mendota depth readings into a smaller download for the browser and offline game (#339, #494).
 
 ### Added
+- Press 9 or tap Phone to open Canvas, enroll in WISC 101 and take a campus memories quiz. Your progress stays on this browser (#427).
 - Meet Bucky on the Memorial Union Terrace landing below the lake-facing doors, or visit him on Bascom Hill as before (#521).
 - **Parked / unmanned vehicle radio PA playback:** Exiting a vehicle while Vehicle Radio PA is active now keeps music playing and broadcasting spatially from the parked vehicle's position — **Hot Dog Mobile (50 m)** on both Friend Rooms and Public Campus servers advertising `parkedRadio` (keeping its default jingle muted while stopping on takeover, idle return, or 5-minute expiry), and **cars & motorcycles (5 m)** in Friend Rooms (anchored to the parked vehicle center and stopping if a shared car is released; Public Campus cars/motorcycles and older `#514` servers return to private on exit). Local audio attenuates and pans by distance as the owner walks away, with a persistent PA button to control or stop playback on foot.
 - **Vehicle radio** (#514) — Players can opt in to share audio within 5 m of a car or motorcycle and 50 m of the Hot Dog Mobile. Playback stays private on older Public Campus servers.

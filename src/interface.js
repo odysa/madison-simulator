@@ -7,6 +7,7 @@ import {
   Smartphone,SlidersHorizontal,CircleHelp,Leaf,Aperture,Kayak,GitPullRequest,ArrowUpRight,
   DoorOpen,ShoppingBag,Utensils,Wallet,Plus,Minus,UserRound,UsersRound,Copy,Link2,Bird,LogOut,MessageCircle,Hand,Drone,ArrowDown,ChevronsUp,Shirt,PersonStanding,CarFront,Motorbike,Megaphone,Bug,Download,Image,Lock,Globe
 } from 'lucide';
+import {mountPhone} from './campus-phone.js';
 import {MIC_LABEL} from './voice-keys.js';
 import {RecumbentIcon} from './ride-icons.js';
 import {activityPanel,loadActivityPictures} from './activities.js';
@@ -158,6 +159,7 @@ function controls(touch){
     ${line('Fish / change lure','Tap Fish, then the lure')}
     ${line('Cast / reel','Hold Cast, release, then hold Reel')}
     ${line('Games & activities',key('6'))}
+    ${line('Phone & Canvas',key('9'))}
     ${line('Launch or land a drone','Tap the drone')}
     ${line('Save a photo','Tap the camera')}
     ${line('Focus a photo','Tap the subject')}
@@ -227,7 +229,7 @@ export function page(key,{origin,settings,audio,paused=true,touch,area,character
     case 'gestures':return ['Gestures','<section id="gestures"></section>'];
     case 'friends':return ['Friends','<section id="friends"></section>'];
     case 'character':return ['Your player',characterPanel(character)];
-    case 'activities':return ['Games & activities',(canStartHunt?
+    case 'activities':return ['Games & activities',pauseRow('Canvas · WISC 101','canvas-course','BookOpen')+(canStartHunt?
       `<button type="button" class="pause-item" data-do="start-prop-hunt">${icon('UsersRound')}Start Prop Hunt · 2–12 players within 60 m${icon('ChevronRight',17)}</button>`:'')+activityPanel()];
     case 'locations':return ['Starting point',`<div class="choices">${PLACES.map(p=>`
       <button data-start="${p.id}" aria-pressed="${p===origin}"><i>${icon(p.icon,21)}</i>${p.name}${p===origin?icon('Check',18,2.5):''}</button>`).join('')}</div>`];
@@ -268,6 +270,7 @@ export function page(key,{origin,settings,audio,paused=true,touch,area,character
       ${race?.run?pauseRow(race.run.course.name,'regatta','Sailboat'):''}
       ${moto?pauseRow(`<span>Motorcycle · <span>${bikeOf(settings.bike).name}</span></span>`,'bikes','Motorbike'):''}
       ${pauseRow('Games & activities','activities','Gamepad2')}
+      ${pauseRow('Phone · Canvas','phone','Smartphone')}
       ${pauseRow('Campus map','map','Map')}
       ${pauseRow('Food, shops & bag','market','ShoppingBag')}
       ${pauseRow('Friends','friends','UsersRound')}
@@ -291,7 +294,9 @@ export function page(key,{origin,settings,audio,paused=true,touch,area,character
   }
 }
 export function showPage(name,context,back=false){
-  const panel=$('#panel'),[title,body]=page(name,context);
+  const panel=$('#panel');
+  if(name==='phone'||name==='canvas-course')return mountPhone(panel,name,icon);
+  const [title,body]=page(name,context);
   panel.dataset.name=name;
   panel.innerHTML=`<div class="panel-inner"><header>${back?`<button class="panel-back" data-do="close" aria-label="Back">${icon('ChevronLeft')}</button>`:''}
     <h2 id="panel-title">${title}</h2>

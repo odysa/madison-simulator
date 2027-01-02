@@ -9,8 +9,6 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before you change anything. The parts th
 - Leave the license and the repository settings alone. Ask before you change `src/room-wire.js` or `server/`.
 - Run `npm run build` and the tests for the part you changed, then look at the change in the running game. In the pull request, say what you ran and what you did not.
 
-For #548 the optional local probes are `node tests/boot-network.mjs` (after build), `node tests/menu-pacing.mjs` (Vite running), and `node tests/native-litter-uploads.mjs`. They measure transfer order, render requests and queued bytes respectively, not device temperature or gameplay FPS.
-
 ## Self-updating docs & changelog
 
 - **Update `CHANGELOG.md`:** For every pull request with user-facing or notable technical changes, add a concise bullet under `## [Unreleased]` (`Added`, `Changed`, `Fixed`, or `Performance`) in plain visitor-facing language with the issue/PR reference. Skip trivial typo or comment-only edits.
@@ -36,3 +34,5 @@ For #548 the optional local probes are `node tests/boot-network.mjs` (after buil
 - Keep the same-job JS fallback and compare its output against Rust. Rebuild checked-in binaries with `node scripts/build-walk-wasm.mjs` (client), `node scripts/build-terrain-wasm.mjs` (district worker) or `node scripts/build-atlas-wasm.mjs` (texture sheets) using Rust with the `wasm32-unknown-unknown` target.
 - Run the matching `tests/*-wasm.mjs` checks. For CPU comparisons use `CHROME=/path/to/chromium node devtool/wasm/browser-replay.mjs`. Distinguish these measurements from in-game frame rates.
 - For building changes, run `BASE=/path/to/main node devtool/wasm/block-replay.mjs` with dependencies installed in both checkouts. If frame captures differ, run `node devtool/wasm/pixel-replay.mjs /path/to/frames.json` to diagnose the differences without replacing the strict PNG comparison.
+
+For #548 the optional local probes are `node tests/boot-network.mjs` (after build), `node tests/menu-pacing.mjs` (Vite running), and `node tests/native-litter-uploads.mjs`. They measure transfer order, render requests and queued bytes respectively, not device temperature or gameplay FPS.

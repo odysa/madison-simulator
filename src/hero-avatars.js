@@ -138,7 +138,7 @@ export async function decodeHeroGLB(buffer){
 }
 
 const PROFILE_MODELS={m06:'m06',m17:'m17',m20:'m20',f04:'f04',f05:'f05',f09:'f09',m07:'m07',m09:'m09',m11:'m11',f07:'f07',f14:'hero-f',m04:'m04',m16:'hero-m'};
-const revision=path=>/^(m07|m09|m20)(-low)?$/.test(path)?'?v=hero10':/^(f04|f05|m06)(-low)?$/.test(path)?'?v=hero9':/^(f07|m17)(-low)?$/.test(path)?'?v=hero8':/^(f09|m11)(-low)?$/.test(path)?'?v=hero7':path==='m16-low'?'?v=hero6':'?v=hero5';
+const revision=path=>path.endsWith('-low')?'?v=hero11':/^(m07|m09|m20)$/.test(path)?'?v=hero10':/^(f04|f05|m06)$/.test(path)?'?v=hero9':/^(f07|m17)$/.test(path)?'?v=hero8':/^(f09|m11)$/.test(path)?'?v=hero7':'?v=hero5';
 const readAvatar=(path,expected=path)=>asset(`art/hero-avatars/${path}.glb${revision(path)}`,async r=>{
   const model=await decodeHeroGLB(await r.arrayBuffer());
   if(model.id!==expected)throw Error('Unexpected avatar for '+path);

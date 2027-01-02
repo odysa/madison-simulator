@@ -537,13 +537,14 @@ function pose(actor,entry,w,time){
     }else{
       const swing=walk?walk.arm*(1+side*walk.bias)*(walk.grip?.804:1):0;
       const gesture=idle&&j===1?mood.gesture*(actor.coffee?.74:1.21):0;
-      const a=idle?-.164+.048*Math.sin(.831*offset)+.17*gesture:
+      const soloIdle=idle&&!mood.paired;
+      const a=idle?(soloIdle?-.092:-.164)+.048*Math.sin(.831*offset+(soloIdle?j*.9:0))+.17*gesture:
         swing*Math.cos(phase-walk.lag)*side-.135+side*walk.bias+.017*Math.sin(1.72*seconds+side);
-      const outward=walk?.elbow??.039+.018*gesture;
+      const outward=walk?.elbow??(soloIdle?.060:.039)+.018*gesture;
       const span=Math.sqrt(.31**2-outward*outward);
       const elbow=new V(side*outward,-span*Math.cos(a),span*Math.sin(a)).add(shoulder);
-      const b=idle?a+.371+gesture:a+walk.bend+.134*Math.cos(phase-walk.lag+.47)*side;
-      const inward=walk?.013+.037*Math.max(0,Math.sin(b)):.012+.034*gesture;
+      const b=idle?a+(soloIdle?.30:.371)+gesture:a+walk.bend+.134*Math.cos(phase-walk.lag+.47)*side;
+      const inward=walk?.013+.037*Math.max(0,Math.sin(b)):(soloIdle?.004:.012)+.034*gesture;
       const sb=Math.sin(b),cb=Math.cos(b);
       const wrist=new V(-side*inward,-.278*cb,.278*sb).add(elbow);
       if(walk){
@@ -563,7 +564,7 @@ function pose(actor,entry,w,time){
       const lower=m[s+'fore'];
       segment(lower,elbow,wrist,.278);
       const palm=m[wristKey(side)];
-      const pronation=idle?(actor.manner.paired?-.66*gesture:.14*side):.108*Math.sin(phase-walk.lag)*side;
+      const pronation=idle?(actor.manner.paired?-.66*gesture:.42*side):.108*Math.sin(phase-walk.lag)*side;
       palm.makeRotationY(pronation).premultiply(lower)
     }
   }

@@ -345,7 +345,7 @@ export class Company{
     animateStudent(actor,entry,floor,time);
     if(s.chair||chair?.noTable)restHands(actor,s.chair||chair);
     if(s.ownEyes)actor.matrices.head.multiply(NO_HEAD);
-    const gripAtRest=beat?dancePose(actor,entry,floor,dance.kind,beat,this.game.settings?.reduce):.237;
+    const gripAtRest=beat?dancePose(actor,entry,floor,dance.kind,beat,this.game.settings?.reduce):.52;
     let fist=gripAtRest;
     if(stride){
       actor.striding=stride.active;

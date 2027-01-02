@@ -5,6 +5,7 @@ import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import * as T from 'three';
+import {Terrace} from '../src/terrace.js';
 import {Campus, dist} from '../src/geo.js';
 import {
   decodeBuckyBinary,
@@ -23,6 +24,8 @@ import {classify} from '../src/native-surface.js';
 import {writeBuckyShadow, buckyWGSL} from '../src/native-bucky.js';
 import {createPose, evaluatePose, applyRig} from '../src/bucky-pose.js';
 import {
+  Bucky,
+  UNION_HOME,
   BASCOM_HOME,
   BASCOM_WAYPOINTS,
   BUCKY_STATES,
@@ -302,4 +305,47 @@ test('native WebGPU pipeline classifies Bucky mascot, Motion W sign, and articul
   shadow.mesh.geometry.dispose();
   shadow.mesh.material.dispose();
   dummyGeo.dispose();
+});
+
+test('Union landing stays clear of furniture and steps during greetings and antics', () => {
+  const campus = loadCampus();
+  new Terrace(new T.Scene(), campus, {solid: new T.ShaderMaterial(), u: {}, sun: new T.Vector3(0,1,0)});
+  const {x,z} = UNION_HOME;
+  const y = campus.floor(x,z);
+  assert.equal(campus.collide(x,z,1.25), null);
+  for (const table of campus.terraceSeats) {
+    for (const [sx,sz] of table.seats) assert.ok(dist(x,z,sx,sz) > 1.15);
+  }
+  for (const a of [-1,0,1]) for (const b of [-1,0,1]) assert.equal(campus.floor(x+a,z+b),y);
+  const scene = new T.Scene();
+  const bucky = new Bucky(scene, campus, {u:{}});
+  const viewer = {x:41.15,z:30.75,eligible:true};
+  bucky.update(.1,viewer,viewer);
+  assert.equal(bucky.state,'greet');
+  assert.equal(bucky.nearInteract,false);
+  const close = {x:x+2,z,eligible:true};
+  bucky.update(.1,close,close);
+  assert.ok(bucky.nearInteract);
+  assert.equal(bucky.interact(close).state,BUCKY_REACTIONS[0].state);
+  const states = new Set();
+  for (let i=0;i<700;i++) {
+    bucky.update(.1,viewer);
+    states.add(bucky.state);
+    assert.deepEqual([bucky.x,bucky.y,bucky.z],[x,y,z]);
+  }
+  assert.ok(states.has('silly') && states.has('jumpAround'));
+  const hill = {...BASCOM_WAYPOINTS[0],eligible:true};
+  bucky.update(.1,hill,hill);
+  assert.equal(bucky.x,hill.x);
+  assert.ok(bucky.nearInteract);
+  bucky.update(.1,viewer,viewer);
+  assert.equal(bucky.x,x);
+  assert.equal(bucky.nearInteract,false);
+  assert.equal(scene.children.length,1);
+  bucky.update(.1,{x:500,z:500});
+  assert.ok(bucky.sleeping && !bucky.group.visible && !bucky.speech);
+  bucky.update(.1,close,close);
+  assert.ok(!bucky.sleeping && bucky.nearInteract);
+  bucky.dispose();
+  assert.equal(scene.children.length,0);
 });

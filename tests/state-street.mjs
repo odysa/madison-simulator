@@ -160,4 +160,83 @@ assert(treeGrates>=100,'Expected cast-iron tree grates around State Mall trees, 
 assert(aFrames>=8,'Expected storefront A-frame chalkboards, got '+aFrames);
 assert(styledLamps>=15,'Expected State Mall street lamps styled with block banners, got '+styledLamps);
 
-console.log({trees,lights,pots,trips,meters:Math.round(meters),checkedAwnings,checkedSignedAwnings,fourLakesCount,kiosks,pairedBins,bollards,newsboxes,utilities,treeGrates,aFrames,styledLamps})
+// Regression test (Issue #618): verify zero coplanar Z-fighting between
+// storefront fascia sign bands and framing piers/capitals across State Street
+// bespoke buildings (including The Towers on State / State St Commons, 7-Eleven,
+// Target, The Hub / Colectivo, The Red Shed, 500 State St, State Street Brats,
+// 620 State St, and 200-100 block shopfronts) at LOD 0 and LOD 1.
+function checkNoCoplanarStorefrontFaces(b,lod,minGap,yLo=2.5,yHi=5.65,southOnly=false){
+  const batch=new Batch();
+  building(batch,b,world,lod);
+  const {pos,col,tile,idx}=batch;
+  const faces=[];
+  for(let t=0;t<idx.length;){
+    const i0=idx[t],i1=idx[t+1],i2=idx[t+2];
+    let verts;
+    if(t+5<idx.length&&idx[t+3]===i0&&idx[t+4]===i2&&idx[t+5]===i2+1&&i1===i0+1&&i2===i0+2){
+      verts=[i0,i1,i2,idx[t+5]];t+=6
+    }else{verts=[i0,i1,i2];t+=3}
+    const pts=verts.map(i=>[pos[3*i],pos[3*i+1],pos[3*i+2]]);
+    const ax=pts[1][0]-pts[0][0],ay=pts[1][1]-pts[0][1],az=pts[1][2]-pts[0][2];
+    const bx=pts[2][0]-pts[0][0],by=pts[2][1]-pts[0][1],bz=pts[2][2]-pts[0][2];
+    let nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx;
+    const len=Math.hypot(nx,ny,nz);
+    if(len<1e-6||Math.abs(ny/len)>.35)continue;
+    nx/=len;ny/=len;nz/=len;
+    if(southOnly&&nz<.9)continue;
+    const d=nx*pts[0][0]+ny*pts[0][1]+nz*pts[0][2];
+    const hl=Math.hypot(nx,nz)||1,ux=-nz/hl,uz=nx/hl;
+    let umin=Infinity,umax=-Infinity,vmin=Infinity,vmax=-Infinity;
+    for(const p of pts){
+      const u=p[0]*ux+p[2]*uz,v=p[1];
+      if(u<umin)umin=u;if(u>umax)umax=u;
+      if(v<vmin)vmin=v;if(v>vmax)vmax=v
+    }
+    const yRelTop=vmax-b[3],yRelBot=vmin-b[3];
+    if(yRelTop<yLo||yRelBot>yHi)continue;
+    if((umax-umin)*(vmax-vmin)<.01)continue;
+    const hex=((Math.round(col[3*i0]*255)<<16)|(Math.round(col[3*i0+1]*255)<<8)|Math.round(col[3*i0+2]*255));
+    faces.push({nx,ny,nz,d,umin,umax,vmin,vmax,tile:tile[i0],hex})
+  }
+  for(let i=0;i<faces.length;i++){
+    const a=faces[i];
+    for(let j=i+1;j<faces.length;j++){
+      const c=faces[j];
+      if(a.nx*c.nx+a.ny*c.ny+a.nz*c.nz<.998)continue;
+      const gap=Math.abs(a.d-c.d);
+      if(gap>=minGap)continue;
+      if(a.hex===c.hex&&a.tile===c.tile)continue;
+      if(southOnly&&(a.tile===0||c.tile===0))continue;
+      const ou=Math.min(a.umax,c.umax)-Math.max(a.umin,c.umin);
+      const ov=Math.min(a.vmax,c.vmax)-Math.max(a.vmin,c.vmin);
+      const yMin=Math.max(a.vmin,c.vmin)-b[3],yMax=Math.min(a.vmax,c.vmax)-b[3];
+      if(yMax<=yLo+.01||yMin>=yHi-.01)continue;
+      if(ou>.02&&ov>.02&&ou*ov>=.01){
+        assert.fail(`Coplanar storefront overlap on OSM ${b[0]} (LOD ${lod}): gap=${gap.toFixed(4)}m, overlap=${ou.toFixed(2)}x${ov.toFixed(2)}m at y=${yMin.toFixed(2)}..${yMax.toFixed(2)}m`)
+      }
+    }
+  }
+}
+const auditedSignBuildings=[
+  102316970, // The Towers on State (State St Commons & Urban Outfitters) — Issue #618
+  102377604, // 7-Eleven (673 State St)
+  245018516, // Target (610 State St)
+  886357869, // State Street Brats (603 State St)
+  415152480, // 620-626 State St (State St Outfitters)
+  245018515, // The Hub Madison (Colectivo / Raising Cane's)
+  425410612, // The Red Shed (508 State St)
+  868538168, // 500 State St (Teamoji / Gilman)
+  245018511, // Wisconsin Cheese Mart / Block 100
+  314912396, // Ian's Pizza / 100state
+  655265219, // Red Square Flowers
+];
+for(const id of auditedSignBuildings){
+  const b=world.buildings.find(x=>x[0]===id);
+  assert(b,`Missing audited sign building ${id}`);
+  for(const lod of [0,1])checkNoCoplanarStorefrontFaces(b,lod,.002);
+}
+// Extra strict >= 25 mm clearance check on The Towers on State south-facing State Street fascia sign band (Issue #618).
+const towersBuilding=world.buildings.find(x=>x[0]===102316970);
+for(const lod of [0,1])checkNoCoplanarStorefrontFaces(towersBuilding,lod,.025,3.92,5.65,true);
+
+console.log({trees,lights,pots,trips,meters:Math.round(meters),checkedAwnings,checkedSignedAwnings,fourLakesCount,kiosks,pairedBins,bollards,newsboxes,utilities,treeGrates,aFrames,styledLamps,auditedSignBuildings:auditedSignBuildings.length})

@@ -316,7 +316,7 @@ function stateStreetBratsUpgraded(m,b,plan){
     }
   }
   box(c,1.05,.21,r-l,3.3,.42,brick,B);
-  box(c,2.3,.25,r-l,.72,.44,timber);
+  box(c,2.3,.25,r-l+.04,.72,.44,timber);
   if(near)for(let i=0;i<7;i++){
     const x=l+.36+i*(r-l-.72)/6;
     for(const s of [-1,1])patch(m,[[x-s*.2-.04,2.06,.475],[x-s*.2+.04,2.06,.475],[x+s*.2+.04,2.54,.475],[x+s*.2-.04,2.54,.475]],creamW)
@@ -331,10 +331,10 @@ function stateStreetBratsUpgraded(m,b,plan){
     m.panel(door,2.45,.12,.88,.08,warmGlow,MILK_GLASS);
     shelf(m,door-.55,door+.55,2.72,.08,.62,warmGlow,false,MILK_GLASS);
     // Signature red EST 1953 crest plaque on the east Frances side corner.
-    m.box(.26,2.12,.09,.48,.66,.08,0x9a1f1d,ENAMEL);
-    m.panel(.26,2.12,.135,.4,.58,0xb82420,ENAMEL);
-    lettering(m,'EST',.26,2.24,.145,.32,.11,cream);
-    address(m,'1953',.26,2.0,.145,.11,cream)
+    m.box(.26,2.12,.125,.48,.66,.08,0x9a1f1d,ENAMEL);
+    m.panel(.26,2.12,.17,.4,.58,0xb82420,ENAMEL);
+    lettering(m,'EST',.26,2.24,.18,.32,.11,cream);
+    address(m,'1953',.26,2.0,.18,.11,cream)
   }
   // Shingled pent roof skirt with twin half-timbered gablets.
   box(L/2,2.88,.45,L,.22,.9,timber);box(L/2,2.72,.8,L,.12,.06,creamW,ENAMEL);
@@ -405,7 +405,7 @@ function state613Block(m,b,w,lod){
 
   const drawEastBay=(m,e,top,level,foot)=>{ // e5: len 5.70 m — 613 Mediterranean Cafe
     const L=e.len,doorX=1.22,dl=doorX-1.0,dr=doorX+1.0,g=level(L/2);
-    for(const px of [.18,L-.18])blade(m,px,.36,foot,top,.14,0x493d35,B);
+    for(const px of [.18,L-.18])blade(m,px,.36,foot,signBot,.14,0x493d35,B);
     shopDoor(m,level,foot,doorX,signBot,0x25282c,'MEDITERRANEAN CAFE','613','MED CAFE',0x18434b,cream);
     shopDisplay(m,level,foot,dr,L-.36,signBot,0x332d29,G,0x25282c,{
       pendants:true,pendantColor:brass,neon:['FALAFEL',neonGold,'OPEN',neonGreen]
@@ -420,7 +420,7 @@ function state613Block(m,b,w,lod){
 
   const drawWestBay=(m,e,top,level,foot)=>{ // e1: len 6.00 m — 617 State St Deli
     const L=e.len,doorX=L-1.22,dl=doorX-1.0,dr=doorX+1.0,g=level(L/2);
-    for(const px of [.18,L-.18])blade(m,px,.36,foot,top,.14,0x4a342c,B);
+    for(const px of [.18,L-.18])blade(m,px,.36,foot,signBot,.14,0x4a342c,B);
     shopDoor(m,level,foot,doorX,signBot,0x24332a,'STATE ST DELI','617','DELI',0x1e4a35,cream);
     shopDisplay(m,level,foot,.36,dl,signBot,0x352b26,G,0x24332a,{
       pendants:true,pendantColor:0xc74234,neon:['DELI',neonRed,'GYROS',neonGold]
@@ -464,7 +464,7 @@ function state623Block(m,b,w,lod){
 
   const drawFront=(m,e,top,level,foot)=>{ // e1: len 12.40 m (2 twin 6.2m storefronts)
     const L=e.len,mid=L/2;
-    for(const px of [.22,mid,L-.22])blade(m,px,.44,foot,top,.14,0x49372e,B);
+    for(const px of [.22,mid,L-.22])blade(m,px,.44,foot,signBot,.14,0x49372e,B);
     // East half (0..mid): Espresso Royale (625)
     const g1=level(mid/2),d1=1.45;
     shopDoor(m,level,foot,d1,signBot,0x1f362d,'ESPRESSO ROYALE','625','COFFEE',0x193026,0xf4d68c);
@@ -513,7 +513,7 @@ function state627Block(m,b,w,lod){
 
   const drawState=(m,e,top,level,foot)=>{ // e2: len 12.90 m (State Street front!)
     const L=e.len,mid=L/2;
-    for(const px of [.22,mid,L-.22])blade(m,px,.44,foot,top,.14,0x3a322e,G);
+    for(const px of [.22,mid,L-.22])blade(m,px,.44,foot,signBot,.14,0x3a322e,G);
     // East bay (627 Studs / Boutique)
     const g1=level(mid/2),d1=1.45;
     shopDoor(m,level,foot,d1,signBot,0x1d1e22,'STUDS','627','BOUTIQUE',0x18191d,0xf2cf7a);
@@ -598,7 +598,7 @@ function starbucks661(m,b,w,lod){
 
   const drawState=(m,e,top,level,foot)=>{ // e1: len 10.30 m
     const L=e.len,doorX=2.45,dl=doorX-1.0,dr=doorX+1.0,g=level(L/2);
-    for(const px of [.24,5.4,L-.24])blade(m,px,.44,foot,top,.14,0x3c2c26,B);
+    for(const px of [.24,5.4,L-.24])blade(m,px,.44,foot,signBot,.14,0x3c2c26,B);
     shopDoor(m,level,foot,doorX,signBot,sbDark,'Starbucks','661','COFFEE',sbGreen,cream);
     for(const [l,r,hasNeon] of [[.46,dl,false],[dr,5.18,true],[5.62,L-.46,true]]){
       shopDisplay(m,level,foot,l,r,signBot,0x2a2d2c,G,sbDark,{
@@ -653,14 +653,14 @@ function state620Block(m,b,w,lod){
 
   const drawState=(m,e,top,level,foot)=>{ // e6: len 8.70 m (facing State St beside Target!)
     const L=e.len,doorX=L*.5,dl=doorX-1.0,dr=doorX+1.0,g=level(L/2);
-    for(const px of [.28,L-.28])blade(m,px,.54,foot,top,.18,obsWall[1],S);
+    for(const px of [.28,L-.28])blade(m,px,.54,foot,signTop,.18,obsWall[1],S);
     shopDoor(m,level,foot,doorX,signBot,ink,'STATE ST OUTFITTERS','622','622 STATE',0x1a382d,cream);
     for(const [l,r,neon] of [[.55,dl,['OPEN',neonGold]],[dr,L-.55,['APPAREL',neonGreen]]]){
       shopDisplay(m,level,foot,l,r,signBot,0x272a2c,G,ink,{
         cap:limestone,pendants:true,pendantColor:brass,neon
       })
     }
-    const f=litFascia(m,.04,L-.04,signBot,signTop,0x1a3c2f,cream,'STATE ST OUTFITTERS',{
+    const f=litFascia(m,.55,L-.55,signBot,signTop,0x1a3c2f,cream,'STATE ST OUTFITTERS',{
       frame:ink,accent:0xdca84a,glowAccent:true,lh:.29
     });
     scallopedAwning(m,.42,L-.42,signBot-.05,0x1d4d3a,cream,.92,.36,.2,'',cream,
@@ -698,7 +698,7 @@ function paulsBookStore668(m,b,w,lod){
 
   const drawState=(m,e,top,level,foot)=>{ // e0: len 14.20 m, grade ≈ -0.60 m
     const L=e.len,mid=7.4;
-    for(const px of [.22,mid,L-.22])blade(m,px,.44,foot,top,.14,0x214539,ENAMEL);
+    for(const px of [.22,mid,L-.22])blade(m,px,.44,foot,signBot,.14,0x214539,ENAMEL);
     // West bay (0..mid): Paul's Book Store (668 State St) — vintage forest green & mahogany!
     const g1=level(mid/2),d1=1.48;
     shopDoor(m,level,foot,d1,signBot,0x1a382e,"PAUL'S BOOK STORE",'668','USED BOOKS',0x163027,0xf5d688);
@@ -751,7 +751,7 @@ function state654Block(m,b,w,lod){
       {name:'DUMPLING HAUS',num:'656',bg:0x23272c,aw:[0x2a2d32,0xd89b3c],ink:0xf5d68a,neon:['DUMPLINGS',neonGold],blade:null},
       {name:'CAMPUS SCOOPS',num:'654',bg:0x1b4e5c,aw:[0x1f6b7a,cream],ink:cream,neon:['GELATO',neonBlue,'OPEN',neonGold],blade:['GELATO',0x153b45,0x206d7d,cream]}
     ];
-    for(let i=0;i<=3;i++)blade(m,i===0?.18:i===3?L-.18:i*U,.36,foot,top,.14,0x5a4338,B);
+    for(let i=0;i<=3;i++)blade(m,i===0?.18:i===3?L-.18:i*U,.36,foot,signBot,.14,0x5a4338,B);
     shops.forEach((s,i)=>{
       const l=i*U+.18,r=(i+1)*U-.18,g=level((l+r)/2),doorX=i%2?r-1.15:l+1.15;
       shopDoor(m,level,foot,doorX,signBot,0x232528,s.name,s.num,'OPEN',s.bg,s.ink);
@@ -790,7 +790,7 @@ function hawthornePopeyes642(m,b,w,lod){
 
   const drawState=(m,e,top,level,foot)=>{ // e0: len 20.50 m, grade ≈ -1.87 m
     const L=e.len,b1=7.8,b2=12.6;
-    for(const px of [.22,b1,b2,L-.22])blade(m,px,.44,foot,top,.14,0x9e8c72,S);
+    for(const px of [.22,b1,b2,L-.22])blade(m,px,.44,foot,signBot,.14,0x9e8c72,S);
     // West bay (0..7.8): POPEYES — iconic backlit orange & turquoise teal!
     const g1=level(b1/2),d1=2.1;
     shopDoor(m,level,foot,d1,signBot,0x25272a,'POPEYES','644','POPEYES',0x188c9a,0xfff3de);

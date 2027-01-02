@@ -336,7 +336,7 @@ function drawRetailRow(m,e,top,level,foot,bId,cfg){
     }
 
     // Fascia sign cabinet (dark ENAMEL + glowing neon rails by default; bright MILK_GLASS when s.glow===true).
-    const cab=fasciaCabinet(m,l-.02,r+.02,signBot,fasciaTop,s.signBg??ink,s.ink??cream,s.name,{
+    const cab=fasciaCabinet(m,l,r,signBot,fasciaTop,s.signBg??ink,s.ink??cream,s.name,{
       frame:s.signFrame??frame,glow:!!s.glow,strip:s.strip??null,sub:s.sub??'',subInk:s.subInk
     });
 
@@ -453,7 +453,7 @@ function gilmanCorner500(m,b,w,lod){
   const drawCornerGround=(m,e,top,level,foot)=>{
     const L=e.len,wall={len:L,level,foot},gMax=spanGrade(level,0,L);
     const signBot=3.48,fasciaTop=top-.20;
-    for(const px of [.24,L-.24])blade(m,px,.48,foot,top,.15,creamStone,S);
+    for(const px of [.24,L-.24])blade(m,px,.48,foot,signBot,.15,creamStone,S);
     litEntrance(m,wall,L/2,signBot,darkFrame,'Teamoji','500',{
       transomText:'500 STATE ST',transomBg:deepBlue,transomInk:ivory,soffitGlow:warmGlow
     });
@@ -480,7 +480,7 @@ function gilmanCorner500(m,b,w,lod){
   // Edge 2 (len = 4.00 m): State Street west return beside Tjikko Market (506).
   const drawStateReturn=(m,e,top,level,foot)=>{
     const L=e.len,gMax=spanGrade(level,0,L),signBot=3.48,fasciaTop=top-.20;
-    for(const px of [.22,L-.22])blade(m,px,.44,foot,top,.14,creamStone,S);
+    for(const px of [.22,L-.22])blade(m,px,.44,foot,signBot,.14,creamStone,S);
     const l=.44,r=L-.44,g=level(L/2),sill=g+.42;
     face(m,l,r,foot,sill,trimStone,S,.04);
     recess(m,l,r,sill,signBot,-back,darkFrame,ENAMEL);
@@ -544,7 +544,7 @@ function theRedShed(m,b,w,lod){
     const L=e.len,wall={len:L,level,foot},gMax=spanGrade(level,0,L);
     const signBot=3.36,fasciaTop=top-.18;
     // Framing brick piers + crimson tavern wood portal.
-    for(const px of [.22,L-.22])blade(m,px,.44,foot,top,.14,uTint,uTile);
+    for(const px of [.22,L-.22])blade(m,px,.44,foot,signBot,.14,uTint,uTile);
     // Signature Red Shed recessed central tavern door with red clapboard surround.
     const doorX=3.15,dl=doorX-1.02,dr=doorX+1.02;
     litEntrance(m,wall,doorX,signBot,darkRed,'The Red Shed','508',{
@@ -683,7 +683,7 @@ function bSideAndArtGecko(m,b,w,lod){
       }
 
       // Backlit fascia sign cabinet (spans full unit width; dark enamel + neon rail for crisp contrast).
-      const cab=fasciaCabinet(m,l-.02,r+.02,signBot,fasciaTop,s.bg,s.ink,s.name,{
+      const cab=fasciaCabinet(m,l,r,signBot,fasciaTop,s.bg,s.ink,s.name,{
         frame:ink,glow:false,strip:s.strip,sub:s.sub,maxH:.32
       });
       // Striped awning with strict pedestrian clearance (>= gMax + 2.65 m).
@@ -725,7 +725,7 @@ function tacoBellCantina(m,b,w,lod){
   const drawFront=(m,e,top,level,foot)=>{
     const L=e.len,wall={len:L,level,foot},gMax=spanGrade(level,0,L);
     const signBot=3.34,fasciaTop=top-.18;
-    for(const px of [.22,L-.22])blade(m,px,.44,foot,top,.14,cantinaBlack,ENAMEL);
+    for(const px of [.22,L-.22])blade(m,px,.44,foot,signBot,.14,cantinaBlack,ENAMEL);
     const doorX=L*.5,dl=doorX-1.02,dr=doorX+1.02;
     litEntrance(m,wall,doorX,signBot,cantinaBlack,'Taco Bell Cantina','534',{
       transomText:'CANTINA',transomBg:cantinaPurple,transomInk:ivory,
@@ -851,7 +851,7 @@ function hubMadison(m,b,w,lod){
     const L=e.len,wall={len:L,level,foot},gMax=spanGrade(level,0,L);
     const doorX=L/2,dl=doorX-.962,dr=doorX+.962; // EXACT mid-entry -> (355.29, 244.07)!
     const signBot=3.62,fasciaTop=top-.20,teal=0x1c5c5c,brightTeal=0x56cfc0,cedar=0x8c5634;
-    for(const px of [.22,L-.22])blade(m,px,.44,foot,top,.14,0x3d3937,B);
+    for(const px of [.22,L-.22])blade(m,px,.44,foot,signBot,.14,0x3d3937,B);
     // Warm cedar wood portal framing the exact Colectivo entry door.
     entrance(m,'COLECTIVO',doorX,level(doorX),back);
     face(m,dl,dr,foot,level(doorX)-.02,stone,S,back+.03);
@@ -1393,7 +1393,7 @@ function stopAndShop(m,b,w,lod){
         streetWindow(m,265142749,j,wl,wr,sill,signBot);
         m.panel((wl+wr)/2,signBot-.07,-.30,(wr-wl)*.86,.04,coolGlow,MILK_GLASS)
       }
-      const cab=fasciaCabinet(m,l-.02,r+.02,signBot,fasciaTop,s.bg,s.ink,s.name,{
+      const cab=fasciaCabinet(m,l,r,signBot,fasciaTop,s.bg,s.ink,s.name,{
         frame:0x222624,glow:!!s.glow,strip:s.strip,maxH:.34
       });
       streetAwning(m,l+.04,r-.04,signBot-.05,s.aw[0],s.aw[1],{

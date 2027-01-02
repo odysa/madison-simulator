@@ -155,7 +155,7 @@ function sevenEleven(m,b,w,lod){
     const L=e.len,wall={len:L,level,foot};
     const doorX=4.65,dl=doorX-1.02,dr=doorX+1.02;
     const bays=[[.38,dl],[dr,10.05],[10.42,L-.38]];
-    for(const px of [.19,10.23,L-.19])blade(m,px,.38,foot,top,.13,0x343a38,G);
+    for(const px of [.19,10.23,L-.19])blade(m,px,.38,foot,signBot,.13,0x343a38,G);
     heroDoors(m,wall,doorX,signBot,0x242c2a,'7-Eleven','673','OPEN 24 HRS',0x183c31,sevenWhite);
     for(const [l,r] of bays){
       const g=level((l+r)/2),sill=g+.42;
@@ -172,7 +172,7 @@ function sevenEleven(m,b,w,lod){
   const drawLake=(m,e,top,level,foot)=>{
     const L=e.len;
     const piers=[.19,6.2,12.2,18.0,L-.19];
-    for(const px of piers)blade(m,px,.38,foot,top,.13,0x343a38,G);
+    for(const px of piers)blade(m,px,.38,foot,signBot,.13,0x343a38,G);
     for(let i=0;i<piers.length-1;i++){
       const l=piers[i]+.19,r=piers[i+1]-.19,g=level((l+r)/2),sill=g+.46;
       face(m,l,r,foot,sill,0x2d3231,G,.04);
@@ -256,7 +256,7 @@ function targetStateStreet(m,b,w,lod){
     if(i===2){
       // Main State Street front (len = 8.00 m, facing State Street Brats).
       const doorX=2.45,dl=doorX-1.02,dr=doorX+1.02;
-      for(const px of [.22,L-.22])blade(m,px,.44,wall.foot,h,.14,brick,B);
+      for(const px of [.22,L-.22])blade(m,px,.44,wall.foot,signBot,.14,brick,B);
       heroDoors(m,wall,doorX,signBot,ink,'Target','610','',targetRed,targetWhite);
       // Wide floor-to-ceiling display glazing right of entrance + narrow left return.
       for(const [l,r] of [[.44,dl],[dr,L-.44]]){
@@ -359,8 +359,8 @@ function theTowersOnState(m,b,w,lod){
   const drawUrban=(m,e,top,level,foot)=>{
     const L=e.len,wall={len:L,level,foot};
     const doorX=L*.5,dl=doorX-1.08,dr=doorX+1.08;
-    const piers=[.28,5.9,L-5.9,L-.28];
-    for(const px of piers)blade(m,px,.52,foot,top,.16,limestonePier,S);
+    for(const px of [.28,L-.28])blade(m,px,.52,foot,signTop,.16,limestonePier,S);
+    for(const px of [5.9,L-5.9])blade(m,px,.52,foot,signBot,.16,limestonePier,S);
     heroDoors(m,wall,doorX,signBot,ink,'Urban Outfitters','604','',0x1b1d20,cream);
     for(const [l,r] of [[.54,5.64],[6.16,dl],[dr,L-6.16],[L-5.64,L-.54]]){
       if(r-l<.5)continue;
@@ -378,12 +378,12 @@ function theTowersOnState(m,b,w,lod){
       }
     }
     // Minimalist matte-black architectural fascia band with backlit halo & crisp lettering.
-    belt(m,.04,L-.04,signBot,signTop,.15,0x1d1f22,ENAMEL);
+    belt(m,.54,L-.54,signBot,signTop,.14,0x1d1f22,ENAMEL);
     face(m,.04,L-.04,signTop,top,limestonePier,S,.18);
     if(lod<2){
       const mid=(signBot+signTop)/2;
-      if(near)for(const y of [signBot+.08,signTop-.08])m.panel(L/2,y,.166,L-1.6,.038,warmLight,MILK_GLASS);
-      lettering(m,'URBAN OUTFITTERS',L/2,mid,.184,L-3.2,.44,cream);
+      if(near)for(const y of [signBot+.08,signTop-.08])m.panel(L/2,y,.17,L-1.6,.038,warmLight,MILK_GLASS);
+      lettering(m,'URBAN OUTFITTERS',L/2,mid,.186,L-3.2,.44,cream);
       verticalBlade(m,L-.28,3.6,6.8,0x1d1f22,0x1f2226,cream,'URBAN',{border:warmLight,glow:false,depth:.74,thick:.16})
     }
     towersCanopy(m,dl-.9,dr+.9,3.52,1.12,0x202326,limestonePier);
@@ -394,7 +394,8 @@ function theTowersOnState(m,b,w,lod){
   const drawStateCorner=(m,e,top,level,foot)=>{
     const L=e.len;
     const piers=[.28,L*.5,L-.28];
-    for(const px of piers)blade(m,px,.52,foot,top,.16,limestonePier,S);
+    for(const px of [.28,L-.28])blade(m,px,.52,foot,signTop,.16,limestonePier,S);
+    blade(m,L*.5,.52,foot,signBot,.16,limestonePier,S);
     for(let k=0;k<piers.length-1;k++){
       const l=piers[k]+.26,r=piers[k+1]-.26,g=level((l+r)/2),sill=g+.32;
       face(m,l,r,foot,sill,0x2b2e31,G,.04);
@@ -402,7 +403,7 @@ function theTowersOnState(m,b,w,lod){
       glazing(m,l,r,sill,signBot,back,3,1,0xbbc8ce,IRON_SASH);
       bayTrim(m,l,r,sill,signBot,warmLight,ink,0x34383d)
     }
-    belt(m,.04,L-.04,signBot,signTop,.15,0x242629,ENAMEL);
+    belt(m,.54,L-.54,signBot,signTop,.14,0x242629,ENAMEL);
     face(m,.04,L-.04,signTop,top,limestonePier,S,.18);
     if(lod<2){
       lettering(m,'THE TOWERS ON STATE',L/2,(signBot+signTop)/2,.18,L-1.6,.34,cream)
@@ -413,12 +414,12 @@ function theTowersOnState(m,b,w,lod){
   // Edge 5 (len = 8.50 m): West State St retail bay immediately beside Target (610).
   const drawStateWest=(m,e,top,level,foot)=>{
     const L=e.len,g=level(L/2),sill=g+.34;
-    for(const px of [.26,L-.26])blade(m,px,.5,foot,top,.15,limestonePier,S);
+    for(const px of [.26,L-.26])blade(m,px,.5,foot,signTop,.16,limestonePier,S);
     face(m,.5,L-.5,foot,sill,0x2b2e31,G,.04);
     recess(m,.5,L-.5,sill,signBot,-back,ink,ENAMEL);
     glazing(m,.5,L-.5,sill,signBot,back,4,1,0xbbc8ce,IRON_SASH);
     bayTrim(m,.5,L-.5,sill,signBot,warmLight,ink,0x34383d);
-    belt(m,.04,L-.04,signBot,signTop,.15,0x222428,ENAMEL);
+    belt(m,.51,L-.51,signBot,signTop,.14,0x222428,ENAMEL);
     face(m,.04,L-.04,signTop,top,limestonePier,S,.18);
     if(lod<2)lettering(m,'STATE ST COMMONS',L/2,(signBot+signTop)/2,.18,L-1.5,.3,cream)
   };
@@ -428,8 +429,8 @@ function theTowersOnState(m,b,w,lod){
     const L=e.len,wall={len:L,level,foot};
     // Note edge 0 runs south->north or north->south; place lobby prominently near middle-south.
     const doorX=18.2,dl=doorX-1.08,dr=doorX+1.08;
-    const piers=[.3,7.2,13.6,22.8,29.6,35.2,L-.3];
-    for(const px of piers)blade(m,px,.55,foot,top,.16,limestonePier,S);
+    for(const px of [.3,L-.3])blade(m,px,.55,foot,signTop,.16,limestonePier,S);
+    for(const px of [7.2,13.6,22.8,29.6,35.2])blade(m,px,.55,foot,signBot,.16,limestonePier,S);
     // Lobby doors & warm architectural canopy at 502 N Frances St.
     heroDoors(m,wall,doorX,signBot,0x2c2825,'The Towers on State','502','THE TOWERS',0x25211f,cream);
     towersCanopy(m,dl-1.35,dr+1.35,3.55,1.3,0x242628,limestonePier);
@@ -443,7 +444,7 @@ function theTowersOnState(m,b,w,lod){
       glazing(m,l,r,sill,signBot,back,Math.max(2,Math.round((r-l)/1.55)),1,0xb7c4ca,IRON_SASH);
       if(tall)bayTrim(m,l,r,sill,signBot,warmLight,ink,0x34383d)
     }
-    belt(m,.04,L-.04,signBot,signTop,.15,0x242629,ENAMEL);
+    belt(m,.575,L-.575,signBot,signTop,.14,0x242629,ENAMEL);
     face(m,.04,L-.04,signTop,top,limestonePier,S,.18);
     if(lod<2){
       lettering(m,'THE TOWERS ON STATE',doorX,(signBot+signTop)/2,.18,7.4,.36,cream)
@@ -453,13 +454,13 @@ function theTowersOnState(m,b,w,lod){
   streetBuilding(m,b,w,lod,{
     pick:e=>e.ring?0:e.index===3?1:e.index===1?2:e.index===5?3:e.index===0?4:0,
     zones:[
-      [{h:podH,wall:[B,darkBrick],bays:[bay(4.2,2.2,1.9,.9,{c:2})],belt:limestonePier,beltDepth:.22},upperSide],
+      [{h:podH,wall:[B,darkBrick],bays:[bay(4.2,2.2,1.9,.9,{c:2})],belt:limestonePier,beltDepth:.3},upperSide],
       [{h:podH,wall:[B,darkBrick],draw:drawUrban},upperMain],
       [{h:podH,wall:[B,darkBrick],draw:drawStateCorner},upperCorner],
       [{h:podH,wall:[B,darkBrick],draw:drawStateWest},upperMain],
       [{h:podH,wall:[B,darkBrick],draw:drawFrances},upperCorner],
     ],
-    crown:{type:'coping',tint:limestonePier,h:.48,d:.22,tile:S},
+    crown:{type:'coping',tint:limestonePier,h:.48,d:.3,tile:S},
     plant:0x666059
   })
 }

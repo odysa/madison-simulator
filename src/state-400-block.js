@@ -378,7 +378,7 @@ function azaraDpDough(m,b,w,lod){
 
   const drawState=(m,e,top,level,foot)=>{
     const L=e.len,wall={len:L,level,foot},mid=L*.5;
-    for(const px of [.22,mid,L-.22])blade(m,px,.44,foot,top,.13,darkBrick,B);
+    for(const px of [.22,mid,L-.22])blade(m,px,.44,foot,signBot,.13,darkBrick,B);
     // Notice on south side (normal = (0,-1)): local +X runs EAST -> WEST!
     // So east bay (429 D.P. Dough) is [0.44..mid-0.22] and west bay (433 Azara) is [mid+0.22..L-0.44]!
     // Wait: let's check both clearly so Azara is right next to SEE Eyewear (west, x=571..578)
@@ -468,7 +468,7 @@ function visitorCenter452(m,b,w,lod){
     const doorX=L*.5,dl=doorX-1.0,dr=doorX+1.0;
     // Upper cream stucco parapet band (satisfies visual stucco + finishes test)
     face(m,0,L,signTop,top,stuccoTint,SIDING);
-    for(const px of [.24,L-.24])blade(m,px,.48,foot,top,.1,stuccoTint,SIDING);
+    for(const px of [.24,L-.24])blade(m,px,.48,foot,signBot,.1,stuccoTint,SIDING);
     litShopDoors(m,wall,doorX,signBot,visitorTeal,'Downtown Madison Visitor Center','452','VISITOR CENTER',0x153d47,visitorGold);
     for(const [l,r] of [[.48,dl],[dr,L-.48]]){
       const sill=g+.42;
@@ -523,7 +523,7 @@ function hawksBarGrill(m,b,w,lod){
   const drawState=(m,e,top,level,foot)=>{
     const L=e.len,wall={len:L,level,foot},g=level(L/2);
     const doorX=L*.5,dl=doorX-1.02,dr=doorX+1.02;
-    for(const px of [.22,L-.22])blade(m,px,.44,foot,top,.13,tavernWood,OAK);
+    for(const px of [.22,L-.22])blade(m,px,.44,foot,signBot,.13,tavernWood,OAK);
     litShopDoors(m,wall,doorX,signBot,tavernWood,"Hawk's Bar & Grill",'425','BAR & GRILL',0x1d1411,hawksGold);
     for(const [l,r,tag] of [[.44,dl,'COLD BEER'],[dr,L-.44,'OPEN LATE']]){
       const sill=g+.64;
@@ -691,7 +691,7 @@ function turtleIsland440(m,b,w,lod){
 
   const drawState=(m,e,top,level,foot)=>{
     const L=e.len,wall={len:L,level,foot},mid=L*.5;
-    for(const px of [.2,mid,L-.2])blade(m,px,.4,foot,top,.12,deepTeal,ENAMEL);
+    for(const px of [.2,mid,L-.2])blade(m,px,.4,foot,signBot,.12,deepTeal,ENAMEL);
     for(const [l,r,name,num,awC1,awC2,doorSide] of [
       [.4,mid-.2,'Turtle Island','444',teal,cream,-1],
       [mid+.2,L-.4,'Fair Trade Gifts','440',0x7a3428,cream,1]
@@ -731,9 +731,9 @@ function turtleIsland440(m,b,w,lod){
         glazing(m,l,r,sill,2.58,near?-.24:0,2,1,0xcad4d0,IRON_SASH);
         if(near)m.panel((l+r)/2,2.5,-.16,r-l-.16,.05,warmGlow,MILK_GLASS)
       }
-      belt(m,.5,L*.65,2.74,3.34,.1,teal,ENAMEL);
-      m.panel(L*.35,3.3,.11,L*.58,.03,0xf4d482,MILK_GLASS);
-      lettering(m,'TURTLE ISLAND',L*.35,3.04,.12,L*.5,.24,cream)
+      belt(m,.5,L*.65,2.74,3.34,.13,teal,ENAMEL);
+      m.panel(L*.35,3.3,.142,L*.58,.03,0xf4d482,MILK_GLASS);
+      lettering(m,'TURTLE ISLAND',L*.35,3.04,.155,L*.5,.24,cream)
     }
   };
 
@@ -766,7 +766,7 @@ function leCsWest415(m,b,w,lod){
   const drawState=(m,e,top,level,foot)=>{
     const L=e.len,wall={len:L,level,foot},g=level(L/2);
     const doorX=1.22,winL=doorX+1.02,winR=L-.38;
-    for(const px of [.19,L-.19])blade(m,px,.38,foot,top,.12,0x3a2622,B);
+    for(const px of [.19,L-.19])blade(m,px,.38,foot,signBot,.12,0x3a2622,B);
     litShopDoors(m,wall,doorX,signBot,0x2a1d1c,"Le C's Tea House",'415','TEA & PASTRY',patisserieBurgundy,cream);
     const sill=g+.48;
     face(m,winL,winR,foot,sill,0x3b2623,B,.04);
@@ -828,7 +828,7 @@ function stateStVinyl434(m,b,w,lod){
   const drawBay=(title,doorName,num,bg,awC1,neonCol,hasBlade)=>(m,e,top,level,foot)=>{
     const L=e.len,wall={len:L,level,foot},g=level(L/2);
     const doorX=1.18,winL=doorX+1.0,winR=L-.32;
-    for(const px of [.16,L-.16])blade(m,px,.32,foot,top,.11,0x4a2f2a,B);
+    for(const px of [.16,L-.16])blade(m,px,.32,foot,signBot,.11,0x4a2f2a,B);
     litShopDoors(m,wall,doorX,signBot,0x252020,doorName,num,'OPEN',bg,cream);
     if(winR-winL>.5){
       const sill=g+.46;
@@ -1072,7 +1072,7 @@ function historicCreamBlock(id,cfg){
         }
         // Fill any brick spandrel between signTop and zone top with creamTint
         if(signTop<top-.04)face(m,l-.06,r+.06,signTop,top,creamTint,B);
-        belt(m,l-.06,r+.06,signBot,signTop,.15,sh.bg,ENAMEL);
+        belt(m,l,r,signBot,signTop,.15,sh.bg,ENAMEL);
         const sy=(signBot+signTop)/2,lh=Math.min(.28,(signTop-signBot-.16)*.45);
         if(lod<2){
           m.panel((l+r)/2,signTop-.042,.165,r-l-.12,.034,sh.neonCol,MILK_GLASS);

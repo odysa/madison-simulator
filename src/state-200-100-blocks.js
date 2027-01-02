@@ -247,7 +247,7 @@ function stateShopBay(m,l,r,top,level,foot,opts={}){
   for(const [p,q] of [[l,a],[b,r]]){
     blade(m,(p+q)/2,q-p,foot,top,.08,pierCol,pierTile);
     if(near){
-      m.box((p+q)/2,fasciaTop-.06,.06,q-p+.08,.14,.18,shade(pierCol,1.06),pierTile)
+      m.box((p+q)/2,fasciaTop-.06,.07,q-p+.02,.14,.2,shade(pierCol,1.06),pierTile)
     }
   }
   const u=doorX??(a+(b-a)*doorFrac);

@@ -141,10 +141,11 @@ function jacket(m,s,place){
   // Ribbed inner cuff under a rolled outer hem. Its end is shut, because
   // a character's own sleeve can be slimmer than this jacket. Tension gathers the
   // outer shell into short folds at the wrist and longer ones up the arm.
+  // Keep 6 rings so held-snack meshes keep the exact vertex/index counts
+  // indexed by public/art/snack/contact.gz.
   loft(m,s,[
-    [92,-16,38.4,30.2,.66],[95,-17.5,40.0,32.0],[100,-20,40.6,33.0],
-    [108,-23.5,40.4,33.4,.96],[115,-28,39.2,32.6,.68],
-    [122,-31,35.6,29.6,.42],[126,-33,.4,.4,.26]
+    [92,-16,38.4,30.2,.66],[96,-18,40.4,32.4],[105,-22,40.6,33.4,.96],
+    [114,-27.5,39.2,32.6,.68],[121,-30.5,35.6,29.6,.42],[126,-33,.4,.4,.26]
   ],16,knit,43,([w,y,rx,ry,tone=1],a)=>{
     const h=Math.sin(a),k=Math.cos(a),f=1+.017*Math.cos(5*a);
     const p=place?[h*rx*f,k*ry*f,w+1.46*h]:[h*rx*f,y+k*ry*f,w+1.46*h];

@@ -1,5 +1,5 @@
-import {asset} from '../game-assets.js';
-import {register} from './registry.js';
+import {asset} from '#src/game-assets.js';
+import {register} from '#engine/assets/registry.js';
 
 // decodeAudioData takes ownership of its input buffer.
 /** @param {string} name */

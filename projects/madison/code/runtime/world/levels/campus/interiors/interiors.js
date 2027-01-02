@@ -1,11 +1,11 @@
-import {indoorTexture} from '../indoor-texture.js';
+import {indoorTexture} from '#src/indoor-texture.js';
 
 /** @param {string} stem */
 function sheet(stem){
   const path='inside/'+stem+'.webp';
   return {
     path,
-    /** @template T @param {import('./contracts').TextureLoader<T>} loader */
+    /** @template T @param {import('#engine/assets/contracts.ts').TextureLoader<T>} loader */
     load(loader){return indoorTexture(loader,path)}
   }
 }

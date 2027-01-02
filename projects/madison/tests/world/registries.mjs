@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict';
 import {statSync} from 'node:fs';
-import {art,getImage,pantry} from '../src/resources/art.js';
-import {union,college,redgym} from '../src/resources/interiors.js';
-import {sounds} from '../src/resources/sounds.js';
-import {assetUrl} from '../src/game-assets.js';
-import {scenes} from '../src/scene-registry.js';
-import {INDOORS} from '../src/indoor-sites.js';
-import {activities} from '../src/activity-registry.js';
-import {activityList} from '../src/activities.js';
-import {resolveDestination} from '../src/destinations.js';
+import {art,getImage,pantry} from '#madison/render/materials/art.js';
+import {union,college,redgym} from '#madison/world/levels/campus/interiors/interiors.js';
+import {sounds} from '#madison/audio/sounds.js';
+import {assetUrl} from '#src/game-assets.js';
+import {scenes} from '#madison/world/levels/campus/interiors/scene-registry.js';
+import {INDOORS} from '#src/indoor-sites.js';
+import {activities} from '#madison/gameplay/activities/activity-registry.js';
+import {activityList} from '#src/activities.js';
+import {resolveDestination} from '#src/destinations.js';
 
 const paths=new Set();
 function check({path}){
-  assert(statSync(new URL('../public/'+path,import.meta.url)).isFile(),path);
+  assert(statSync(new URL('../../../../public/'+path,import.meta.url)).isFile(),path);
   paths.add(path)
 }
 for(const compact of [true,false]){

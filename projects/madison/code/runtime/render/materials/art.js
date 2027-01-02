@@ -1,5 +1,5 @@
-import {asset,webp} from '../game-assets.js';
-import {shared} from './registry.js';
+import {asset,webp} from '#src/game-assets.js';
+import {shared} from '#engine/assets/registry.js';
 
 // Atlas order is part of the worker protocol. Keep the names in a data-only
 // module so the worker need not import the browser image loaders.

@@ -1,6 +1,6 @@
 import {sheetIds,packSheets} from './atlas-pixels.js';
 import {openModule} from './module-worker.js';
-import {art} from './resources/art.js';
+import {art} from '#madison/render/materials/art.js';
 import {imageFromBlob} from './game-assets.js';
 
 const params=new URLSearchParams(globalThis.location?.search);

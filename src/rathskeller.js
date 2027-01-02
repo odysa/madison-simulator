@@ -1,6 +1,6 @@
 import {indoorBatch} from './indoor-kernel.js';
 import * as T from 'three';
-import {union} from './resources/interiors.js';
+import {union} from '#madison/world/levels/campus/interiors/interiors.js';
 import {spawn,exits,counters,staff,origin,angle,floor} from './rathskeller-plan.js';
 import {Workshop} from './rathskeller-frame.js';
 import {parts} from './rathskeller-room.js';

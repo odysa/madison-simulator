@@ -21,6 +21,7 @@ export function sourceManifest(){
   collect('public',/\.(?:gz|webp|png|jpe?g|avif|svg|woff2?|mp3|ogg|wav|txt|json|bin|glb)$/i);
   collect('docs',/\.(?:jpe?g|md|html|js|css|vtt|mp4)$/i);
   collect('art-source',/\.(?:png|webp|svg)$/i);
+  for(const dir of ['engine','projects/madison'])collect(dir,/\.(?:m?js|ts)$/i);
   collect('src',/\.(?:m?js|ts|css|glsl|json)$/i);
   collect('devtool',/\.(?:m?js|css|md|html|json|rs)$/i);
   collect('scripts',/\.(?:m?js|py|json)$/i);

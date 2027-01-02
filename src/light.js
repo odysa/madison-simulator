@@ -7,7 +7,7 @@ import {closeSurface} from './closeup.js';
 import {loadLighting,radiance} from './irradiance.js';
 import {DistantShadow} from './distant-shadow.js';
 import {clamp,unpack} from './geo.js';
-import {getImage} from './resources/art.js';
+import {getImage} from '#madison/render/materials/art.js';
 export {getImage};
 import {loadSheets} from './texture-loader.js';
 import {BEAMS,climateUniforms,climateField,climateSky} from './climate-shader.js';

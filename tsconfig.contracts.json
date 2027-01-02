@@ -10,5 +10,10 @@
     "types": []
   },
   "files": ["src/renderer-option.js", "src/walk-kernel.js"],
-  "include": ["src/resources/**/*.js"]
+  "include": [
+    "engine/code/runtime/assets/*.js",
+    "projects/madison/code/runtime/render/materials/*.js",
+    "projects/madison/code/runtime/audio/sounds.js",
+    "projects/madison/code/runtime/world/levels/campus/interiors/interiors.js"
+  ]
 }

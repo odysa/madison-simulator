@@ -1,5 +1,5 @@
 import {atlasKernel,atlasAlpha,atlasTiles} from './atlas-kernel.js';
-import {sheets} from './resources/sheets.js';
+import {sheets} from '#madison/render/materials/sheets.js';
 export {sheets};
 
 // Convert each source sheet to contiguous, vertically flipped array

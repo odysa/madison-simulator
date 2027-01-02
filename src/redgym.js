@@ -1,6 +1,6 @@
 import {indoorBatch} from './indoor-kernel.js';
 import * as T from 'three';
-import {redgym} from './resources/interiors.js';
+import {redgym} from '#madison/world/levels/campus/interiors/interiors.js';
 import {spawn,exits,origin,angle,floor,upper,stair,roomPoint,redGymArea,redGymFloor} from './redgym-plan.js';
 import {M,Armory} from './redgym-kit.js';
 import {parts} from './redgym-room.js';

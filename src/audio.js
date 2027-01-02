@@ -1,5 +1,5 @@
 import {closest,clamp,dist} from './geo.js';
-import {sounds} from './resources/sounds.js';
+import {sounds} from '#madison/audio/sounds.js';
 import {travelSpeed} from './travel-speeds.js';
 import {isAfloat} from './sailing-rules.js';
 import {CarSound} from './car-sound.js';

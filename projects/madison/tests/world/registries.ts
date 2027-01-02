@@ -1,13 +1,15 @@
+import type {Activity} from '#madison/gameplay/activities/contracts.ts'
+import type {SceneBuilder} from '#madison/world/levels/campus/interiors/contracts.ts'
 // Type-only integration checks. Infer the real lazy imports without running
 // session constructors, creating a renderer or adding code to the entry.
-import {activities} from '../src/activity-registry.js'
-import {scenes} from '../src/scene-registry.js'
-import {art, getImage} from '../src/resources/art.js'
-import {sounds} from '../src/resources/sounds.js'
-import {college} from '../src/resources/interiors.js'
-import {INDOORS} from '../src/indoor-sites.js'
-import {activities as cards} from '../src/activities.js'
-import type {Resource, Activity, SceneBuilder, TextureLoader} from '../src/resources/contracts'
+import {activities} from '#madison/gameplay/activities/activity-registry.js'
+import {scenes} from '#madison/world/levels/campus/interiors/scene-registry.js'
+import {art, getImage} from '#madison/render/materials/art.js'
+import {sounds} from '#madison/audio/sounds.js'
+import {college} from '#madison/world/levels/campus/interiors/interiors.js'
+import {INDOORS} from '#src/indoor-sites.js'
+import {activities as cards} from '#src/activities.js'
+import type {Resource, TextureLoader} from '#engine/assets/contracts.ts'
 
 type Card = typeof cards[number][1][number]
 type GameId = Extract<Card, {game: string}>['game'] | Extract<Card, {pool: true}>['id']

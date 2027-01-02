@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {pantry} from './resources/art.js';
+import {pantry} from '#madison/render/materials/art.js';
 import {material} from './light.js';
 import {unpack} from './geo.js';
 import {contactTable} from './snack-contact.js';

@@ -6,7 +6,7 @@ import {asset,file} from './game-assets.js';
 // URL so returning to the same entrance does not reuse a failed decode.
 /**
  * @template T
- * @param {import('./resources/contracts').TextureLoader<T>} loader
+ * @param {import('#engine/assets/contracts.ts').TextureLoader<T>} loader
  * @param {string} path
  */
 export async function indoorTexture(loader,path){

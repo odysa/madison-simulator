@@ -56,7 +56,7 @@ export function violations(graph){
 
 if(resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const graph=new Map();
-  for(const name of globSync(['src/**/*.js','engine/code/**/*.js','projects/madison/code/**/*.js'])){
+  for(const name of globSync(['src/**/*.{js,ts}','engine/code/**/*.{js,ts}','projects/madison/code/**/*.{js,ts}'])){
     const file=name.replaceAll('\\','/');
     graph.set(file,dependencies(file,readFileSync(file,'utf8')))
   }

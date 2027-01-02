@@ -25,7 +25,7 @@ import {COURSES} from './regatta.js';
 import {RegattaSession} from './regatta-session.js';
 import {FlockSession} from './flamingo-session.js';
 import {onLand} from './flamingo-hunt.js';
-import {ActivityRegistry,activities} from './activity-registry.js';
+import {ActivityRegistry,activities} from '#madison/gameplay/activities/activity-registry.js';
 import {atBags,BAGS_SPOT} from './bags-sim.js';
 import {BagsCourt} from './bags-court.js';
 import {Indoors} from './indoors.js';

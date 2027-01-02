@@ -1,6 +1,6 @@
 import {indoorBatch} from './indoor-kernel.js';
 import * as T from 'three';
-import {college} from './resources/interiors.js';
+import {college} from '#madison/world/levels/campus/interiors/interiors.js';
 import {origin,angle,floor,local,pose,spawn,exits,counters,staff,areaAt} from './college-plan.js';
 import {Library} from './college-frame.js';
 import {parts} from './college-model.js';

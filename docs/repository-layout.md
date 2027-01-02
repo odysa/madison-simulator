@@ -189,6 +189,16 @@ For a new feature, mirror its owner and feature name in the appropriate test sui
 
 ## Moving existing files
 
+### Current registry locations
+
+The first group to use this layout is resource and launch registration. The [engine registry](../engine/code/runtime/assets/registry.js) accepts a path and a reader. Use `shared` for concurrent reads of immutable inputs and `register` for a fresh value per caller. A settled request leaves no cached result. Run `node engine/tests/unit/registry.mjs` to exercise this without Madison.
+
+Madison owns [art variants](../projects/madison/code/runtime/render/materials/art.js), [sounds](../projects/madison/code/runtime/audio/sounds.js) and [indoor sheets](../projects/madison/code/runtime/world/levels/campus/interiors/interiors.js). The [scene](../projects/madison/code/runtime/world/levels/campus/interiors/scene-registry.js) and [activity](../projects/madison/code/runtime/gameplay/activities/activity-registry.js) registries keep their builders and sessions lazy. Room visits own their GPU textures. Audio decoders need independent buffers.
+
+The package imports `#engine/*` and `#madison/*` point to each owner's runtime. Use `#src/*` for modules still in the original tree, including the [hosted and offline URL resolver](../src/game-assets.js). Run `npm run check:contracts` and `npm run test:registries` when adding entries.
+
+### Migration order
+
 **Keep mixed modules with the game until the dependency is removed.** A path-only commit can preserve today's imports. A later refactor can extract a self-contained unit and move its callers. This keeps reviewers from having to find behavior changes inside renames.
 
 | Current example | First owner | Boundary to extract later |

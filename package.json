@@ -24,7 +24,7 @@
     "test:portable": "node tests/portable.mjs",
     "build:pages": "vite build --mode pages",
     "check:contracts": "tsc -p tsconfig.contracts.json && tsc -p tsconfig.registries.json",
-    "test:registries": "node tests/registries.mjs && node tests/activity-registry.mjs && node tests/asset-recovery.mjs --node && node tests/sound-recovery.mjs",
+    "test:registries": "node engine/tests/unit/registry.mjs && node projects/madison/tests/world/registries.mjs && node tests/activity-registry.mjs && node tests/asset-recovery.mjs --node && node tests/sound-recovery.mjs",
     "check:imports": "node scripts/check-imports.mjs",
     "report:pages": "node scripts/pages-report.mjs"
   },

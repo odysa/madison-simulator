@@ -4,6 +4,6 @@
     "checkJs": false,
     "resolveJsonModule": true
   },
-  "files": ["tests/registries.ts"],
+  "files": ["projects/madison/tests/world/registries.ts"],
   "include": []
 }

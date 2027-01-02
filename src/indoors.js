@@ -8,7 +8,7 @@ import {grounded,together} from './indoor-level.js';
 import {nearTable} from './pool-room.js';
 import {IndoorMap} from './indoor-map.js';
 import {entrance,elevator,elevatorStops,floorKey,stepOut,nearestDoor,approach,validateInterior,indoorMeeting} from './indoor-sites.js';
-import {scenes} from './scene-registry.js';
+import {scenes} from '#madison/world/levels/campus/interiors/scene-registry.js';
 
 export class Indoors{
   constructor({game,hud,state,audio,atlas,friends,counters,guide}){

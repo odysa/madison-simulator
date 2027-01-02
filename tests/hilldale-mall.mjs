@@ -1,4 +1,4 @@
-// node tests/hilldale-mall.mjs — the shops of Hilldale, Target, the ramps and the hotel.
+// node tests/hilldale-mall.mjs — the shops of Hilldale, Target, McDonald's, Whole Foods, the ramps and the hotel.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
@@ -7,8 +7,9 @@ import {Batch} from '../src/mesh.js';
 import {building} from '../src/architecture.js';
 import {survey} from '../src/street-kit.js';
 import {hilldaleModels} from '../src/hilldale-mall.js';
+import {named,corrections} from '../src/hilldale-tenants.js';
 import {APPLE_DEPTH} from '../src/hilldale-stores.js';
-import {LETTERS,SHELTERED} from '../src/landmark-surfaces.js';
+import {SHELTERED} from '../src/landmark-surfaces.js';
 
 const read=name=>gunzipSync(readFileSync(new URL('../public/world/'+name+'.gz',import.meta.url)));
 const h=read('height'),patch=JSON.parse(read('hilldale'));
@@ -52,7 +53,8 @@ function checkRooms(m,b,label){
     if(r.kind!=='room')continue;
     const e=walls.find(e=>e.index===r.wall);
     for(let i=0;i<m.tile.length;i++){
-      const x=m.pos[i*3]-e.x,y=m.pos[i*3+1]-b[3],z=m.pos[i*3+2]-e.z;
+      // A shop can have part of a wall, so measure from where it begins.
+      const x=m.pos[i*3]-r.x,y=m.pos[i*3+1]-b[3],z=m.pos[i*3+2]-r.z;
       const u=x*e.dx+z*e.dz,d=x*e.nx+z*e.nz;
       if(m.ns[i*3+1]<.3||u<r.l||u>r.r||d>-.1||d<-r.depth-.01||y<r.floor-.01||y>r.floor+2.9)continue;
       indoors++;
@@ -63,6 +65,8 @@ function checkRooms(m,b,label){
 
 const totals=[0,0,0],signs=new Set(),doors=new Map();
 let covers=0,letters=0;
+// These two hang a figure on the wall, and no name.
+const figures=new Set(['Apple',"McDonald's"]);
 const rooms=[];
 for(const b of world.buildings){
   if(!hilldaleModels.has(b[0]))continue;
@@ -87,8 +91,13 @@ for(const b of world.buildings){
     wide??=box;
     assert(box.every((v,i)=>Math.abs(v-wide[i])<2),'outline changes in '+label);
     if(lod)continue;
-    letters+=m.tile.filter(t=>t===LETTERS).length;
+    // Every name is set in letters, and they stay on their board.
+    const names=m.uaveMetrics.filter(r=>r.kind==='letters');
+    letters+=names.reduce((n,r)=>n+r.text.replaceAll(' ','').length,0);
+    for(const r of m.uaveMetrics)if(r.kind==='sign'&&!figures.has(r.text))
+      assert(names.some(n=>n.text===r.text&&n.bottom>=r.signBot-.01&&n.top<=r.signTop+.01&&n.r-n.l>.6),`no letters on the sign of ${r.text} in ${label}`);
     for(const r of m.uaveMetrics){
+      if(r.kind==='letters')continue;
       if(r.kind==='room'){rooms.push(r.depth);continue}
       if(r.kind==='sign'){signs.add(r.text);assert(r.signTop-r.signBot>.4,'thin sign '+r.text);continue}
       covers++;
@@ -104,16 +113,18 @@ for(const b of world.buildings){
     }
   }
   assert(counts[0]>=counts[1]&&counts[1]>=counts[2],'more triangles far away: '+[b[0],...counts]);
-  assert(counts[0]<9000&&counts[2]<900,'too many triangles: '+[b[0],...counts])
+  // The long block between Price Place and The Plaza has 20 shops and the market.
+  assert(counts[0]<(b[0]===487083430?17500:9000)&&counts[1]<4000&&counts[2]<900,'too many triangles: '+[b[0],...counts])
 }
 // Every named tenant has a door and a name.
 const tenants=new Set(patch.shops.map(s=>s[1]).filter(Boolean));
-assert(signs.size>=tenants.size,'signs '+signs.size+' for '+tenants.size+' tenants');
-for(const name of ["MACY'S",'SEPHORA','SWEETGREEN','GORJANA','[SOLIDCORE]','SHAKE SHACK','APPLE','LULULEMON','SUR LA TABLE',"METCALFE'S MARKET"])
-  assert(signs.has(name)||doors.has("Macy's")&&name==="MACY'S",'no sign for '+name);
+for(const name of tenants)assert(named(name).text&&signs.has(named(name).text),'no sign for the tenant '+name);
+for(const [,,,shop] of corrections)if(typeof shop==='string')assert(signs.has(named(shop).text),'no sign for '+shop);
+for(const name of ["macy's",'SEPHORA','sweetgreen','gorjana','[solidcore]','SHAKE SHACK','Apple','lululemon','Sur la table',"Metcalfe's",'target',"McDonald's",'WHOLE FOODS MARKET'])
+  assert(signs.has(name),'no sign for '+name);
 assert(doors.size>=tenants.size,'doors '+doors.size+' for '+tenants.size+' tenants');
 // The room of the Apple Store, and the windows of lululemon beside its door.
 assert(rooms.length>=5&&Math.max(...rooms)===APPLE_DEPTH,'rooms '+rooms);
-assert(covers>50&&letters>3000);assert(indoors>300,'room surfaces '+indoors);
-assert(totals[0]<50000&&totals[1]<18000&&totals[2]<9000,'triangles '+totals);
+assert(covers>50&&letters>600);assert(indoors>300,'room surfaces '+indoors);
+assert(totals[0]<110000&&totals[1]<24000&&totals[2]<9000,'triangles '+totals);
 console.log('Hilldale shops',{tenants:tenants.size,signs:signs.size,doors:doors.size,triangles:totals});

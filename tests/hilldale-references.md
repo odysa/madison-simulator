@@ -32,7 +32,7 @@ From x = −5056 to −5232 University Avenue crosses the railroad on a bridge. 
 
 ## Shops and nearby buildings
 
-`src/hilldale-mall.js` models the mall, Target, both parking ramps, the hotel, the rowhouses on Midvale Boulevard and two neighbors. Positions, widths, names and heights come from the map and lidar. Open street photographs on [Panoramax](https://panoramax.xyz) guided the colors and materials of the buildings below. They are by the contributors hobbesvsboyle (October 22) and slinky309 (the other dates), under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The game does not contain the photographs, and nothing was traced or measured from them.
+`src/hilldale-mall.js` models the mall, both parking ramps, the hotel, the rowhouses on Midvale Boulevard and two neighbors. `src/hilldale-tenants.js` says what each shop looks like and `src/hilldale-front.js` draws it. `src/hilldale-big-stores.js` has Target, the McDonald's across University Avenue and the Whole Foods Market at Madison Yards. Positions, widths, names and heights come from the map and lidar. Open street photographs on [Panoramax](https://panoramax.xyz) guided the colors and materials of the buildings below. They are by the contributors hobbesvsboyle (October 1 and 22) and slinky309 (the other dates), under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The game does not contain the photographs, and nothing was traced or measured from them.
 
 | Building | Photographs |
 | --- | --- |
@@ -42,24 +42,25 @@ From x = −5056 to −5232 University Avenue crosses the railroad on a bridge. 
 | South ramp on Midvale Boulevard | [2025-10-22](https://api.panoramax.xyz/#focus=pic&pic=cd5b109b-5cff-4c2f-9b5f-411ebb9ced11), [2025-10-22](https://api.panoramax.xyz/#focus=pic&pic=fbb2efe8-8002-40d6-839f-a588d35fdbc6) |
 | Four rows of houses on Midvale Boulevard | [2025-09-24](https://api.panoramax.xyz/#focus=pic&pic=b7ee86e5-fc72-4bf3-8cb1-99e96e5bedd5), [2025-09-24](https://api.panoramax.xyz/#focus=pic&pic=b84a4e7f-7a3f-42af-8a9a-7132d248f4d5), [2025-09-24](https://api.panoramax.xyz/#focus=pic&pic=dbd92c74-b9b9-4679-bc4e-69c5973b7016) |
 | Target from University Avenue | [2025-10-26](https://api.panoramax.xyz/#focus=pic&pic=1480056e-f82e-462a-9f26-fc2e9838e667), [2025-10-26](https://api.panoramax.xyz/#focus=pic&pic=3d42da1f-a614-4c9d-a855-d7d6e42945cb), [2025-10-26](https://api.panoramax.xyz/#focus=pic&pic=bf6e294b-4824-4e69-87ec-3ea0379a65f7), [2025-11-26](https://api.panoramax.xyz/#focus=pic&pic=68ba761e-1ecc-4368-a126-3b9bdaf3b9f4), [2025-11-26](https://api.panoramax.xyz/#focus=pic&pic=485bbe9e-741c-4e18-88c0-80e948ad7c65) |
+| Whole Foods Market, south front | [2025-10-01](https://api.panoramax.xyz/#focus=pic&pic=4cdae60e-7f17-4503-84ad-2a966a97e504), [2025-10-01](https://api.panoramax.xyz/#focus=pic&pic=c9a296e0-0f4a-4214-9887-849c2bb4d343), [2025-10-01](https://api.panoramax.xyz/#focus=pic&pic=25f7549f-693f-43b3-b51e-1d6d4ce10263), [2025-10-01](https://api.panoramax.xyz/#focus=pic&pic=a4017bd7-6c26-4c48-9f2f-365d31a05089) |
 | Hotel, from a distance | [2025-10-22](https://api.panoramax.xyz/#focus=pic&pic=be29dfc4-8f3d-4097-b826-7b6f4feb9082) |
 
-There were no open photographs of Price Place north of the south end, of The Plaza or of Hilldale Way. `src/hilldale-stores.js` and a few entries in `src/hilldale-mall.js` follow photographs published by the shops, the mall or its architects instead. They are under copyright, so they only informed the layout, colors and materials. None is in the repository, and nothing was traced.
+There were no open photographs of Price Place north of the south end, of The Plaza or of Hilldale Way. Google Street View of June 2025 was looked at for both sides of Price Place, Target, its wall on Hilldale Way and the McDonald's. The shops, the mall and its architects have published photographs of a few more fronts. All of these are under copyright, so they only informed the layout, colors, materials and the kind of lettering. None is in the repository, and nothing was traced or measured from them.
 
 | Front | Source | Taken from it |
 | --- | --- | --- |
 | Apple | [Apple Hilldale](https://www.apple.com/retail/hilldale/) | Portal of pale panels in twelve columns, five clear panes with the doors in the middle one, light ceiling with four dark tracks, oak tables and niches, screen on the back wall, white brick at the sides |
 | Sur La Table | [Arrowstreet](https://www.arrowstreet.com/portfolio/hilldale-shopping-center/) | Tan stone, dark grey front, striped awnings, red doors, steel pylon |
 | Macy's on Price Place | [Arrowstreet](https://www.arrowstreet.com/portfolio/hilldale-shopping-center/) | Bowed glass hall in dark green frames, brick piers on stone bases, pavilions. That this hall is the one on Price Place is inferred from the plan |
-| Faherty | [Arrowstreet](https://www.arrowstreet.com/portfolio/hilldale-shopping-center/) | White panels and black awnings of an earlier tenant at the corner |
 | Crescendo, Forage Kitchen, Rowan and Lush | [The Plaza](https://hilldale.com/tenants/the-plaza/) and [Hilldale](https://hilldale.com/) | Cream panels, piers of split stone, black frames, pylons between shops |
-| Levi's | [KSW Construction](https://kswconstruction.com/lululemon/) | Dark brick, cedar sign and pale wood frames of an earlier tenant at 574 |
 
-lululemon is at [578 N Midvale Boulevard](https://hilldale.com/tenants/newlululemon/). No photograph of that front was found, so its walls, windows and displays are an estimate. Its door is on the short wall that cuts the corner of the block. The room behind the glass of the Apple Store is 8.5 m deep and cannot be entered.
+The room behind the glass of the Apple Store is 8.5 m deep and cannot be entered.
 
-Everything else there except the name, place and width of a shop is an estimate: walls, colors, signs, awnings and doors. So are Macy's entrance on the west side, the market's entrance, the north ramp, which copies the south one, the low wing of the hotel, the side each name is on at the corner of Frey Street, and the width of each house in the rows.
+What stands in the shop windows is made up for each kind of shop, and so are the sizes of letters and panes. The Plaza was not seen except for the shops in the table, so the walls, colors, signs, awnings and doors of the others there are estimates. So are the sides and the back of the McDonald's and Whole Foods, Macy's entrance on the west side, the market's entrance, the north ramp, which copies the south one, the low wing of the hotel, the side each name is on at the corner of Frey Street, and the width of each house in the rows.
 
-The south end has no tenants in the map, so those four fronts are placed by hand. Title Nine is in the map twice, and both places have its name. Names are lettered in the alphabet of the game. There are no logos.
+The south end has no tenants in the map, so those six fronts are placed by hand. In four other places the photographs are newer than the map: J.McLaughlin, Evereve, dumplinghaus, and a white front beside Evereve whose name cannot be read. `corrections` in `src/hilldale-tenants.js` lists them.
+
+Names are set in DM Sans and Fraunces, the two open typefaces the game already has, in the weight and width closest to each sign. They are not the typefaces of the shops. `node scripts/sign-letters.mjs` cuts the letters on a Mac and writes `src/hilldale-letters.js`. To use a new character, add it to the words in that script. `src/hilldale-marks.js` draws the simple figures beside some names, such as a bullseye, two arches or a star. They are drawn by hand from plain shapes and not copied from artwork of a brand.
 
 ## Sheboygan Avenue
 

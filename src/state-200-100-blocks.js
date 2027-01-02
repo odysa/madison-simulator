@@ -34,7 +34,7 @@ const warmLight=0xffe2a8,goldGlow=0xffd268,redGlow=0xff3d2e,cyanGlow=0x5ee4ff,gr
 export function verticalBlade(m,x,y0,y1,opts={}){
   const {
     proj=1.02,depth=.68,thick=.22,bg=0x222528,panel=0xc82622,inkCol=cream,
-    neon=0,text='',header='',footer='',deco=false
+    neon=0,text='',header='',footer='',deco=false,compact=false
   }=opts;
   const h=y1-y0,mid=(y0+y1)/2,zMid=proj-depth/2;
   if(h<1.0)return;
@@ -42,7 +42,30 @@ export function verticalBlade(m,x,y0,y1,opts={}){
     m.box(x,mid,zMid,thick,h,depth,panel,ENAMEL);
     return
   }
-  const near=!m.buildingLod;
+  const near=!m.buildingLod&&!compact;
+  if(compact){
+    // Lightweight illuminated vertical blade (12 tris + 4*chars) for strict-budget facades.
+    const fz=thick/2,l=zMid-depth/2,r=zMid+depth/2;
+    m.quad([x-fz,y0,r],[x+fz,y0,r],[x+fz,y1,r],[x-fz,y1,r],neon||panel,MILK_GLASS);
+    m.quad([x-fz,y1,l],[x+fz,y1,l],[x+fz,y1,r],[x-fz,y1,r],bg,ENAMEL);
+    m.quad([x-fz,y0,r],[x+fz,y0,r],[x+fz,y0,l],[x-fz,y0,l],bg,ENAMEL);
+    m.quad([x,y0+.2,0],[x,y0+.2,l],[x,y1-.2,l],[x,y1-.2,0],ink,ENAMEL);
+    const {x:ox,y:oy,z:oz,cos,sin}=m,angle=Math.atan2(sin,cos);
+    const [px,,pz]=m.point(x,0,zMid);
+    const chars=[...text.toUpperCase()];
+    const step=chars.length?Math.min(.52,(h-.3)/chars.length):.4;
+    const glyphH=Math.min(step*.82,depth*.58),startY=y1-.15-step*.5;
+    for(const s of [-1,1]){
+      m.at(px,oy,pz,angle-s*Math.PI/2);
+      m.panel(0,mid,fz,depth,h,panel,MILK_GLASS);
+      for(let i=0;i<chars.length;i++){
+        if(chars[i]===' ')continue;
+        lettering(m,chars[i],0,startY-i*step,fz+.022,depth*.68,glyphH,inkCol)
+      }
+    }
+    Object.assign(m,{x:ox,y:oy,z:oz,cos,sin});
+    return
+  }
   // Iron wall mounting arms and diagonal support struts.
   for(const by of [y0+.32,y1-.32]){
     m.box(x,by,zMid/2+.02,.055,.055,zMid+.06,ink,ENAMEL);

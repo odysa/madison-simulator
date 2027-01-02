@@ -203,14 +203,14 @@ export const northModels=new Map([
   [359839957,market],
   [425416184,shops(4,0xcdbc9e,stone,3.523,2.72,[
     ['Madison Modern Market',moss,.819],['Princess of India',iron,.28,true,'Clothing and Jewelry']
-  ],{gable:true,sash:LEADED,frame:0xab9174,blade:{x:1.05,y0:4.25,y1:7.45,proj:1.0,depth:.6,bg:0x1b2e28,panel:0x276b54,neon:0xffd268,text:'MARKET',header:'STATE'}})],
+  ],{gable:true,sash:LEADED,frame:0xab9174,blade:{x:1.05,y0:4.25,y1:7.35,proj:1.0,depth:.58,bg:0x1b2e28,panel:0x276b54,neon:0xffd268,text:'MARKET',compact:true}})],
   // See docs/shop-windows.md for the State Street photographs, April 2026.
   [425416192,shops(6,0xe8dfc9,stone,2.124,1.362,gyros,{cap:true,sill:ivory,upper:terrace,
-    blade:{x:.85,y0:4.3,y1:7.85,proj:1.05,depth:.64,bg:0x132642,panel:0x1a5cb0,neon:0x5ee4ff,text:'GYROS',header:'STATE',deco:true}})],
+    blade:{x:.85,y0:4.3,y1:7.35,proj:1.04,depth:.58,bg:0x132642,panel:0x1a5cb0,neon:0x5ee4ff,text:'P',compact:true}})],
   [425416190,shops(0,0xd3bfa1,stone,0,0,cafes,{cap:true})],
   [425416189,shops(5,0x9d5241,ivory,4.2,2.04,studio,{frame:0x5a4339,sill:ivory})],
   [425416188,shops(0,0xbdb7ad,0xa8a39d,1.858,1.34,noodles,{sash:IRON_SASH,
-    blade:{x:.85,y0:4.25,y1:7.65,proj:1.0,depth:.6,bg:0x421414,panel:0xc22826,neon:0xffd268,text:'NOODLES',header:'RU YI'}})],
+    blade:{x:.85,y0:4.25,y1:7.45,proj:1.0,depth:.58,bg:0x421414,panel:0xc22826,neon:0xffd268,text:'NOODLES',compact:true}})],
   [425416186,shops(4,ochre,0x6b3f2d,3,1.1,[
     ['',iron,.686],['Soli',iron,.5,true,'by Jazzman'],['',0x535548,.214]
   ],{belt:ochre,sill:0xecd59c})]

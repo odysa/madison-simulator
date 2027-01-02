@@ -63,10 +63,11 @@ export function voicePanelMarkup(voice,room){
             <span>${scope==='all'?'Team + Nearby':'Team only (private)'}</span>
           </button>
         </div>
+        <small>Teammates share in-game locations even with the mic off.</small>
         <div class="team-chips">${chips}</div>
       </div>`
     }else{
-      teamSection=`<div class="team-hint">${icon('UsersRound',14)}<span>Invite players below to team up for private campus-wide voice.</span></div>`
+      teamSection=`<div class="team-hint">${icon('UsersRound',14)}<span>Team up for private voice and live in-game locations on the map and compass.</span></div>`
     }
   }
   return `<div class="voice-card" data-voice-panel>
@@ -134,7 +135,7 @@ export class VoiceHUD{
         <span class="team-invite-icon">${icon('UsersRound',16)}</span>
         <div class="team-invite-copy">
           <strong class="team-invite-title"></strong>
-          <small>Private team voice · Hear each other anywhere</small>
+          <small>Private team voice · Share in-game locations until you leave</small>
         </div>
         <span class="team-invite-timer" data-invite-timer>20s</span>
       </div>

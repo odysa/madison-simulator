@@ -394,3 +394,31 @@ body:has(#nav:not([hidden])) #toast{top:auto;bottom:calc(var(--btm) + 79px)}
   #view-button{right:var(--edge);top:calc(var(--top) + 50px)}
   #hud:has(#nav:not([hidden])) #view-button{display:none}
 }
+
+/* Keep bearings visible when chat buttons would normally hide the compass. */
+body #hud #compass:has(#team-bearings:not(:empty)){
+  display:block; height:66px; mask-image:none; pointer-events:none;
+}
+#team-bearings{position:absolute;inset:41px 0 0}
+#team-bearings span{
+  position:absolute;left:50%;height:21px;min-width:21px;max-width:106px;
+  display:flex;align-items:center;justify-content:center;white-space:nowrap;
+  border:1px solid #fffc;box-shadow:inset 0 -3px var(--member);
+  border-radius:11px;background:#07534feb;color:white;font-size:11px;font-weight:750;padding:0 6px 2px;
+}
+#team-bearings span:not(:only-child){width:22px;padding-inline:1px}
+@media(max-width:920px){
+  #hud #compass:has(#team-bearings:not(:empty)){
+    top:calc(var(--top) + 57px);width:184px;
+  }
+}
+@media(max-width:665px){
+  #hud #compass:has(#team-bearings:not(:empty)){
+    left:var(--edge);transform:none;top:calc(var(--top) + 55px);
+    width:min(182px,100vw - 207px);
+  }
+  #hud #compass:has(#team-bearings:not(:empty)) ~ #map-thumb{top:calc(var(--top) + 126px)}
+}
+@media(min-width:666px){
+  #hud #compass:has(#team-bearings:not(:empty)) ~ #nav{top:calc(var(--top) + 70px)}
+}

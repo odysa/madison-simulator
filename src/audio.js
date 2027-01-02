@@ -6,6 +6,8 @@ import {CarSound} from './car-sound.js';
 import {HotdogAudio} from './hotdog-audio.js';
 
 const always=['steps','bell','bike','lake','grove'];
+// Trim ambient loops by 2.5 dB without attenuating gameplay cues.
+const ambience=.75;
 export const VOICE_DUCK=0.55;
 
 /** Coordinate-based environmental mix. No audio context is opened until a gesture. */
@@ -76,8 +78,8 @@ export class Outdoors {
     this.mix.gain.setTargetAtTime(!this.enabled||hidden?0:base*this.volume*this.duck,t,.11);
     // Never restore a title-screen lake loop in an inland pause menu.
     if(this.zone!=='game'){
-      this.tracks.grove?.gain.setTargetAtTime(this.zone==='title'?.18:0,t,.2);
-      this.tracks.lake?.gain.setTargetAtTime(this.zone==='title'?.12:0,t,.2)
+      this.tracks.grove?.gain.setTargetAtTime(this.zone==='title' ? .18*ambience : 0,t,.2);
+      this.tracks.lake?.gain.setTargetAtTime(this.zone==='title' ? .12*ambience : 0,t,.2)
     }
     if(this.zone!=='game'||!this.enabled||hidden){
       for(const key of this.layers.keys())this.layer(key,0);
@@ -162,7 +164,7 @@ export class Outdoors {
     if(always.some(key=>performance.now()>=this.due[key]))this.load();
     const sailing=s.mode==='sail',power=clamp(s.speed/4.15);
     if(s.mode==='car')this.car.engine(true,s.speed);else this.motor?.engine(false);
-    this.layer('hall',this.indoor==='hall'?.63:0);
+    this.layer('hall',this.indoor==='hall' ? .63*ambience : 0);
     this.layer('dinghy',sailing?.054+.6*power:0,.83+.32*power);
     // A slack main snaps in a tack. Once filled, cloth noise falls
     // away while the bow wave grows with speed.
@@ -179,8 +181,8 @@ export class Outdoors {
     const t=this.ctx.currentTime,afloat=isAfloat(s.mode);
     const near=(afloat||this.world.deck(s.x,s.z)) ? 1 : clamp(1-this.bankDist/24)**2;
     const level=sailing?.759+.197*clamp(s.speed/4):s.mode==='kayak'?.85:.40;
-    this.tracks.lake?.gain.setTargetAtTime(this.indoor?0:near*level,t,.18);
-    this.tracks.grove?.gain.setTargetAtTime(this.indoor?.012:.055+.135*near,t,.28);
+    this.tracks.lake?.gain.setTargetAtTime(this.indoor?0:near*level*ambience,t,.18);
+    this.tracks.grove?.gain.setTargetAtTime((this.indoor ? .012 : .055+.135*near)*ambience,t,.28);
     if(this.tracks.bike){
       const wheeled=s.mode==='bike'||s.mode==='recumbent';
       const maxSpeed=travelSpeed(s.mode,true);

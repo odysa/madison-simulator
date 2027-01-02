@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 
 const suites={
   perf:{node:'perf-probe perf-otel'},
-  rooms:{node:'rooms friend-cars shared-cars hunt-props friends world-avatars world-binary room-profiles player-profile presence room-activities room-snack room-dropout voice-spatial voice-consent voice-range voice-keys voice-link team-voice',browser:'voice-rtc'},
+  rooms:{node:'rooms friend-cars shared-cars hunt-props friends world-avatars world-binary room-profiles player-profile presence room-activities room-snack room-dropout voice-spatial voice-consent voice-range voice-keys voice-link team-voice team-bearings',browser:'voice-rtc'},
   walkSurface:{node:'walk-surface surface-wasm forest-wasm motion-wasm canopy-wasm partition-wasm ground-view-wasm specimens-wasm bus-wasm'},
   terrainWorker:{node:'temin-marina lakeshore-ride terrain-worker lake-wasm sprays-wasm terrain-lod terrain-transition'},
   rayCover:{node:'ray-kernel',browser:'ray-cover native-ray-kernel native-ray-receivers'},
@@ -44,7 +44,7 @@ const suites={
     browser:'webgpu-precipitation native-windows native-climate native-lens native-needles native-ray-kernel native-ray-receivers native-trail native-livery renderer-parity'},
   optics:{browser:'optics native-lens renderer-parity'},
   indoors:{node:'dining-doors indoor indoor-stairs college-upper college-stairs college-hours running snack-life bake-flags redgym rathskeller rathskeller-visit college-access snack-fit native-snack-pose bookstore venue-people venue-gear venue-kit bakke nick-inside',browser:'indoor-layout renderer-parity'},
-  foliage:{node:'tree-view tree-swap street-canopy leaf-fall near-groundcover native-garden native-vegetation-fade native-streaming-fade',browser:'leaf-lighting lod-fade ray-shaders native-needles renderer-parity'},
+  foliage:{node:'botany-garden garden-pond tree-view tree-swap street-canopy leaf-fall near-groundcover native-garden native-vegetation-fade native-streaming-fade',browser:'leaf-lighting lod-fade ray-shaders native-needles renderer-parity'},
   visitors:{node:'motorcycle motorcycle-garage motorcycle-sport motorcycle-tourer motorcycle-vfour motorcycle-racer motorcycle-cruiser motorcycle-cockpit motorcycle-mirrors human-gait night-crowd visitor-arrival visitor-wardrobe visitor-cast visitor-attention visitor-accessories visitor-reflections visitor-lens world-avatars characters native-machine',
     browser:'visitor-grip motorcycle-livery'}
 };
@@ -75,7 +75,7 @@ const rules=[
   [/^src\/voice([.-]|$)/, 'world rooms chat layout'],
   [/^src\/(world-chat\.|chat-|player-profile\.)/, 'rooms chat layout'],
   [/^src\/(gestures\.|room-(dance|pose|stride)\.|dance-view\.|drone-pilot\.)/, 'gestures rooms travel'],
-  [/^src\/(room-|friend-room\.)/, 'rooms'],
+  [/^src\/(team-bearings\.|room-|friend-room\.)/, 'rooms'],
   [/^(scripts\/(package|standalone)\.mjs|tests\/portable\.mjs|public\/credits\.txt)$/, 'portable'],
   [/^index\.html$/, 'film '+client],
   [/^(package(-lock)?\.json|vite\.config\.js|scripts\/visitor-packs\.mjs)$/, 'portable '+client],

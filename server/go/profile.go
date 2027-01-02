@@ -76,6 +76,9 @@ func (w *world) handleProfile(p *player, data []byte) bool {
 	if _, active := w.players[p]; !active || p.seq == 0 {
 		return true
 	}
+	if p.roster != nil && ((p.profile == nil && name != "") || (p.profile != nil && p.profile.Name != name)) {
+		w.rosterDirty = true
+	}
 	if name == "" && character == "" {
 		p.profile = nil
 	} else if p.profile == nil || p.profile.Name != name || p.profile.Character != character {

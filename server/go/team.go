@@ -63,6 +63,30 @@ func sendTeamState(p *player) {
 	p.queueChat(msg)
 }
 
+// A small map-only snapshot every 200 ms. Do not expand the render,
+// proximity voice or interaction sets. Give chat and roster updates priority.
+func (w *world) sendTeamPositionsLocked(p *player, now time.Time) {
+	if len(p.chat) > 0 {
+		return
+	}
+	points := make([][4]int, 0, len(p.team.members))
+	for _, q := range p.team.members {
+		if q == p || q.team != p.team || q.seq == 0 || !now.Before(q.poseUntil) {
+			continue
+		}
+		if (w.hunt.phase == "hide" || w.hunt.phase == "seek") && w.hunt.roles[q] > 0 {
+			continue
+		}
+		points = append(points, [4]int{q.id, q.x, q.z, int(q.pose.yaw)})
+	}
+	msg, _ := json.Marshal(struct {
+		Event  string   `json:"teamEvent"`
+		TeamID int      `json:"teamId"`
+		Points [][4]int `json:"points"`
+	}{"positions", p.team.id, points})
+	p.queueChat(msg)
+}
+
 func sendInviteResult(p *player, target int, status string) {
 	msg, _ := json.Marshal(struct {
 		Event  string `json:"teamEvent"`

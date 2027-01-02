@@ -14,6 +14,7 @@ uniform vec4 beamAt[${BEAMS}];
 uniform vec3 beamTo[${BEAMS}];
 `;
 export const climateField=lampField+`
+#define HAS_CLIMATE_FIELD 1
 // Light a material gives off by itself. It shows after dark.
 vec3 nightGlow=vec3(0.);
 // How well snow and rain stay on this surface. People and cars shed them.

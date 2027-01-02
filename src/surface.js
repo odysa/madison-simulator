@@ -69,10 +69,12 @@ vec3 daylight(vec3 base,vec3 n,vec3 p,float shade,float rough,float cavity,float
   horizon*=mix(vec3(1.),vec3(1.064,.943,.886),lateDay);
   vec3 env=gloss*horizon*mix(vec3(1.),diffuseProbe,.626)*fView*(.72-.52*r)*(.38+.62*shade)*cavity;
   // Subtle grazing warm specular sheen on dark urban paving under streetlamps at night.
+  #ifdef HAS_CLIMATE_FIELD
   if(climate.y>.004&&n.y>.45&&gloss>.12){
     float nightSheen=gloss*smoothstep(.45,.95,n.y)*(.08+.92*pow5(1.-nv))*max(0.,1.06-r)*cavity;
     nightGlow+=lampLight(p)*nightSheen*.34;
   }
+  #endif
   return sqrt(max(vec3(0.),diffuse+highlight+env));
 }
 vec3 surfaceShading(vec3 base,vec3 n,vec3 p,float shade,vec2 uv,float id,float strength,float gloss){

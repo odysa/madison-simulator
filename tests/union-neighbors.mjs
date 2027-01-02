@@ -28,6 +28,7 @@ for(const site of neighbors){
     assert(part.idx.every(k=>k>=0&&k<part.count),slug)
   }
   if(slug==='science-hall'){
+    assert.equal(model.signs.filter(s=>s.text==='Science Hall').length,1);
     let y=site.floor;
     for(let i=0;i<=200;i++){
       const p=walk.pose(0,-4-i*.05);

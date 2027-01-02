@@ -1,5 +1,6 @@
 // Public rooms around Library Mall. Local -v points in from each street door.
 // See docs/union-neighbors.md for the limits of the reference material.
+import stone from './reading-stone.json' with {type:'json'};
 import {openVenue} from './venue-visit.js';
 import {rect} from './venue-plan.js';
 import {drawGear,gearSeats,gearSolids} from './venue-gear.js';
@@ -31,7 +32,7 @@ export function neighborModel(site){
   const grid=historic?4:3.7;
   for(let u=-R+grid/2;u<R-.85;u+=grid)for(let v=-D+2;v<-.8;v+=grid)
     lamps.push({zone,u,v,y:h-.08,w:historic?.48:.46,d:historic?.48:1.22});
-  label(0,Math.min(3.1,h-.5),-D+.14,Math.min(6,width*.62),name,area);
+  if(!science)label(0,Math.min(3.1,h-.5),-D+.14,Math.min(6,width*.62),name,area);
   const desk=(x,z,w)=>{
     block(walnut,x,z,w,.9,1.01,{mat:'slats'});
     piece(ivory,x,1.045,z,w+.06,.08,.98);
@@ -59,21 +60,48 @@ export function neighborModel(site){
     }
     for(const x of [-10,10])gear('plant',x,-9.8)
   }else if(historic){
-    // Colonnades, coffered ceiling and green reading lamps.
-    for(let i=-2;i<=2;i++)piece(brass,i*4,h-.19,-D/2,.23,.4,D);
-    for(let z=-2;z>-D;z-=4){
-      piece(0xb49964,0,h-.2,z,width,.4,.25);
-      for(const x of [-7,7]){
-        column(x,z,.4);
-        for(const y of [.3,h-.65])piece(ivory,x,y,z,1.12,.55,1.12)
+    // Use the same Blender profiles for every column and light.
+    const turned=(index,x,z,tint)=>details.push(b=>{
+      const [v,idx]=stone[index],p=b.part('paint'),color=b.rgb(tint);
+      const point=i=>[x+v[3*i]/1000,v[3*i+1]/1000,z+v[3*i+2]/1000];
+      for(let i=0;i<idx.length;i+=4){
+        const a=point(idx[i]),c=point(idx[i+1]),d=point(idx[i+3]);
+        const u=c.map((t,j)=>t-a[j]),w=d.map((t,j)=>t-a[j]);
+        const n=u.map((_,j)=>u[(j+1)%3]*w[(j+2)%3]-u[(j+2)%3]*w[(j+1)%3]);
+        const length=Math.hypot(...n),normal=n.map(t=>t/length);
+        const k=b.vertex(p,a,normal,0,0,color);
+        for(let j=1;j<4;j++)b.vertex(p,point(idx[i+j]),normal,0,0,color);
+        p.idx.push(k,k+1,k+2,k,k+2,k+3)
+      }
+    });
+    for(let i=-2;i<=2;i++){
+      piece(0x84613c,i*4,h-.2,-D/2,.39,.4,D);
+      piece(brass,i*4,h-.42,-D/2,.52,.08,D);
+      for(let z=-2;z>-D;z-=4){
+        piece(0xba9359,i*4,h-.05,z,3.49,.08,3.49);
+        piece(0xe8cc92,i*4,h-.12,z,3.15,.08,3.15)
       }
     }
+    for(let z=-2;z>-D;z-=4){
+      piece(0x805a35,0,h-.2,z,width,.4,.37);
+      piece(brass,0,h-.43,z,width,.09,.48);
+      for(const x of [-7,7]){
+        solids.push({u:x,v:z,r:.55,h});
+        turned(0,x,z,ivory);
+        for(const [y,w,t] of [[.26,1.24,.52],[8.53,1.35,.15],[8.74,1.49,.28]])
+          piece(ivory,x,y,z,w,t,w)
+      }
+    }
+    for(const x of [-7,7])piece(ivory,x,9.08,-16,1.5,.57,32);
     for(const x of [-4,4])for(let z=-5;z>-D+3;z-=4.6){
-      block(walnut,x,z,4,.96,.78);
+      solids.push({u:x,v:z,w:4,d:.98,h:.78});
+      piece(walnut,x,.735,z,4,.09,.98);
       for(const k of [-1,1]){
         gear('seat',x,z+k*.86,k===1?0:180,walnut,{w:3.5});
+        for(const side of [-1,1])piece(walnut,x+k*1.82,.35,z+side*.35,.1,.7,.1);
         piece(brass,x+k,.99,z,.04,.42,.04);
-        piece(0x175949,x+k,1.2,z,.53,.16,.24)
+        turned(1,x+k,z,0x146348);
+        piece(0xf3e6cc,x+k,.79,z+.26,.34,.016,.23)
       }
     }
     for(const x of [-4,4])shelf(x,-31)

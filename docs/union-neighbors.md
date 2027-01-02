@@ -28,3 +28,5 @@ optionally followed by the slugs to rebuild. Verify with
 ## Browser views
 
 ![Education and Historical Society, Memorial Library and One Alumni Place, Pyle Center and Radio Hall, Science Hall and Water Science](union-neighbors.jpg)
+
+Rebuild the reading room shafts and lamp shades with `blender -b -P scripts/reading-room.py` before baking the historical interior. [Science Hall landing](science-landing.jpg)

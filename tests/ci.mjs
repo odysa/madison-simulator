@@ -40,6 +40,7 @@ test('shared paths select both sides; multiple inputs deduplicate work',()=>{
   }
   for(const file of ['src/motorcycle-seat.js','src/cockpit-gloves.js','src/character-limbs.js'])
     includes(select([file]).node,'motorcycle motorcycle-garage motorcycle-sport motorcycle-cockpit motorcycle-mirrors');
+  includes(select(['src/cockpit-gloves.js']).node,'snack-life snack-fit native-snack-pose');
   for(const file of ['src/motorcycle-sport.js','src/motorcycle-tourer.js','src/motorcycle-cruiser.js','src/motorcycle-engine.js','src/motorcycle-frame.js'])
     includes(select([file]).node,'motorcycle motorcycle-garage motorcycle-sport motorcycle-tourer ride ride-traffic');
   assert.ok(!select(['tests/motorcycles.mjs']).world);

@@ -134,7 +134,8 @@ const rules=[
   [/^src\/character/, 'rooms travel rides visitors layout'],
   // How long, wide and quick each motorcycle is.
   [/^src\/motorcycle-(frame|garage|engine|sport|tourer|vfour|racer|cruiser)\.js$/, 'travel rides visitors roads'],
-  [/^src\/(motorcycle|cockpit-gloves)/, 'travel rides visitors'],
+  [/^src\/cockpit-gloves\.js$/, 'travel rides visitors indoors'],
+  [/^src\/motorcycle/, 'travel rides visitors'],
   [/^src\/(travel-speeds|bicycle|recumbent|commuter|cockpit-|ride-icons)/, 'travel rides'],
   [/^src\/hotdog-/, 'hotdog'],
   [/^src\/(kayak|lake\.)/, 'travel rides lake shaders'],

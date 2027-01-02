@@ -57,7 +57,10 @@ function approach(w,o){
       const fade=Math.max(-delta-2.06,(delta-2.05)/3.6,(Math.abs(v)-r-1.2)*.5,0);
       if(fade>=1)continue;
       const index=(j-z0)*w.cols*.5+(i-x0)*.5;
-      const y=spanGrade(o,u)*100-2;
+      // At the Temin stone bridge, meet the deck at the first dry row.
+      // Keep inner samples slightly recessed to prevent surface flicker.
+      const recess=o.style==='stone'?Math.min(2,Math.max(0,-delta)):2;
+      const y=spanGrade(o,u)*100-recess;
       w.elevation[index]=Math.round(y+(w.elevation[index]-y)*fade);
     }
   }

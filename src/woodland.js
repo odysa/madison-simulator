@@ -3,7 +3,7 @@ import {writeBlocker} from './penumbra.js';
  * Scanned natural objects keep close surfaces recognizable. One small
  * instanced bucket per LOD/shape replaces per-stone draw calls. */
 import * as T from 'three';
-import {clamp,random,TAU,inPolygon,unpack} from './geo.js';
+import {clamp,closest,random,TAU,inPolygon,unpack} from './geo.js';
 import {nearMarinaRim} from './marina-grade.js';
 import {isShore} from './waterfront.js';
 import {material,common,getImage,cutoutMaterial} from './light.js';
@@ -202,6 +202,7 @@ function margin(w,X,Z,size,r,put){
 const size=12;
 function cell(w,X,Z,assets){
   const points=[];
+  const trail=X<0&&Z<24?[...w.street.near(X+6,Z+6,10)].filter(r=>r[3]==='Howard Temin Lakeshore Path'):[];
   const r=random(X*5291+Z*73513+22451);
   // Scale the model by its largest dimension, and bury its lowest surface.
   function put(k,x,y,z,scale,angle,sink,brightness,r){
@@ -214,6 +215,20 @@ function cell(w,X,Z,assets){
     const twist=isPlant?.147:.319;
     m.multiply(new T.Matrix4().makeRotationX((r()-.5)*twist));
     m.scale(new T.Vector3(scale,sy,scale*(.87+.336*r())));
+    // onLawn tests the root only. Reserve the plant's spread along the
+    // Temin Path too, keeping its scale and the cell's seeded layout.
+    if(k>=3)for(const [,width,,,line] of trail){
+      const q=closest(line,x,z),clearance=width*.5+.85*scale;
+      if(q.dist>=clearance||!q.dist)continue;
+      const dx=(x-q.x)/q.dist,dz=(z-q.z)/q.dist;
+      for(const d of [0,1,-1,1.5,-1.5]){
+        const u=q.x+dx*clearance-dz*d,v=q.z+dz*clearance+dx*d;
+        if(w.deck(u,v)||!w.onLawn(u,v))continue;
+        if(trail.some(r=>closest(r[4],u,v).dist<clearance-.01))continue;
+        x=u;z=v;y=w.altitude(x,z);
+        break
+      }
+    }
     m.setPosition(x,y-offset,z);
     const tint=new T.Color();
     const yellow=r();

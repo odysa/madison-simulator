@@ -13,7 +13,7 @@ export function underLab(u,v){
 }
 
 export function walkGrade(u){
-  return deck-.36*Math.max(0,-u,u-length)
+  return deck-.05*Math.max(0,-u,u-length)
 }
 
 export function labSlab(x,z,y){

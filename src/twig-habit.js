@@ -22,7 +22,21 @@ export function lift(trail,p,nx,nz){
 // taller trees reach across it. See tests/street-canopy.md for estimates.
 function sidewalkGrade(t,ground,world){
   const [x,z,h]=t;
-  if(!world.street||h<4||h>11)return null;
+  if(!world.street||h<4)return null;
+  // Young trees and trees rooted low on the bank can reach the bike
+  // lane without qualifying for trailGrowth's mature leaning trunks.
+  // Use the higher walk when two branches of the path run side by side.
+  if(x<0&&z<32){
+    let lane=null;
+    for(const [,width,,name,line] of world.street.near(x,z,10)){
+      if(name!=='Howard Temin Lakeshore Path')continue;
+      const q=closest(line,x,z);
+      if(q.dist<=width*.5+Math.min(8,h*.64))
+        lane=Math.max(lane??ground,world.altitude(q.x,q.z))
+    }
+    if(lane!==null)return lane+.28
+  }
+  if(h>11)return null;
   const mall=onStateMall(x,z);
   // The larger of two surveyed North Allen trees also overhangs a
   // walk. The 2024 survey shows open space below it.

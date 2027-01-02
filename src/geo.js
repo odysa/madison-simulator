@@ -33,6 +33,7 @@ import {restoreLinks} from './overpasses.js';
 import {crossingTreatment} from './crossings.js';
 import {hillWalks} from './hill-paths.js';
 import {marinaGrade} from './marina-grade.js';
+import {gradeTemin} from './temin-grade.js';
 import {preparePiers,pierLayout,waterfrontHeight,swim,isShore} from './waterfront.js';
 import {WaterAccess,berthRadius,paddleRadius} from './water-access.js';
 /** Local coordinates are meters east (x) and south (z) of 43.077 N, 89.4 W.
@@ -224,6 +225,7 @@ export class Campus {
     gradeMall(this);
     gradeWelcomePlaza(this);
     gradePicnicPoint(this);
+    gradeTemin(this);
     preparePiers(this);
     this.setPiers(false);
     this.circle(-300.52,186.88,1.5,"monument");this.circle(hagenah.x,hagenah.z,hagenah.radius,"fountain");

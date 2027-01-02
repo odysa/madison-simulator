@@ -60,6 +60,8 @@ export function fitMarina(w,step,points,indices,put){
         if(v> -1.6&&v<width+2.1&&z(col[i])!==south)recycle.push(...col.splice(i,1))
       }
       const stations=[-1.2,-.15,width,width+1.75];
+      // Resolve the first half metre of the picnic slope beside the bike lane.
+      if(step===2&&x>=-116&&x<=-28)stations.push(width+.45);
       // The 4 m grid misses the back of the pad at z=-10.
       if(step===4&&x>=-68&&x<=-60)stations.push(-10-edge);
       for(const d of stations){

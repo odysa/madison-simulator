@@ -182,6 +182,20 @@ function stateStreetBrats(m,b,plan){
     Object.assign(m,{x,y,z,cos,sin})
   }
 }
+// Anchor to the first long Bedford bay. Local +Z faces the sidewalk.
+function larkLobby(m,b){
+  m.at(464.9,b[3],770.4,Math.atan2(-13.4,-13));
+  const x=-14.0;
+  entrance(m,'Lark at Kohl',x,0,.12);
+  m.box(x,1.61,.09,5.2,3.62,.18,0x252d30,ENAMEL);
+  for(const s of [-1,1]){
+    m.panel(x+s*1.72,1.57,.2,1.55,2.92,0x88a8ad,IRON_SASH,1,1);
+    m.panel(x+s*.44,1.38,.2,.81,2.76,0x96afb3,IRON_SASH,1,1);
+    if(m.buildingLod<2)m.box(x+s*.12,1.16,.26,.04,.58,.08,0xd1d2ce,ENAMEL)
+  }
+  m.box(x,3.36,.86,6.1,.62,1.82,0x243135,ENAMEL);
+  lettering(m,'LARK AT KOHL',x,3.36,1.78,4.65,.39,0xf6f4e5)
+}
 function raisingCanes(m,b){
   // 579 State: the door is in the second bay east of the corner cafe.
   m.at(364.2,b[3],245.3,Math.PI);
@@ -394,6 +408,7 @@ export const streetSpecs=new Map(Object.entries({
   102730959:{ // Doyle Administration Building
     zones:[{wall:[B,0xb0835c],n:2,sash:W,sill:0xd6cbb4,bays:[bay(4.6,2.8,2.1,.95,{c:3,r:3}),bay(4.6,2.8,2.1,.95,{c:3,r:3})]}],crown:{type:'coping',tint:0xd0c3aa,tile:S}},
   435129812:{ // Lark at Kohl
+    extra:larkLobby,
     zones:[{h:4.6,wall:[P,0x8d8a82],n:1,bays:[bay(6,4.9,3.3,.4,{c:4,r:2,glass:0x8ea6ac})],belt:0x5a5e60,beltTile:ENAMEL},
       {wall:[P,0xbdb3a2],strip:[P,0x7fa3a6],bays:[bay(3.2,1.1,1.75,.7,{c:1}),bay(2.5,1.1,1.75,.7,{c:1})],belt:0x33373a,beltTile:ENAMEL,beltDepth:.5,beltHeight:.6},
       {h:9.3,wall:[P,0xdadddb],strip:[P,0x7fa3a6],bays:[bay(3.2,1.1,1.75,.7,{c:1}),bay(2.5,1.1,1.75,.7,{c:1})]}],crown:{type:'coping',tint:0xc9cecd}},

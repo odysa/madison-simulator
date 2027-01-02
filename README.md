@@ -130,7 +130,7 @@ The [fishing guide](docs/fishing.md) covers the six lures, seven species and loc
 
 ## Stop for a bite
 
-Press **O** or choose **Food, shops & bag** in the pause menu. Browse 23 stops, search the map for a dish and set a route to a counter. Try [fried chicken at Raising Cane’s](https://odysa.github.io/madverse/?start=canes&mode=walk), [Tibetan dumplings at The Globe](https://odysa.github.io/madverse/?start=globe&mode=walk) or a [draft at Der Stiftskeller](https://odysa.github.io/madverse/?start=stiftskeller&mode=walk). You can also take home a souvenir from [University Book Store](https://odysa.github.io/madverse/?start=book-store&mode=walk).
+Press **O** or choose **Food, shops & bag** in the pause menu. Browse 24 stops, search the map for a dish and set a route to a counter. Try [四拼饭 at Hong Kong Station](https://odysa.github.io/madverse/?start=hkstation&mode=walk), [fried chicken at Raising Cane’s](https://odysa.github.io/madverse/?start=canes&mode=walk), [Tibetan dumplings at The Globe](https://odysa.github.io/madverse/?start=globe&mode=walk) or a [draft at Der Stiftskeller](https://odysa.github.io/madverse/?start=stiftskeller&mode=walk). You can also take home a souvenir from [University Book Store](https://odysa.github.io/madverse/?start=book-store&mode=walk).
 
 | [Nitty Gritty at Johnson and Frances](https://odysa.github.io/madverse/?start=gritty&mode=walk&light=afternoon) | [Place an order at State Street Brats](https://odysa.github.io/madverse/?start=brats&mode=walk) |
 | --- | --- |

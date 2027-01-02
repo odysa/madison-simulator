@@ -16,6 +16,10 @@ import { bridgeBlocked } from '../src/park-bridge.js';
 
 import { VENUES,PRODUCTS,VENUE_BY_ID } from '../src/dining.js';
 const directory=new DirectoryIndex(VENUES);
+for(const [query,id] of [['四拼饭','hkstation'],['HK Station','hkstation'],['Rising Canes','canes'],
+  ['The Towers on State','towers'],['Lark at Kohl','lark-kohl']]){
+  assert.equal(directory.search(query)[0]?.place,resolveDestination(id,VENUES),query)
+}
 assert.equal(directory.extras.length,VENUES.length);
 assert.equal(VENUE_BY_ID.size,VENUES.length);
 assert.equal(PRODUCTS.size,VENUES.reduce((sum,v)=>sum+v.menu.length,0));

@@ -33,7 +33,22 @@ export const nick={id:'nick',name:'Nicholas Recreation Center',shortName:'The Ni
   address:'797 W. Dayton Street',aliases:['The Nick','Rec Well','RecWell','Nick Recreation Center','recreation center','gym','SERF','Soderholm Family Aquatic Center','swimming pool','running track','racquetball','weight room'],
   note:'Walk in from Dayton Street: pool, fitness floors, eight courts and a track on five levels. Badminton is on Court 7.'};
 export { bakke };
-const fixed=new Map([...PLACES,green,nick,bakke,...TEACHING].map(place=>[place.id,place]));
+// Apartment meeting points don't change the landmark passport.
+const apartments=[
+  {
+    id: 'towers', name: 'The Towers on State', icon: 'Landmark',
+    address: '502 N Frances St.', aliases: ['Towers', 'Buckner', '604 State St', 'Towers apartments'],
+    x: 371.7, z: 207.1, yaw: 269, pitch: 16, radius: 9,
+    note: 'Meet by the apartment canopy on North Frances, just north of State Street.'
+  },
+  {
+    id: 'lark-kohl', name: 'Lark at Kohl', icon: 'Landmark',
+    aliases: ['Lark Kohl', 'Lark at Kohl apartments', 'North Bedford Street'],
+    x: 477.7, z: 777.3, yaw: 226, pitch: 14, radius: 9,
+    note: 'Look up from North Bedford Street at the apartment tower near the Kohl Center.'
+  },
+];
+const fixed=new Map([...PLACES,...apartments,green,nick,bakke,...TEACHING].map(place=>[place.id,place]));
 const roomId=(building,number)=>building.id+'-r'+number.toLowerCase();
 for (const building of TEACHING) for (const room of building.rooms) {
   const id=roomId(building,room.number);
@@ -51,7 +66,7 @@ export function roomDestination(building,number) {
 export function destinationGroup(place) {
   if (place.category==='game') return 'games';
   if (place.category==='academic') return 'academic';
-  return PLACES.includes(place) ? 'places' : 'food';
+  return (PLACES.includes(place)||apartments.includes(place)) ? 'places' : 'food';
 }
 
 const abbr={
@@ -61,7 +76,7 @@ const abbr={
 function normalize(value) {
   return value.toLowerCase().normalize('NFKD')
     .replace(/[\u0300-\u036f.'’]/g,'').replace(/&/g,' and ')
-    .replace(/[^a-z0-9]+/g,' ').trim()
+    .replace(/[^a-z0-9\p{Script=Han}]+/gu,' ').trim()
     .replace(/\b(street|avenue|drive|court|lane|building)\b/g,word=>abbr[word]);
 }
 const join=value=>value.replaceAll(' ','');
@@ -156,7 +171,7 @@ export class DirectoryIndex {
       used.add(place.id);
       return true;
     });
-    this.entries=[...PLACES,green,nick,bakke,...TEACHING,...this.extras].map(index);
+    this.entries=[...PLACES,...apartments,green,nick,bakke,...TEACHING,...this.extras].map(index);
   }
   // An unlisted room can still lead to its building. Keep these suggestions
   // separate from real matches so an unknown room never gets an identifier.

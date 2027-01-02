@@ -146,11 +146,19 @@ export const VENUES=[
       pint('tourist','Tourist Special',2500,'Red Brat, cheese curds and a Spotted Cow.'),
       pint('flight','New Glarus beer flight',1700,'A tasting of four 5 oz pours.'),
     ]),
+  site('hkstation','Hong Kong Station','Regent Street','1441 Regent St.','Utensils','dumplings',
+    [-875.85,1031.4,180,-3],[-875.85,1033.3],
+    'Find the maroon awning on Regent Street for rice plates and noodles.',
+    ['HK Station','hkstation','四拼饭','香港站','four roast rice','si pin fan'],[
+      bite('four','四拼饭 · Four-roast rice',-1695,'Char siu, roast duck, crispy pork and soy chicken on rice.'),
+      bite('noodles','Hot and sour noodles',-1295,'Noodles in a tangy chili broth.'),
+    ]),
   site('canes','Raising Cane’s','State Street','579 State St.','Utensils','chicken',
     [363.4,243.65,180.3],[363.4,246],
     'Chicken fingers, crinkle-cut fries and Texas toast a few doors down from Colectivo.',
-    ['canes','fried chicken','chicken tenders','fingers','box combo'],[
+    ['canes','rising canes','raising canes','fried chicken','chicken tenders','fingers','box combo'],[
       bite('box','The Box Combo',-1295,'Four chicken fingers, fries, sauce, slaw, Texas toast and a drink.'),
+      bite('caniac','The Caniac Combo',-1795,'Six chicken fingers, fries, two sauces, slaw, Texas toast and a large drink.'),
       bite('three','The 3 Finger Combo',-1045,'Three fingers with fries, sauce, toast and a drink.'),
       bite('sandwich','The Sandwich Combo',-1145,'Three chicken fingers, lettuce and sauce on a toasted bun, fries and a drink.'),
       cup('lemonade','Lemonade',-295,'A cup of cold lemonade.'),

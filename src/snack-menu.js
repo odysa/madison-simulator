@@ -57,7 +57,9 @@ menu('brats',[
   ['red','brat','red',3],['tenders','tender','waffle',4],['curds','basket','curds',3],
   ['soft','brat','red',4],['tourist','beer','farmhouse',4],['flight','beer','flight',4]
 ]);
+menu('hkstation',[['four','bowl','four-roast',4],['noodles','bowl','noodles',4]]);
 menu('canes',[
+  ['caniac','tender','crinkle',6],
   ['box','tender','crinkle',4],['three','tender','crinkle',3],
   ['sandwich','burger','chicken',3],['lemonade','cold','lemon',4]
 ]);

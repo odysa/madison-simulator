@@ -8,6 +8,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 ## [Unreleased]
 
 ### Performance
+- Share overlapping requests for the same campus artwork and allow a fresh download after a failed load (#609).
 - Compress campus downloads without changing decoded data and avoid re-uploading unchanged WebGPU ground leaves and lighting data when looking around campus (#548).
 - Public Campus sends smaller movement updates when both sides support them. Distant players update less often, while nearby players and fast vehicles keep frequent updates (#444).
 - Frame-budgeted incremental WebGL shader warmup (`src/shader-warmup.js`): compile 1–2 probes per slice with adaptive backoff, pause during active movement/turning, and yield between probe-building stages to eliminate main-thread CPU spikes.

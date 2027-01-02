@@ -16,7 +16,7 @@ function unionArea(x,z){
   return 'Der Rathskeller'
 }
 const door=(label,x,z,yaw,pitch=4)=>({label,name:label,x,z,yaw,pitch,mode:'walk'});
-export const INDOORS=[
+export const INDOORS=/** @type {const} */ ([
   {id:1,slug:'union',name:'Memorial Union',floor:4.26,sound:'hall',areaAt:unionArea,
     // Direct venue links look down the lounge aisle or across the pool
     // tables. The west exterior door itself opens into the shared hall.
@@ -84,7 +84,7 @@ export const INDOORS=[
     entries:[door('the Bakke',bakkeDoor.x,bakkeDoor.z,bakkeDoor.yaw,bakkeDoor.pitch)],
     arrivals:bakkeArrivals,
     bounds:[-1714,-54,-1556,41]}
-];
+]);
 export function findSite(key,start){
   const site=INDOORS.find(site=>site.id===key||site.slug===key);
   const arrival=start&&site?.arrivals?.find(p=>p.id===start);

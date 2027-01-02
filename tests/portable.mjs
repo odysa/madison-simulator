@@ -50,6 +50,7 @@ for(const file of ['devtool/lab/console-ui.html','devtool/lab/survey-points.json
   'public/art/treeline.webp','public/art/perennials.webp','public/art/close.webp','public/art/close-maps.webp',
   'public/credits.txt','public/art/activities/pool.webp','public/art/terrace.webp','public/art/relief.webp','public/art/woodland.gz','public/art/woodland.webp',
   'docs/watch/index.html','docs/watch/watch.js','docs/watch/watch.css','docs/watch/terrace.jpg','docs/watch/madverse.mp4','docs/watch/sounds.vtt',
+  'tsconfig.registries.json','src/resources/contracts.ts','src/resources/art.js','src/scene-registry.js','tests/registries.ts',
   'src/activities.js','src/activities.css','scripts/activities.mjs','public/art/activities/pike.webp',
   'public/art/activities/dinghy.webp','public/art/activities/terrace.webp',
   'src/servings.js','src/snack.js','src/snack-menu.js','public/art/snack/pantry.webp','public/art/snack/contact.gz',

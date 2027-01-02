@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.contracts.json",
+  "compilerOptions": {
+    "checkJs": false,
+    "resolveJsonModule": true
+  },
+  "files": ["tests/registries.ts"],
+  "include": []
+}

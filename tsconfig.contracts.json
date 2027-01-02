@@ -9,5 +9,6 @@
     "moduleResolution": "Bundler",
     "types": []
   },
-  "files": ["src/renderer-option.js", "src/walk-kernel.js"]
+  "files": ["src/renderer-option.js", "src/walk-kernel.js"],
+  "include": ["src/resources/**/*.js"]
 }

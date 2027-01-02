@@ -27,6 +27,7 @@ import {isStateRoad,onStateMall,stateHalfWidth,streetCenter} from './state-stree
 import {roadAlong,stopApproaches} from './stops.js';
 import {postRoadLamps,roadLamp} from './road-lamps.js';
 import {postMcdonalds} from './street-mcdonalds-site.js';
+import {flagSheet,US_FLAG_TILE,LAMP_BANNER_TILE,BREEZE_ANGLE} from './flag-cloth.js';
 
 // Local +z is forward. The moving bikes share their geometry with the ones
 // parked in racks. A rider rig assigns the rotating wheels and pedals to bones.
@@ -124,21 +125,31 @@ export function bicycle(m,color,detail,part=null){
   if(part)part('base')
 }
 
-// Two curved faces keep the lettering correct from either direction.
-function banner(m,side){
+// Two subdivided cloth faces keep lettering legible from either direction
+// while billowing gently between the rigid top and bottom steel arms.
+function banner(m,side,level=0){
   const near=.135*side,far=.983*side,bottom=2.46,top=4.12;
   for(const y of [top+.024,bottom-.024]){
     rail(m,[0,y,0],[far*1.06,y,0],.023);
     m.cyl(0,y,0,.097,.09,black,8)
   }
-  const count=6;
-  const point=(u,h,s)=>[Math.min(near,far)+u*Math.abs(far-near),h,.058*Math.sin(PI*u)+s*.008];
-  for(let i=0;i<count;i++){
-    const u=i/count,v=(i+1)/count;
-    m.quad(point(u,bottom,1),point(v,bottom,1),point(v,top,1),point(u,top,1),
-      0xffffff,20,1/count,1,u);
-    m.quad(point(v,bottom,-1),point(u,bottom,-1),point(u,top,-1),point(v,top,-1),
-      0xffffff,20,1/count,1,1-v);
+  const cols=level===0?6:4,rows=level===0?6:3;
+  const x0=Math.min(near,far),span=Math.abs(far-near),h=top-bottom;
+  for(const face of [1,-1]){
+    const start=m.tile.length,n=[0,0,face];
+    for(let j=0;j<=rows;j++){
+      const v=j/rows,py=bottom+v*h;
+      for(let i=0;i<=cols;i++){
+        const u=i/cols,px=x0+u*span;
+        const uvU=face>0?u:1-u;
+        m.v([px,py,face*.008],n,[1,1,1],uvU,v,LAMP_BANNER_TILE);
+        if(i&&j){
+          const k=start+j*(cols+1)+i,below=k-(cols+1);
+          if(face>0)m.idx.push(below-1,below,k,below-1,k,k-1);
+          else m.idx.push(below-1,k,below,below-1,k-1,k)
+        }
+      }
+    }
   }
 }
 function lantern(m,level,side){
@@ -169,7 +180,7 @@ function lantern(m,level,side){
       rail(m,[c*.165,.235,s*.165],[c*.127,.873,s*.127],.008,0x405045,3)
     }
   }
-  if(side)banner(m,side)
+  if(side)banner(m,side,level)
 }
 
 function bench(m,level,slat=0xe5c9ab){
@@ -288,10 +299,13 @@ function bus(m){
   m.box(0,2.573,.039,.286,.135,.015,0xeff2e9);
   for(const s of [-1,1])m.box(s*.106,2.427,.039,.045,.048,.014,0xfff2d6)
 }
-function pole(m){
+function pole(m,lod=0){
   m.cyl(0,6.65,0,.093,13.77,0xc4c6bb,8,.051);
   m.oval(0,13.586,0,.095,.095,.095,0xe1c070,7,4);
-  m.panel(1.62,12.4,0,3.16,1.66,0xffffff,21)
+  flagSheet(m,{
+    x:0,y:13.23,z:0,width:3.16,height:1.66,poleR:.054,
+    flyDir:[1,0],cols:lod===0?18:10,rows:lod===0?8:4,tile:US_FLAG_TILE
+  })
 }
 // Fit a few parked cars to the long, straight sides of mapped surface lots.
 // Reject footprints that touch walks, drive aisles, buildings or uneven ground.
@@ -384,7 +398,7 @@ export function renderProps(group,surface,lod,world,small,wasm=nativeKernels('pr
       case 'utility-pole': daytonPole(m,lod);break;
       case 'stop': stopSign(m); break;
       case 'bus_stop': bus(m); break;
-      case 'flagpole': pole(m); break;
+      case 'flagpole': pole(m,lod); break;
       case 'car': if(lod<2)car(fine,o,lod); break;
       case 'bench': if(lod<2)(o.mall?mallBench(fine,lod):bench(fine,lod,o.color));break;
       case 'waste_basket': if(lod<2)(o.mall?mallBinSingle(fine,o,lod):basket(fine,lod));break;
@@ -565,7 +579,7 @@ function gather(w){
         a+=PI/2;side=1;
       }
     }
-    if(kind==='flagpole')a=-.42;
+    if(kind==='flagpole')a=BREEZE_ANGLE;
     if(p&&p.dist<.47)continue;
     // Set mapped fixtures back behind State's curb. Parked bikes project
     // farther into the street than the U-shaped racks holding them.

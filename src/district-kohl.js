@@ -2,6 +2,8 @@ import {elevations,curtain,blade} from './district-kit.js';
 import {crest} from './landmark-corridor-kit.js';
 import {banners} from './district-ground.js';
 import {capitals,IRON_SASH,GLASS,ENAMEL,CUT_STONE,LOUVRES} from './landmark-surfaces.js';
+import {hangingBanner,CLOTH_HANGING_TILE} from './flag-cloth.js';
+import {rgb} from './mesh.js';
 
 // The photographed north approach is a lower fan of glazing, not a
 // continuation of the big rectangular arena roof. Dimensions and steps
@@ -72,6 +74,7 @@ function atrium(m,a,i,lod){
 }
 
 function flags(m,w,lod){
+  const cols=lod?2:4,rows=lod?4:8;
   for(const [j,[x,z]] of banners.entries()){
     m.at(x,w.altitude(x,z),z,Math.PI+(x-265.9)*.0089);
     m.tube([0,-.11,0],[0,6.093,0],.097,.056,dark,lod?4:7,ENAMEL);
@@ -81,12 +84,33 @@ function flags(m,w,lod){
     }
     const [back,front]=j%2?[red,ivory]:[ivory,red];
     m.box(.371,5.981,0,.889,.049,.061,dark,ENAMEL);
-    for(const side of [0,1]){
-      if(side)m.at(x,w.altitude(x,z),z,(x-265.9)*.0089);
-      const left=side?-.764:.171,right=side?-.171:.764;
-      m.panel((left+right)/2,4.797,.006,right-left,2.254,back);
-      m.tri([left,3.671,.013],[right,3.671,.013],[right,5.173,.013],front);
-      if(!lod)capitals(m,'W',(left+right)/2,5.47,.023,.538,.441,front)
+    const cx=.4675,topY=5.924,h=2.254,bw=.593;
+    hangingBanner(m,{
+      cx,topY,height:h,z:0,width:bw,cols,rows,normalZ:1,
+      color:(v,u)=>u>.334+(1-v)*.666?front:back
+    });
+    if(!lod){
+      // Co-moving bold geometric "W" on both faces sharing the cloth (u,v) phase.
+      const colW=rgb(front);
+      const strokes=[
+        [[-.24,.21],[-.16,.21],[-.09,-.21],[-.17,-.21]],
+        [[-.13,-.21],[-.05,-.21],[.02,.10],[-.04,.10]],
+        [[-.02,.10],[.04,.10],[.11,-.21],[.03,-.21]],
+        [[.07,-.21],[.15,-.21],[.24,.21],[.16,.21]]
+      ];
+      for(const face of [1,-1]){
+        const zz=face*.012;
+        for(const s of strokes){
+          const start=m.tile.length;
+          for(const [dx,dy] of s){
+            const px=cx+dx*face,py=5.47+dy;
+            const u=Math.max(0,Math.min(1,(topY-py)/h));
+            const v=Math.max(0,Math.min(1,(px-(cx-bw*.5))/bw));
+            m.v([px,py,zz],[0,0,1],colW,u,v,CLOTH_HANGING_TILE)
+          }
+          m.idx.push(start,start+1,start+2,start,start+2,start+3)
+        }
+      }
     }
   }
   m.at()

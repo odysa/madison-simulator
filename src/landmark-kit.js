@@ -3,6 +3,7 @@
 import { PI } from './geo.js';
 import { shade } from './mesh.js';
 import {capitals,GLASS,ENAMEL,CUT_STONE,OAK,BRONZE,COLUMN,TERRACOTTA,STAIR} from './landmark-surfaces.js';
+import {flagSheet,US_FLAG_TILE} from './flag-cloth.js';
 export const limestone=0xe2d1b8, ivory=0xf9f1de, iron=0x383832, brick=0xe8c3b6, bronze=0x554733;
 
 export function hipRoof(m,x,y,z,w,d,height,color=0xffffff,mat=13,hip=.7){
@@ -264,11 +265,10 @@ export function plaque(m,title,x,y,z,w,h=.53){
 export function flag(m,x,y,z,h,detail=0){
   m.cyl(x,y+h*.5,z,.067,h,0xdad8d1,8,.048);
   m.oval(x,y+h,z,.102,.106,.102,0xbc9863,7,4);
-  const w=h*.31,f=w*.534,n=detail===0?16:7;
-  const point=(u,v)=>[x-u*w,y+h-.18-f*(1-v)-.14*u*u+.055*Math.sin(u*9),z+(.11+u*.2)*Math.sin(u*8+.4*v)];
-  for(let i=0;i<n;i++){
-    const l=i/n,r=(i+1)/n;
-    m.quad(point(l,0),point(r,0),point(r,1),point(l,1),0xffffff,21,1/n,1,l,0,[0,.6,.8])
-  }
+  const w=h*.31,f=w*.534;
+  flagSheet(m,{
+    x,y:y+h-.18,z,width:w,height:f,poleR:.048,
+    flyDir:[-.94,.34],cols:detail===0?18:8,rows:detail===0?8:4,tile:US_FLAG_TILE
+  })
 }
 

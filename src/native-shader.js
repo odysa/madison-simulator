@@ -368,6 +368,10 @@ fn sceneVertex(v:Vertex)->Vary{
     n=norm*(n/max(scale,vec3f(1e-9)));
     n=select(vec3f(0.,1.,0.),normalize(n),dot(n,n)>1.e-10);
   }
+  if((kind==0.||kind==12.||kind==28.)&&(abs(tile-21.)<.2||abs(tile+62.125)<.35||abs(tile-20.)<.2)){
+    let cloth=flagClothPoint(world,n,tile,v.uv,frame.eyeTime.w,frame.wind.xyz);
+    world=cloth.p;n=cloth.n;
+  }
   // A bed shares green foliage between differently coloured flowers.
   if(kind!=21.||abs(tile+2.)<.1||tile==6.||(tile>71.5&&tile<73.5)){
     tint*=abs(v.tint.xyz);

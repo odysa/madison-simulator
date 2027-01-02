@@ -9,6 +9,7 @@ import {sign} from './hilldale-signs.js';
 import {bullseye,goldenArches,heart,leaf} from './hilldale-marks.js';
 import {shopWindow} from './hilldale-windows.js';
 import {STREET_BRICK as B,CUT_STONE as S,ENAMEL,IRON_SASH as I,MILK_GLASS,LOUVRES,OAK,PANELS as P,SIDING} from './landmark-surfaces.js';
+import {flagSheet,US_FLAG_TILE,BREEZE_ANGLE} from './flag-cloth.js';
 
 const clear=0xccd7d9,cream=0xe3dbc8,ivory=0xf6f1e6,limestone=0xd0c6b2,red=0xc4202d,dark=0x26282b;
 const grade=(level,L)=>Math.max(level(0),level(L/2),level(L));
@@ -263,8 +264,11 @@ export function mcdonalds(m,b,w,lod){
       at(-4469,151);
       if(lod)return;
       m.cyl(0,5,0,.06,10,0xc9cccd,7,.035,ENAMEL);
-      for(let i=0;i<7;i++)m.box(1.2,9.55-i*.18,0,2.3,.18,.02,i%2?0xefeae0:0xa8242f,ENAMEL);
-      m.box(.55,9.28,0,1,.72,.03,0x2b3a66,ENAMEL)
+      m.oval(0,10.02,0,.07,.07,.07,0xbc9863,6,3);
+      flagSheet(m,{
+        x:0,y:9.85,z:0,width:2.35,height:1.26,poleR:.042,
+        flyDir:[Math.cos(BREEZE_ANGLE),Math.sin(BREEZE_ANGLE)],cols:16,rows:8,tile:US_FLAG_TILE
+      })
     }
   })
 }

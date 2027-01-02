@@ -83,14 +83,14 @@ function layout(b,w){
   const zones=[[{wall,draw:(m,e,top,level,foot)=>service(m,e,top,level,foot,wall)}]];
   const add=(s,draw)=>zones.push(tall&&!s.whole?[{h:s.low??5.4,wall:s.wall,draw},upper(s)]:[{wall:s.wall,draw}])-1;
   const upper=s=>({wall:s.upper??s.wall,draw:(m,e,top,level,foot)=>{
-    const y=s.low??5.4,L=e.len,near=!m.buildingLod;
+    const y=s.low??5.4,L=e.len;
     face(m,0,L,y,top,s.wall[1],s.wall[0]);
     belt(m,0,L,top-.2,top+.06,.16,shade(s.wall[1],.5),ENAMEL);
     // Square windows in a row over SEPHORA and the unit beside it.
     if(s.slots)for(let i=0,n=Math.round(L/2.3);i<n;i++){
       const x=L*(i+.5)/n;
-      recess(m,x-.6,x+.6,y+.9,y+2.5,.12,0x2a2c2f,ENAMEL);
-      glazing(m,x-.6,x+.6,y+.9,y+2.5,near?-.12:.01,1,1,0x8797a0,I)
+      face(m,x-.68,x+.68,y+.82,y+2.58,0x2a2c2f,ENAMEL,.015);
+      glazing(m,x-.6,x+.6,y+.9,y+2.5,.03,1,1,0x8797a0,I)
     }
     // Two rows of panes over sweetgreen, with large discs on the lower one.
     if(s.discs){
@@ -105,8 +105,8 @@ function layout(b,w){
       const n=Math.max(1,Math.round(L/3.4));
       for(let i=0;i<n;i++){
         const c=L*(i+.5)/n,w=L/n*.38,h=Math.min(top-.6,y+3);
-        recess(m,c-w,c+w,y+.35,h,.16,0x1f2123,ENAMEL);
-        glazing(m,c-w,c+w,y+.35,h,near?-.16:.01,2,2,clear,I)
+        face(m,c-w-.08,c+w+.08,y+.27,h+.08,0x1f2123,ENAMEL,.015);
+        glazing(m,c-w,c+w,y+.35,h,.03,2,2,clear,I)
       }
     }
   }});

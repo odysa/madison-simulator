@@ -4,7 +4,7 @@
  * tests/hilldale-references.md. Each one draws a wall in local coordinates,
  * left to right as seen from the street. */
 import {shade} from './mesh.js';
-import {entrance,signLamps} from './street-kit.js';
+import {entrance} from './street-kit.js';
 import {face,blade,belt,glazing,recess,doors,shelf,threshold} from './landmark-corridor-kit.js';
 import {slopedAwning} from './street-university-ave.js';
 import {sign} from './hilldale-signs.js';

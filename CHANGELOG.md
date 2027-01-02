@@ -51,6 +51,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - Two Terrace students and the navy-jacket profile have new faces and outfits. Three profiles keep the same look at a distance and appear in ray-traced reflections (#480).
 
 ### Changed
+- The Panigale V4 R now has beveled mirror rims, folding pivots, windscreen fasteners, amber fluid reservoirs and a metal instrument surround in the rider’s view (follow-up to #369).
 - Keep voice chat and an already open mic live across tabs. Turn off Voice across tabs in Friends or Settings to pause voice while away (#579).
 - Lower the background wind, waves and indoor ambience while keeping voice and gameplay sounds at their previous levels (#557).
 - Keep local ambience and vehicle radio playing through tab switches, the campus phone and map while respecting mute and pause (#565).

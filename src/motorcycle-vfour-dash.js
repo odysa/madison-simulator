@@ -16,6 +16,13 @@ export function clocks(m,level=2){
     }));
   if(!level)return block(m,on(0,0,-.012),[2*w+.014,2*h+.014,.024],Math.atan2(k,c),0x131416,plastic);
   loft(m,[round(.004,-.024),...(fine?[round(.0065,-.018),round(.0065,-.0015)]:[]),round(.005,.0005)],0x131416,plastic,{crease:.6});
+  if(close){
+    // Brushed chamfer outside the rubber seal, clear of the active display.
+    const n=4*steps,strip=Array.from({length:n},(_,i)=>[i,(i+1)%n,n+(i+1)%n,n+i]);
+    const edge=(a,b,color,id)=>shell(m,[...a,...b],strip,color,id,{about:on(0,0,-.1)});
+    edge(round(.005,.0005),round(.0035,.002),0x686c70,steel);
+    edge(round(.0035,.002),round(0,.001),0x202125,plastic)
+  }
   shell(m,round(0,.0010),[Array.from({length:4*steps},(_,i)=>i)],0x9fc4d4,visor,{about:on(0,0,-.1),
     uv:([x,p,q])=>[.5-x/w/2,.5+((p-y)*c+(q-z)*k)/h/2]});
   // A low wide arch over it that falls away toward the nose.

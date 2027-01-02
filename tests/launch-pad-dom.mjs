@@ -1,3 +1,4 @@
+import {runtimeImports,runtimeModule} from './runtime-imports.mjs';
 // Local DOM test. Use real pointer capture and production HUD CSS, with no
 // server, no WebGL context and no scene rendering. Run from the repo root.
 import assert from 'node:assert/strict';
@@ -16,14 +17,13 @@ try{
   const html=`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
     <link rel="stylesheet" href="/src/hud.css"><link rel="stylesheet" href="/src/fishing.css">
     <style>#hud{position:fixed;inset:0}[hidden]{display:none!important}</style>
-    <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js",
-      "three/addons/libs/fflate.module.js":"${fflate}"}}</script>
+    ${runtimeImports}
     <body class="playing"><div id="hud"><div id="stick"><div></div></div></div>`;
   await page.route('**/*',route=>{
     const u=new URL(route.request().url()),path=u.pathname;
     if(u.origin!=='http://campus.test')return route.abort();
     if(path==='/')return route.fulfill({body:html,contentType:'text/html'});
-    if(path!==fflate&&!/^\/(src|node_modules\/three\/build)\/[a-z0-9.-]+\.(js|css|json)$/i.test(path))return route.abort();
+    if(path!==fflate&&!runtimeModule(path)&&!/^\/(src|node_modules\/three\/build)\/[a-z0-9.-]+\.(js|css|json)$/i.test(path))return route.abort();
     const file=fileURLToPath(new URL('..'+path,import.meta.url));
     return route.fulfill({path:file,contentType:path.endsWith('.json')?'application/json':path.endsWith('.css')?'text/css':'text/javascript'})
   });

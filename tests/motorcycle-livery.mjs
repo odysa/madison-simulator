@@ -1,3 +1,4 @@
+import {runtimeImports} from './runtime-imports.mjs';
 // The decor of the lime motorcycle as its own shader draws it: the words read the
 // right way round on both sides, everything else is the same left and right. Then the
 // surfaces all motorcycles share, on small patches in the sun and in the shade, and the
@@ -87,7 +88,7 @@ try{
   const root=new URL('../',import.meta.url),home='http://motorcycle.test/',script={contentType:'text/javascript'};
   await page.route(home+'**',r=>{
     const path=r.request().url().slice(home.length);
-    if(!path)return r.fulfill({contentType:'text/html',body:`<!DOCTYPE html><script type="importmap">{"imports":{"three":"${home}node_modules/three/build/three.module.js"}}</script><canvas></canvas>`});
+    if(!path)return r.fulfill({contentType:'text/html',body:`<!DOCTYPE html>${runtimeImports}<canvas></canvas>`});
     if(/\.(gz|webp)$/.test(path)){const data=readFileSync(new URL(path,root));return r.fulfill({body:path.endsWith('.gz')?gunzipSync(data):data})}
     r.fulfill({...script,...(path.endsWith('.json')?{contentType:'application/json'}:{}),body:readFileSync(new URL(path,root),'utf8')})
   });

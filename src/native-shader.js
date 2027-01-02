@@ -30,6 +30,7 @@ fn keyRadiance()->vec3f{
 `;
 export const backdrop=`
 @fragment fn atmosphere(@builtin(position) p:vec4f)->@location(0) vec4f{
+  auroraFragXY=vec2f(p.x,frame.counts.y-p.y);
   let clip=vec4f((p.xy/frame.counts.xy-.5)*vec2f(2.,-2.),.5,1.);
   let hit=frame.inv*clip;
   return vec4f(sky(normalize(hit.xyz-hit.w*frame.eyeTime.xyz)),1.);

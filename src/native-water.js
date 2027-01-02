@@ -127,6 +127,7 @@ fn iceNoise(p:vec2f)->f32{
     mix(iceHash(i+vec2f(0.,1.)),iceHash(i+vec2f(1.,1.)),f.x),f.y);
 }
 fn lakePixel(i:WaterPoint,receiver:bool)->vec4f{
+  auroraFragXY=vec2f(i.clip.x,frame.counts.y-i.clip.y);
   let delta=frame.eyeTime.xyz-i.p;
   let d=length(delta);
   if(receiver&&d>=19.){discard;}

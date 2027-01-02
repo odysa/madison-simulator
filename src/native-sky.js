@@ -155,6 +155,7 @@ fn skyStarField(ray:vec3f)->f32{
   let at=cell+.25+.5*vec3f(skyStars(cell.yz+3.1),skyStars(cell.zx+7.7),skyStars(cell.xy+11.3));
   return (1.-smoothstep(.05,.21,distance(q,at)))*(.3+.7*fract(seed*61.7));
 }
+var<private> auroraFragXY:vec2f=vec2f(-1.);
 fn auroraHash(v:vec2f)->f32{
   var p=fract(v.xyx*vec3f(.1031,.1030,.0973));
   p+=vec3f(dot(p,p.yzx+vec3f(33.33)));
@@ -167,53 +168,134 @@ fn auroraNoise(p:vec2f)->f32{
   return mix(mix(auroraHash(i),auroraHash(i+vec2f(1.,0.)),f.x),
     mix(auroraHash(i+vec2f(0.,1.)),auroraHash(i+1.),f.x),f.y);
 }
-fn skyAurora(ray:vec3f)->vec3f{
+fn auroraIGN(p:vec2f)->f32{
+  return fract(52.9829189*fract(dot(floor(p),vec2f(.06711056,.00583715))));
+}
+// Returns (ribbonDensity, foldActivity) for one 2D folded geomagnetic curtain ribbon.
+fn auroraRibbon(p:vec2f,center:f32,curve:f32,t:f32,ph:f32,width:f32,span:f32,n0:f32)->vec2f{
+  let base=p.y+center+curve*p.x*p.x;
+  if(abs(base)>3.2){return vec2f(0.);}
+  let u=p.x*.48+p.y*.56+t*.36+ph;
+  let v=p.x*.33-p.y*.68-t*.28+ph*1.7;
+  let su=sin(u);
+  let cu=cos(u);
+  let sv=sin(v);
+  let cv=cos(v);
+  let wx=p.x+.68*su;
+  let wy=p.y+.68*cv;
+  let w=wx*.88-wy*.78-t*.48+ph*2.3;
+  let sw=sin(w);
+  let cw=cos(w);
+  let f=base+1.12*su+.74*cv+.48*sw+n0;
+  let dfdx=2.*curve*p.x+1.12*cu*.48-.74*sv*.33+.48*cw*(.88*(1.+.68*cu*.48)+.78*.68*sv*.33);
+  let dfdy=1.+1.12*cu*.56+.74*sv*.68+.48*cw*(.88*.68*cu*.56-.78*(1.-.68*sv*.68));
+  let g=clamp(length(vec2f(dfdx,dfdy)),.40,3.5);
+  let d=abs(f)/g;
+  let foldBoost=smoothstep(1.15,.22,abs(dfdy));
+  let wEff=max(width,span);
+  let w2=wEff*wEff;
+  let energy=width/wEff;
+  return vec2f((exp(-d*d/w2)+.08*exp(-d*d/(w2*4.5)))*energy,foldBoost);
+}
+fn skyAuroraVol(ray:vec3f,reflectMode:bool)->vec3f{
   let strength=skyParams.dusk.w;
   if(strength<=.004||ray.y<=.008){return vec3f(0.);}
-  let north=smoothstep(-.22,.48,-ray.z);
-  let elev=smoothstep(.016,.13,ray.y)*(1.-smoothstep(.66,.96,ray.y));
-  let mask=strength*north*elev;
+  let north=smoothstep(-.26,.40,-ray.z);
+  let horiz=smoothstep(.014,.090,ray.y);
+  let zenith=1.-smoothstep(.78,.985,ray.y);
+  let mask=strength*north*horiz*zenith;
   if(mask<=.002){return vec3f(0.);}
-  let t=skyParams.weather.w*.052;
-  var glow=vec3f(0.);
-  for(var i=0;i<10;i++){
-    let h=(f32(i)+.5)*.1;
-    let p=ray.xz/(ray.y+.34-.24*h);
-    let w1=auroraNoise(vec2f(p.x*.36+t*.45,p.y*.32-t*.22));
-    let w2=auroraNoise(vec2f(p.x*.95-t*.38+w1*2.4,p.y*.85+t*.28));
-    let fold=sin(p.x*.85+t*1.1+w1*3.8)*.48+cos(p.x*1.85-t*.75+w2*2.9)*.22+(w2-.5)*.38;
-    let d1=abs(p.y+1.32+fold);
-    let r1=exp(-d1*d1*24.)+exp(-d1*d1*4.5)*.28;
-    let fold2=sin(p.x*.64-t*.9+w1*3.2+1.8)*.58+cos(p.x*1.42+t*.62+w2*2.1)*.18;
-    let d2=abs(p.y+2.28+fold2);
-    let r2=(exp(-d2*d2*18.)+exp(-d2*d2*3.8)*.25)*.82;
-    let fold3=sin(p.x*1.12+t*.78-w2*3.4+3.7)*.42;
-    let d3=abs(p.y+3.35+fold3);
-    let r3=(exp(-d3*d3*12.)+exp(-d3*d3*3.2)*.22)*.58;
+  let t=skyParams.weather.w*.045;
+  let RE=63.71;
+  let ry=ray.y;
+  let rey=RE*ry;
+  let rey2=rey*rey;
+  let horizProj=sqrt(max(0.,1.-ry*ry));
+  let northProj=max(0.,-ray.z);
+  let rawJitter=select(auroraHash(ray.xz*713.1+vec2f(ray.y*197.3)),auroraIGN(auroraFragXY),auroraFragXY.x>=0.);
+  let jitter=select(rawJitter,.5+(rawJitter-.5)*.32,reflectMode);
+  let steps=select(28,8,reflectMode);
+  let fSteps=f32(steps);
+  let w1=select(.108,.24,reflectMode);
+  let w2=select(.128,.28,reflectMode);
+  let w3=select(.165,.32,reflectMode);
+  let spanK=select(.82,1.20,reflectMode);
+  var lin=vec3f(0.);
+  for(var i=0;i<steps;i++){
+    let u=(f32(i)+jitter)/fSteps;
+    let v=u*u*.62+u*.38;
+    let jac=(1.24*u+.38)/fSteps;
+    let h=mix(1.,3.2,v);
+    let root=sqrt(rey2+h*(2.*RE+h));
+    let s=root-rey;
+    let pos=ray*s;
+    let pm=pos.xz-(h-1.)*vec2f(.035,.285);
+    let dsDhRaw=(RE+h)/max(1.,root);
+    let stepSpan=max(.02,(2.2*jac)*max(.22,dsDhRaw*horizProj-.285*northProj))*spanK;
+    let n0=(auroraNoise(pm*.18+vec2f(t*.07,-t*.05))-.5)*1.05;
+    let b1=auroraRibbon(pm,4.10,.036,t,.55,w1,stepSpan,n0);
+    let b2=auroraRibbon(pm,2.15,.048,t*.85,2.75,w2,stepSpan,n0*.9);
+    let b3=auroraRibbon(pm,6.75,.022,t*.7,5.1,w3,stepSpan,n0*.8);
+    let r1=b1.x*1.18;
+    let r2=b2.x*.86;
+    let r3=b3.x*.55;
     let ribbon=r1+r2+r3;
-    let u=p.x+fold*.55;
-    let fine=auroraNoise(vec2f(u*11.5+t*.4,p.y*1.2-t*.5));
-    let micro=auroraNoise(vec2f(u*24.-t*.7,p.y*1.9+t*.35));
-    let shimmer=.55+.45*sin(u*18.+t*3.6+w2*4.5+h*2.2);
-    let rays=.24+.76*(fine*.62+micro*.38)*shimmer;
-    let profile=smoothstep(0.,.11,h)*exp(-h*1.75);
-    let sheet=ribbon*rays*profile;
-    let hue=.5+.5*sin(p.x*.68+w1*3.1-t*.85);
-    let hue2=.5+.5*cos(p.x*.46-w2*2.6+t*.62);
-    let rim=vec3f(.96,.22,.64);
-    let lowA=mix(vec3f(.14,.98,.42),vec3f(.05,.92,.76),hue);
-    let mid=mix(lowA,vec3f(.08,.68,.98),hue2*.55);
-    let high=mix(vec3f(.54,.18,.94),vec3f(.92,.14,.46),hue);
-    var tint=mix(mid,high,smoothstep(.26,.78,h));
-    tint=mix(rim,tint,smoothstep(.02,.15,h+.06*(1.-hue2)));
-    glow+=tint*sheet;
+    if(ribbon<.012){continue;}
+    let invR=1./max(.001,ribbon);
+    let foldAct=clamp((r1*b1.y+r2*b2.y+r3*b3.y)*invR,0.,1.);
+    let upperShare=clamp((r1+r2+r3*.22)*invR,0.,1.);
+    let act=.24+.76*smoothstep(.18,.78,auroraNoise(pm*.38+vec2f(t*.18,-t*.11)));
+    let pMed=auroraNoise(pm*3.1+vec2f(t*.32,-t*.19));
+    var rayMod=.44+.56*pMed;
+    var reach=.92+.24*pMed;
+    if(!reflectMode){
+      let rp=mat2x2f(.8,-.6,.6,.8)*pm;
+      let f1=.5+.5*sin(pm.x*7.6+pm.y*3.9+pMed*4.6+t*2.1);
+      let aa2=1.-smoothstep(.10,.24,stepSpan);
+      let aa3=1.-smoothstep(.06,.16,stepSpan);
+      let f2=mix(.5,.5+.5*sin(rp.x*15.2-rp.y*8.4-t*2.9+pMed*3.2),aa2);
+      let f3=.5+.5*sin(pm.x*26.5-pm.y*14.8+t*3.6);
+      let pillars=pow(clamp(pMed*.42+f1*.36+f2*.22,0.,1.),1.42);
+      let needles=mix(1.,.68+.32*f3,aa3);
+      rayMod=(.15+.85*pillars)*needles;
+      reach=.74+.52*(pMed*.58+f1*.42);
+    }
+    let hBase=.024*(pMed-.5);
+    let hl=clamp((v-hBase)/reach,0.,1.25);
+    var fringeProf=0.;
+    var greenProf=smoothstep(0.,.14,hl)*exp(-max(0.,hl-.05)*3.9);
+    var upperProf=smoothstep(.24,.56,hl)*exp(-max(0.,hl-.32)*2.4)*(1.-smoothstep(.88,1.15,hl));
+    if(!reflectMode){
+      let fringeAct=smoothstep(.34,.82,foldAct*act*1.28);
+      fringeProf=smoothstep(.004,.038,hl)*(1.-smoothstep(.050,.135,hl))*fringeAct;
+      greenProf=smoothstep(.026,.098,hl)*exp(-max(0.,hl-.045)*4.2);
+      upperProf=smoothstep(.20,.50,hl)*exp(-max(0.,hl-.30)*2.45)*(1.-smoothstep(.88,1.15,hl))*upperShare;
+    }
+    let colGreen=mix(vec3f(.07,1.04,.30),vec3f(.03,.78,.42),smoothstep(.06,.34,hl));
+    let colFringe=vec3f(1.,.10,.36);
+    let colUpper=mix(vec3f(.80,.05,.28),vec3f(.36,.06,.66),smoothstep(.40,.85,hl));
+    let emit=colGreen*greenProf*1.18+colFringe*fringeProf*1.15+colUpper*upperProf*.72;
+    let dsDh=min(2.5,dsDhRaw*.58);
+    let density=ribbon*rayMod*act*(.74+.66*foldAct);
+    lin+=emit*(density*jac*dsDh);
   }
-  return glow*(mask*.62);
+  let vp=ray.xz/(ray.y+.28);
+  let veilNoise=auroraNoise(vp*.45+vec2f(t*.12,-t*.08));
+  let veil=smoothstep(.03,.24,ray.y)*(1.-smoothstep(.34,.72,ray.y))*(.3+.7*veilNoise);
+  lin+=vec3f(.0005,.0032,.0019)*veil;
+  lin*=mask*5.65;
+  let peak=max(lin.r,max(lin.g,lin.b));
+  lin/=1.+.34*peak;
+  let k=.055;
+  return sqrt(max(vec3f(0.),lin)+vec3f(k*k))-vec3f(k);
 }
-fn skyNightDome(ray:vec3f)->vec3f{
+fn skyAurora(ray:vec3f)->vec3f{
+  return skyAuroraVol(ray,true);
+}
+fn skyNightDome(ray:vec3f,lakeMode:bool)->vec3f{
   let moonlit=frame.weather.w;
   var c=skyNightAir(ray)+vec3f(.8,.86,1.)*skyStarField(ray)*smoothstep(.03,.24,saturate(ray.y));
-  c+=skyAurora(ray);
+  c+=skyAuroraVol(ray,lakeMode);
   let facing=dot(ray,frame.dir.xyz)*step(.001,moonlit);
   let disc=smoothstep(.99992,.99996,facing);
   c+=moonlit*(vec3f(.92,.93,.89)*disc*(.8+.2*skySoftNoise(ray.xy*230.))
@@ -246,7 +328,7 @@ fn skyClearDome(ray:vec3f)->vec3f{
   }
   return mix(a,mix(vec3f(.812,.864,.916),vec3f(.96,.77,.62),late),.327*(1.-smoothstep(.0,.14,v)));
 }
-fn openSky(ray:vec3f)->vec3f{
+fn openSky(ray:vec3f,lakeMode:bool)->vec3f{
   let cloud=frame.climate.x;
   let night=frame.climate.w;
   var s=vec3f(0.);
@@ -258,7 +340,7 @@ fn openSky(ray:vec3f)->vec3f{
     }
   }
   if(night>.004){
-    var nSky=skyNightDome(ray);
+    var nSky=skyNightDome(ray,lakeMode);
     if(cloud>0.){
       let folds=.86+.28*skySoftNoise(ray.xz/(max(0.,ray.y)+.3)*2.1);
       nSky=mix(nSky,skyCityCloud(ray)*folds,cloud*.94);
@@ -313,7 +395,7 @@ fn skyModel(dir:vec3f,lakeMode:bool)->vec3f{
     radiance+=vec3f(.51,.61,.8)*stars*night*smoothstep(.04,.33,y);
   }
   if(skyParams.dusk.w>.004 && y>.008){
-    let aurora=skyAurora(dir);
+    let aurora=skyAuroraVol(dir,lakeMode);
     let combined=sqrt(max(vec3f(0.),radiance))+aurora;
     radiance=combined*combined;
   }
@@ -373,7 +455,7 @@ fn skyModel(dir:vec3f,lakeMode:bool)->vec3f{
   return mix(radiance,radiance*remain+sum,smoothstep(.055,.29,y));
 }
 fn skyDisplay(dir:vec3f,lakeMode:bool)->vec3f{
-  if(skyParams.weather.z>.5){return openSky(dir);}
+  if(skyParams.weather.z>.5){return openSky(dir,lakeMode);}
   return weatherTint(sqrt(max(vec3f(0.),skyModel(dir,lakeMode))));
 }
 fn sky(dir:vec3f)->vec3f{

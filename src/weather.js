@@ -138,7 +138,7 @@ export const waterSlope=`
   micro+=wake.xy;
   vec3 n=normalize(vec3(micro.x-swell.x,1.,micro.y-swell.y));
 `;
-const waterFrag=common+openSky+specular+shallowWater+shoreLookup+`
+const waterFrag='#define AURORA_REFLECT 1\n'+common+openSky+specular+shallowWater+shoreLookup+`
 uniform mat4 mirrorVP;
 uniform sampler2D soundings;
 uniform vec4 soundingsUV;

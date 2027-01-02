@@ -136,53 +136,141 @@ float starField(vec3 ray){
   vec3 at=cell+.25+.5*vec3(hash12(cell.yz+3.1),hash12(cell.zx+7.7),hash12(cell.xy+11.3));
   return (1.-smoothstep(.05,.21,distance(q,at)))*(.3+.7*fract(seed*61.7));
 }
+float auroraIGN(vec2 p){
+  return fract(52.9829189*fract(dot(floor(p),vec2(.06711056,.00583715))));
+}
+// Evaluate a single folded 2D geomagnetic curtain ribbon with analytical gradient
+// normalization (1 / |grad f|) and Nyquist step-span anti-aliasing.
+float auroraRibbon(vec2 p,float center,float curve,float t,float ph,float width,float span,float n0,out float foldBoost){
+  float base=p.y+center+curve*p.x*p.x;
+  if(abs(base)>3.2){foldBoost=0.;return 0.;}
+  float u=p.x*.48+p.y*.56+t*.36+ph;
+  float v=p.x*.33-p.y*.68-t*.28+ph*1.7;
+  float su=sin(u),cu=cos(u),sv=sin(v),cv=cos(v);
+  float wx=p.x+.68*su,wy=p.y+.68*cv;
+  float w=wx*.88-wy*.78-t*.48+ph*2.3;
+  float sw=sin(w),cw=cos(w);
+  float f=base+1.12*su+.74*cv+.48*sw+n0;
+  float dfdx=2.*curve*p.x+1.12*cu*.48-.74*sv*.33+.48*cw*(.88*(1.+.68*cu*.48)+.78*.68*sv*.33);
+  float dfdy=1.+1.12*cu*.56+.74*sv*.68+.48*cw*(.88*.68*cu*.56-.78*(1.-.68*sv*.68));
+  float g=clamp(length(vec2(dfdx,dfdy)),.40,3.5);
+  float d=abs(f)/g;
+  // Fold factor peaks where the curtain curves back tangentially toward the viewer.
+  foldBoost=smoothstep(1.15,.22,abs(dfdy));
+  float wEff=max(width,span);
+  float w2=wEff*wEff;
+  float energy=width/wEff;
+  return (exp(-d*d/w2)+.08*exp(-d*d/(w2*4.5)))*energy;
+}
 vec3 auroraBorealis(vec3 ray){
   if(dusk.w<=.004||ray.y<=.008)return vec3(0.);
   // North is -Z in Madison campus coordinates, looking out across Lake Mendota.
-  float north=smoothstep(-.22,.48,-ray.z);
-  float elev=smoothstep(.016,.13,ray.y)*(1.-smoothstep(.66,.96,ray.y));
-  float mask=dusk.w*north*elev;
+  float north=smoothstep(-.26,.40,-ray.z);
+  float horiz=smoothstep(.014,.090,ray.y);
+  float zenith=1.-smoothstep(.78,.985,ray.y);
+  float mask=dusk.w*north*horiz*zenith;
   if(mask<=.002)return vec3(0.);
-  float t=time*.052;
-  vec3 glow=vec3(0.);
-  for(int i=0;i<10;i++){
-    float h=(float(i)+.5)*.1;
-    vec2 p=ray.xz/(ray.y+.34-.24*h);
-    // Two-octave domain warp for delicate folded arcs and hairpin curls.
-    float w1=softNoise(vec2(p.x*.36+t*.45,p.y*.32-t*.22));
-    float w2=softNoise(vec2(p.x*.95-t*.38+w1*2.4,p.y*.85+t*.28));
-    float fold=sin(p.x*.85+t*1.1+w1*3.8)*.48+cos(p.x*1.85-t*.75+w2*2.9)*.22+(w2-.5)*.38;
-    // Three sharp, gossamer curtain ribbons at staggered depths across the northern sky.
-    float d1=abs(p.y+1.32+fold);
-    float r1=exp(-d1*d1*24.)+exp(-d1*d1*4.5)*.28;
-    float fold2=sin(p.x*.64-t*.9+w1*3.2+1.8)*.58+cos(p.x*1.42+t*.62+w2*2.1)*.18;
-    float d2=abs(p.y+2.28+fold2);
-    float r2=(exp(-d2*d2*18.)+exp(-d2*d2*3.8)*.25)*.82;
-    float fold3=sin(p.x*1.12+t*.78-w2*3.4+3.7)*.42;
-    float d3=abs(p.y+3.35+fold3);
-    float r3=(exp(-d3*d3*12.)+exp(-d3*d3*3.2)*.22)*.58;
+  float t=time*.045;
+  // Curved-atmosphere spherical shell from 100 km (1.0) to 320 km (3.2), R_E = 63.71.
+  const float RE=63.71;
+  float ry=ray.y;
+  float rey=RE*ry;
+  float rey2=rey*rey;
+  float horizProj=sqrt(max(0.,1.-ry*ry));
+  float northProj=max(0.,-ray.z);
+#ifdef AURORA_REFLECT
+  const int STEPS=8;
+  const float W1=.24,W2=.28,W3=.32;
+  const float SPAN_K=1.20;
+  float jitter=.5+(auroraIGN(gl_FragCoord.xy)-.5)*.32;
+#else
+  const int STEPS=28;
+  const float W1=.108,W2=.128,W3=.165;
+  const float SPAN_K=.82;
+  float jitter=auroraIGN(gl_FragCoord.xy);
+#endif
+  vec3 lin=vec3(0.);
+  for(int i=0;i<STEPS;i++){
+    float u=(float(i)+jitter)/float(STEPS);
+    // Concentrate samples in the sharp lower emission core (100-170 km).
+    float v=u*u*.62+u*.38;
+    float jac=(1.24*u+.38)/float(STEPS);
+    float h=mix(1.,3.2,v);
+    float root=sqrt(rey2+h*(2.*RE+h));
+    float s=root-rey;
+    vec3 pos=ray*s;
+    // Project along Madison's ~16 deg magnetic field-line tilt so vertical rays converge upward.
+    vec2 pm=pos.xz-(h-1.)*vec2(.035,.285);
+    float dsDhRaw=(RE+h)/max(1.,root);
+    float stepSpan=max(.02,(2.2*jac)*max(.22,dsDhRaw*horizProj-.285*northProj))*SPAN_K;
+    float n0=(softNoise(pm*.18+vec2(t*.07,-t*.05))-.5)*1.05;
+    float fb1,fb2,fb3;
+    float r1=auroraRibbon(pm,4.10,.036,t,.55,W1,stepSpan,n0,fb1)*1.18;
+    float r2=auroraRibbon(pm,2.15,.048,t*.85,2.75,W2,stepSpan,n0*.9,fb2)*.86;
+    float r3=auroraRibbon(pm,6.75,.022,t*.7,5.1,W3,stepSpan,n0*.8,fb3)*.55;
     float ribbon=r1+r2+r3;
-    // High-frequency vertical magnetic ray filaments ("piano-key" pillars).
-    float u=p.x+fold*.55;
-    float fine=softNoise(vec2(u*11.5+t*.4,p.y*1.2-t*.5));
-    float micro=softNoise(vec2(u*24.-t*.7,p.y*1.9+t*.35));
-    float shimmer=.55+.45*sin(u*18.+t*3.6+w2*4.5+h*2.2);
-    float rays=.24+.76*(fine*.62+micro*.38)*shimmer;
-    float profile=smoothstep(0.,.11,h)*exp(-h*1.75);
-    float sheet=ribbon*rays*profile;
-    // Multi-hue geomagnetic spectrum varying across height, azimuth and time:
-    // pink-magenta nitrogen fringe at sharp bottom folds -> emerald/teal/ice-blue mid -> violet/crimson upper plumes.
-    float hue=.5+.5*sin(p.x*.68+w1*3.1-t*.85);
-    float hue2=.5+.5*cos(p.x*.46-w2*2.6+t*.62);
-    vec3 rim=vec3(.96,.22,.64);
-    vec3 lowA=mix(vec3(.14,.98,.42),vec3(.05,.92,.76),hue);
-    vec3 mid=mix(lowA,vec3(.08,.68,.98),hue2*.55);
-    vec3 high=mix(vec3(.54,.18,.94),vec3(.92,.14,.46),hue);
-    vec3 tint=mix(mid,high,smoothstep(.26,.78,h));
-    tint=mix(rim,tint,smoothstep(.02,.15,h+.06*(1.-hue2)));
-    glow+=tint*sheet;
+    if(ribbon<.012)continue;
+    float invR=1./max(.001,ribbon);
+    float foldAct=clamp((r1*fb1+r2*fb2+r3*fb3)*invR,0.,1.);
+    // Distant horizon curtain stays predominantly emerald so its upper red plume never sits below hero curtains.
+    float upperShare=clamp((r1+r2+r3*.22)*invR,0.,1.);
+    // Macro activity envelope (natural bright arches & dark starry gaps along curtains).
+    float act=.24+.76*smoothstep(.18,.78,softNoise(pm*.38+vec2(t*.18,-t*.11)));
+    // Isotropic 2D field-aligned vertical ray pillars (invariant along magnetic field lines).
+    float pMed=softNoise(pm*3.1+vec2(t*.32,-t*.19));
+#ifdef AURORA_REFLECT
+    float rayMod=.44+.56*pMed;
+    float reach=.92+.24*pMed;
+#else
+    // Analytic rotated harmonic striations for crisp silky drapery pleats & fine magnetic needles.
+    vec2 rp=mat2(.8,-.6,.6,.8)*pm;
+    float f1=.5+.5*sin(pm.x*7.6+pm.y*3.9+pMed*4.6+t*2.1);
+    float aa2=1.-smoothstep(.10,.24,stepSpan);
+    float aa3=1.-smoothstep(.06,.16,stepSpan);
+    float f2=mix(.5,.5+.5*sin(rp.x*15.2-rp.y*8.4-t*2.9+pMed*3.2),aa2);
+    float f3=.5+.5*sin(pm.x*26.5-pm.y*14.8+t*3.6);
+    float pillars=pow(clamp(pMed*.42+f1*.36+f2*.22,0.,1.),1.42);
+    float needles=mix(1.,.68+.32*f3,aa3);
+    float rayMod=(.15+.85*pillars)*needles;
+    float reach=.74+.52*(pMed*.58+f1*.42);
+#endif
+    // Organic lower-border undulation & uneven soaring upper ray tips.
+    float hBase=.024*(pMed-.5);
+    float hl=clamp((v-hBase)/reach,0.,1.25);
+#ifdef AURORA_REFLECT
+    float fringeProf=0.;
+    float greenProf=smoothstep(0.,.14,hl)*exp(-max(0.,hl-.05)*3.9);
+    float upperProf=smoothstep(.24,.56,hl)*exp(-max(0.,hl-.32)*2.4)*(1.-smoothstep(.88,1.15,hl));
+#else
+    // Sharp N2+ rose-crimson lower fringe right beneath the brightest active folds.
+    float fringeAct=smoothstep(.34,.82,foldAct*act*1.28);
+    float fringeProf=smoothstep(.004,.038,hl)*(1.-smoothstep(.050,.135,hl))*fringeAct;
+    // Razor-sharp 557.7 nm emerald-green core right above the bottom fringe.
+    float greenProf=smoothstep(.026,.098,hl)*exp(-max(0.,hl-.045)*4.2);
+    // Tall gossamer 630.0 nm ruby-crimson to cosmic-violet upper crown.
+    float upperProf=smoothstep(.20,.50,hl)*exp(-max(0.,hl-.30)*2.45)*(1.-smoothstep(.88,1.15,hl))*upperShare;
+#endif
+    vec3 colGreen=mix(vec3(.07,1.04,.30),vec3(.03,.78,.42),smoothstep(.06,.34,hl));
+    vec3 colFringe=vec3(1.,.10,.36);
+    vec3 colUpper=mix(vec3(.80,.05,.28),vec3(.36,.06,.66),smoothstep(.40,.85,hl));
+    vec3 emit=colGreen*greenProf*1.18+colFringe*fringeProf*1.15+colUpper*upperProf*.72;
+    // Perspective path-length weight (gentle clamp avoids horizon blow-out).
+    float dsDh=min(2.5,dsDhRaw*.58);
+    float density=ribbon*rayMod*act*(.74+.66*foldAct);
+    lin+=emit*(density*jac*dsDh);
   }
-  return glow*(mask*.62);
+  // Subtle whisper of diffuse geomagnetic glow (never washes out dark starry sky).
+  vec2 vp=ray.xz/(ray.y+.28);
+  float veilNoise=softNoise(vp*.45+vec2(t*.12,-t*.08));
+  float veil=smoothstep(.03,.24,ray.y)*(1.-smoothstep(.34,.72,ray.y))*(.3+.7*veilNoise);
+  lin+=vec3(.0005,.0032,.0019)*veil;
+  lin*=mask*5.65;
+  // Hue-preserving soft HDR knee so intense edge-on folds glow richly without flat clipping.
+  float peak=max(lin.r,max(lin.g,lin.b));
+  lin/=1.+.34*peak;
+  // Linear HDR light addition mapped into display-referred (gamma-2) additive delta over dark night sky.
+  const float k=.055;
+  return sqrt(max(vec3(0.),lin)+vec3(k*k))-vec3(k);
 }
 vec3 nightSky(vec3 ray){
   vec3 c=nightAir(ray)+vec3(.8,.86,1.)*starField(ray)*smoothstep(.03,.24,sat(ray.y));

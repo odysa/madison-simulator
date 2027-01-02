@@ -4,6 +4,7 @@ import {writeBlocker} from './penumbra.js';
  * instanced bucket per LOD/shape replaces per-stone draw calls. */
 import * as T from 'three';
 import {clamp,random,TAU,inPolygon,unpack} from './geo.js';
+import {nearMarinaRim} from './marina-grade.js';
 import {isShore} from './waterfront.js';
 import {material,common,getImage,cutoutMaterial} from './light.js';
 import {nativeKernels} from './walk-bridge.js';
@@ -219,6 +220,9 @@ function cell(w,X,Z,assets){
     if(isPlant)tint.setRGB(1.01+yellow*.45,1.11-yellow*.127,.82-.149*yellow);
     else tint.setRGB(.974+yellow*.087,.963+yellow*.071,.912+yellow*.093);
     tint.multiplyScalar(brightness);
+    // The raw waterline runs through the permanent dock. Exclude stones
+    // at the graded rim after sampling, preserving the cell's random stream.
+    if(k<3&&nearMarinaRim(x,z))return;
     points.push({m,k,variant,x,z,scale,tint})
   }
   margin(w,X,Z,size,r,put);

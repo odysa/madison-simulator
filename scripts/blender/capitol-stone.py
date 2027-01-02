@@ -1,4 +1,4 @@
-"""blender -b -t 2 -P scripts/capitol-stone.py from the repository root.
+"""blender -b -t 2 -P scripts/blender/capitol-stone.py from the repository root.
 Build the turned stonework once and export a small indexed mesh to Batch.
 Coordinates are metres. Positive Blender Z is up; the camera faces +Y.
 """

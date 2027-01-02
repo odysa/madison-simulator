@@ -30,7 +30,7 @@ The checked-in assets are ready to serve. Rebuilding them needs the project's No
 npm ci
 export MENDOTA_ACTORS="$HOME/.cache/madison/actors"
 python3 scripts/visitor_source.py
-blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/visitor-rig.py
+blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/blender/visitor-rig.py
 node scripts/visitor-textures.mjs
 node scripts/visitor-distance.mjs --check
 ```

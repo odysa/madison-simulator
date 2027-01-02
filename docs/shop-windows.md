@@ -140,12 +140,11 @@ nice -n 15 python3 scripts/window_render.py --encode-only
 python3 scripts/window_render.py --check
 ```
 
-`window_stage.py` defines geometry, procedural shader helpers and the camera.
-`window_fixtures.py` provides shared materials and fitted details.
-`window_kitchen.py`, `window_tavern.py` and `window_galley.py` describe the
-first three rooms. `window_sweets.py` describes the scoop shop and
-bakery, and `window_outfitter.py` builds the clothing shop.
-The galley reuses the steel finish, wall shelf, pan, plate and
-condiment helpers from the pizza kitchen. The Blender entry point
-`window_scene.py` handles the passes and final color transform. The running
-game needs only the finished WebPs.
+Under `scripts/blender/`, `window_stage.py` defines geometry, procedural shader
+helpers and the camera. `window_fixtures.py` provides shared materials and
+fitted details. `window_kitchen.py`, `window_tavern.py` and `window_galley.py`
+describe the first three rooms. `window_sweets.py` describes the scoop shop and
+bakery, and `window_outfitter.py` builds the clothing shop. The galley reuses
+the steel finish, wall shelf, pan, plate and condiment helpers from the pizza
+kitchen. The Blender entry point `window_scene.py` handles the passes and final
+color transform. The running game needs only the finished WebPs.

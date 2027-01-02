@@ -27,7 +27,7 @@ Pipeline steps per avatar:
 For a new local export, see docs/meshy-avatar-intake.md.
 
 Usage:
-  /tmp/blender-setup/Blender.app/Contents/MacOS/Blender -b --python-exit-code 1 -P scripts/pack-meshy-hero.py
+  /tmp/blender-setup/Blender.app/Contents/MacOS/Blender -b --python-exit-code 1 -P scripts/blender/pack-meshy-hero.py
 """
 import bpy
 import bmesh
@@ -43,7 +43,7 @@ import sys
 import subprocess
 import tempfile
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 SRC_DIR = Path(os.environ.get("HERO_SRC_DIR", "/tmp/meshy-hero-v3"))
 OUT_DIR = Path(os.environ.get("HERO_OUT_DIR", ROOT / "public" / "art" / "hero-avatars"))
 DEBUG_DIR = Path(os.environ.get("HERO_DEBUG_DIR", "/tmp/hero-avatar-cache/meshy_debug"))

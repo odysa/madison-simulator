@@ -93,7 +93,7 @@ def run():
         width = args.preview or 760
         command = [
             args.blender, '-b', '--factory-startup', '-t', str(args.threads),
-            '--python-exit-code', '2', '--python', str(ROOT / 'scripts' / 'counter_scene.py'),
+            '--python-exit-code', '2', '--python', str(ROOT / 'scripts' / 'blender' / 'counter_scene.py'),
             '--', str(args.sources.resolve()), str(output), str(width),
             str(args.samples or (10 if args.preview else 0)), args.tag, *names
         ]

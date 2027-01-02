@@ -1,6 +1,6 @@
 """Build the compact rig library from the original FBX A-poses.
 
-Run blender -b --factory-startup --python-exit-code 1 -P scripts/visitor-rig.py
+Run blender -b --factory-startup --python-exit-code 1 -P scripts/blender/visitor-rig.py
 after python3 scripts/visitor_source.py and npm ci. Node generates the
 distant index buffers in the last step. No animation is baked. The game
 supplies all joint poses in metres, with Y up and +Z facing forward.
@@ -10,7 +10,7 @@ from collections import Counter,defaultdict
 from pathlib import Path
 from mathutils import Matrix
 import gzip, json, struct, subprocess, sys
-sys.path.insert(0,str(Path(__file__).resolve().parent))
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from visitor_source import cache,root,cast,folder,actor_name
 
 # Source characters face towards -Y in Blender. A positive X limb in this

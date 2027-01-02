@@ -13,7 +13,7 @@ export function sourceManifest(){
     for(const item of readdirSync(join(root,dir),{withFileTypes:true})){
       if(/^(?:\.|__pycache__$|node_modules$|dist$|tmp[-_.])/i.test(item.name))continue;
       const path=posix.join(dir,item.name);
-      if(path==='devtool/wasm/results')continue;
+      if(path==='devtool/wasm/results'||path==='scripts/blender')continue;
       if(item.isDirectory())collect(path,allow);
       else if(item.isFile()&&allow.test(item.name))files.push(path)
     }

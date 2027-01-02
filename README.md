@@ -730,7 +730,7 @@ The character meshes and textures adapt the [Microsoft Rocketbox Avatar Library]
 
 ```sh
 python3 scripts/visitor_source.py
-blender -b --factory-startup --python-exit-code 1 -P scripts/visitor-rig.py
+blender -b --factory-startup --python-exit-code 1 -P scripts/blender/visitor-rig.py
 node scripts/visitor-textures.mjs
 node tests/visitor-library.mjs
 node tests/human-visitors.mjs
@@ -740,4 +740,4 @@ Each device downloads a single texture pack for visitors alongside the rig libra
 
 After downloading the optional materials, `node scripts/closeups.mjs` packs the six close-up bark, grass, leaf and pavement layers and their surface maps. Run `node scripts/mobile.mjs` last to regenerate the compact atlas set. Phones with limited available memory load those smaller files directly. The desktop textures are unchanged.
 
-See [public/credits.txt](public/credits.txt) for the map attribution, Poly Haven and ambientCG CC0 material lists, art and audio acknowledgments, and full license notices for Three.js, Lucide and the DM Sans and Fraunces fonts from Fontsource. Include these notices and the database offer when sharing the game.
+See [public/credits.txt](public/credits.txt) for the map attribution, Poly Haven and ambientCG CC0 material lists, art and audio acknowledgments, and full license notices for Three.js, Lucide, the DM Sans and Fraunces fonts from Fontsource, and optional PostHog analytics. Include these notices and the database offer when sharing the game.

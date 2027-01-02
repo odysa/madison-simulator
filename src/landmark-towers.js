@@ -149,7 +149,10 @@ export function carillon(m,b,w,lod){
 // downtown hill above Mendota, beyond the walkable elevation grid.
 export function capitol(m,b){
   const x=b.x,z=b.z,y=23,tilt=.018;
-  const stone=0xeee8df,light=0xfffaf2,recess=0xb9afa3,shade=0x948e88;
+  // Unified Bethel Vermont white granite tones for the permanent skyline mesh.
+  // Outer shells stay slightly inset inside capitolDetail so LOD 0/1 overlays
+  // have zero z-fighting while the >328 m distant skyline stays crisp and lean.
+  const stone=0xe6e2da,light=0xf4f1ea,recess=0xb4aea4,shade=0x8e887f;
   const start=m.tile.length;
   // At 1.5 km the depth buffer can round two surfaces a metre apart
   // to the same value. Cut openings into the wall instead of laying
@@ -159,31 +162,36 @@ export function capitol(m,b){
       const a=u+(k-1.5)*r*.67,f=a+.67*r;
       const back=t-r*.57,L=k===0?back:t,R=k===2?back:t;
       m.quad([a,lo,L],[f,lo,R],[f,hi,R],[a,hi,L],
-        [0xcac1b6,light,0xe7dcd2][k],0,1,1,0,0,[0,0,1])
+        [0xc4beb4,light,0xe2ddd4][k],0,1,1,0,0,[0,0,1])
     }
   };
   for(let j=0;j<4;j++){
     m.at(x,y,z,j*PI/2+tilt);
-    m.box(0,8.53,33.99,39.18,22.94,44.23,0xdcd6ca);
-    for(const s of [-1,1])m.box(s*15.76,8.53,59.105,7.66,22.94,6,0xdcd6ca);
-    m.box(0,20.78,36.99,39.72,1.56,50.68,light);
-    hipRoof(m,0,21.56,36.99,39.71,50.68,3.71,0xb3aaa1,0,.24);
+    m.box(0,8.53,33.99,39.10,22.94,44.23,0xdfdbd3);
+    for(const s of [-1,1])m.box(s*15.72,8.53,59.08,7.62,22.94,5.96,0xdfdbd3);
+    m.box(0,20.78,36.99,39.58,1.52,50.56,light);
+    hipRoof(m,0,21.54,36.99,37.8,49.4,1.65,0xc6c3bd,0,.28);
     // State Street elevation. The basement reaches the column plinth.
-    m.box(0,2.44,64.37,24.2,5.16,6.01,stone);
-    m.panel(0,12.41,62.105,23.86,14.78,stone);
+    m.box(0,2.44,64.35,24.12,5.12,5.98,stone);
+    m.panel(0,12.41,62.08,23.80,14.74,stone);
     for(let k=-2;k<=2;k++)for(const [h,rise] of [[7.27,3.63],[12.61,3.78],[17.19,2.72]])
-      m.panel(k*4,h,62.14,1.91,rise,0x605858);
-    for(let k=-2.5;k<=2.5;k++)shaft(k*4,66.63,5.03,19.78,.64);
-    m.box(0,20.86,64.445,24.2,2.284,5.918,stone);
-    m.panel(0,22.225,67.41,24.66,.45,light);
-    m.tri([-10.42,22.45,67.41],[10.42,22.45,67.41],[0,26.43,67.41],recess);
+      m.panel(k*4,h,62.10,1.91,rise,0x585c60);
+    for(let k=-2.5;k<=2.5;k++)shaft(k*4,66.58,5.03,19.65,.54);
+    m.box(0,20.86,64.42,24.14,2.24,5.88,stone);
+    m.panel(0,22.225,67.38,24.58,.44,light);
+    m.tri([-10.42,22.45,67.38],[10.42,22.45,67.38],[0,26.43,67.38],recess);
     for(const s of [-1,1])m.quad(
-      [s*12.33,22.45,67.41],[s*10.42,22.45,67.41],[0,26.43,67.41],[0,27.26,67.41],
-      light,0,1,1,0,0,[0,0,1])
-    hipRoof(m,0,22,60.01,24.66,14.8,5.26,0xc6c0b8,0,0);
-    // Round pavilions at the re-entrant corners of the cross.
-    m.cyl(19.62,10.05,19.62,9.33,20.22,stone,12);
-    m.oval(19.62,20.16,19.62,9.24,3.49,9.24,0xcac6c1,12,2,0,.5)
+      [s*12.30,22.45,67.38],[s*10.42,22.45,67.38],[0,26.43,67.38],[0,27.24,67.38],
+      light,0,1,1,0,0,[0,0,1]);
+    hipRoof(m,0,22.05,59.8,23.8,14.5,4.85,0xc8c5bf,0,0);
+    // Round pavilions at the re-entrant corners of the cross (inset under capitolDetail).
+    m.cyl(19.62,10.05,19.62,9.02,20.16,stone,12);
+    m.oval(19.62,20.12,19.62,8.94,3.30,8.94,0xc8c3bb,12,2,0,.5);
+    // Diagonal drum-base statuary pedestal & sculptural silhouettes for distant views.
+    const c45=Math.cos(j*PI/2+tilt-PI/4),s45=Math.sin(j*PI/2+tilt-PI/4);
+    m.at(x+20.4*(-s45),y,z+20.4*c45,j*PI/2+tilt-PI/4);
+    m.box(0,28.8,-.4,4.2,4.0,3.0,stone);
+    m.cyl(0,32.9,0,.78,3.6,light,6,.48);
   }
   m.at(x,y,z,tilt);
   // Step the colonnade inward between two projecting cornices. Continuous
@@ -210,63 +218,66 @@ export function capitol(m,b){
     m.panel(0,(sill+lintel)*.5,t,w,lintel-sill,glass)
   };
   profile(24,[
-    [19,24],[26.24,23.5,stone],[27.31,16.19,0xc8c3bb],[30.48,16.19],
-    [31.31,16.73,light],[31.52,14.18,stone],[42.71,14.18],
-    [43.07,16.45,shade],[44.75,16.65,stone],[45.38,17.12,light],
-    [45.62,15.78,recess],[47.31,15.73,stone],[47.57,13.88,shade],
-    [51.86,13.88],[52.32,14.54,light],[52.62,14.36,shade],
-    [55.17,12.82,0xded5c8],[55.58,12.77,stone]
+    [19,23.8],[26.20,23.3,stone],[27.31,16.05,0xc6c1b9],[30.48,16.05],
+    [31.31,16.58,light],[31.52,14.02,stone],[42.71,14.02],
+    [43.07,16.32,shade],[44.75,16.50,stone],[45.38,16.96,light],
+    [45.62,15.62,recess],[47.31,15.58,stone],[47.57,13.74,shade],
+    [51.86,13.74],[52.32,14.40,light],[52.62,14.22,shade],
+    [55.17,12.66,0xdad5cc],[55.58,12.60,stone]
   ]);
   for(let j=0;j<24;j++){
     m.at(x,y,z,tilt+TAU*j/24);
-    bay(24,16.19,27.31,30.48,28.29,29.82,.86,stone,0x726c67);
-    bay(24,14.18,31.52,42.71,32.35,38.62,1.68,0xddd3c6,0x615a54);
-    bay(24,13.88,47.57,51.86,48.6,50.96,1.46,stone,0x564d49);
-    m.at(x,y,z,tilt+TAU*(j+.5)/24);
-    shaft(0,16.12,32.48,41.98,.73);
-    m.panel(0,42.34,16.21,1.77,.84,light);
-    m.panel(0,32.03,16.21,1.62,.98,stone)
+    bay(24,16.05,27.31,30.48,28.29,29.82,.86,stone,0x666a6c);
+    bay(24,14.02,31.52,42.71,32.35,38.62,1.68,0xd6d1c8,0x585c60);
+    bay(24,13.74,47.57,51.86,48.6,50.96,1.46,stone,0x52565a);
+  }
+  // 36-column distant drum colonnade rhythm (slightly inset under capitolDetail's 36 fluted columns).
+  for(let j=0;j<36;j++){
+    m.at(x,y,z,tilt+TAU*j/36);
+    shaft(0,15.98,32.42,41.88,.48);
+    m.panel(0,42.26,16.04,1.16,.78,light);
+    m.panel(0,32.02,16.04,1.10,.88,stone)
   }
   m.at(x,y,z,tilt);
-  // Granite ribs rise to the octagonal lantern. Bake their ridges into
-  // a shared vertex strip to avoid moiré from subpixel overlays.
-  const n=64,rows=12;
+  // Granite ribs rise to the lantern. Slightly inset under capitolDetail's
+  // 16 sculpted 3D stone ribs so distant views stay crisp with zero z-fighting.
+  const n=64,rows=14;
   for(let j=0;j<=rows;j++){
     const phi=1.37*j/rows,S=Math.sin(phi),C=Math.cos(phi);
     for(let i=0;i<=n;i++){
-      const a=i*TAU/n,s=Math.sin(a),c=Math.cos(a),rib=i%2===0;
-      const r=(rib?12.62:12.43)*C,h=55.58+16.21*S;
+      const a=i*TAU/n,s=Math.sin(a),c=Math.cos(a),rib=i%4===0;
+      const r=(rib?12.50:12.34)*C,h=55.58+16.21*S;
       const k=m.tile.length;
-      m.v([s*r,h,c*r],unit([s*C,S*.777,c*C]),rgb(rib?0xfff9ed:0xc6beb3),0,0,0);
+      m.v([s*r,h,c*r],unit([s*C,S*.777,c*C]),rgb(rib?0xf8f5ee:0xc9c4bc),0,0,0);
       if(i&&j)m.idx.push(k-n-2,k-n-1,k,k-n-2,k,k-1)
     }
   }
-  profile(8,[
-    [71.24,2.36],[71.99,3.48,0xc4bfb3],[73.26,3.09,stone],[73.87,2.24,shade],
-    [78.95,2.24],[79.28,2.51,stone],[80.56,2.15,0xcac0ad],[81.79,.74,stone],
-    [82.01,.71,recess]
+  profile(12,[
+    [71.15,2.28],[71.95,3.34,0xc4bfb6],[73.26,2.98,stone],[73.87,2.04,shade],
+    [78.95,2.04],[79.28,2.40,stone],[80.56,2.04,0xcac5bc],[81.79,.70,stone],
+    [82.01,.66,recess]
   ]);
-  for(let i=0;i<8;i++){
-    m.at(x,y,z,tilt+i*TAU/8);
-    bay(8,2.24,73.87,78.95,74.7,77.81,.83,light,0x9c8368)
+  for(let i=0;i<12;i++){
+    m.at(x,y,z,tilt+i*TAU/12);
+    bay(12,2.04,73.87,78.95,74.6,78.0,.62,light,0xbfa478)
   }
-  // Wisconsin, the gilded bronze figure, including the outstretched arm.
-  m.at(x,y,z,PI/2+tilt);
-  const gold=0xffb42a;
-  m.cyl(0,83.72,0,.72,3.42,gold,7,.44,0,false);
-  m.tube([.12,84.92,0],[1.48,85.62,0],.31,.13,0xffc03c,5);
-  m.tube([-.31,84.77,0],[-.77,83.09,0],.27,.19,gold,5);
-  m.oval(0,85.88,0,.422,.57,.422,0xffc848,7,3);
-  m.cyl(0,86.49,0,.36,.376,gold,5,.195);
+  // Wisconsin, the gilded bronze figure (slim distant silhouette inside capitolDetail's sculpted statue).
+  m.at(x,y,z,tilt+.42);
+  const gold=0xffba2e;
+  m.cyl(0,83.68,0,.52,3.26,gold,7,.32,0,false);
+  m.tube([.12,84.98,0],[1.42,85.82,.26],.16,.09,0xffcc48,5);
+  m.tube([-.24,84.82,0],[-.48,84.56,.34],.15,.11,gold,5);
+  m.oval(0,85.86,.02,.22,.28,.24,0xffd258,7,3);
+  m.cyl(0,86.38,.02,.18,.34,gold,5,.08);
   // A broad skylight reflection gives pale granite a brighter shadow
   // side than the neighbouring brick. Retain the warm sun on the crown.
   const skylight=(m,end)=>{
     for(let k=start;k<end;k++){
       const i=k*3,lift=1-Math.max(0,m.ns[i+1]);
-      m.col[i]*=1+.61*lift;m.col[i+1]*=1+.446*lift;m.col[i+2]*=1+.221*lift
+      m.col[i]*=1+.55*lift;m.col[i+1]*=1+.44*lift;m.col[i+2]*=1+.32*lift
     }
   };
-  if(m.editVertices)m.editVertices(start,'light',[.61,.446,.221],skylight);
+  if(m.editVertices)m.editVertices(start,'light',[.55,.44,.32],skylight);
   else skylight(m,m.tile.length);
   m.at()
 }

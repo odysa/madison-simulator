@@ -19,3 +19,5 @@ The west elevation is repeated on the other wings. Sculpture, flags and landscap
 Rebuild the shared granite column with `blender -b -t 2 -P scripts/capitol-stone.py`.
 
 [State Street approach, west garden and entrance](capitol-west.jpg) in autumn, from the map stop and two closer positions. The two return flights, stone rail and lamps follow the same west-facing references above. The stair count, spacing of the balusters and garden planting are estimates. The other approaches retain their earlier layout.
+
+All four wings, curved re-entrant corner pavilions, rusticated granite bases, recessed arched and pedimented windows, rooftop balustrade parapets, diagonal drum statuary groups, 36-column Corinthian drum colonnade, 16-ribbed dome with oculus dormers, open 12-column lantern cupola and gilded *Wisconsin* statue share the Bethel Vermont white granite and bronze facade shaders across LOD 0 and LOD 1, while the permanent skyline mesh carries the distant silhouette from campus and Lake Mendota.

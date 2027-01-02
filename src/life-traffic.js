@@ -1,3 +1,4 @@
+import {filmModels} from './film-models.js';
 import * as T from 'three';
 import {clamp,RAD} from './geo.js';
 import {rgb} from './mesh.js';
@@ -130,7 +131,9 @@ export class Traffic{
         fade=Math.min(fade,clamp((Math.max(end,side)-.081)*2.76))
       }
       if(fade<=0)continue;
-      const detail=d<(v.bus?q===0?27:45:q===0?13:22)+(v.detail?3:0);
+      const near=this.light?.film?(v.bus?filmModels.bus:filmModels.car):
+        v.bus?q===0?27:45:q===0?13:22;
+      const detail=d<near+(v.detail?3:0);
       if(v.detail!==detail)this.model(v,detail);
       const opening=clamp(Math.min(4.86-v.dwell,v.dwell)*1.63);
       this.pose(v,fade,opening*opening*(3-2*opening));

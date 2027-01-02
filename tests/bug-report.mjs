@@ -2,19 +2,25 @@
 // markdown formatting and GitHub issue URL length clamping.
 import assert from 'node:assert/strict';
 import {
+  BUG_SHOT_COMPRESSION_STEPS,
+  BUG_SHOT_MAX_UPLOAD_BYTES,
   MAX_ISSUE_URL_LENGTH,
   PUBLIC_BASE_URL,
   REPO_ISSUES_URL,
+  bugScreenshotEndpoint,
   buildIssueUrl,
   buildReproduceUrl,
   collectDiagnostics,
   diagnosticsPreviewLines,
+  encodeBugScreenshotJpeg,
   formatBugReport,
+  isSafeScreenshotUrl,
   nearestPlaceId,
   qualityLabel,
   readWebGLRenderer,
   sanitizeUrl,
-  screenshotFilename
+  screenshotFilename,
+  uploadBugScreenshot
 } from '../src/bug-report.js';
 
 // 1. URL sanitization strips room hashes, sensitive params and local file paths.
@@ -242,4 +248,187 @@ const tightHref = buildIssueUrl(diag, {title: 'Tight', description: 'abc', maxLe
 assert.ok(tightHref.length <= 450, `Expected <= 450, got ${tightHref.length}`);
 assert.match(new URL(tightHref).searchParams.get('body'), /truncated/);
 
-console.log('Bug report URL sanitization, diagnostics, markdown and length clamping checks passed.');
+// 8. Bug screenshot endpoint derivation (wss/https/ws/http/offline/mixed-content).
+assert.equal(
+  bugScreenshotEndpoint({protocol: 'https:'}, 'wss://world.madverse.example/api/world/v1?roster=1'),
+  'https://world.madverse.example/bug-screenshot'
+);
+assert.equal(
+  bugScreenshotEndpoint({protocol: 'https:'}, 'https://world.madverse.example/'),
+  'https://world.madverse.example/bug-screenshot'
+);
+assert.equal(
+  bugScreenshotEndpoint({protocol: 'http:'}, 'ws://127.0.0.1:17601/api/world/v1'),
+  'http://127.0.0.1:17601/bug-screenshot'
+);
+assert.equal(
+  bugScreenshotEndpoint({protocol: 'https:'}, 'http://127.0.0.1:17601'),
+  null,
+  'Must block http upload endpoint from https page'
+);
+assert.equal(
+  bugScreenshotEndpoint({protocol: 'file:'}, 'https://world.madverse.example'),
+  null,
+  'Offline file:// builds must skip upload'
+);
+assert.equal(bugScreenshotEndpoint({protocol: 'https:'}, ''), null);
+assert.equal(bugScreenshotEndpoint({protocol: 'https:'}, 'not a url'), null);
+
+// 9. Safe screenshot URL validation & embedded markdown formatting.
+const validShotUrl = 'https://world.madverse.example/bug-shots/0123456789abcdef0123456789abcdef.jpg';
+assert.equal(isSafeScreenshotUrl(validShotUrl, 'https://world.madverse.example/bug-screenshot'), true);
+assert.equal(isSafeScreenshotUrl('http://127.0.0.1:17601/bug-shots/0123456789abcdef0123456789abcdef.jpg', 'http://127.0.0.1:17601/bug-screenshot'), true);
+assert.equal(isSafeScreenshotUrl('http://world.madverse.example/bug-shots/0123456789abcdef0123456789abcdef.jpg', 'https://world.madverse.example/bug-screenshot'), false);
+assert.equal(isSafeScreenshotUrl('https://world.madverse.example/bug-shots/0123456789abcdef0123456789abcdef.jpg)![x](https://evil.test'), false);
+assert.equal(isSafeScreenshotUrl('https://world.madverse.example/bug-shots/UPPERCASE00000000000000000000000.jpg'), false);
+assert.equal(isSafeScreenshotUrl('javascript:alert(1)'), false);
+
+const mdUploaded = formatBugReport(diag, {
+  description: 'Shadow seam near terrace.',
+  screenshotReady: true,
+  screenshotUrl: validShotUrl,
+  mac: true
+});
+assert.match(mdUploaded, /## Screenshot\n!\[Bug screenshot\]\(https:\/\/world\.madverse\.example\/bug-shots\/0123456789abcdef0123456789abcdef\.jpg\)/);
+assert.ok(!mdUploaded.includes('Cmd+V'), 'Uploaded markdown should not include manual paste comment');
+
+// Unsafe screenshotUrl falls back cleanly to manual paste comment.
+const mdUnsafeUrl = formatBugReport(diag, {
+  description: 'Test',
+  screenshotReady: true,
+  screenshotUrl: 'https://evil.example/not-a-shot.png',
+  mac: false
+});
+assert.match(mdUnsafeUrl, /Ctrl\+V/);
+assert.ok(!mdUnsafeUrl.includes('evil.example'));
+
+// Trimming a long description preserves the embedded screenshot URL.
+const longUploadedHref = buildIssueUrl(diag, {
+  title: 'Long report with upload',
+  description: 'Long text '.repeat(1200),
+  screenshotReady: true,
+  screenshotUrl: validShotUrl
+});
+assert.ok(longUploadedHref.length <= MAX_ISSUE_URL_LENGTH);
+assert.match(new URL(longUploadedHref).searchParams.get('body'), /!\[Bug screenshot\]\(https:\/\/world\.madverse\.example\/bug-shots\/0123456789abcdef0123456789abcdef\.jpg\)/);
+
+// 10. Adaptive JPEG compression ladder steps down oversized 4K Retina captures under 1.5 MiB.
+assert.equal(BUG_SHOT_MAX_UPLOAD_BYTES, Math.floor(1.5 * 1024 * 1024));
+assert.equal(BUG_SHOT_COMPRESSION_STEPS[0].maxDim, 1920);
+const attempts = [];
+const mockCanvasFactory = () => {
+  const c = {
+    width: 0,
+    height: 0,
+    getContext: () => ({
+      fillStyle: '',
+      fillRect() {},
+      drawImage() {}
+    }),
+    toBlob(cb, type, quality) {
+      assert.equal(type, 'image/jpeg');
+      attempts.push({width: c.width, height: c.height, quality});
+      // Simulate extreme-entropy 4K frame exceeding 1.5 MiB until 1280@0.60.
+      const simulatedSize = c.width > 1280 ? BUG_SHOT_MAX_UPLOAD_BYTES + 200_000 : 820_000;
+      cb({size: simulatedSize, type: 'image/jpeg'});
+    }
+  };
+  return c;
+};
+const compressed = await encodeBugScreenshotJpeg(
+  {width: 3840, height: 2160},
+  {createCanvas: mockCanvasFactory}
+);
+assert.ok(compressed, 'Expected compression ladder to succeed');
+assert.equal(compressed.width, 1280);
+assert.equal(compressed.height, 720);
+assert.equal(compressed.quality, 0.60);
+assert.ok(compressed.blob.size <= BUG_SHOT_MAX_UPLOAD_BYTES);
+assert.deepEqual(
+  attempts.map(a => `${a.width}x${a.height}@${a.quality}`),
+  ['1920x1080@0.85', '1920x1080@0.72', '1440x810@0.7', '1280x720@0.6']
+);
+
+// When every step still exceeds maxBytes, encodeBugScreenshotJpeg returns null rather than an oversized blob.
+const neverFits = await encodeBugScreenshotJpeg(
+  {width: 1920, height: 1080},
+  {
+    maxBytes: 100,
+    createCanvas: () => ({
+      width: 0, height: 0,
+      getContext: () => ({fillStyle: '', fillRect() {}, drawImage() {}}),
+      toBlob(cb) { cb({size: 500, type: 'image/jpeg'}); }
+    })
+  }
+);
+assert.equal(neverFits, null);
+
+// 11. uploadBugScreenshot success, 404 fallback, 429 rate limit, timeout, bad payload and >2 MiB guard.
+let capturedReq = null;
+const okRes = await uploadBugScreenshot(
+  {size: 4096, type: 'image/jpeg'},
+  'https://world.madverse.example/bug-screenshot',
+  {
+    fetchImpl: async (url, opts) => {
+      capturedReq = {url, opts};
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({id: '0123456789abcdef0123456789abcdef', url: validShotUrl})
+      };
+    }
+  }
+);
+assert.deepEqual(okRes, {ok: true, id: '0123456789abcdef0123456789abcdef', url: validShotUrl});
+assert.equal(capturedReq.opts.method, 'POST');
+assert.equal(capturedReq.opts.headers['Content-Type'], 'image/jpeg');
+assert.equal(capturedReq.opts.credentials, 'omit');
+assert.equal(capturedReq.opts.referrerPolicy, 'no-referrer');
+
+const notFoundRes = await uploadBugScreenshot(
+  {size: 1024, type: 'image/jpeg'},
+  'https://world.madverse.example/bug-screenshot',
+  {fetchImpl: async () => ({ok: false, status: 404})}
+);
+assert.deepEqual(notFoundRes, {ok: false, status: 404, reason: 'unsupported'});
+
+const rateLimitRes = await uploadBugScreenshot(
+  {size: 1024, type: 'image/jpeg'},
+  'https://world.madverse.example/bug-screenshot',
+  {fetchImpl: async () => ({ok: false, status: 429})}
+);
+assert.deepEqual(rateLimitRes, {ok: false, status: 429, reason: 'rate_limit'});
+
+const badUrlRes = await uploadBugScreenshot(
+  {size: 1024, type: 'image/jpeg'},
+  'https://world.madverse.example/bug-screenshot',
+  {fetchImpl: async () => ({ok: true, status: 200, json: async () => ({id: 'x', url: 'http://downgrade.example/bug-shots/0123456789abcdef0123456789abcdef.jpg'})})}
+);
+assert.deepEqual(badUrlRes, {ok: false, reason: 'invalid_response'});
+
+let fetchCalledForHuge = false;
+const hugeRes = await uploadBugScreenshot(
+  {size: 2 * 1024 * 1024 + 1, type: 'image/jpeg'},
+  'https://world.madverse.example/bug-screenshot',
+  {fetchImpl: async () => { fetchCalledForHuge = true; return {ok: true}; }}
+);
+assert.equal(hugeRes.ok, false);
+assert.equal(fetchCalledForHuge, false, 'Oversized blob must never be sent');
+
+const timeoutRes = await uploadBugScreenshot(
+  {size: 1024, type: 'image/jpeg'},
+  'https://world.madverse.example/bug-screenshot',
+  {
+    timeoutMs: 15,
+    fetchImpl: (_url, {signal}) => new Promise((_, reject) => {
+      signal.addEventListener('abort', () => {
+        const err = new Error('aborted');
+        err.name = 'AbortError';
+        reject(err);
+      });
+    })
+  }
+);
+assert.deepEqual(timeoutRes, {ok: false, reason: 'timeout'});
+
+console.log('Bug report URL sanitization, diagnostics, markdown, adaptive JPEG compression, upload and length clamping checks passed.');

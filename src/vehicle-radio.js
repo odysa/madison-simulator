@@ -202,7 +202,7 @@ export class VehicleRadio{
     this.render()
   }
   get broadcastRange(){return radioRangeFor(this.vehicleMode)}
-  get broadcasting(){return !!(this.broadcast&&this.sound.radioPlaying&&this.broadcastRange>0&&this.gain)}
+  get broadcasting(){return !!(this.sound.zone==='game'&&this.broadcast&&this.sound.radioPlaying&&this.broadcastRange>0&&this.gain)}
   get hotdogPlaying(){return !!(this.sound.radioPlaying&&this.vehicleMode==='hotdog')}
   notifyBroadcast(){
     this.onBroadcastChange?.({
@@ -366,10 +366,11 @@ export class VehicleRadio{
   }
   sync(){
     const {sound,media:m}=this;
-    if(!this.on||this.button.hidden||!sound.enabled||document.hidden||sound.zone!=='game'){
+    if(!this.on||this.button.hidden||!sound.enabled||!sound.listening){
       m.pause();sound.radioPlaying=false;this.notifyBroadcast();this.render();return
     }
-    if(sound.ctx?.state!=='running')sound.init();
+    if(!document.hidden&&sound.ctx?.state!=='running')sound.init();
+    if(!m.paused&&m.hasAttribute('src'))return;
     if(!sound.ctx){this.on=false;this.render('Audio unavailable');return}
     if(!this.gain){
       this.gain=sound.ctx.createGain();

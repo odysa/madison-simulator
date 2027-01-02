@@ -278,3 +278,63 @@ voice.dispose();
   friendVoice.dispose();
 }
 console.log('Voice consent, listen-by-default, autoplay unlock, 2-state Mic on/off toggle, cancellation, rejoin and capture teardown passed.');
+
+// A tab switch may continue a live track, never grant a new one.
+{
+  const doc={hidden:false};
+  Object.defineProperty(globalThis,'document',{configurable:true,value:doc});
+  const v=new VoiceController();
+  v.mixer.ensureContext=async()=>({...ctx,createAnalyser:()=>({disconnect(){}})});
+  const room={status:'live',setLocalAudioTrack(track){this.track=track},enableDirect(){}};
+  v.attach(room);
+  const hide=value=>{doc.hidden=value;v.visibilityChanged()};
+  hide(true);
+  assert.equal(await v.setMode('open'),false);
+  assert.equal(v.micTrack,null);
+  hide(false);
+  const pending=v.setMode('open');
+  await Promise.resolve();
+  hide(true);
+  const late=grant(prompts.pop());
+  assert.equal(await pending,false);
+  assert(late.stopped&&!v.micOpen);
+  hide(false);
+  const open=async()=>{
+    const task=v.setMode('open');
+    await Promise.resolve();
+    const track=grant(prompts.pop());
+    assert(await task);
+    return track
+  };
+  const first=await open();
+  hide(true);
+  assert(v.canTransmit()&&first.enabled);
+  v.setBackgroundVoice(false);
+  assert(!first.enabled&&v.mixer.muted);
+  v.setBackgroundVoice(true);
+  assert(!first.enabled&&v.mixer.muted,'no hidden reactivation');
+  hide(false);
+  assert(first.enabled);
+  v.setDeafened(true);
+  hide(true);
+  v.setDeafened(false);
+  assert(!v.canTransmit());
+  hide(false);
+  v.handleTeamEvent({teamEvent:'state',teamId:1,scope:'team',members:[{id:1},{id:2}]});
+  assert(first.stopped&&!v.canTransmit());
+  const privateTrack=await open();
+  hide(true);
+  assert(v.canTransmit());
+  v.handleTeamEvent({teamEvent:'state',teamId:0,scope:'team',members:[]});
+  hide(false);
+  assert(privateTrack.stopped&&!v.canTransmit()&&!v.micOpen,'private speech never falls back to nearby');
+  const second=await open();
+  hide(true);
+  room.status='reconnecting';
+  v.syncAudioState();
+  room.status='live';
+  hide(false);
+  assert(second.stopped&&!v.micOpen);
+  v.detach();
+  delete globalThis.document
+}

@@ -48,7 +48,7 @@ jobs:
           retention-days: 30
           overwrite: true
 
-      - name: Keep chunks for tabs from the previous two successful releases
+      - name: Keep chunks for tabs from the previous eight successful releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/pages-history.mjs

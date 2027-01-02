@@ -11,6 +11,7 @@ import {unpackServerVoiceFrame,VOICE_CODEC_HOTDOG_PA,VOICE_CODEC_RADIO} from './
 export const WORLD_NEARBY=100;
 export const WORLD_BIN_VERSION=2;
 export const CHAT_LIMIT=160;
+const GUARDED_MIC=4;
 const BIN_FULL=1<<0,BIN_HOTDOG=1<<1,BIN_PEERS=1<<2,BIN_GONE=1<<3,BIN_CONTROL=1<<4,BIN_MARKER=1<<7;
 const utf8Decoder=new TextDecoder('utf-8',{fatal:true});
 function validChat(text){
@@ -27,6 +28,7 @@ export function worldEndpoint(location){
     if(url.protocol==='https:')url.protocol='wss:';
     if(url.protocol==='http:')url.protocol='ws:';
     url.searchParams.set('roster','1');
+    url.searchParams.set('campusMap','1');
     if(url.protocol==='wss:'||url.protocol==='ws:'&&location.protocol==='http:')return url.href
   }catch{}
   return null
@@ -213,7 +215,7 @@ function validTeamEvent(data){
 }
 
 // Keep names out of peers. That map drives avatar rendering, proximity
-// voice, gestures and map pins. The public directory only drives Friends.
+// voice, gestures and map pins. Map labels and Friends can use the directory.
 function campusRoster(rows,self){
   if(!Array.isArray(rows)||rows.length>65535)return null;
   const names=new Map();
@@ -226,7 +228,23 @@ function campusRoster(rows,self){
   return names.has(self)?names:null
 }
 
+function campusPins(rows,self){
+  if(!self||!Array.isArray(rows)||rows.length>65535)return null;
+  const pins=new Map();
+  for(const row of rows){
+    if(!Array.isArray(row)||row.length!==3)return null;
+    const [seat,x,z]=row,id=String(seat);
+    if(!positive(seat)||pins.has(id)||!Number.isInteger(x)||!Number.isInteger(z)||
+      x< -358400||x>179200||z< -179200||z>128000)return null;
+    pins.set(id,{x:x/100,z:z/100})
+  }
+  pins.delete(self);
+  return pins
+}
+
 export class World{
+  campusPositions=new Map();
+  campusMapSupported=false;
   public=true;
   status='joining';
   peers=new Map();
@@ -276,8 +294,17 @@ export class World{
       let data;
       try{
         if(typeof event.data!=='string'||event.data.length>snapshotLimit&&
-          (!event.data.startsWith('{"roster":')||event.data.length>65535*96))return this.retry();
+          (event.data.length>65535*96||
+           !event.data.startsWith('{"roster":')&&!event.data.startsWith('{"campusMap":')))return this.retry();
         data=JSON.parse(event.data);
+        if(data.campusMap!==undefined){
+          const pins=campusPins(data.campusMap,this.id);
+          if(!pins||Object.keys(data).length!==1)return this.retry();
+          this.campusPositions=pins;
+          this.campusMapSupported=true;
+          this.onTeamMap?.();
+          return
+        }
         if(data.roster!==undefined){
           const names=campusRoster(data.roster,this.id);
           if(!names||Object.keys(data).length!==1)return this.retry();
@@ -339,12 +366,27 @@ export class World{
     ws.send(JSON.stringify({bin:true}));
     this.binSent=true
   }
-  sendVoice(packet){
+  sendVoice(packet,audience){
     if(packet[3]===VOICE_CODEC_RADIO&&!this.radioSupported)return false;
     if(packet[3]===VOICE_CODEC_HOTDOG_PA&&!this.parkedRadioSupported)return false;
     const ws=this.socket;
     if(this.status!=='live'||!this.voiceSupported||ws?.readyState!==WebSocket.OPEN||
       ws.bufferedAmount>8192)return false;
+    // A membership change can reach the relay before its notification
+    // reaches this tab. Bind mic frames to the expected audience.
+    if(audience&&this.voiceGuard){
+      const {ids,team,all}=audience;
+      const guarded=new Uint8Array(packet.length+6+4*ids.length);
+      guarded.set(packet.subarray(0,4));
+      guarded[3]=GUARDED_MIC;
+      const view=new DataView(guarded.buffer);
+      view.setUint32(4,team,true);
+      guarded[8]=+all;
+      guarded[9]=ids.length;
+      ids.forEach((id,i)=>view.setUint32(10+4*i,Number(id),true));
+      guarded.set(packet.subarray(4),10+4*ids.length);
+      packet=guarded
+    }
     ws.send(packet);
     return true
   }
@@ -458,13 +500,14 @@ export class World{
     }
     this.syncActivity(input,frame,now)
   }
-  receive({self,online,nearby,profiles,activities,hotdog,voice,radio,parkedRadio,team,bin,cars,hunt}){
+  receive({self,online,nearby,profiles,activities,hotdog,voice,voiceGuard,radio,parkedRadio,team,bin,cars,hunt}){
     this.hunt=hunt;
     this.carsSupported=cars!==undefined;
     this.cars=cars??{};
     this.hotdog=hotdog??null;
     if(hotdog!==undefined)this.hotdogSupported=true;
     if(voice===true)this.voiceSupported=true;
+    if(voiceGuard===true)this.voiceGuard=true;
     if(radio===true)this.radioSupported=true;
     if(parkedRadio===true)this.parkedRadioSupported=true;
     if(team===true)this.teamSupported=true;
@@ -564,11 +607,12 @@ export class World{
       ws.onopen=ws.onmessage=ws.onclose=null;
       ws.close();this.socket=null
     }
+    this.campusPositions.clear();this.campusMapSupported=false;
     this.roster=undefined;this.online=0;
     this.peers.clear();this.profile=this.activity=undefined;
     this.hunt=null;this.carsSupported=false;this.cars={};
     this.hotdog=null;this.hotdogSupported=false;
-    this.voiceSupported=false;this.radioSupported=false;this.parkedRadioSupported=false;this.voiceSent=false;
+    this.voiceGuard=false;this.voiceSupported=false;this.radioSupported=false;this.parkedRadioSupported=false;this.voiceSent=false;
     this.teamSupported=false;
     clearTimeout(this.mapExpiry);
     if(this.mapTeamId)this.onTeamEvent?.({teamEvent:'state',teamId:0,scope:'team',members:[]});

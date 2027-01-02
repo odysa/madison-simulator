@@ -49,7 +49,8 @@ type view struct {
 }
 
 type player struct {
-	roster chan []byte
+	roster    chan []byte
+	campusMap chan []byte
 	stamp
 	x, z, y, interior, mode int
 	pose                    poseData
@@ -85,11 +86,14 @@ type player struct {
 }
 
 type world struct {
-	rosterDirty bool
-	nextRoster time.Time
+	rosterDirty   bool
+	nextRoster    time.Time
+	nextCampusMap time.Time
+	lastCampusMap [][3]int
 
 	hunt            huntRound
 	diag            diagnostics
+	bugShots        *bugShotStore
 	mu              sync.Mutex
 	nextID          int
 	nextTeamID      int
@@ -340,7 +344,7 @@ func (p *player) publish(now time.Time, online int, nearby []candidate, hd hotdo
 	if activities {
 		size += len(`,"activities":{}`)
 	}
-	const capabilities = `,"voice":true,"team":true,"bin":true,"radio":true,"parkedRadio":true`
+	const capabilities = `,"voice":true,"voiceGuard":true,"team":true,"bin":true,"radio":true,"parkedRadio":true`
 	advertiseVoice := p.last.online == 0
 	if advertiseVoice {
 		size += len(capabilities)
@@ -476,6 +480,7 @@ func (w *world) broadcast(now time.Time) {
 		}
 	}
 	w.publishRoster(now, online)
+	w.publishCampusMap(now)
 	clear(w.scratch[:cap(w.scratch)])
 	w.scratch = w.scratch[:0]
 	w.mu.Unlock()

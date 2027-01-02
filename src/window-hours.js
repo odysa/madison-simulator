@@ -15,12 +15,12 @@ const SKY=[4.73,5.32,5.98],FALL=.909;
 // The same uniform objects as outdoors, so they never need a copy.
 export const hourUniforms=light=>{
   const u=light?.u||{},zero=()=>({value:new Vector4(0,0,0,0)});
-  return {climate:u.climate||zero(),keyLight:u.keyLight||zero(),dusk:u.dusk||zero(),
+  return {climate:u.climate||zero(),foliageYear:u.foliageYear||zero(),keyLight:u.keyLight||zero(),dusk:u.dusk||zero(),
     sundir:u.sun||{value:new Vector3(...(light?.afternoon?afternoon:morning))}}
 };
 
 export const hoursGLSL=`
-uniform vec4 climate,keyLight,dusk;
+uniform vec4 climate,foliageYear,keyLight,dusk;
 uniform vec3 sundir;
 float hourSun(){return (1.-keyLight.x)*(1.-keyLight.y);}
 // The baked sun patches of morning and afternoon, while the sun is there.

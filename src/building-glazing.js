@@ -283,17 +283,27 @@ vec3 glassColor(vec3 n,vec3 V,vec2 uv,float seed,float detail,float height,float
     room=paneBlend(room,cloth,blind*.96);
   }
   bool retail=style==1.||style>=11.||((id==-14.||id==-1.)&&abs(shop)>.5);
-  // Tenant plates already carry the lights and their colour. Preserve the
-  // shelves and dark frames instead of adding another white lamp over them.
-  vec3 lamp=retail?room*vec3(.56,.495,.39):litRoom(seed)*(.32+1.7*dot(room,vec3(.4,.5,.1)));
+  bool vestibule=id==-1.&&abs(vP.z-39.47)<.18&&abs(vP.x+104.405)<4.85&&vP.y>9.4&&vP.y<12.9;
+  // Subtle upper-lintel reveal shadow so glazing never reads as uniformly
+  // backlit right up to the header mullion.
+  room*=.84+.16*smoothstep(.0,.22,pane.y);
+  // Tenant plates and architectural rooms carry their own lighting structure.
+  // Keep warm interior light rich after dark without washing out frames.
+  vec3 lamp=retail?room*vec3(.68,.56,.40):litRoom(seed)*(.32+1.55*dot(room,vec3(.4,.5,.1)));
   nightGlow=lamp*(1.-.35*blind);
-  // Two panes of glass over a dark room. Work in approximate linear light
-  // here because adding sky and room in display space washes out both.
+  // Physical daylight-vs-night glass exposure: in bright direct sunlight,
+  // double-pane architectural glass reflects sky/trees over a deep, shaded
+  // interior; under cloud, dusk, or night, interior warmth comes forward.
+  float daySun=(1.-climate.y)*(1.-.35*climate.x)*(1.-.35*lowSun());
+  float dayVis=mix(retail||vestibule?.96:.92,retail||vestibule?.66:.48,daySun);
+  vec3 glassAbsorb=mix(vec3(.92,.96,.95),vec3(1.),climate.y);
+  vec3 roomView=room*dayVis*glassAbsorb;
   float grazing=pow(1.-facing,4.);
-  float fresnel=mix(.115+.041*seed,.793,grazing);
-  vec3 tint=mix(vec3(.823,.916,.952),vec3(.886,.909,.937),lowSun());
+  float f0=retail?(.145+.035*seed):(.175+.045*seed);
+  float fresnel=mix(f0,.86,grazing);
+  vec3 tint=mix(vec3(.84,.92,.96),vec3(.90,.92,.94),lowSun());
   vec3 mirror=outside*tint;
-  vec3 col=sqrt(max(vec3(.0),room*room*(1.-fresnel)+mirror*mirror*fresnel));
+  vec3 col=sqrt(max(vec3(.0),roomView*roomView*(1.-fresnel)+mirror*mirror*fresnel));
   vec2 gap=min(pane,1.-pane);
   float edge=min(gap.x,gap.y);
   float trapped=(1.-smoothstep(.0,.071,edge))*registerPane;

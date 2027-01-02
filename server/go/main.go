@@ -3,6 +3,7 @@ package main
 
 import (
 	"bytes"
+	"flag"
 	"log/slog"
 	"net/http"
 	"os"
@@ -50,6 +51,53 @@ func main() {
 		}
 		w.nearbyMax = n
 	}
+
+	fs := flag.NewFlagSet("world", flag.ExitOnError)
+	bugShotDir := fs.String("bug-shot-dir", os.Getenv("BUG_SHOT_DIR"), "directory for uploaded bug screenshots (defaults to temp dir with bounded memory fallback)")
+	bugShotTTLFlag := fs.String("bug-shot-ttl", os.Getenv("BUG_SHOT_TTL"), "bug screenshot retention duration, e.g. 720h or 30d (default 30d)")
+	bugShotMaxBytesFlag := fs.String("bug-shot-max-bytes", os.Getenv("BUG_SHOT_MAX_BYTES"), "maximum total bytes for stored bug screenshots (default 256 MiB)")
+	bugShotMaxFilesFlag := fs.String("bug-shot-max-files", os.Getenv("BUG_SHOT_MAX_FILES"), "maximum number of stored bug screenshots (default 2000)")
+	publicURLFlag := fs.String("public-url", os.Getenv("PUBLIC_URL"), "public base URL used in bug screenshot links (e.g. https://world.example.org)")
+	trustProxyDefault := os.Getenv("TRUST_PROXY") == "1" || strings.EqualFold(os.Getenv("TRUST_PROXY"), "true")
+	trustProxyFlag := fs.Bool("trust-proxy", trustProxyDefault, "trust X-Forwarded-For and X-Forwarded-Proto from a reverse proxy")
+	_ = fs.Parse(os.Args[1:])
+
+	bugCfg := bugShotConfig{
+		Dir:        *bugShotDir,
+		PublicURL:  *publicURLFlag,
+		TrustProxy: *trustProxyFlag,
+	}
+	if s := strings.TrimSpace(*bugShotTTLFlag); s != "" {
+		d, err := parseDurationWithDays(s)
+		if err != nil {
+			slog.Error("invalid bug-shot-ttl", "error", err)
+			os.Exit(1)
+		}
+		bugCfg.TTL = d
+	}
+	if s := strings.TrimSpace(*bugShotMaxBytesFlag); s != "" {
+		n, err := strconv.ParseInt(s, 10, 64)
+		if err != nil || n < 1 {
+			slog.Error("bug-shot-max-bytes must be a positive integer")
+			os.Exit(1)
+		}
+		bugCfg.MaxBytes = n
+	}
+	if s := strings.TrimSpace(*bugShotMaxFilesFlag); s != "" {
+		n, err := strconv.Atoi(s)
+		if err != nil || n < 1 {
+			slog.Error("bug-shot-max-files must be a positive integer")
+			os.Exit(1)
+		}
+		bugCfg.MaxFiles = n
+	}
+	bugShots, err := newBugShotStore(bugCfg)
+	if err != nil {
+		slog.Error("bug_shots_init_failed", "error", err)
+		os.Exit(1)
+	}
+	w.bugShots = bugShots
+
 	server := &http.Server{
 		Addr:              ":" + port,
 		Handler:           w.handler(limit, os.Getenv("ALLOWED_ORIGINS")),
@@ -69,7 +117,14 @@ func main() {
 			w.diag.report()
 		}
 	}()
-	slog.Info("world_start", "port", port, "capacity", limit, "log_level", level.String())
+	go func() {
+		t := time.NewTicker(bugShotCleanupInterval)
+		defer t.Stop()
+		for range t.C {
+			w.bugShots.pruneExpired()
+		}
+	}()
+	slog.Info("world_start", "port", port, "capacity", limit, "log_level", level.String(), "bug_shots_memory", w.bugShots.memoryOnly)
 	slog.Error("world_stopped", "error", server.ListenAndServe())
 	os.Exit(1)
 }
@@ -95,6 +150,8 @@ func (w *world) handler(limit int, origins string) http.Handler {
 	health := func(rw http.ResponseWriter, r *http.Request) {
 		rw.Header().Set("Cache-Control", "no-store")
 		rw.Header().Set("Vary", "Origin")
+		rw.Header().Set("X-Madverse-Features", "roster, teamMap, campusMap")
+		rw.Header().Set("Access-Control-Expose-Headers", "X-Madverse-Features")
 		if upgrader.CheckOrigin(r) {
 			rw.Header().Set("Access-Control-Allow-Origin", r.Header.Get("Origin"))
 		} else if r.Header.Get("Origin") != "" {
@@ -115,6 +172,17 @@ func (w *world) handler(limit int, origins string) http.Handler {
 	}
 	mux.HandleFunc("GET /healthz", health)
 	mux.HandleFunc("GET /health", health)
+	bugShots := w.bugShots
+	if bugShots == nil {
+		var err error
+		bugShots, err = newBugShotStore(bugShotConfig{MemoryOnly: true})
+		if err != nil {
+			panic(err)
+		}
+	}
+	mux.HandleFunc("OPTIONS "+bugShotUploadPath, bugShots.handleOptions(upgrader.CheckOrigin))
+	mux.HandleFunc("POST "+bugShotUploadPath, bugShots.handleUpload(upgrader.CheckOrigin, &w.diag))
+	mux.HandleFunc("GET "+bugShotServePref, bugShots.handleGet)
 	mux.HandleFunc("GET "+path, func(rw http.ResponseWriter, r *http.Request) {
 		conn, err := upgrader.Upgrade(rw, r, nil)
 		if err != nil {
@@ -136,6 +204,9 @@ func (w *world) handler(limit int, origins string) http.Handler {
 		if r.URL.Query().Get("roster") == "1" {
 			w.mu.Lock()
 			p.roster = make(chan []byte, 1)
+			if r.URL.Query().Get("campusMap") == "1" {
+				p.campusMap = make(chan []byte, 1)
+			}
 			w.mu.Unlock()
 		}
 		defer w.leave(p)
@@ -178,7 +249,7 @@ func (w *world) servePlayer(conn *websocket.Conn, p *player) string {
 func writeLoop(conn *websocket.Conn, p *player, done <-chan struct{}) error {
 	// Enable chat and voice only after the initial snapshot. Give a pending
 	// movement update priority over chat and proximity voice backlogs.
-	var chat, voice, roster <-chan []byte
+	var chat, voice, roster, campusMap <-chan []byte
 	for {
 		var message []byte
 		kind := websocket.TextMessage
@@ -196,12 +267,14 @@ func writeLoop(conn *websocket.Conn, p *player, done <-chan struct{}) error {
 					kind = websocket.BinaryMessage
 				}
 			case message = <-roster:
+			case message = <-campusMap:
 			case message = <-chat:
 			case message = <-voice:
 				kind = websocket.BinaryMessage
 			}
 		}
 		roster = p.roster
+		campusMap = p.campusMap
 		chat = p.chat
 		voice = p.voice
 		conn.SetWriteDeadline(time.Now().Add(3 * time.Second))

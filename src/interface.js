@@ -5,7 +5,7 @@ import {
   Landmark,Trees,Sailboat,Castle,BookOpen,FlaskConical,Bell,Telescope,Flower2,Mic,MicOff,Headphones,HeadphoneOff,
   Waves,TreePine,Coffee,Trophy,BusFront,MousePointer2,RotateCcw,Compass,Navigation,
   Smartphone,SlidersHorizontal,CircleHelp,Leaf,Aperture,Kayak,GitPullRequest,ArrowUpRight,
-  DoorOpen,ShoppingBag,Utensils,Wallet,Plus,Minus,UserRound,UsersRound,Copy,Link2,Bird,LogOut,MessageCircle,Hand,Drone,ArrowDown,ChevronsUp,Shirt,PersonStanding,CarFront,Motorbike,Megaphone,Bug,Download,Image,Lock,Globe
+  DoorOpen,ShoppingBag,Utensils,Wallet,Plus,Minus,UserRound,UsersRound,Copy,Link2,Bird,LogOut,MessageCircle,Hand,Drone,ArrowDown,ChevronsUp,Shirt,PersonStanding,CarFront,Motorbike,Megaphone,Bug,Download,Image,Lock,Globe,Snowflake
 } from 'lucide';
 import {mountPhone} from './campus-phone.js';
 import {MIC_LABEL} from './voice-keys.js';
@@ -24,7 +24,7 @@ const icons={Footprints,PersonRunning,Bike,ChevronDown,ArrowRight,MapPin,Gamepad
   Landmark,Trees,Sailboat,Castle,BookOpen,FlaskConical,Bell,Telescope,Flower2,Mic,MicOff,Headphones,HeadphoneOff,
   Waves,TreePine,Coffee,Trophy,BusFront,MousePointer2,RotateCcw,Compass,Navigation,
   Smartphone,SlidersHorizontal,CircleHelp,Leaf,Aperture,Kayak,GitPullRequest,ArrowUpRight,
-  DoorOpen,ShoppingBag,Utensils,Wallet,Plus,Minus,UserRound,UsersRound,Copy,Link2,Bird,LogOut,MessageCircle,Hand,Drone,ArrowDown,ChevronsUp,Shirt,PersonStanding,CarFront,Motorbike,Megaphone,Bug,Download,Image,Lock,Globe,RecumbentIcon};
+  DoorOpen,ShoppingBag,Utensils,Wallet,Plus,Minus,UserRound,UsersRound,Copy,Link2,Bird,LogOut,MessageCircle,Hand,Drone,ArrowDown,ChevronsUp,Shirt,PersonStanding,CarFront,Motorbike,Megaphone,Bug,Download,Image,Lock,Globe,Snowflake,RecumbentIcon};
 export const $=sel=>document.querySelector(sel),all=sel=>Array.from(document.querySelectorAll(sel));
 export function icon(name,size=20,width=1.875){
   return createElement(icons[name],{width:size,height:size,'stroke-width':width,'aria-hidden':'true'}).outerHTML
@@ -215,7 +215,7 @@ function volumeRow(id,name,hint,value,max=100){
 function pauseRow(name,action,image){
   return `<button class="pause-item" data-do="${action}">${icon(image)}${name}${icon('ChevronRight',17)}</button>`
 }
-export const worldPrivacy='Everyone online can see your nickname. Nearby players also see your character, location, activity and anything you hold. Campus chat is public. Keep personal details private.';
+export const worldPrivacy='Everyone on Public Campus can see your nickname and in-game map position. Nearby players also see your character, activity and anything you hold. Campus chat is public. Keep personal details private.';
 export function page(key,{origin,settings,audio,paused=true,touch,area,character,race,flock,moto,canStartHunt}){
   switch(key){
     case 'flock':return [flock.hunt.complete?'Flock reunited':'Find the flock',flock.info()];
@@ -242,8 +242,8 @@ export function page(key,{origin,settings,audio,paused=true,touch,area,character
       <label class="quality">Graphics
         <select aria-label="Graphics quality" id="quality">${['Auto','Performance','Balanced','High'].map((q,i)=>{
           const v=i===0?'auto':String(i-1);
-          return `<option value="${v}" ${settings.quality===v?'selected':''}>${q}</option>`
-        }).join('')}</select>
+          return `<option value="${v}" ${!settings.film&&settings.quality===v?'selected':''}>${q}</option>`
+        }).join('')}<option value="film" ${settings.film?'selected':''}>Film · 30 FPS</option></select>
       </label>
       <label class="quality">Ray tracing
         <select aria-label="Ray tracing" id="rays">
@@ -257,7 +257,7 @@ export function page(key,{origin,settings,audio,paused=true,touch,area,character
       ${optionRow('Master sound','Turning this off also mutes voice chat and your mic.','sound',audio.enabled)}
       ${volumeRow('bg-volume','Game sounds','Lake, birds, footsteps and vehicles. Set to 0% to hear only voices.',settings.bgVolume,100)}
       ${volumeRow('voice-volume','Voice chat','Other players’ voices only. Your microphone stays unchanged.',settings.voiceVolume,200)}
-      ${optionRow('Summer piers','Add the swim platform and seasonal boat slips','piers',settings.summerPiers)}
+      ${optionRow('Voice across tabs','Keep listening and keep an open mic live when switching tabs. Your mic always starts off.','background-voice',settings.backgroundVoice!==false)}
       ${optionRow('Reduce motion','Steady camera and no falling leaves','motion',settings.reduce)}
       ${profiling?`${optionRow('Performance tracker','Show GPU, CPU, latency & tick HUD and auto-log FPS drops (Shift+P)','perf',!!settings.perfHud)}
       ${optionRow('OpenTelemetry debug','Collect OTLP traces, metrics & FPS anomaly logs for debugging','otel',!!settings.otelEnabled)}

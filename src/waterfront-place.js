@@ -4,13 +4,14 @@ import {closest,contains,inPolygon} from './geo.js';
 import {isAfloat} from './sailing-rules.js';
 import {waterline,stepRun,west} from './waterfront.js';
 import {fishingStops} from './fishing-trip.js';
+import {WINTER_CARNIVAL_CENTER} from './winter-lake-site.js';
 
 export const WATER_MODE_RANGE=150;
 export const WATER_MODE_HIDE=160;
 
 export function waterModesVisible(world,state,interior=null,wasVisible=false){
   if(!world?.water?.length)return true;
-  if(interior)return false;
+  if(interior||world.lakeFrozen)return false;
   if(isAfloat(state?.mode)||world.onWater(state.x,state.z)||world.deck(state.x,state.z))return true;
   const d=closest(world.water[0][0],state.x,state.z,true).dist;
   return wasVisible?d<=WATER_MODE_HIDE:d<=WATER_MODE_RANGE
@@ -22,6 +23,11 @@ const northPark=[72,4,88,2,111,7,124,7,144,4,148,10,143,18,147,23,144,36,72,36];
 const [,creek,point]=fishingStops;
 
 export function shoreName(w,x,z,mode){
+  if(w.lakeFrozen&&w.onWater(x,z)){
+    if(Math.hypot(x-WINTER_CARNIVAL_CENTER.x,z-WINTER_CARNIVAL_CENTER.z)<WINTER_CARNIVAL_CENTER.radius)
+      return 'Winter Carnival · Lake Mendota';
+    return 'Frozen Lake Mendota'
+  }
   if(isAfloat(mode)||mode==='drone'&&w.onWater(x,z)){
     if(Math.hypot(x-creek.x,z-creek.z)<85)return creek.name;
     if(Math.hypot(x-point.x,z-point.z)<115)return point.name;

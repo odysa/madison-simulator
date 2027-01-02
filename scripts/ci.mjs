@@ -5,7 +5,7 @@ import {appendFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 
 const suites={
-  perf:{node:'perf-probe perf-otel'},
+  perf:{node:'perf-probe perf-otel film-pacing film-models'},
   rooms:{node:'rooms friend-cars shared-cars hunt-props friends world-avatars world-binary room-profiles player-profile presence room-activities room-snack room-dropout voice-spatial voice-consent voice-range voice-keys voice-link team-voice team-bearings',browser:'voice-rtc'},
   walkSurface:{node:'walk-surface surface-wasm forest-wasm motion-wasm canopy-wasm partition-wasm ground-view-wasm specimens-wasm bus-wasm'},
   terrainWorker:{node:'temin-marina lakeshore-ride terrain-worker lake-wasm sprays-wasm terrain-lod terrain-transition'},
@@ -31,7 +31,7 @@ const suites={
   layout:{node:'launch-touch bug-report',browser:'madverse launch-pad-dom indoor-layout vehicle-layout sailing-layout flamingo-layout two-tabs'},
   directory:{browser:'directory-ui'},
   entry:{node:'asset-recovery renderer-option',browser:'release-recovery madverse'},
-  campus:{node:'hagenah computer-sciences dayton-grade west-shore slope-windows stadium quay-west house-entries street-finishes university-ave greek-row arrival arrival-worker multipart roof-coverage horizon quay terrace-level terrace-botany terrace-sculpture landmarks landmark-banners stair-walk armory-exterior armory-shadow armory-ray ray-budget landmark-shadow jump drone building-morph district-buffers level-stream native-field-wire shadow-proxy terrain-lod terrain-transition window-programs parking-decks nick-exterior hslc',
+  campus:{node:'hagenah randall-fronts computer-sciences dayton-grade west-shore slope-windows stadium quay-west house-entries street-finishes university-ave greek-row arrival arrival-worker multipart roof-coverage horizon quay terrace-level terrace-botany terrace-sculpture landmarks landmark-banners stair-walk armory-exterior armory-shadow armory-ray ray-budget landmark-shadow jump drone building-morph district-buffers level-stream native-field-wire shadow-proxy terrain-lod terrain-transition window-programs parking-decks nick-exterior hslc',
     browser:'ray-shaders facade-fallback auto-quality native-windows native-trail'},
   point:{node:'progress-point'},
   alumni:{node:'alumni-steps alumni-park'},

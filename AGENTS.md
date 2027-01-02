@@ -20,17 +20,23 @@ Ground leaf displacement is shared by both renderers through the runtime wake un
 
 - `src/venue-*.js` builds large indoor places of several levels from plan data. After a change to such a plan or its pieces, run `node scripts/venue-bake.mjs src/<name>-room.js public/inside/<name>.bin`. The light in that file belongs to exact vertices, and a test fails when the two no longer match.
 
+## North Randall Avenue
+
+After changing the four east-side facades in `src/district-randall.js`, run `node tests/randall-fronts.mjs`. Street views and the bicycle camera are in `tests/randall-fronts.md`.
+
 ## Computer Sciences
 
 For the Computer Sciences exterior, keep the Orchard Street recess in `src/computer-sciences-site.js` aligned with the facade. Run `node tests/computer-sciences.mjs` for the two approaches and worker geometry.
 
 ## Client checks
 
+- For cross-tab voice, run `node tests/voice-consent.mjs` and `go test -race ./...` from `server/go` for the relay. With Node 22+, Vite and a dedicated loopback Go world, run `CHROME=/path/to/chrome URL=http://127.0.0.1:5173/ node tests/background-voice.mjs` for two Chrome tabs with simulated microphones. Use a local world only.
+- Local background listening is separate from voice and vehicle PA. Use `node tests/sound-recovery.mjs` and, with Node 22+, `CHROME=/path/to/chrome URL=http://127.0.0.1:5173/ node tests/background-listening.mjs` against Vite with a local Go world. The latter switches real tabs using a synthetic microphone and the lake recording.
 - For garden water or reflection changes, run `node tests/botany-garden.mjs`, `node tests/garden-pond.mjs` and `node tests/renderer-parity.mjs --tier=2`. See [the footbridge camera](tests/botany-garden.md).
 
 - Lakeshore grades use the two-metre survey before worker upload. After adjusting path heights or clearance, replay both directions with `node tests/lakeshore-ride.mjs` and check the marina with `node tests/temin-marina.mjs`.
 
-- For Public Campus sync changes, keep the initial JSON handshake and legacy fallback. Only send vehicle radio packets after the server advertises `radio: true`. Run `node tests/world-binary.mjs` from the root and `go test -race ./...` from `server/go`. Check the mixed-client and voice paths. The Go server is deployed separately from Pages. Keep the public roster name-only and separate from nearby motion. Check `tests/world.mjs` against a dedicated server.
+- For Public Campus sync changes, keep the initial JSON handshake and legacy fallback. Only send vehicle radio packets after the server advertises `radio: true`. Run `node tests/world-binary.mjs` from the root and `go test -race ./...` from `server/go`. Check the mixed-client and voice paths. The Go server is deployed separately from Pages. Keep the public roster name-only and public game positions separate from nearby motion. Joining Public Campus automatically requests both after the visibility notice. Public pins are independent of teams. Check `tests/world.mjs`, `tests/campus-map-live.mjs` and `tests/campus-scroll-live.mjs` one at a time against a dedicated server.
 - Register modal games in `src/activity-registry.js`. Sessions own their frame loop and release resources on `close(false)`. Run `node tests/activity-registry.mjs` and the Pages checks after changing launch paths. With the dev server running, `BAGS_LOAD_FAILURE=1 node tests/bags-live.mjs` also checks recovery from a failed Cornhole import.
 - Run `npm run check:imports` for entry and lazy module boundaries and `npm run check:contracts` for the strict JS files in `tsconfig.contracts.json`.
 - Pages uses `npm run build:pages`, then `npm run report:pages` and `node tests/pages-build.mjs`. Keep `npm run build` for standalone packaging and hosts without release history. See [build notes](docs/pages-build.md).
@@ -48,3 +54,7 @@ For the Computer Sciences exterior, keep the Orchard Street recess in `src/compu
 ## Capitol Square
 
 - Keep the Henry raster edge at x=1024. The Capitol paths use `squareGrade` and the extra ground tiles in `src/henry.js`. The permanent skyline and streamed street detail share a footprint. Run `node tests/capitol-square.mjs` and `node tests/henry.mjs` after moving paths, stairs or district limits.
+
+## Film
+
+Keep Film opt-in in every build. Store it as the graphics preference while retaining High’s numeric rendering path. Direct links never overwrite the saved choice. Keep profiling tools out of public builds. See `devtool/perf/README.md` for pacing, production and recording checks.

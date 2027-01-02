@@ -28,7 +28,7 @@ function limitByBoats(fleet,x,z,u,v){
 
 export function castLane(world,state,yaw=state.yaw,fleet=world.sailFleet){
   const {x,z,mode}=state;
-  if(mode!=='kayak'&&mode!=='walk'||!world.waterways)return null;
+  if(world.lakeFrozen||mode!=='kayak'&&mode!=='walk'||!world.waterways)return null;
   const boat=mode==='kayak',dock=!boat&&world.deck(x,z);
   if(dock&&world.summerPiers&&world.swimPier&&inPolygon(world.swimPier,x,z))return null;
   const u=Math.sin(yaw*RAD),v=-Math.cos(yaw*RAD);
@@ -132,6 +132,7 @@ export function boatApproaching(lane,distance,fleet,side=0){
 }
 
 export function atRod(world,state){
+  if(world.lakeFrozen)return false;
   return state.mode==='kayak'||state.mode==='walk'&&state.foot<7&&bankDistance(world,state.x,state.z)<42
 }
 

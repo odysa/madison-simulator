@@ -110,11 +110,12 @@ try{
   await other.evaluate(()=>data.state.x+=220);
   await game.waitForFunction(()=>!tour.friends.records.size&&!tour.friends.company.records.size);
   // The total and the roster include people outside the avatar bubble,
-  // even with one in another building. No extra pins or remote controls.
+  // even with one in another building. Distant rows only offer Team up.
   await other.evaluate(async()=>{
     const {World}=await import('/src/world.js');
     const input={...data,state:{...data.state},interior:1,profile:{name:'Rowan',character:'m17'}};
     window.indoor=new World({endpoint:room.endpoint,read:()=>input,change:()=>{}});
+    indoor.onTeamEvent=e=>{if(e.teamEvent==='invite')window.inviter=e.from};
     indoor.start()
   });
   await game.waitForFunction(()=>document.querySelector('#tools [data-do=friends] span').textContent==='3');
@@ -124,7 +125,10 @@ try{
     document.querySelector('#friend-roster').textContent.includes('Rowan'));
   assert.equal(await game.locator('.room-size b').textContent(),'3 online');
   assert.equal(await game.locator('#friend-roster li').count(),3);
-  assert.equal(await game.locator('#friend-roster button').count(),0);
+  assert.equal(await game.locator('#friend-roster button').count(),2);
+  await game.getByRole('button',{name:'Invite Rowan to team'}).click();
+  await other.waitForFunction(()=>window.inviter);
+  await game.getByRole('button',{name:'Team invite sent to Rowan'}).waitFor();
   assert.equal(await game.evaluate(()=>tour.friends.records.size),0);
   await other.evaluate(()=>indoor.leave());
   await game.waitForFunction(()=>document.querySelector('#tools [data-do=friends] span').textContent==='2'&&

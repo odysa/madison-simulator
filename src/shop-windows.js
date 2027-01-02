@@ -160,8 +160,9 @@ vec3 vestibuleGlass(vec3 room,vec3 n,vec3 V){
   vec2 hit=pos+slope*depth;
   vec2 uv=.5+hit/(max(2.13,depth)*vec2(4.013,1.605));
   vec3 wall=texture2D(bayMap,clamp(uv,.002,.998)).rgb;
+  wall=mix(wall,wall*wall,.22)*(.78+.22*smoothstep(.0,.28,1.-uv.y));
   float blend=1.-smoothstep(29.,49.,distance(cameraPosition,vP));
-  return mix(room,wall*.78,blend);
+  return mix(room,wall*.74,blend);
 }
 // Project each level 8.5 m by 3.4 m elevation on a straight plane.
 // Warping the depth by height bends the columns when seen obliquely.
@@ -184,12 +185,17 @@ vec3 displayWindow(vec3 ordinary,vec3 n,vec3 V,float k){
   }else hit.x*=cookies?.988:.782;
   vec2 st=hit/vec2(8.5,3.4)+vec2(.5,0.);
   vec3 picture=cookies?texture2D(sideMap,st).rgb:texture2D(bayMap,st).rgb;
+  // Ground bright plates into realistic recessed storefront depth with top-lintel
+  // overhang shadow and natural contrast compression.
+  picture=mix(picture,picture*picture,shirts?.24:cookies?.18:.32);
+  float lintel=smoothstep(.0,.26,1.-clamp(st.y,0.,1.));
+  picture*=.76+.24*lintel;
   float ceiling=smoothstep(3.33,3.42,hit.y);
   float floorMix=1.-smoothstep(.0,.12,hit.y);
-  picture=mix(picture,vec3(.31,.274,.247),ceiling);
-  picture=mix(picture,vec3(.15,.133,.121),floorMix);
+  picture=mix(picture,vec3(.22,.194,.175),ceiling);
+  picture=mix(picture,vec3(.11,.098,.09),floorMix);
   float fade=(1.-smoothstep(24.,shirts?36.:48.,distance(cameraPosition,vP)))*smoothstep(.08,.32,abs(dot(n,V)));
-  return mix(ordinary,picture*(shirts?.92:cookies?.906:.849),fade);
+  return mix(ordinary,picture*(shirts?.76:cookies?.78:.70),fade);
 }
 // Project the view through the window onto a back wall and a closer
 // ledge. Cut the view off on the floor and ceiling before hitting that
@@ -205,23 +211,25 @@ ${lookup}
   vec2 hit=pos+slope*depth;
   vec2 st=hit/vec2(8.5,3.4)+vec2(.5,0.);
   vec3 wall=bar?texture2D(sideMap,st).rgb:texture2D(bayMap,st).rgb;
+  wall=mix(wall,wall*wall,bar?.16:.28);
+  wall*=.78+.22*smoothstep(.0,.26,1.-clamp(st.y,0.,1.));
   float ceiling=smoothstep(3.36,3.465,hit.y),floorMask=1.-smoothstep(-.05,.046,hit.y);
-  vec3 paint=bar?vec3(.209,.129,.076):vec3(.328,.297,.256);
+  vec3 paint=bar?vec3(.165,.102,.061):vec3(.245,.221,.192);
   float distanceToCeiling=(3.4-pos.y)/max(.002,slope.y);
   vec2 grid=vec2(pos.x+distanceToCeiling*slope.x,distanceToCeiling);
   vec2 lamp=abs(fract(grid/vec2(1.47,1.75))-.5);
-  paint+=vec3(.86,.714,.468)*(1.-smoothstep(.042,.092,length(lamp)))*ceiling;
+  paint+=vec3(.86,.714,.468)*(1.-smoothstep(.042,.092,length(lamp)))*ceiling*.82;
   wall=mix(wall,paint,ceiling);
-  wall=mix(wall,vec3(.124,.103,.098),floorMask);
+  wall=mix(wall,vec3(.095,.081,.076),floorMask);
   // The sill and die under the counter obscure part of the kitchen on
   // low sight lines. A longer glancing view catches the polished edge.
   float reach=bar?2.44:2.98;
   vec2 front=pos+slope*reach;
   float band=smoothstep(.008,.058,abs(front.y-1.03));
   float desk=1.-smoothstep(1.04,1.081,front.y);
-  vec3 timber=mix(vec3(.178,.088,.052),vec3(.086,.056,.041),step(.94,fract(front.x*2.271)));
-  wall=mix(wall,mix(vec3(.388,.246,.139),timber,band),desk);
+  vec3 timber=mix(vec3(.145,.074,.044),vec3(.072,.047,.034),step(.94,fract(front.x*2.271)));
+  wall=mix(wall,mix(vec3(.31,.198,.112),timber,band),desk);
   float fade=1.-smoothstep(22.,46.,distance(cameraPosition,vP));
-  return mix(ordinary,wall*(bar?.834:.761),fade);
+  return mix(ordinary,wall*(bar?.76:.68),fade);
 }
 `;

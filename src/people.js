@@ -1,3 +1,4 @@
+import {filmModels} from './film-models.js';
 import * as T from 'three';
 import {Batch, rgb, shade, unit} from './mesh.js';
 import {PI, TAU, clamp, dist, mix, random} from './geo.js';
@@ -1011,6 +1012,7 @@ export class People{
       visible.push({agent,path,travel,...pt,ride:agent.ride,dancing,d,y,grade,fade,rank:first?d-999:d})
     }
     visible.sort((a,b)=>a.rank-b.rank);
+    const film=this.light?.film;
     const current=[];let fine=0;
     // A long photo lens can enlarge a distant person enough to see
     // their face. Reserve up to two close meshes for in-frame portraits.
@@ -1026,7 +1028,7 @@ export class People{
       let actor=this.active.get(agent);
       // An optically close actor remains distant for contact and
       // approach hysteresis, even after the user switches back to 1x.
-      const nearby=d<(quality===0?9:16)+(actor?.close&&!actor.portrait?2:0);
+      const nearby=d<(film?filmModels.actor:quality===0?9:16)+(actor?.close&&!actor.portrait?2:0);
       let close=nearby;
       if(!close&&portraits&&d*1.52<focal*((quality===0?5.61:7.92)+(actor?.portrait ? .36 : 0))){
         v1.set(X,y+.99,Z).project(camera);
@@ -1034,7 +1036,8 @@ export class People{
           close=true;portraits--
         }
       }
-      const high=close&&fine<(quality===0?1:2)&&d<(quality===0?4.8:7)+(actor?.detail===2?1:0);
+      const high=film?nearby&&fine<filmModels.fine:
+        close&&fine<(quality===0?1:2)&&d<(quality===0?4.8:7)+(actor?.detail===2?1:0);
       const detail=high?2:close?1:0;
       if(high)fine++;
       if(!actor){
@@ -1042,7 +1045,7 @@ export class People{
         this.active.set(agent,actor)
       }
       if(actor.crowdSource&&(agent.heroEligible||actor.crowdSource.low)){
-        // Keep ordinary walkers under the existing two-person fine-detail budget.
+        // Keep ordinary walkers under the fine-detail budget.
         const showHero=agent.heroEligible?detail>0:high;
         const heroAsset=showHero?selectHeroAsset(this.light,actor.crowdSource.id,d,actor.hero):null;
         const targetSource=heroAsset||actor.crowdSource;

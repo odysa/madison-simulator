@@ -142,8 +142,9 @@ function jacket(m,s,place){
   // a character's own sleeve can be slimmer than this jacket. Tension gathers the
   // outer shell into short folds at the wrist and longer ones up the arm.
   loft(m,s,[
-    [92,-16,39.8,31.1,.66],[94,-17,42.6,33.6],[97,-19,43.3,34.6],
-    [107,-23,44.3,36.9,.995],[115,-28,45.6,38.4,.766],[126,-33,.4,.4,.51]
+    [92,-16,38.4,30.2,.66],[95,-17.5,40.0,32.0],[100,-20,40.6,33.0],
+    [108,-23.5,40.4,33.4,.96],[115,-28,39.2,32.6,.68],
+    [122,-31,35.6,29.6,.42],[126,-33,.4,.4,.26]
   ],16,knit,43,([w,y,rx,ry,tone=1],a)=>{
     const h=Math.sin(a),k=Math.cos(a),f=1+.017*Math.cos(5*a);
     const p=place?[h*rx*f,k*ry*f,w+1.46*h]:[h*rx*f,y+k*ry*f,w+1.46*h];

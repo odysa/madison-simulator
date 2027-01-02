@@ -9,7 +9,7 @@
     "moduleResolution": "Bundler",
     "types": []
   },
-  "files": ["src/renderer-option.js", "src/walk-kernel.js"],
+  "files": ["projects/madison/code/runtime/bootstrap/settings/renderer-option.js", "src/walk-kernel.js"],
   "include": [
     "engine/code/runtime/assets/*.js",
     "projects/madison/code/runtime/render/materials/*.js",

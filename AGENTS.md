@@ -30,6 +30,7 @@ For the Computer Sciences exterior, keep the Orchard Street recess in `src/compu
 
 ## Client checks
 - For a move out of `src/`, register the exact new path in `scripts/layout.mjs` and compare old, new and rename selections in `tests/ci.mjs`. Keep the import graph keyed by real file paths. The migration checklist is in `docs/repository-layout.md`.
+- Import renderer URL selection from `#madison/bootstrap/settings/renderer-option.js`. Keep the strict TS file entry and the bookmark tests in sync.
 
 - For Lighting Lab shader hooks, run `node tests/lab-hooks.mjs` without a GPU. After `npm run build` and `npm run build:lab`, run `CHROME=/path/to/chrome RENDERER=webgpu npm run test:lab` to check the compiled diagnostics.
 - For cross-tab voice, run `node tests/voice-consent.mjs` and `go test -race ./...` from `server/go` for the relay. With Node 22+, Vite and a dedicated loopback Go world, run `CHROME=/path/to/chrome URL=http://127.0.0.1:5173/ node tests/background-voice.mjs` for two Chrome tabs with simulated microphones. Use a local world only.

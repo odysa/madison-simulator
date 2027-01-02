@@ -225,7 +225,7 @@ The planner maps only explicit moves in [scripts/layout.mjs](../scripts/layout.m
 
 | Before moving | Check |
 | --- | --- |
-| Bootstrap and kernels | Update the direct file list in `tsconfig.contracts.json`, the script in `index.html`, callers and source fixtures as applicable. |
+| Bootstrap and kernels | [Renderer URL settings](../projects/madison/code/runtime/bootstrap/settings/renderer-option.js) now live under Madison bootstrap. Update the direct file list in `tsconfig.contracts.json`, the script in `index.html`, callers and source fixtures as applicable. |
 | Assets, rooms and activities | Keep the #609 registrations in the engine assets and Madison runtime trees covered by both contract configs, `npm run test:registries` and the alias map in `package.json`. |
 | Lazy entries | Update manifest keys in `scripts/pages-report.mjs` and `tests/pages-build.mjs`. Check the entry graph with a static re-export and a dynamic import. |
 | Workers and archives | Preserve the worker URL imports in `runtime.js` and `ray-world.js`, the packed worker handling in `module-worker.js`, and Vite and standalone builds. `scripts/package.mjs` collects JS and TS in all three trees. Extend its filters before moving non-code assets. |

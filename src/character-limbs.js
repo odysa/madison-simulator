@@ -115,7 +115,10 @@ export function limbGeometry(asset,part){
     if(region.getX(k)>=.5)return false;
     if(!bones)return keep.includes(strongest(source,k));
     const {side,shoulder,up}=position.getX(k)<0?bones[0]:bones[1];
-    if(keep.includes(strongest(source,k)))return true;
+    const joint=strongest(source,k);
+    // The last faces of a plain sleeve end on the hand. Tucking brings that
+    // corner back under the cuff.
+    if(keep.includes(joint)||joint===side.hand)return true;
     if(weightOf(source,k,side.arm)<=SHOULDER_WEIGHT)return false;
     p.fromBufferAttribute(position,k).sub(shoulder);
     const along=p.dot(up);

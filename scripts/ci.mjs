@@ -3,6 +3,7 @@
 import {execFileSync} from 'node:child_process';
 import {appendFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
+import {originalPath} from './layout.mjs';
 
 const suites={
   perf:{node:'perf-probe perf-otel film-pacing film-models'},
@@ -194,7 +195,8 @@ for(const suite of Object.values(suites))
 
 export function select(files){
   const run=new Set(),checks={node:new Set(),browser:new Set()};
-  for(const path of files??['']){
+  for(const file of files??['']){
+    const path=originalPath(file);
     const test=known.get(path);
     if(test)checks[test.kind].add(test.name);
     else{

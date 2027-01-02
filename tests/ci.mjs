@@ -274,3 +274,14 @@ test('registry moves keep the client checks and offline package',()=>{
     'projects/madison/code/runtime/render/materials/art.js','projects/madison/code/runtime/audio/sounds.js',
     'projects/madison/tests/world/registries.mjs'])assert.deepEqual(select([path]),expected,path)
 });
+
+test('layout transitions preserve the original selection for additions and renames',()=>{
+  for(const path of ['bootstrap/main.js','bootstrap/runtime.js','bootstrap/settings/renderer-option.js',
+    'world/streaming/stream.js','render/adapters/webgpu/native-renderer.js',
+    'gameplay/activities/pool/pool.js','gameplay/activities/bowling/bowling-session.js']){
+    const moved='projects/madison/code/runtime/'+path,old='src/'+path.split('/').pop();
+    assert.deepEqual(select([moved]),select([old]),path);
+    assert.deepEqual(select([old,moved]),select([old]),path)
+  }
+  assert.deepEqual(select(['engine/code/runtime/unknown/pool.js']),full)
+});

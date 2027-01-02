@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {rendererOption} from '../src/renderer-option.js';
+import {rendererOption} from '#madison/bootstrap/settings/renderer-option.js';
 
 for(const value of [null,'webgpu','webgl2','','webgl','hybrid','WebGPU','webgl2&renderer=webgpu']){
   const url=new URL('https://example.org/?quality=high'+(value===null?'':'&renderer='+value)+'#view');

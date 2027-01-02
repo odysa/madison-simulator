@@ -29,6 +29,7 @@ const VAD_OFF_RATIO=1.6;
 const VAD_HOLD_MS=650;
 const PREROLL_FRAMES=2;
 const PROBE_SAMPLES=1024;
+const hidden=()=>typeof document!=='undefined'&&document.hidden;
 const MIC_ON_TOAST='Mic on · Only people nearby (within 35 m) can hear you';
 const MIC_ON_TEAM_TOAST='Mic on · Team voice only (outsiders cannot hear you)';
 const MIC_ON_ALL_TOAST='Mic on · Team + nearby players (within 35 m) can hear you';
@@ -94,7 +95,10 @@ function rmsOf(samples){
 }
 
 export class VoiceController{
-  constructor({audio,toast,onChange,volume=1}={}){
+  constructor({audio,toast,onChange,volume=1,backgroundVoice=true}={}){
+    this.backgroundVoice=backgroundVoice;
+    this.backgroundListen=false;
+    this.backgroundTrack=null;
     this.audio=audio||null;
     this.toast=toast||(()=>{});
     this.onChange=onChange||(()=>{});
@@ -172,15 +176,28 @@ export class VoiceController{
     this.pruneExpiredInvites(performance.now(),false);
     return this.pendingInvites[0]||null
   }
+  get backgroundMicSupported(){
+    return !this.room?.public||!this.inTeam||this.room.voiceGuard===true
+  }
   get micOnToast(){
-    if(!this.inTeam)return MIC_ON_TOAST;
-    return this.voiceScope==='all'?MIC_ON_ALL_TOAST:MIC_ON_TEAM_TOAST
+    const notice=!this.inTeam?MIC_ON_TOAST:this.voiceScope==='all'?MIC_ON_ALL_TOAST:MIC_ON_TEAM_TOAST;
+    if(!this.backgroundVoice)return notice;
+    return notice+(this.backgroundMicSupported?' · Mic stays on across tabs':' · Mic pauses in other tabs')
   }
   isTeammate(id){
     const key=String(id);
     if(!this.inTeam)return false;
     if(this.room?.id!==undefined&&key===String(this.room.id))return false;
     return this.teamMembers.has(key)
+  }
+  syncCampusInvites(){
+    const roster=this.room.roster,previous=this.inviteRoster;
+    this.inviteRoster=roster;
+    const offline=this.room.status!=='live';
+    if(!offline&&(!roster||!previous||roster===previous))return;
+    const gone=id=>offline||previous.has(id)&&!roster.has(id);
+    this.pendingInvites=this.pendingInvites.filter(inv=>!gone(inv.from));
+    for(const id of this.outgoingInvites.keys())if(gone(id))this.outgoingInvites.delete(id)
   }
   isInvitePending(id){
     const exp=this.outgoingInvites.get(String(id));
@@ -231,7 +248,7 @@ export class VoiceController{
     }
     if(event.teamEvent==='inviteResult'){
       const target=String(event.target);
-      const name=this.room?.peers?.get(target)?.name||('Player '+target);
+      const name=this.room?.peers?.get(target)?.name||this.room?.roster?.get(target)||('Player '+target);
       if(event.status==='sent'){
         this.outgoingInvites.set(target,now+TEAM_INVITE_MS);
         this.toast('Team invite sent to '+name,2200,'UsersRound');
@@ -251,6 +268,7 @@ export class VoiceController{
       const id=String(event.id);
       if(event.scope==='team'||event.scope==='all')this.remoteScopes.set(id,event.scope);
       else this.remoteScopes.delete(id);
+      this.mixHiddenPeer(id);
       return
     }
     if(event.teamEvent==='peerRadio'){
@@ -263,6 +281,7 @@ export class VoiceController{
         this.remoteRadioModes.delete(id);
         this.remoteRadioPos.delete(id);
       }
+      this.mixHiddenPeer(id);
       return
     }
     if(event.teamEvent==='state'){
@@ -275,6 +294,12 @@ export class VoiceController{
           nextMembers.set(id,{id,name:m.name||this.room?.peers?.get(id)?.name||('Player '+id)})
         }
       }
+      // Never let a private mic fall back to nearby players. Friend Room
+      // links recompute their routes synchronously after this callback.
+      const changed=prevSize!==nextMembers.size||[...nextMembers.keys()].some(id=>!this.teamMembers.has(id))||
+        (wasInTeam&&this.teamId!==event.teamId);
+      const pausedMic=(changed||this.voiceScope!==event.scope)&&(this.mode==='open'||this.enabling?.mode==='open');
+      if(pausedMic)this.silenceMic();
       this.teamMembers=nextMembers;
       this.teamId=nextMembers.size>=2?event.teamId:0;
       this.voiceScope=event.scope==='all'?'all':'team';
@@ -283,7 +308,9 @@ export class VoiceController{
         this.outgoingInvites.delete(id);
         this.pendingInvites=this.pendingInvites.filter(inv=>inv.from!==id)
       }
-      if(!wasInTeam&&this.inTeam){
+      if(pausedMic){
+        this.toast('Voice audience changed · Mic off',2800,'MicOff');
+      }else if(!wasInTeam&&this.inTeam){
         this.toast('Teamed up · Private team voice on',2800,'Lock');
       }else if(wasInTeam&&!this.inTeam&&prevSize>=2){
         this.toast('Returned to nearby proximity voice',2400,'UsersRound');
@@ -325,7 +352,7 @@ export class VoiceController{
     return ok
   }
   setVoiceScope(scope){
-    if(!this.active)return false;
+    if(!this.active||hidden())return false;
     const next=scope==='all'?'all':'team';
     if(next===this.voiceScope&&this.inTeam)return true;
     this.voiceScope=next;
@@ -449,6 +476,8 @@ export class VoiceController{
   detach(){
     const room=this.room;
     this.room=null;
+    this.listenerPose=this.listenerRoom=null;
+    this.backgroundListen=false;this.backgroundTrack=null;
     this.enabling=null;
     this.listenInit=null;
     this.listenTried=false;
@@ -474,6 +503,7 @@ export class VoiceController{
     this.teamMembers.clear();
     this.voiceScope='team';
     this.pendingInvites=[];
+    this.inviteRoster=undefined;
     this.outgoingInvites.clear();
     this.remoteScopes.clear();
     this.remoteRadioModes.clear();
@@ -502,13 +532,50 @@ export class VoiceController{
     this.audio?.setVoiceDuck?.(false);
     this.notify()
   }
+  silenceMic(){
+    this.enabling=null;
+    this.backgroundTrack=null;
+    this.stopMic();
+    this.mode='listen';
+    this.speaking=false;
+    this.vadUntil=0;
+    this.syncAudioState();
+    this.notify()
+  }
+  setBackgroundVoice(value){
+    this.backgroundVoice=!!value;
+    if(!value){this.backgroundListen=false;this.backgroundTrack=null}
+    this.syncAudioState();
+    this.notify()
+  }
+  visibilityChanged(){
+    // Only carry an existing voice session and the exact live track across
+    // a tab switch. A pending permission grant cannot opt itself in.
+    const away=hidden();
+    this.backgroundListen=away&&this.backgroundVoice&&this.active&&this.enabled&&
+      !this.deafened&&this.audio?.enabled!==false&&!this.unsupported;
+    this.backgroundTrack=this.backgroundListen&&this.micOpen&&this.micTrack?.enabled&&
+      this.backgroundMicSupported?this.micTrack:null;
+    if(away&&this.enabling?.mode==='open')this.silenceMic();
+    this.syncAudioState()
+  }
+  mixHiddenPeer(key){
+    if(!hidden()||!this.listenerPose||!this.backgroundListen)return;
+    const teammate=this.isTeammate(key);
+    const muted=this.mutedPeers.has(key)||this.remoteRadioModes.has(key)||
+      (!teammate&&this.remoteScopes.get(key)==='team');
+    this.mixer.updatePeer(key,this.listenerPose,this.room.peers?.get(key)?.motion?.samples?.at(-1),{
+      teammate,muted,room:this.listenerRoom
+    })
+  }
   canTransmit(){
     return this.active&&
       this.mode==='open'&&
       !this.deafened&&
       !!this.micTrack&&
       this.audio?.enabled!==false&&
-      (typeof document==='undefined'||!document.hidden)
+      this.micTrack.readyState!=='ended'&&
+      (!hidden()||this.backgroundVoice&&this.backgroundTrack===this.micTrack)
   }
   peerWantsDirect(){
     const peers=this.room?.peers;
@@ -522,7 +589,13 @@ export class VoiceController{
     const hidden=typeof document!=='undefined'&&document.hidden;
     const soundOff=this.audio?.enabled===false;
     const unsupported=this.unsupported;
-    const receiveMuted=this.mode==='off'||this.deafened||soundOff||hidden;
+    if(this.room?.status&&this.room.status!=='live'&&(this.micTrack||this.enabling?.mode==='open')){
+      this.silenceMic();
+      return
+    }
+    if(hidden&&(this.mode!=='open'||this.deafened||soundOff||unsupported))this.backgroundTrack=null;
+    if(hidden&&(this.mode==='off'||this.deafened||soundOff||unsupported))this.backgroundListen=false;
+    const receiveMuted=this.mode==='off'||this.deafened||soundOff||(hidden&&!this.backgroundListen);
     const listening=this.active&&!receiveMuted&&!unsupported;
     this.mixer.setDeafened(this.deafened);
     this.mixer.setMuted(receiveMuted||unsupported);
@@ -536,6 +609,9 @@ export class VoiceController{
       this.activateListen();
     }else{
       this.removeUnlockListeners();
+    }
+    if(hidden&&listening&&!this.room.public){
+      for(const id of this.pendingStreams.keys())this.mixHiddenPeer(id)
     }
     const open=this.canTransmit();
     if(!open)this.preRoll.length=0;
@@ -750,6 +826,7 @@ export class VoiceController{
   }
   async setMode(next){
     if(!this.active)return false;
+    if(next==='open'&&hidden())return false;
     if(next!=='off'&&next!=='listen'&&next!=='open')return false;
     if(next==='off'){
       this.enabling=null;
@@ -877,6 +954,7 @@ export class VoiceController{
     }else{
       this.mutedPeers.delete(key);
     }
+    this.mixHiddenPeer(key);
     if(syncChat)this.onMuteSync?.(key,muted);
     this.notify()
   }
@@ -1015,11 +1093,13 @@ export class VoiceController{
   sendCapturedFrame(samples){
     this.seq=(this.seq+1)&0xffff;
     const packet=packVoiceFrame(this.seq,encodeUlaw(samples));
-    if(packet)this.room.sendVoice(packet)
+    if(packet)this.room.sendVoice(packet,this.room.voiceGuard?{
+      team:this.teamId,ids:[...this.teamMembers.keys()],all:this.voiceScope==='all'
+    }:null)
   }
   receiveWorldVoice(senderId,seq,payload,codec=VOICE_CODEC_ULAW){
     if(this.mode==='off'||this.deafened||this.audio?.enabled===false)return;
-    if(typeof document!=='undefined'&&document.hidden)return;
+    if(hidden()&&(!this.backgroundListen||codec!==VOICE_CODEC_ULAW))return;
     const key=String(senderId);
     if(this.mutedPeers.has(key))return;
     if(!this.mixer.ctx)this.activateListen();
@@ -1035,7 +1115,9 @@ export class VoiceController{
       this.mixer.pushPacket('radio:'+key,seq,payload);
       return
     }
-    this.mixer.pushPacket(key,seq,payload)
+    this.mixer.pushPacket(key,seq,payload);
+    // Hidden tabs have no render tick to initialize a newly audible peer.
+    this.mixHiddenPeer(key)
   }
   stopMic(){
     if(this.captureNode){
@@ -1079,6 +1161,8 @@ export class VoiceController{
       if(this.speakingPeers.size){this.speakingPeers.clear();this.notify()}
       return
     }
+    this.listenerPose=listenerPose;
+    this.listenerRoom=roomObj;
     this.mixer.setListener(listenerPose);
     const seen=new Set();
     let changed=false;

@@ -3,12 +3,14 @@ import {random,TAU} from './geo.js';
 import {shade} from './mesh.js';
 import {back,front,span,atStop,backScreen,eastFrame,westFrame,canopy,eastStop} from './street-station.js';
 import {streetCenter} from './state-street.js';
+import {furnishStateDetails,mallLampFull} from './mall-details.js';
 
 // Street furniture in the recesses beside the carriageway. Actual map
 // objects are placed first. Keep room to pass every shop door and use
 // the racks and benches without putting a pot in the path of a cyclist.
 export function furnishMall(w,tiles,add){
-  const lampXs=[245,278,309,338.1,365.4,388.9,411,445,470,502,527,560,591,625,652,700,726,749,778,855];
+  const lampXs=[224,245,278,309,338.1,365.4,388.9,411,445,470,502,527,560,591,625,652,700,726,749,778,805,834,855,888,922,958];
+  const regGateways=new Set([224,338.1,560,700,834,958]);
   for(const [i,x0] of lampXs.entries()){
     const side=i%2===0?1:-1;
     for(const dx of [0,.74,-.74,1.53,-1.53,2.42,-2.42]){
@@ -16,7 +18,13 @@ export function furnishMall(w,tiles,add){
       if(w.collide(x,z,.56))continue;
       const others=tiles.near(x,z,10);
       if([...others].some(o=>o.kind==='street_lamp'&&Math.hypot(o.x-x,o.z-z)<8))break;
-      if(add('mall-light',x,z,.022+(side>0?Math.PI:0)))break
+      const item=add('mall-light',x,z,.022+(side>0?Math.PI:0));
+      if(item){
+        item.bannerSide=side>0?-1:1;
+        item.basket=i%2===1;
+        item.regSign=regGateways.has(x0);
+        break
+      }
     }
   }
   // Repeated pairs at either end of the longer planted beds.
@@ -76,6 +84,7 @@ export function furnishMall(w,tiles,add){
     if(w.buildingsGrid.get(eastFrame.x,eastFrame.z).some(b=>b[0]===eastStop))
       stateStation(w,tiles,eastFrame,true,add)
   }
+  furnishStateDetails(w,tiles,add)
 }
 const steel=0x202222,seam=0x343534;
 
@@ -186,28 +195,9 @@ export function shelter(m,o,lod,w){
   return pane
 }
 
-export function lamp(m,lod){
-  const n=lod===0?10:6;
-  m.cyl(0,2.394,0,.082,4.89,steel,n,.05,0,false);
-  if(lod<2){
-    m.cyl(0,.344,0,.197,.815,steel,n,.141);
-    m.cyl(0,.798,0,.141,.098,seam,n,.089);
-    if(!lod)for(const [y,r] of [[.097,.215],[.153,.201],[.696,.153],[.781,.159],[4.241,.074],[4.835,.093]])
-      m.cyl(0,y,0,r,.041,seam,n,r,0,false);
-    m.box(0,4.412,.434,.067,.056,.853,steel)
-  }
-  // Crook with a flared, down-facing bell shade and frosted globe.
-  const arc=t=>[0,4.157+.912*Math.sin(t),.935-.935*Math.cos(t)];
-  const steps=lod===0?9:4;
-  for(let i=0;i<steps;i++)m.tube(arc(i*1.756/steps),arc((i+1)*1.756/steps),.0435,.0435,steel,lod===0?6:4);
-  const [,y,z]=arc(1.756);
-  m.cyl(0,y-.181,z,.089,.379,steel,n,.035);
-  m.cyl(0,y-.444,z,.238,.192,steel,n,.09);
-  m.cyl(0,y-.591,z,.286,.112,seam,n,.227);
-  if(lod<2){
-    m.cyl(0,y-.662,z,.307,.043,steel,n,.307);
-    m.cyl(0,y-.734,z,.174,.108,0xc8c3a7,n,.241)
-  }
+export function lamp(m,o,lod){
+  if(typeof o==='number')mallLampFull(m,{x:312,bannerSide:1},o);
+  else mallLampFull(m,o,lod)
 }
 
 export function planter(m,o,lod){

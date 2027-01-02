@@ -10,7 +10,7 @@ const axis=[
   [378,235.7],[437.6,237.2],[477.6,238.2],[524.1,239.4],[543.3,239.9],
   [554.5,239.8],[662.7,242.1],[677.4,242],[689.1,242.6],[716.6,243],[768,244.5],
   [794.2,245.2],[820.3,246.4],[836.5,245.3],[842.4,245.3],[959.5,247.5],
-  [972.8,248.3],[986.7,249.2],[1024,249.9]
+  [972.8,248.3],[986.7,249.2],[1024,249.9],[1088,251.564]
 ];
 export function streetCenter(x){
   for(let i=1;i<axis.length;i++){
@@ -23,7 +23,7 @@ export function streetCenter(x){
   return axis.at(-1)[1]
 }
 export function onStateMall(x,z){
-  return z>219&&z<261&&x>=209&&x<=1024&&Math.abs(z-streetCenter(x))<10.68
+  return z>219&&z<261&&x>=209&&x<=1088&&Math.abs(z-streetCenter(x))<10.68
 }
 // Only the arms crossing State itself use the concrete base. Paired
 // white lines replace the stripes from the Gilman junction eastward.
@@ -33,7 +33,7 @@ export function stateCrossing(p){
   return x>=524?'state-lines':'state-zebra'
 }
 export function mallBase(ctx,x,z){
-  if((z!==128&&!(z===256&&x>=768))||x<128||x>=1024)return;
+  if((z!==128&&!(z===256&&x>=768))||x<128||x>=1152)return;
   ctx.beginPath();
   ctx.moveTo(axis[0][0],axis[0][1]);
   for(let i=1;i<axis.length;i++)ctx.lineTo(...axis[i]);
@@ -41,7 +41,7 @@ export function mallBase(ctx,x,z){
   ctx.lineWidth=21.36;ctx.strokeStyle='#ff0000';ctx.stroke()
 }
 export function treeWells(ctx,w,x,z){
-  if((z!==128&&!(z===256&&x>=768))||x<128||x>=1024)return;
+  if((z!==128&&!(z===256&&x>=768))||x<128||x>=1152)return;
   // Do this after sidewalk strokes so the path cannot pave over a trunk.
   for(const [a,b,h] of w.treesGrid.near(x+64,z+64,92)){
     if(!onStateMall(a,b)||Math.abs(b-streetCenter(a))<3.7)continue;
@@ -60,7 +60,7 @@ export const mallFunctions=`
 #ifdef STATE_MALL
 float mallAxis(float x){
 ${trace}
-  return 249.9;
+  return 251.564;
 }
 float sawCut(float t,float spacing,float px){
   float cut=abs(fract(t/spacing+.5)-.5)*spacing;
@@ -119,7 +119,7 @@ vec3 mallConcrete(vec2 p,vec3 cement,vec3 detail,float px){
 export const mallJoints=`
   #ifdef STATE_MALL
     float mallPixel=clamp(max(length(dFdx(p)),length(dFdy(p))),.001,.47);
-    bool onMall=p.x>=209.&&p.y>219.&&p.y<261.&&abs(p.y-mallAxis(p.x))<10.68;
+    bool onMall=p.x>=209.&&p.x<=1088.&&p.y>219.&&p.y<261.&&abs(p.y-mallAxis(p.x))<10.68;
     if(onMall)joint=0.;
   #endif
 `;

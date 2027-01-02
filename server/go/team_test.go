@@ -340,3 +340,46 @@ func TestTeamSocketEndToEnd(t *testing.T) {
 		}
 	}
 }
+
+func TestTeamMapAudienceAndExpiry(t *testing.T) {
+	w := &world{players: make(map[*player]struct{})}
+	a, b, c := w.join(3), w.join(3), w.join(3)
+	w.move(a, pose(1, 0, 0, 0))
+	w.move(b, pose(1, -85000, 1250, 2))
+	w.move(c, pose(1, 100, 0, 0))
+	a.teamMap, c.teamMap = true, true // b is a legacy client
+	a.team = &team{id: 41, members: []*player{a, b}}
+	b.team = a.team
+	now := time.Now()
+	poll := func(want string) {
+		t.Helper()
+		w.broadcast(now)
+		w.broadcast(now.Add(tick))
+		if len(c.chat) != 0 || len(b.chat) != 0 {
+			t.Fatal("outsider or legacy client received a position packet")
+		}
+		if len(a.chat) != 1 {
+			t.Fatalf("got %d position packets", len(a.chat))
+		}
+		if msg := string(<-a.chat); msg != want {
+			t.Fatalf("got %s, want %s", msg, want)
+		}
+	}
+	poll(`{"teamEvent":"positions","teamId":41,"points":[[2,-85000,1250,0]]}`)
+	w.hunt.roles = map[*player]int{b: 1, a: 0}
+	w.hunt.phase = "hide"
+	w.sendTeamPositionsLocked(a, now)
+	if msg := string(<-a.chat); msg != `{"teamEvent":"positions","teamId":41,"points":[]}` {
+		t.Fatal("leaked a hidden prop", msg)
+	}
+	w.hunt = huntRound{}
+	now = now.Add(poseTimeout + tick)
+	poll(`{"teamEvent":"positions","teamId":41,"points":[]}`)
+	w.leave(b)
+	drainJSON(a.chat)
+	w.broadcast(now)
+	w.broadcast(now.Add(tick))
+	if len(a.chat) != 0 {
+		t.Fatal("position updates continued after disconnect")
+	}
+}

@@ -130,6 +130,21 @@ try{
     voice.pruneExpiredInvites(now);
     assert.equal(voice.isInvitePending('2'),false);
 
+    // A campus departure cancels only that player's invitations.
+    room.status='live';
+    room.roster=new Map([['1','Me'],['2','A'],['3','B']]);
+    voice.syncCampusInvites();
+    room.onTeamEvent({teamEvent:'invite',from:'2',name:'A',expiresMs:TEAM_INVITE_MS});
+    voice.sendTeamInvite('3');
+    room.roster=new Map([['1','Me'],['3','B']]);
+    voice.syncCampusInvites();
+    assert.equal(voice.currentInvite,null);
+    assert.equal(voice.isInvitePending('3'),true);
+    room.status='reconnecting';
+    voice.syncCampusInvites();
+    assert.equal(voice.isInvitePending('3'),false);
+    room.status='live';
+
     // Forming team defaults to private "team" scope and keeps distant off-map teammate alive in mixer.
     room.onTeamEvent({
       teamEvent:'state',teamId:42,scope:'team',

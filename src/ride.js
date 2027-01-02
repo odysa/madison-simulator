@@ -351,9 +351,18 @@ export class Ride{
   }
   // Why the motorcycle can't be at this spot, or null. If it ever stands off the street, any step
   // that leads back is fine. If someone is too close already, any step that is no closer to them is.
+  onFrozenIce(x,z){
+    const w=this.player.world;
+    if(!w.lakeFrozen)return false;
+    if(w.onWater(x,z))return true;
+    // Allow smooth shore entry/exit between Lakeshore Path / Park Street / Terrace and frozen Lake Mendota.
+    return z<16&&x>-1400&&x<240&&w.floor(x,z)<1.35&&!w.deck(x,z)
+  }
   refuse(x,z,yaw){
-    const {bike}=this,s=this.player.state,off=this.net.outside(x,z,yaw,s.foot);
-    if(off>0&&!(off<this.net.outside(s.x,s.z,s.yaw,s.foot)))return 'street';
+    const {bike}=this,s=this.player.state;
+    const off=this.onFrozenIce(x,z)?0:this.net.outside(x,z,yaw,s.foot);
+    const curOff=this.onFrozenIce(s.x,s.z)?0:this.net.outside(s.x,s.z,s.yaw,s.foot);
+    if(off>0&&!(off<curOff))return 'street';
     const u=Math.sin(yaw*RAD),w=-Math.cos(yaw*RAD),U=Math.sin(s.yaw*RAD),W=-Math.cos(s.yaw*RAD);
     for(const it of [...this.nearby.cars,...this.nearby.people]){
       const gap=spare(bike,it,x,z,u,w);
@@ -436,6 +445,10 @@ export class Ride{
   // The nearest clear lane, away from people and from cars that are close or on their way there.
   // This is the only rule for getting on, and null means that the motorcycle stays away.
   berth(x,z,yaw){
+    const w=this.player.world;
+    if(w.lakeFrozen&&w.onWater(x,z)&&!w.collide(x,z,bodyRadius)){
+      return {x,z,yaw:((yaw??0)%360+360)%360,foot:0,street:{mph:25}}
+    }
     const {cars,people}=this.scan(),{nose,tail,half}=this.bike,clear=Math.max(nose,tail)+half+.55;
     return this.net.berth(x,z,yaw,(X,Z,angle)=>people.some(p=>Math.hypot(p.x-X,p.z-Z)<clear)||cars.some(c=>{
       const f=(X-c.x)*c.dx+(Z-c.z)*c.dz,o=Math.abs((Z-c.z)*c.dx-(X-c.x)*c.dz);

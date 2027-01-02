@@ -1,6 +1,7 @@
 node_modules/
 dist/
 dist-lab/
+dist-perf/
 dist-rooms/
 __pycache__/
 *.py[cod]

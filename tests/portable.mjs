@@ -46,10 +46,14 @@ for(let i=0;i<archive.readUInt16LE(end+10);i++){
 }
 assert.equal(cursor,end,'Corrupt ZIP index');
 for(const file of ['devtool/lab/console-ui.html','devtool/lab/survey-points.json','devtool/lab/vite-plugin.mjs',
-  'public/world/campus.gz','public/world/height.gz','public/world/backdrop.gz','public/world/light.gz','public/world/groves.gz','public/world/henry.gz','public/world/afternoon.gz','public/art/afternoon.webp','public/art/treeline-late.webp',
+  'public/world/campus.gz','public/world/height.gz','public/world/backdrop.gz','public/world/light.gz','public/world/groves.gz','public/world/henry.gz','public/world/hilldale.gz','public/world/afternoon.gz','public/art/afternoon.webp','public/art/treeline-late.webp',
   'public/art/treeline.webp','public/art/perennials.webp','public/art/close.webp','public/art/close-maps.webp',
   'public/credits.txt','public/art/activities/pool.webp','public/art/terrace.webp','public/art/relief.webp','public/art/woodland.gz','public/art/woodland.webp',
   'docs/watch/index.html','docs/watch/watch.js','docs/watch/watch.css','docs/watch/terrace.jpg','docs/watch/madverse.mp4','docs/watch/sounds.vtt',
+  'tsconfig.registries.json','engine/code/runtime/assets/contracts.ts','engine/tests/unit/registry.mjs',
+  'projects/madison/code/runtime/render/materials/art.js','projects/madison/tests/world/registries.ts',
+  'projects/madison/code/runtime/gameplay/activities/activity-registry.js',
+  'projects/madison/code/runtime/world/levels/campus/interiors/scene-registry.js',
   'src/activities.js','src/activities.css','scripts/activities.mjs','public/art/activities/pike.webp',
   'public/art/activities/dinghy.webp','public/art/activities/terrace.webp',
   'src/servings.js','src/snack.js','src/snack-menu.js','public/art/snack/pantry.webp','public/art/snack/contact.gz',
@@ -153,7 +157,7 @@ try{
   });
   await page.keyboard.press('Escape');
   await click('#title [data-do=about]');
-  for(const f of ['credits.txt','campus.gz','height.gz','backdrop.gz','groves.gz','henry.gz','light.gz','afternoon.gz','bus-lines.gz','bus-times.gz']){
+  for(const f of ['credits.txt','campus.gz','height.gz','backdrop.gz','groves.gz','henry.gz','hilldale.gz','light.gz','afternoon.gz','bus-lines.gz','bus-times.gz']){
     const selector='#panel a[download="'+f+'"]';
     const type=await page.locator(selector).evaluate(a=>a.href.slice(0,5));
     assert.equal(type,'data:')

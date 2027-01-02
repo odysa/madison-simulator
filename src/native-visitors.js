@@ -21,6 +21,8 @@ export function writeVisitor(renderer,data,k,m){
   for(let j=0;j<3;j++){
     u.jacket?.value[j]?.toArray(skin,offset+16+j*4)
   }
+  // The arm's slant takes the fourth places of the jacket and the skin.
+  if(u.jacket&&u.sleeve)u.sleeve.value.toArray().forEach((v,i)=>{skin[offset+19+4*i]=v});
   if(u.sport){
     // Gym clothes use what the dye leaves free, and the slots of the jacket.
     u.sport.value.toArray(skin,offset+12);u.knee.value.toArray(skin,offset+16);u.ankle.value.toArray(skin,offset+20);
@@ -291,15 +293,28 @@ fn visitorColor(i:Vary)->vec3f{
   }
   if(obj.extra.y>.5&&i.tile<.5){
     let dyes=poses[u32(obj.extra.x)+1u];
-    let q=vec2f(abs(p.x),obj.shape.y-p.y);
-    let along=dot(q,vec2f(.74,.67));
-    let arm=smoothstep(-.14,-.13,dot(q,vec2f(.67,-.74)));
-    let wrist=1.47*obj.shape.y-1.637;
+    var q=vec2f(abs(p.x),obj.shape.y-p.y);
+    var along=dot(q,vec2f(.74,.67));
+    var across=dot(q,vec2f(.67,-.74));
+    var wrist=1.47*obj.shape.y-1.637;
+    var cover=coat;
+    // The same rule for hanging arms as in life-visitor-material.js.
+    if(hero){
+      let way=vec2f(dyes[2].w,dyes[3].w);
+      q-=vec2f(dyes[0].w,dyes[1].w);
+      along=.30+dot(q,way);
+      across=dot(q,normalize(vec2f(way.y,-way.x)))-.057;
+      wrist=.737;
+      if(body&&i.tint.z<.5&&p.y>obj.shape.w-.15){cover=1.;}
+    }
+    let arm=select(smoothstep(-.14,-.13,across),step(-.16,across),hero);
+    let stripes=select(arm,smoothstep(-.103,-.093,across),hero);
+    let hand=select(arm,arm*max(step(.5,i.tint.z),step(-.11,across)),hero);
     let e=clamp((along-vec4f(.405,.45,.458,.468))/max(fwidth(along),.001)+.5,vec4f(0.),vec4f(1.));
     let cloth=dyes[0].xyz+.1*dot(color,vec3f(.30,.55,.15));
-    let band=mix(mix(cloth,dyes[1].xyz,arm*(e.x-e.y)),dyes[2].xyz,arm*(e.z-e.w));
-    color=mix(color,band,max(coat,arm*step(.36,along)*step(along,wrist)));
-    if(body&&along>wrist){color=mix(color,vec3f(.036),arm);}
+    let band=mix(mix(cloth,dyes[1].xyz,stripes*(e.x-e.y)),dyes[2].xyz,stripes*(e.z-e.w));
+    color=mix(color,band,max(cover,arm*step(.36,along)*step(along,wrist)));
+    if(body&&along>wrist){color=mix(color,vec3f(.036),hand);}
   }
   return color*(.755+.245*smoothstep(-.012,.057,p.y));
 }

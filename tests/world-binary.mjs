@@ -261,6 +261,26 @@ function encodeBinPacket({full=false,online=2,hotdog,gone=[],baseX=0,baseZ=0,pee
   assert.equal(v2World.peers.size,1);
   assert.equal(v2World.peers.has('3'),false);
   assert.equal(v2World.peers.has('2'),true);
+  // The roster is independent of the motion delta and never creates a peer.
+  const names=[{id:1,name:''},{id:2,name:'Taylor'},{id:9,name:'Reese'}];
+  activeSocket.onmessage({data:encodeBinPacket({full:false,online:3}).buffer});
+  activeSocket.onmessage({data:JSON.stringify({roster:names})});
+  assert.equal(v2World.roster.get('9'),'Reese');
+  const pins=campusMap=>activeSocket.onmessage({data:JSON.stringify({campusMap})});
+  pins([[1,0,0],[9,-23456,789]]);
+  assert.deepEqual([...v2World.campusPositions],[['9',{x:-234.56,z:7.89}]]);
+  assert.equal(v2World.teamPositions.size,0);
+  pins([]);
+  assert.equal(v2World.campusPositions.size,0);
+  pins([[9,300,400]]);
+  assert.equal(v2World.online,3);
+  assert.equal(v2World.peers.size,1);
+  assert(!v2World.peers.has('9'));
+  activeSocket.onmessage({data:JSON.stringify({roster:[...names,names[2]]})});
+  assert.equal(v2World.status,'reconnecting');
+  assert.equal(v2World.campusPositions.size,0);
+  assert.equal(v2World.roster,undefined);
+  assert.equal(v2World.online,0);
   v2World.leave();
   assert.equal(v2World.radioSupported,false)
 }

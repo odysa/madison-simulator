@@ -1,3 +1,4 @@
+import {onDistrict} from './capitol-square.js';
 import {Grid,RAD,clamp} from './geo.js';
 import {bridgeBlocked,bridgeDeck} from './park-bridge.js';
 import {oneWay} from './oneway.js';
@@ -21,7 +22,7 @@ export function streets(world){
   return net
 }
 const inside=(w,x,z)=>x>=w.minX&&z>=w.minZ&&z<=w.maxZ&&
-  (x<=w.maxX||!!w.east&&z>=w.east.north&&z<=w.east.south&&x<=w.east.east);
+  (x<=w.maxX||onDistrict(w.east,x,z));
 
 export class Streets{
   constructor(world,rule=roadRule){

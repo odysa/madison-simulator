@@ -116,7 +116,11 @@ fn riderFinish(i:Vary,id:i32,base:vec3f,n:vec3f,view:vec3f)->vec3f{
   if(legs&&id==26){
     let p=vec2f(86.-abs((uv.x-.5)*172.),uv.y*1378.);
     let px=max(.23,.55*length(fwidth(p)));
-    let trim=riderLine(p.x-11.5-.0049*p.y,.79,px)*(1.-smoothstep(1051.,1256.,p.y));
+    var trim=riderLine(p.x-11.5-.0049*p.y,.79,px)*(1.-smoothstep(1051.,1256.,p.y));
+    // Match the extension scale in recumbent.js.
+    let mark=floor((p.y-942.)/12.+.5);
+    let tick=riderLine(p.y-942.-mark*12.,1.,px)*(1.-smoothstep(2.5,4.5,p.x-select(0.,4.,i32(mark)%4==0)));
+    trim=max(trim,tick*step(0.,mark)*step(mark,8.));
     let band=riderLine(p.y+1.4*p.x-1081.,5.3,px);
     b=mix(b,vec3f(.857,.845,.786),.784*trim+.682*band);
   }

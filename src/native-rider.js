@@ -55,7 +55,7 @@ fn riderPoint(source:vec3f,normal:vec3f,tile:f32,lever:f32)->Arm{
     let nn=coachTurn(n.xz,steer*.506*reach);
     n=vec3f(nn.x,n.y,nn.y);
   }
-  if(dressed&&tile==11.){p+=vec3f(.086*sign(p.x),-.59,.8)*.025*smoothstep(-.6,-.566,source.z);}
+  if(dressed&&tile==11.){p+=vec3f(.086*sign(p.x),-.59,.8)*.014*smoothstep(-.6,-.566,source.z);}
   if(tile==12.||tile==13.){
     let hub=vec2f(-.753,-.98);
     p=vec3f(p.x,hub+coachTurn(p.yz-hub,-obj.extra.y));

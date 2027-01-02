@@ -6,7 +6,8 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {surfaceWGSL} from '../src/native-surface.js';
-import {contactWGSL} from '../src/native-near-light.js';
+import {Matrix4,PerspectiveCamera,Vector3} from 'three';
+import {contactWGSL,writeContactRay} from '../src/native-near-light.js';
 import {lakeWGSL} from '../src/native-water.js';
 
 const passesSrc = readFileSync(new URL('../src/native-passes.js', import.meta.url), 'utf8');
@@ -25,7 +26,7 @@ assert.match(contactWGSL, /clamp\(local\.x,0\.,\.54\)\*mask/);
 assert.match(contactWGSL, /local\.z\*mix\(\.413,1\.,mask\)/);
 
 // 3. WebGPU terrain (k==1) computes turf and attenuates alpha in the main outdoor pass only.
-assert.match(surfaceWGSL, /struct TerrainSample \{ color:vec3f, rough:f32, pores:f32, turf:f32(?:, ao:f32, shine:f32)? \}/);
+assert.match(surfaceWGSL, /struct TerrainSample \{ color:vec3f, rough:f32, pores:f32, turf:f32(?:, ao:f32, shine:f32(?:, exposure:f32)?)? \}/);
 assert.match(surfaceWGSL, /let turf=max\(bed,woodland\*clearing\);/);
 assert.match(surfaceWGSL, /if\(frame\.counts\.w==0\.\)\{opacity=1\.-\.767\*soil\.turf;\}/);
 
@@ -66,3 +67,29 @@ assert.equal(terrainMask([0, 1, 1], 0.2), 1, 'shaded forest floor keeps full 1.0
 assert.ok(Math.abs(terrainMask([0, 1, 1], 1.0) - 0.233) < 1e-6, 'sunlit woodland clearing matches lawn mask');
 
 console.log('WebGPU contact/AO alpha mask parity (terrain, meadow, water, MSAA) passed');
+
+// #527 / #528. Adjacent wall samples must stay on the same plane even a
+// kilometre from the origin, with the projection jitter used during motion.
+assert.match(contactWGSL,/view\.centerRay\.xyz\+frame\.inv\[0\]\.xyz\*clip\.x\+frame\.inv\[1\]\.xyz\*clip\.y/);
+for(const [x,z,yaw,pitch] of [[-1129.7,730,91.8,43.8],[-1133.4,691.5,256.7,5.7]]){
+  const camera=new PerspectiveCamera(64,1920/992,.065,11200);
+  camera.position.set(x,14.6,z);
+  camera.rotation.set(pitch*Math.PI/180,-yaw*Math.PI/180,0,'YXZ');
+  camera.updateMatrixWorld();
+  const proj=camera.projectionMatrix;
+  proj.elements[8]+=5/8/1920;
+  proj.elements[9]-=3/8/992;
+  const inv=new Matrix4().multiplyMatrices(proj,camera.matrixWorldInverse).invert();
+  const dims=new Float32Array(8);
+  writeContactRay(dims,inv.elements,camera.position);
+  const m=new Float32Array(inv.elements);
+  for(const u of [-.73,-.73+2/1920,.42]){
+    const v=-.53,depth=20;
+    const expected=new Vector3(u,v,0).applyMatrix4(proj.clone().invert());
+    expected.multiplyScalar(-depth/expected.z).applyQuaternion(camera.quaternion);
+    const ray=dims.slice(4,7).map((c,i)=>c+m[i]*u+m[4+i]*v);
+    const point=new Vector3().fromArray(ray).multiplyScalar(depth);
+    assert.ok(point.distanceTo(expected)<.00001,'camera-relative position lost precision');
+  }
+}
+console.log('WebGPU contact rays preserve off-center detail far from campus origin');

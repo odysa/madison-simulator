@@ -63,10 +63,11 @@ export function voicePanelMarkup(voice,room){
             <span>${scope==='all'?'Team + Nearby':'Team only (private)'}</span>
           </button>
         </div>
+        <small>${room?.public?'Only teammates appear on your compass.':'Teammates share in-game locations even with the mic off.'}</small>
         <div class="team-chips">${chips}</div>
       </div>`
     }else{
-      teamSection=`<div class="team-hint">${icon('UsersRound',14)}<span>Invite players below to team up for private campus-wide voice.</span></div>`
+      teamSection=`<div class="team-hint">${icon('UsersRound',14)}<span>Team up for private voice and teammate markers on the map and compass.</span></div>`
     }
   }
   return `<div class="voice-card" data-voice-panel>
@@ -85,6 +86,9 @@ export function voicePanelMarkup(voice,room){
         ${icon(open?'Mic':'MicOff',16)}<span>${open?'Mic on':'Mic off'}</span><kbd>${MIC_LABEL}</kbd>
       </button>
     </div>
+    ${unsupported?'':`<button type="button" class="option voice-background" role="switch" data-do="background-voice"
+      aria-checked="${voice?.backgroundVoice!==false}"><span>Voice across tabs<small>${voice?.backgroundMicSupported===false?
+        'This server pauses team mics in other tabs.':'Keep listening and keep an open mic live when switching tabs.'}</small></span><i></i></button>`}
     ${teamSection}
     <small class="voice-card-note">${note}</small>
     ${unsupported?'':`<div class="voice-mix">
@@ -134,7 +138,7 @@ export class VoiceHUD{
         <span class="team-invite-icon">${icon('UsersRound',16)}</span>
         <div class="team-invite-copy">
           <strong class="team-invite-title"></strong>
-          <small>Private team voice · Hear each other anywhere</small>
+          <small>Private team voice · Teammate markers on map and compass</small>
         </div>
         <span class="team-invite-timer" data-invite-timer>20s</span>
       </div>
@@ -222,7 +226,7 @@ export class VoiceHUD{
     this.root.dataset.state=talking?'talking':open?'open':v.mode==='listen'?'muted':'off';
     this.main.setAttribute('aria-pressed',String(open));
     this.main.setAttribute('aria-label',open?'Close mic':'Open mic');
-    this.main.title=title;
+    this.main.title=title+(v.backgroundVoice&&v.backgroundMicSupported?' · Open mic stays live across tabs':'');
     if(this.lastSymbol!==symbol){
       this.lastSymbol=symbol;
       this.iconBox.innerHTML=icon(symbol,17)

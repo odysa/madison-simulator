@@ -33,7 +33,7 @@ function sample(time,weather='clear',season='fall',report=null){
 const day=sample('morning'),night=sample('night'),sunset=sample('sunset');
 assert(night[37]<-.5&&night[49]>.5&&night[43]===1);
 assert(sunset[37]>0&&sunset[37]<.05&&sunset[49]>.139);
-assert.deepEqual(day.slice(144),[0,0,0,0,0,0,0,0]);
+assert.deepEqual(day.slice(144,152),[0,0,0,0,0,0,0,0]);
 assert.deepEqual(sample('morning','clear','spring').slice(144,147),[0,1,1]);
 assert.deepEqual(sample('morning','clear','summer').slice(144,148),[0,1,0,1]);
 const winter=sample('noon','clear','winter'),storm=sample('noon','snow','winter');

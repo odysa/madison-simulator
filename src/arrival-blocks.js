@@ -9,7 +9,10 @@ export function blocksFor(world){
     const blocks=new Grid(128),permanent=[];
     for(const b of world.buildings){
       if(b.sharedFacade)continue;
-      if(b[0]===26720999)permanent.push(b);
+      if(b[0]===26720999){
+        permanent.push(b);
+        if(world.east?.capitol)blocks.insert({capitolDetail:true,x:b.x,z:b.z},b.x,b.z)
+      }
       else blocks.insert(b,b.x,b.z)
     }
     indices.set(world,index={blocks,permanent})

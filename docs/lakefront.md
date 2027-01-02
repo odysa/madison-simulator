@@ -1,6 +1,6 @@
 # A walk along Lake Mendota
 
-Madverse uses an autumn campus with **Summer piers** on for new visits. For a view closer to the [October 22, 2023 UW aerial](https://news.wisc.edu/content/uploads/2024/04/Aerial-Memorial-Union-2023-10-22JM-4182.jpg), switch the piers off in Settings. The temporary docks, games and fall colors do not document the same day.
+Madverse uses an autumn campus with seasonal piers in place for Spring, Summer and Fall, and puts those temporary docks away automatically in Winter when Lake Mendota freezes over for the Winter Carnival and Lady Liberty on the ice. Invite links can still pass `?piers=fall` for a view closer to the [October 22, 2023 UW aerial](https://news.wisc.edu/content/uploads/2024/04/Aerial-Memorial-Union-2023-10-22JM-4182.jpg). The temporary docks, games and fall colors do not document the same day.
 
 ## Follow the shore east
 

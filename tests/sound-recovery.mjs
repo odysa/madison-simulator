@@ -64,7 +64,24 @@ const early=[loaded().length,asked.length];
 await live(2);
 assert.deepEqual(loaded(),base,'Walking must bring the sounds back');
 assert.deepEqual(early,[0,15],'Asked before eight seconds were over');
-assert.equal(loops.size,3);assert(mix.tracks.grove.gain.value>.5,'The trees stay silent');
+assert.equal(loops.size,3);
+const nearWind=mix.tracks.grove.gain.value;
+assert(nearWind>.12&&nearWind<.13,'Quiet shore bed must recover after the outage');
+const waves=()=>mix.tracks.lake.gain.value;
+assert(waves()>.25&&waves()<.26);
+mix.update({...land,z:12});assert.equal(waves(),.1*.75);
+mix.update({...land,z:24});assert.equal(waves(),0);
+assert.equal(mix.tracks.grove.gain.value,.055*.75);
+mix.mode('title');assert.equal(waves(),.12*.75);
+assert.equal(mix.tracks.grove.gain.value,.18*.75);
+mix.mode('pause');assert.equal(waves(),0);
+mix.mode('game');mix.indoor='hall';mix.update(land);await settle();
+assert.equal(waves(),0);
+mix.indoor=null;mix.world.deck=()=>true;
+mix.update({...land,z:60});assert.equal(waves(),.4*.75);
+mix.world.deck=()=>false;
+mix.update({...land,z:60,mode:'kayak'});assert.equal(waves(),.85*.75);
+mix.update({...land,z:60,mode:'bike'});assert.equal(waves(),0);
 const before=plays;mix.step(false);assert.equal(plays,before+1);
 const total=asked.length;await live(30);assert.equal(asked.length,total);
 
@@ -99,6 +116,35 @@ assert.equal(count('bell'),3);assert.equal(asked.length,7);
 // A file that arrives but cannot be played would only arrive again. Leave it.
 start();broken=true;mix.init();await live(30);mix.init();await live(1);broken=false;
 assert.deepEqual(loaded(),[]);assert.equal(asked.length,5);
+
+// The phone can pause rendering while the first environmental files are
+// decoding. Keep the last shore mix even without another simulation tick.
+start();
+const opening=mix.init();
+mix.update(land);mix.mode('browse');
+await opening;
+assert.equal(mix.mix.gain.value,.87);
+assert(mix.tracks.grove.gain.value>.12&&waves()>.25);
+const wind=mix.tracks.grove.gain.value;
+document.hidden=true;mix.fade();
+assert.equal(mix.tracks.grove.gain.value,wind);
+mix.setVolume(.4);
+assert.equal(mix.mix.gain.value,.87*.4);
+mix.toggle();assert.equal(mix.mix.gain.value,0);
+mix.toggle();assert.equal(mix.mix.gain.value,.87*.4);
+document.hidden=false;
+mix.mode('game');mix.indoor='hall';mix.update(land);
+mix.mode('browse');await settle();
+assert(mix.layers.get('hall').source);
+assert.equal(waves(),0);
+document.hidden=true;mix.fade();
+assert.equal(mix.layers.get('hall').level,.63*.75);
+mix.mode('pause');
+assert.equal(mix.mix.gain.value,0);
+assert.equal(mix.layers.get('hall').level,0);
+assert.equal(mix.tracks.grove.gain.value,0);
+mix.mode('title');assert.equal(mix.mix.gain.value,0);
+document.hidden=false;
 
 // The offline edition reads its own copy, once.
 globalThis.MENDOTA_FILES=Object.fromEntries([...base,'dinghy','luff']

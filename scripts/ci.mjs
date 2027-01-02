@@ -3,12 +3,13 @@
 import {execFileSync} from 'node:child_process';
 import {appendFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
+import {originalPath} from './layout.mjs';
 
 const suites={
-  perf:{node:'perf-probe perf-otel'},
-  rooms:{node:'rooms friend-cars shared-cars hunt-props friends world-avatars world-binary room-profiles player-profile presence room-activities room-snack room-dropout voice-spatial voice-consent voice-range voice-keys voice-link team-voice',browser:'voice-rtc'},
+  perf:{node:'perf-probe perf-otel film-pacing film-models'},
+  rooms:{node:'rooms friend-cars shared-cars hunt-props friends world-avatars world-binary room-profiles player-profile presence room-activities room-snack room-dropout voice-spatial voice-consent voice-range voice-keys voice-link team-voice team-bearings',browser:'voice-rtc'},
   walkSurface:{node:'walk-surface surface-wasm forest-wasm motion-wasm canopy-wasm partition-wasm ground-view-wasm specimens-wasm bus-wasm'},
-  terrainWorker:{node:'terrain-worker lake-wasm sprays-wasm terrain-lod terrain-transition'},
+  terrainWorker:{node:'temin-marina lakeshore-ride terrain-worker lake-wasm sprays-wasm terrain-lod terrain-transition'},
   rayCover:{node:'ray-kernel',browser:'ray-cover native-ray-kernel native-ray-receivers'},
   chat:{browser:'chat-bubbles'},
   gestures:{node:'room-dance room-wave room-stride dance-view',browser:'gestures'},
@@ -31,20 +32,20 @@ const suites={
   layout:{node:'launch-touch bug-report',browser:'madverse launch-pad-dom indoor-layout vehicle-layout sailing-layout flamingo-layout two-tabs'},
   directory:{browser:'directory-ui'},
   entry:{node:'asset-recovery renderer-option',browser:'release-recovery madverse'},
-  campus:{node:'hagenah dayton-grade west-shore slope-windows stadium quay-west house-entries street-finishes university-ave greek-row arrival arrival-worker multipart roof-coverage horizon quay terrace-level terrace-botany terrace-sculpture landmarks landmark-banners stair-walk armory-exterior armory-shadow armory-ray ray-budget landmark-shadow jump drone building-morph district-buffers level-stream native-field-wire shadow-proxy terrain-lod terrain-transition window-programs parking-decks nick-exterior hslc',
+  campus:{node:'hagenah randall-fronts computer-sciences dayton-grade west-shore slope-windows stadium quay-west house-entries street-finishes university-ave greek-row arrival arrival-worker multipart roof-coverage horizon quay terrace-level terrace-botany terrace-sculpture landmarks landmark-banners stair-walk armory-exterior armory-shadow armory-ray ray-budget landmark-shadow jump drone building-morph district-buffers level-stream native-field-wire shadow-proxy terrain-lod terrain-transition window-programs parking-decks nick-exterior hslc',
     browser:'ray-shaders facade-fallback auto-quality native-windows native-trail'},
   point:{node:'progress-point'},
   alumni:{node:'alumni-steps alumni-park'},
   picnic:{node:'picnic-point'},
   paint:{browser:'crossing-mask'},
-  roads:{node:'babcock-turning roadside roadside-signals railroad stops life-traffic ray-vehicles henry road-rules street-guard ride ride-traffic motorcycle-performance bus-clock bus-plan bus-late bus-held bus-street bus-coach bus-body bus-stops bus-board bus-ride cars native-traffic native-streaming-fade'},
+  roads:{node:'babcock-turning roadside roadside-signals railroad stops life-traffic ray-vehicles henry hilldale hilldale-mall sheboygan-avenue road-rules street-guard ride ride-traffic motorcycle-performance bus-clock bus-plan bus-late bus-held bus-street bus-coach bus-body bus-stops bus-board bus-ride cars native-traffic native-streaming-fade'},
   climate:{node:'climate night-lights night-crowd fireworks',browser:'native-climate'},
-  shaders:{node:'shader-warmup native-contact-mask native-lawn native-shadow native-timing shadow-proxy',browser:'ray-shaders webgpu-precipitation renderer-parity'},
-  native:{node:'atlas-wasm building-morph district-buffers level-stream native-contact-mask native-field-wire native-garden native-lawn native-machine native-recovery native-shadow native-shore-packets native-snack-pose native-timing native-traffic native-vegetation-fade native-streaming-fade renderer-option shadow-proxy window-programs',
+  shaders:{node:'shader-warmup lab-hooks native-contact-mask native-lawn native-shadow native-timing shadow-proxy',browser:'ray-shaders webgpu-precipitation renderer-parity'},
+  native:{node:'atlas-wasm building-morph district-buffers level-stream native-contact-mask native-depth native-field-wire native-garden native-lawn native-machine native-recovery native-shadow native-shore-packets native-snack-pose native-timing native-traffic native-vegetation-fade native-streaming-fade renderer-option shadow-proxy window-programs',
     browser:'native-lawn-compute texture-upload webgpu-precipitation native-windows native-climate native-lens native-needles native-ray-kernel native-ray-receivers native-trail native-livery renderer-parity'},
   optics:{browser:'optics native-lens renderer-parity'},
   indoors:{node:'dining-doors indoor indoor-stairs college-upper college-stairs college-hours running snack-life bake-flags redgym rathskeller rathskeller-visit college-access snack-fit native-snack-pose bookstore venue-people venue-gear venue-kit bakke nick-inside',browser:'indoor-layout renderer-parity'},
-  foliage:{node:'tree-view tree-swap street-canopy leaf-fall near-groundcover native-garden native-vegetation-fade native-streaming-fade',browser:'leaf-lighting lod-fade ray-shaders native-needles renderer-parity'},
+  foliage:{node:'botany-garden garden-pond tree-view tree-swap street-canopy leaf-fall near-groundcover native-garden native-vegetation-fade native-streaming-fade',browser:'leaf-lighting lod-fade ray-shaders native-needles renderer-parity'},
   visitors:{node:'motorcycle motorcycle-garage motorcycle-sport motorcycle-tourer motorcycle-vfour motorcycle-racer motorcycle-cruiser motorcycle-cockpit motorcycle-mirrors human-gait night-crowd visitor-arrival visitor-wardrobe visitor-cast visitor-attention visitor-accessories visitor-reflections visitor-lens world-avatars characters native-machine',
     browser:'visitor-grip motorcycle-livery'}
 };
@@ -55,6 +56,7 @@ const full='world film portable directory perf '+client;
 // First matching rule per path. Unclassified files (including new CI or
 // configuration) run everything. A mixed PR gets the union, never just one.
 const rules=[
+  [/^(engine\/(code\/runtime\/assets|tests\/unit)|projects\/madison\/(code\/runtime\/(render\/materials|audio|gameplay\/activities|world\/levels\/campus\/interiors)|tests\/world))\//, 'portable '+client],
   [/^devtool\/perf\/.*\.md$/, ''],
   [/^devtool\/perf\//, 'perf'],
   [/^(docs\/(watch\/|reels\.md$)|tests\/(watch|reel)[.-])/, 'film'],
@@ -75,7 +77,7 @@ const rules=[
   [/^src\/voice([.-]|$)/, 'world rooms chat layout'],
   [/^src\/(world-chat\.|chat-|player-profile\.)/, 'rooms chat layout'],
   [/^src\/(gestures\.|room-(dance|pose|stride)\.|dance-view\.|drone-pilot\.)/, 'gestures rooms travel'],
-  [/^src\/(room-|friend-room\.)/, 'rooms'],
+  [/^src\/(team-bearings\.|room-|friend-room\.)/, 'rooms'],
   [/^(scripts\/(package|standalone)\.mjs|tests\/portable\.mjs|public\/credits\.txt)$/, 'portable'],
   [/^index\.html$/, 'film '+client],
   [/^(package(-lock)?\.json|vite\.config\.js|scripts\/visitor-packs\.mjs)$/, 'portable '+client],
@@ -134,7 +136,8 @@ const rules=[
   [/^src\/character/, 'rooms travel rides visitors layout'],
   // How long, wide and quick each motorcycle is.
   [/^src\/motorcycle-(frame|garage|engine|sport|tourer|vfour|racer|cruiser)\.js$/, 'travel rides visitors roads'],
-  [/^src\/(motorcycle|cockpit-gloves)/, 'travel rides visitors'],
+  [/^src\/cockpit-gloves\.js$/, 'travel rides visitors indoors'],
+  [/^src\/motorcycle/, 'travel rides visitors'],
   [/^src\/(travel-speeds|bicycle|recumbent|commuter|cockpit-|ride-icons)/, 'travel rides'],
   [/^src\/hotdog-/, 'hotdog'],
   [/^src\/(kayak|lake\.)/, 'travel rides lake shaders'],
@@ -167,9 +170,9 @@ const rules=[
   [/^src\/(landmark-floor|terrace)\.js$/, 'alumni campus'],
   [/^src\/overpasses\.js$/, 'point roads campus travel'],
   [/^src\/campus-surfaces\.js$/, 'alumni roads campus travel'],
-  [/^src\/(ground\.|terrain-|district-client\.)/, 'roads campus travel terrainWorker'],
+  [/^src\/(ground\.|temin-grade\.|marina-grade\.|terrain-|district-client\.)/, 'roads campus travel terrainWorker'],
   [/^src\/walk-/, 'roads campus travel walkSurface'],
-  [/^src\/(street\.|henry|district-|park-bridge|hill-paths|ramp|trail)/, 'roads campus travel'],
+  [/^src\/(street\.|henry|hilldale|sheboygan|district-|park-bridge|hill-paths|ramp|trail)/, 'roads campus travel'],
   [/^src\/life-shadows\.js$/, 'roads visitors rooms'],
   [/^src\/(life[.-]|visitor-)|^scripts\/visitor-/, 'visitors rooms'],
   [/^src\/(arbor|botany|foliage|leaf-|tree|twig-|grass-|lawn-|meadow|fescue|near-canopy|shoot\.|petiole|scaffolds|woodbine|woodland|landscape|groves|understory)/, 'foliage'],
@@ -193,7 +196,8 @@ for(const suite of Object.values(suites))
 
 export function select(files){
   const run=new Set(),checks={node:new Set(),browser:new Set()};
-  for(const path of files??['']){
+  for(const file of files??['']){
+    const path=originalPath(file);
     const test=known.get(path);
     if(test)checks[test.kind].add(test.name);
     else{

@@ -1,3 +1,4 @@
+import {fitMarina} from './marina-grade.js';
 import {west,flights,lowerFlight,lowerStart,deckLevel} from './waterfront.js';
 
 // The ground is cut away under the Terrace. Its boundary belongs to
@@ -37,9 +38,9 @@ export function landingEdges(w){
 export function fitLandings(w,x,z,step,points,normals,uv,indices,scale){
   if(x< -128||x>128||(z!==0&&!(z===-128&&x===-128)))return;
   const span=128*scale+4;
-  const put=(i,X,y,Z)=>{
-    const a=w.altitude(X-1.5,Z)-w.altitude(X+1.5,Z);
-    const b=w.altitude(X,Z-1.5)-w.altitude(X,Z+1.5);
+  const put=(i,X,y,Z,flat=false)=>{
+    const a=flat?0:w.altitude(X-1.5,Z)-w.altitude(X+1.5,Z);
+    const b=flat?0:w.altitude(X,Z-1.5)-w.altitude(X,Z+1.5);
     const d=Math.hypot(a,3,b);
     points[3*i]=X;points[3*i+1]=y;points[3*i+2]=Z;
     normals[3*i]=a/d;normals[3*i+1]=3/d;normals[3*i+2]=b/d;
@@ -62,6 +63,7 @@ export function fitLandings(w,x,z,step,points,normals,uv,indices,scale){
     }
     if(p)put(i,...p)
   }
+  if(x===-128&&z===-128)fitMarina(w,step,points,indices,put);
   if(step===2)return;
 
   // Retain the short boundary segments in coarser terrain tiles. Split

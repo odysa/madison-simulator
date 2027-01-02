@@ -134,13 +134,30 @@ for(const [id,label,doorName] of [
 }
 
 // Verify The Four Lakes bronze badger & granite sculpture in Frances Plaza.
-let fourLakesCount=0;
+let fourLakesCount=0,kiosks=0,pairedBins=0,bollards=0,newsboxes=0,utilities=0,treeGrates=0,aFrames=0,styledLamps=0;
 for(const items of street.tiles.cells.values())for(const item of items){
-  if(item.kind!=='four-lakes')continue;
-  fourLakesCount++;
-  assert(Math.hypot(item.x-338.2,item.z-249.0)<1,'Four Lakes moved out of Frances Plaza');
-  assert.equal(world.collide(item.x,item.z,.08),'furniture','Four Lakes missing collision')
+  if(item.kind==='four-lakes'){
+    fourLakesCount++;
+    assert(Math.hypot(item.x-338.2,item.z-249.0)<1,'Four Lakes moved out of Frances Plaza');
+    assert.equal(world.collide(item.x,item.z,.08),'furniture','Four Lakes missing collision')
+  }else if(item.kind==='mall-kiosk')kiosks++;
+  else if(item.kind==='mall-bins')pairedBins++;
+  else if(item.kind==='mall-bollard')bollards++;
+  else if(item.kind==='mall-newsbox')newsboxes++;
+  else if(item.kind==='mall-utility')utilities++;
+  else if(item.kind==='tree-grate')treeGrates++;
+  else if(item.kind==='a-frame'){
+    aFrames++;
+    assert.equal(world.collide(item.x,item.z,.08),'furniture','A-frame missing collision')
+  }else if(item.kind==='street_lamp'&&item.mall)styledLamps++;
 }
 assert.equal(fourLakesCount,1,'Missing Four Lakes sculpture in Frances Plaza');
+assert(kiosks>=6,'Expected State Street wayfinding kiosks, got '+kiosks);
+assert(pairedBins>=8,'Expected paired trash+recycling stations, got '+pairedBins);
+assert(bollards>=12,'Expected gateway bollards, got '+bollards);
+assert(newsboxes>=4&&utilities>=4,'Expected publication stands and utility cabinets');
+assert(treeGrates>=100,'Expected cast-iron tree grates around State Mall trees, got '+treeGrates);
+assert(aFrames>=8,'Expected storefront A-frame chalkboards, got '+aFrames);
+assert(styledLamps>=15,'Expected State Mall street lamps styled with block banners, got '+styledLamps);
 
-console.log({trees,lights,pots,trips,meters:Math.round(meters),checkedAwnings,checkedSignedAwnings,fourLakesCount})
+console.log({trees,lights,pots,trips,meters:Math.round(meters),checkedAwnings,checkedSignedAwnings,fourLakesCount,kiosks,pairedBins,bollards,newsboxes,utilities,treeGrates,aFrames,styledLamps})

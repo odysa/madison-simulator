@@ -94,7 +94,7 @@ export function conditions(choices,now=new Date(),report=null){
   const aurora=season==='winter'?step(.25,.95,night)*(1-.85*cloud):0;
   // The sky needs the true sun even below the horizon. The shadow key
   // is clamped at low angles and points the other way on moonlit nights.
-  return {season,weather,solarDirection:sun.direction,key,power,moonlit,cloud,bare,green,fresh,snow,
+  return {season,weather,frozen:season==='winter',solarDirection:sun.direction,key,power,moonlit,cloud,bare,green,fresh,snow,
     litter:snow>BURIED?0:litter,
     night,aurora,
     dusk:{x:x/level,z:z/level,strength:step(9,-1,sun.altitude)*step(-12,-2,sun.altitude)*(1-.85*cloud)},

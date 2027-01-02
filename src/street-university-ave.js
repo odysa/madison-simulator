@@ -3,6 +3,7 @@
  * UW–Madison student storefronts from Charter/Park St and East Campus Mall
  * through Lake St, Hawthorne Ct, Frances St, Gilman St, and Bassett/Gorham.
  * Uses only existing Batch material tiles for 100% WebGPU + WebGL 2 parity. */
+import {university1401} from './street-university-1401.js';
 import {shade} from './mesh.js';
 import {streetBuilding,entrance,lettering,address,course,bladeSign,signLamps} from './street-kit.js';
 import {facade,face,blade,belt,glazing,recess,doors,shelf,threshold} from './landmark-corridor-kit.js';
@@ -33,7 +34,7 @@ function soffitGlow(m,l,r,head,back,tint=warmGlow){
   if(m.buildingLod===2||r-l<.6)return;
   m.panel((l+r)/2,head-.065,m.buildingLod?back+.015:back+.06,Math.max(.3,r-l-.24),.085,tint,MILK_GLASS)
 }
-function flatCanopy(m,l,r,gMax,signBot,depth,tint,accent,meta){
+export function flatCanopy(m,l,r,gMax,signBot,depth,tint,accent,meta){
   if(r-l<.9)return null;
   const thick=.20,bottom=Math.max(gMax+2.72,Math.min(signBot-.08-thick,gMax+2.82)),top=bottom+thick;
   if(top>signBot-.05)return null;
@@ -51,7 +52,7 @@ function flatCanopy(m,l,r,gMax,signBot,depth,tint,accent,meta){
   recordClearance(m,{kind:'canopy',l,r,gMax,bottom,top,signBot,...meta});
   return {bottom,top}
 }
-function slopedAwning(m,l,r,gMax,signBot,depth,c1,c2,meta){
+export function slopedAwning(m,l,r,gMax,signBot,depth,c1,c2,meta){
   if(r-l<1.1)return null;
   const hem=.18,rise=.34,bottom=Math.max(gMax+2.70,Math.min(signBot-.09-hem-rise,gMax+2.76)),
     low=bottom+hem,high=low+rise;
@@ -75,7 +76,7 @@ function slopedAwning(m,l,r,gMax,signBot,depth,c1,c2,meta){
   recordClearance(m,{kind:'awning',l,r,gMax,bottom,top:high,signBot,...meta});
   return {bottom,top:high}
 }
-function mixedText(m,text,cx,cy,z,maxW,h,tint){
+export function mixedText(m,text,cx,cy,z,maxW,h,tint){
   if(m.buildingLod===2||!text)return;
   const clean=text.toUpperCase().replace(/[^A-Z0-9' ]/g,'').trim();
   if(!clean)return;
@@ -296,7 +297,7 @@ function univ612(m,b,w,lod){
 function a8China(m,b,w,lod){
   const id=b[0],mw=finWall(id,SI,0xdab9b0);
   block(m,b,w,lod,{wall:mw,crown:coping(limestone,.24,.12),
-    walls:[[0,strip(id,mw,.32,[S1('A8 CHINA','CHINESE CUISINE',0x8e1e24,0x2a1f1f,0xc92c28,2,{i:0xfbe496,n:'610',bl:['CHINA']})])]],
+    walls:[[0,strip(id,mw,.32,[S1('A8 CHINA','CHINESE CUISINE',0x8e1e24,0x2a1f1f,0xc92c28,2,{i:0xfbe496,n:'608',bl:['CHINA']})])]],
     extra:crowns([0],.16,.58,mw)})
 }
 function univ604(m,b,w,lod){
@@ -674,7 +675,7 @@ const streetWrap=fn=>(m,b,w,lod)=>{
 };
 
 export const universityAveModels=new Map([
-  [102376944,varsityApartments],[1428213579,univ650],[102376950,univ636Liquid],
+  [153063317,university1401],[102376944,varsityApartments],[1428213579,univ650],[102376950,univ636Liquid],
   [875584141,estacionInka],[875584140,univ612],[875584139,a8China],
   [875584138,univ604],[875584137,wandosBar],[103242254,flunoCenter],
   [1175818241,lakeRampPavilion],[102744374,vintageSpirits],[102291502,eleanorBlock],

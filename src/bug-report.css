@@ -74,6 +74,19 @@
 }
 .bug-fields textarea{resize:vertical;min-height:56px}
 .bug-fields input:focus,.bug-fields textarea:focus{outline:2px solid #ad7035;outline-offset:2px}
+.bug-upload-opt{
+  display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:10px;
+  padding:9px 12px;border-radius:12px;border:1px solid var(--edge-line);
+  background:#f7f0e2;cursor:pointer
+}
+.bug-upload-opt[hidden]{display:none}
+.bug-upload-opt.is-disabled{opacity:.68;cursor:default}
+.bug-upload-opt input[type=checkbox]{
+  width:17px;height:17px;margin:2px 0 0;accent-color:#234a3d;cursor:inherit;flex:none
+}
+.bug-upload-opt span{display:grid;gap:2px;min-width:0}
+.bug-upload-opt strong{font-size:13.5px;font-weight:670;line-height:1.3;color:#342516}
+.bug-upload-opt small{font-size:12px;font-weight:500;line-height:1.35;color:#625546}
 .bug-details{
   border:1px solid var(--edge-line);border-radius:12px;background:#f7f0e2;padding:9px 12px
 }
@@ -102,7 +115,9 @@
 }
 .bug-status a{color:#8c271e;text-underline-offset:3px}
 .bug-paste-hint{margin:0;font-size:13px;line-height:1.38;color:#5c5041;text-align:center}
+.bug-paste-hint[hidden]{display:none}
 #panel[data-name=bug] .primary{margin-top:0;height:48px}
+#panel[data-name=bug] .primary[data-busy="1"]{opacity:.78;cursor:progress}
 .bug-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .bug-secondary{
   min-height:40px;padding:7px 8px;border-radius:11px;font-size:13.5px;font-weight:650;gap:6px;

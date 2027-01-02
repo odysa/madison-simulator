@@ -1,3 +1,4 @@
+import {runtimeImports,runtimeModule} from './runtime-imports.mjs';
 // Exercise the real worker, including its 2D fallback, without loading the game.
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
@@ -11,8 +12,8 @@ try{
   await page.route('**/*',route=>{
     const {pathname:p,search}=new URL(route.request().url());
     if(p==='/')return route.fulfill({contentType:'text/html',
-      body:'<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>'});
-    if(!/^\/(src|node_modules\/three\/build)\/[\w.-]+\.(js|json)$/.test(p))return route.abort();
+      body:runtimeImports});
+    if(!runtimeModule(p)&&!/^\/(src|node_modules\/three\/build)\/[\w.-]+\.(js|json)$/.test(p))return route.abort();
     const js=body=>route.fulfill({contentType:'text/javascript',body});
     if(p==='/src/ray-worker.js'&&search)return js('export default "/src/ray-worker.js"');
     const path=fileURLToPath(new URL('..'+p,import.meta.url));

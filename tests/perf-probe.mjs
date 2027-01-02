@@ -176,3 +176,21 @@ const gpuCapture=wgProbe.stopCapture(opts);
 assert.equal(gpuCapture.gpuMs.nativePasses.scene.avg,5);
 assert.deepEqual(gpuCapture.gpuMs.nativePasses.lawnCull,{samples:1,avg:.5,p95:.5});
 assert.equal(gpuCapture.memory.surfaceBytes,11185024);
+
+// The Film cap is intentional even without a hardware timer.
+{
+  const {probe}=fixture();
+  probe.runtime.settings.film=true;
+  probe.setHudVisible(true);
+  for(let i=0;i<30;i++){
+    probe.beginFrame(i*33.34,33.34);
+    probe.endFrame(i*33.34+1)
+  }
+  assert.equal(probe.spikes.length,0);
+  assert.match(probe.diagnose(1000,33.34,33.34).text,/Smooth/);
+  probe.beginFrame(1060,60);probe.endFrame(1061);
+  assert.equal(probe.spikes[0].tag,'pacing');
+  probe.resetPacing(true);
+  assert.equal(probe.pacingStats().count,0);
+  probe.setHudVisible(false)
+}

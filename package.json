@@ -3,6 +3,11 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
+  "imports": {
+    "#engine/*": "./engine/code/runtime/*",
+    "#madison/*": "./projects/madison/code/runtime/*",
+    "#src/*": "./src/*"
+  },
   "scripts": {
     "dev": "vite",
     "build:rooms": "npm run build && node scripts/build-rooms.mjs",
@@ -18,7 +23,8 @@
     "package": "node scripts/package.mjs",
     "test:portable": "node tests/portable.mjs",
     "build:pages": "vite build --mode pages",
-    "check:contracts": "tsc -p tsconfig.contracts.json",
+    "check:contracts": "tsc -p tsconfig.contracts.json && tsc -p tsconfig.registries.json",
+    "test:registries": "node engine/tests/unit/registry.mjs && node projects/madison/tests/world/registries.mjs && node tests/activity-registry.mjs && node tests/asset-recovery.mjs --node && node tests/sound-recovery.mjs",
     "check:imports": "node scripts/check-imports.mjs",
     "report:pages": "node scripts/pages-report.mjs"
   },

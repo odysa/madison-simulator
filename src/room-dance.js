@@ -1,6 +1,6 @@
 // Original eight-count gestures. Time starts on receipt in this browser.
 // The same standing rig is used by the local view and nearby players.
-import {Matrix4,Vector3} from 'three';
+import {Matrix4,Quaternion,Vector3} from 'three';
 import {danceMs as DANCE_MS} from './presence.js';
 import {clamp,mix} from './geo.js';
 import {reachTarget,shoulderPoint} from './people.js';
@@ -42,7 +42,30 @@ const sides=[['l',-1],['r',1]];
 const ankles=[new Vector3(),new Vector3()],hips=[new Vector3(),new Vector3()];
 const targets=[new Vector3(),new Vector3()];
 const center=new Vector3(),elbow=new Vector3();
-const turn=new Matrix4(),wrist=new Matrix4();
+const turn=new Matrix4(),wrist=new Matrix4(),armBasis=new Matrix4();
+const armAlong=new Vector3(),foreAlong=new Vector3(),down=new Vector3(0,-1,0);
+const restAxes=new Vector3(1,-1,-1);
+const fromArm=new Quaternion(),toArm=new Quaternion(),liftArm=new Quaternion(),bendArm=new Quaternion();
+
+function aimLimb(bone,joint,rotation,amount){
+  armBasis.makeRotationFromQuaternion(rotation).scale(restAxes).premultiply(turn);
+  fromArm.setFromRotationMatrix(bone);
+  toArm.setFromRotationMatrix(armBasis);
+  bone.makeRotationFromQuaternion(fromArm.slerp(toArm,amount)).setPosition(joint)
+}
+
+// Carry the upper arm's rotation through the elbow, then bend the forearm
+// toward the hand. Independent rolls can wind up the sleeve at the elbow.
+function liftArms(arm,fore,shoulder,side,lift,follow,amount){
+  // As the hand rises, open the elbow to the side. Driving the elbow
+  // straight forward rolls the sleeve under the upper arm.
+  armAlong.set(side*(.28+.57*lift),-.54+.99*lift,.70-.26*lift).normalize();
+  foreAlong.set(side*(.12-.16*lift+.15*follow),.34+1.14*lift,.46-.32*lift).normalize();
+  liftArm.setFromUnitVectors(down,armAlong);
+  aimLimb(arm,shoulder,liftArm,amount);
+  bendArm.setFromUnitVectors(armAlong,foreAlong).multiply(liftArm);
+  aimLimb(fore,elbow.set(0,.31,0).applyMatrix4(arm),bendArm,amount)
+}
 
 function stepSpace(dir,e,w){
   // A ledge under either landing turns this count into a tap in place.
@@ -154,7 +177,7 @@ export function dancePose(actor,entry,floor,kind,beat,reduce){
   const lean=jntm?jntmLean:stepping?-.115*dir*weight:twist?.083*cos(phase):-.089*sin(half);
   orient(m.body,euler,center,(jntm?jntmPitch:.058+pace*(.032*dip-(groove?.065:0))),yaw,lean*pace,amount);
   // Counter-rotate head toward camera on the shoulder-drop hit for authentic meme swagger.
-  const look=jntm?wB*(.34*hit1)+wA*(-.14*hit1)+wC*(.18*hitHalf):stepping?.21*dir*sin(t*PI/2):twist?.13*sin(phase+.36):.24*sin(half+.49);
+  const look=jntm?wB*(.34*hit1)+wA*(-.14*hit1)+wC*(.18*hitHalf):stepping?.21*sin(half):twist?.13*sin(phase+.36):.24*sin(half+.49);
   const neck=shoulderPoint(actor,0,style,breath);
   orient(m.head,euler,neck,(groove?-.058:jntm?.065+.055*bounce:.04+pace*.071*cos(2*phase-.94)),look,.48*lean,amount*.86);
   turn.makeRotationY(yaw*amount);
@@ -188,19 +211,30 @@ export function dancePose(actor,entry,floor,kind,beat,reduce){
     }else if(stepping){
       const drive=-side*sweep;
       up=.166+.41*drive;out=.24-.066*drive;
-      bend=1.46+.65*drive;across=-.29+.174*side*dir*sin(t*PI/2);
+      // Keep the hand's lateral sweep continuous through the fourth count.
+      // The feet reverse direction there, but the wrists are still moving.
+      bend=1.46+.55*drive;across=-.29+.174*side*sin(half);
       palm=.22+.18*drive
     }else if(twist){
-      up=.126+.263*side*cos(phase);out=.309+.053*side*pulse;
-      bend=1.93+.43*side*sin(phase-.47);across=-.341+.205*side*pulse;
-      palm=.428+.22*side*pulse
+      // Pump from the shoulder. Bend relative to the upper arm so the
+      // returning elbow never folds the cuff back into the sleeve.
+      const drive=side*cos(phase),trail=side*sin(phase-.47);
+      up=.21+.224*drive;out=.28+.046*side*pulse;
+      bend=up+1.43+.19*trail;across=-.34+.16*side*pulse;
+      palm=.404+.18*trail
     }else{
-      // The shoulders lead. The wrists trail slightly behind each accent.
+      // The forearms trail the upper arms and alternate overhead.
       const lead=.5-.5*cos(phase+.236*side);
       const lift=ease((b-.09)/.97)*ease((7.97-b)/1.13)*(.53+.41*lead+.084*side*sin(half));
-      up=.313+2.286*lift;out=.49-.172*lift;
-      bend=1.821+1.247*lift-.135*sin(phase);across=-.158+.147*side*sin(half-.49);
-      palm=.45+.81*lift
+      const follow=sin(phase-.42);
+      // The collarbone rises and rolls forward as each upper arm clears
+      // horizontal. Keep the relaxed pose unchanged on entry and exit.
+      const shrug=amount*ease((lift-.19)/.85);
+      shoulder.y+=.032*shrug;
+      shoulder.z+=.009*shrug;
+      liftArms(arm,fore,shoulder,side,lift,follow,amount);
+      hand.copy(fore).multiply(wrist.makeRotationFromEuler(euler.set(-.06*lift*amount,side*(.30+.52*lift)*amount,side*.08*follow*amount,'YXZ')));
+      continue
     }
     // Keep fingertips clear of pockets as the elbows leave the hips.
     swing(arm,shoulder,up,side*(out+.33*(1-amount)),amount,turn);

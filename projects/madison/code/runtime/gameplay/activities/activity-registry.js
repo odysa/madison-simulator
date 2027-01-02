@@ -1,11 +1,11 @@
 // Keep venue lookup synchronous. Sessions own their animation loops, input
 // and GPU resources between open() and close(). Reopening resumes local play.
 export const activities={
-  pool:{load:()=>import('./pool.js').then(m=>m.PoolSession)},
-  bags:{venue:'terrace',load:()=>import('./bags-session.js').then(m=>m.BagsSession)},
-  bowling:{venue:'union',load:()=>import('./bowling-session.js').then(m=>m.BowlingSession)},
-  fieldgoal:{venue:'stadium',load:()=>import('./field-goal-session.js').then(m=>m.FieldGoalSession)},
-  badminton:{venue:'nick',load:()=>import('./badminton-session.js').then(m=>m.BadmintonSession)}
+  pool:{load:()=>import('#src/pool.js').then(m=>m.PoolSession)},
+  bags:{venue:'terrace',load:()=>import('#src/bags-session.js').then(m=>m.BagsSession)},
+  bowling:{venue:'union',load:()=>import('#src/bowling-session.js').then(m=>m.BowlingSession)},
+  fieldgoal:{venue:'stadium',load:()=>import('#src/field-goal-session.js').then(m=>m.FieldGoalSession)},
+  badminton:{venue:'nick',load:()=>import('#src/badminton-session.js').then(m=>m.BadmintonSession)}
 };
 
 export class ActivityRegistry{

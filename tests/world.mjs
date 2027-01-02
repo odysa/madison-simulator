@@ -15,7 +15,7 @@ try{
   for(const p of [game,other]){
     p.setDefaultTimeout(90000);
     p.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
-    p.on('websocket',ws=>{if(ws.url().endsWith('/api/world/v1'))sockets.push(ws)})
+    p.on('websocket',ws=>{if(new URL(ws.url()).pathname==='/api/world/v1')sockets.push(ws)})
   }
   await game.goto(new URL('?quality=performance&rt=off&start=terrace&mode=walk',url).href);
   const chatButton=game.locator('[data-do="chat"]');
@@ -109,6 +109,31 @@ try{
   console.log('Explicit join, nearby avatar, waves and bike rendering passed');
   await other.evaluate(()=>data.state.x+=220);
   await game.waitForFunction(()=>!tour.friends.records.size&&!tour.friends.company.records.size);
+  // The total and the roster include people outside the avatar bubble,
+  // even with one in another building. Distant rows only offer Team up.
+  await other.evaluate(async()=>{
+    const {World}=await import('/src/world.js');
+    const input={...data,state:{...data.state},interior:1,profile:{name:'Rowan',character:'m17'}};
+    window.indoor=new World({endpoint:room.endpoint,read:()=>input,change:()=>{}});
+    indoor.onTeamEvent=e=>{if(e.teamEvent==='invite')window.inviter=e.from};
+    indoor.start()
+  });
+  await game.waitForFunction(()=>document.querySelector('#tools [data-do=friends] span').textContent==='3');
+  await game.keyboard.press('v');
+  await game.waitForFunction(()=>document.querySelector('.room-size small')?.textContent==='0 nearby'&&
+    document.querySelectorAll('#friend-roster [data-online]').length===2&&
+    document.querySelector('#friend-roster').textContent.includes('Rowan'));
+  assert.equal(await game.locator('.room-size b').textContent(),'3 online');
+  assert.equal(await game.locator('#friend-roster li').count(),3);
+  assert.equal(await game.locator('#friend-roster button').count(),2);
+  await game.getByRole('button',{name:'Invite Rowan to team'}).click();
+  await other.waitForFunction(()=>window.inviter);
+  await game.getByRole('button',{name:'Team invite sent to Rowan'}).waitFor();
+  assert.equal(await game.evaluate(()=>tour.friends.records.size),0);
+  await other.evaluate(()=>indoor.leave());
+  await game.waitForFunction(()=>document.querySelector('#tools [data-do=friends] span').textContent==='2'&&
+    document.querySelectorAll('#friend-roster li').length===2&&!document.querySelector('#friend-roster').textContent.includes('Rowan'));
+  await game.click('.room-resume');
   // Public chat reaches players beyond the 185 m avatar range.
   await other.waitForFunction(()=>room.online===2&&!room.peers.size);
   const remote=await other.evaluate(()=>{
@@ -226,7 +251,7 @@ try{
   await game.click('#panel[open][data-name="pause"] [data-do="home"]');
   await game.goto(new URL('?quality=performance&rt=off&start=lakeview-lounge&inside=union&mode=walk',url).href);
   await game.waitForSelector('#play-online:enabled');
-  await game.routeWebSocket('**/api/world/v1',ws=>ws.close({code:1011}));
+  await game.routeWebSocket(u=>u.pathname==='/api/world/v1',ws=>ws.close({code:1011}));
   await game.click('#play-online');
   await confirm.click();
   await game.waitForSelector('#play-online:disabled');

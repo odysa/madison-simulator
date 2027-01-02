@@ -452,9 +452,11 @@ function splat(world,x,z,scale){
 
 export function terrainGeo(w,x,z,step,scale){
   // An 8 m grid is the coarsest one with a column at the west stair
-  // joint (x=-24). Keep it on these two tiles so the 2 m boundary fans
+  // joint (x=-24). Keep it on the south tile so the 2 m boundary fans
   // do not fold back when fitting the landing.
-  if(x===-128&&(z===-128||z===0))step=Math.min(step,8);
+  if(x===-128&&z===0)step=Math.min(step,8);
+  // Resolve both ends of the marina without touching the tile perimeter.
+  if(x===-128&&z===-128)step=Math.min(step,4);
   const tile=stitchTerrain(w,x,z,step,scale);
   if(!tile)return;
   const {position:positions,normal:normals,uv,index:indices}=tile;

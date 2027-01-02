@@ -16,6 +16,11 @@ import { bridgeBlocked } from '../src/park-bridge.js';
 
 import { VENUES,PRODUCTS,VENUE_BY_ID } from '../src/dining.js';
 const directory=new DirectoryIndex(VENUES);
+for(const [query,id] of [['煲仔饭','a8'],['盐水鸡','a8'],['茄子牛肉','a8'],['brunch club','brunch-club'],
+  ['四拼饭','hkstation'],['HK Station','hkstation'],['Rising Canes','canes'],
+  ['The Towers on State','towers'],['Lark at Kohl','lark-kohl']]){
+  assert.equal(directory.search(query)[0]?.place,resolveDestination(id,VENUES),query)
+}
 assert.equal(directory.extras.length,VENUES.length);
 assert.equal(VENUE_BY_ID.size,VENUES.length);
 assert.equal(PRODUCTS.size,VENUES.reduce((sum,v)=>sum+v.menu.length,0));
@@ -63,6 +68,14 @@ const player=new Player(world,state,{step(){steps++}},()=>{});
 const guide=new Guide(player,atlas);
 const all=process.argv.includes('--all');
 
+for(const id of ['towers','lark-kohl']){
+  const p=resolveDestination(id);
+  assert(!world.collide(p.x,p.z,.65),id+' arrival');
+  if(id==='lark-kohl')for(let d=.25;d<4.1;d+=.25){
+    const x=p.x+Math.sin(p.yaw*RAD)*d,z=p.z-Math.cos(p.yaw*RAD)*d;
+    assert(!world.onLawn(x,z),'Lark approach crosses grass at '+d)
+  }
+}
 const failures=[];
 let meters=0,trips=0,tests=0;
 function check(p,fn) {

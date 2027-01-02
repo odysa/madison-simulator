@@ -5,6 +5,7 @@ import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import * as T from 'three';
+import {Terrace} from '../src/terrace.js';
 import {Campus, dist} from '../src/geo.js';
 import {
   decodeBuckyBinary,
@@ -23,6 +24,8 @@ import {classify} from '../src/native-surface.js';
 import {writeBuckyShadow, buckyWGSL} from '../src/native-bucky.js';
 import {createPose, evaluatePose, applyRig} from '../src/bucky-pose.js';
 import {
+  Bucky,
+  UNION_HOME,
   BASCOM_HOME,
   BASCOM_WAYPOINTS,
   BUCKY_STATES,
@@ -140,6 +143,15 @@ test('every mascot pose produces finite rig matrices, grounded pushups, and Wisc
   // Wisconsin "W" pose: arms raised proudly overhead-forward gripping the 3D Motion "W" sign!
   evaluatePose(pose, 'wiscPose', 1.0, {duration: 4.8});
   applyRig(pose, mats, skinMats);
+  assert.equal(pose.wiscSign,0);
+  assert.equal(pose.handW,1);
+  for(const joint of ['lPaw','rPaw']){
+    const palm=pt(joint,0,-.06,0);
+    assert.ok(palm.y>1.08 && palm.y<1.3 && palm.z>.26 && Math.abs(palm.x)<.14)
+  }
+  evaluatePose(pose,'wiscPose',4.2,{duration:4.8});
+  assert.equal(pose.handW,0);
+  applyRig(pose,mats,skinMats);
   const lPaw = pt('lPaw', 0, -0.06, 0);
   const rPaw = pt('rPaw', 0, -0.06, 0);
   assert.ok(lPaw.y > 1.55 && rPaw.y > 1.55, `W-pose paws must raise overhead, got y=${lPaw.y}`);
@@ -297,9 +309,55 @@ test('native WebGPU pipeline classifies Bucky mascot, Motion W sign, and articul
 
   placeholderMap.dispose();
   surface.dispose();
+  assert.ok(wiscSign.hands.geometry.attributes.position.count / 3 < 600);
+  assert.equal(wiscSign.hands.material,wiscSign.mesh.material);
+  wiscSign.hands.geometry.dispose();
   wiscSign.mesh.geometry.dispose();
   wiscSign.mesh.material.dispose();
   shadow.mesh.geometry.dispose();
   shadow.mesh.material.dispose();
   dummyGeo.dispose();
+});
+
+test('Union landing stays clear of furniture and steps during greetings and antics', () => {
+  const campus = loadCampus();
+  new Terrace(new T.Scene(), campus, {solid: new T.ShaderMaterial(), u: {}, sun: new T.Vector3(0,1,0)});
+  const {x,z} = UNION_HOME;
+  const y = campus.floor(x,z);
+  assert.equal(campus.collide(x,z,1.25), null);
+  for (const table of campus.terraceSeats) {
+    for (const [sx,sz] of table.seats) assert.ok(dist(x,z,sx,sz) > 1.15);
+  }
+  for (const a of [-1,0,1]) for (const b of [-1,0,1]) assert.equal(campus.floor(x+a,z+b),y);
+  const scene = new T.Scene();
+  const bucky = new Bucky(scene, campus, {u:{}});
+  const viewer = {x:41.15,z:30.75,eligible:true};
+  bucky.update(.1,viewer,viewer);
+  assert.equal(bucky.state,'greet');
+  assert.equal(bucky.nearInteract,false);
+  const close = {x:x+2,z,eligible:true};
+  bucky.update(.1,close,close);
+  assert.ok(bucky.nearInteract);
+  assert.equal(bucky.interact(close).state,BUCKY_REACTIONS[0].state);
+  const states = new Set();
+  for (let i=0;i<700;i++) {
+    bucky.update(.1,viewer);
+    states.add(bucky.state);
+    assert.deepEqual([bucky.x,bucky.y,bucky.z],[x,y,z]);
+  }
+  assert.ok(states.has('silly') && states.has('jumpAround'));
+  const hill = {...BASCOM_WAYPOINTS[0],eligible:true};
+  bucky.update(.1,hill,hill);
+  assert.equal(bucky.x,hill.x);
+  assert.ok(bucky.nearInteract);
+  bucky.update(.1,viewer,viewer);
+  assert.equal(bucky.x,x);
+  assert.equal(bucky.nearInteract,false);
+  assert.equal(scene.children.length,1);
+  bucky.update(.1,{x:500,z:500});
+  assert.ok(bucky.sleeping && !bucky.group.visible && !bucky.speech);
+  bucky.update(.1,close,close);
+  assert.ok(!bucky.sleeping && bucky.nearInteract);
+  bucky.dispose();
+  assert.equal(scene.children.length,0);
 });

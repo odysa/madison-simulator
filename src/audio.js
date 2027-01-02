@@ -1,11 +1,13 @@
 import {closest,clamp,dist} from './geo.js';
-import {asset} from './game-assets.js';
+import {sounds} from '#madison/audio/sounds.js';
 import {travelSpeed} from './travel-speeds.js';
 import {isAfloat} from './sailing-rules.js';
 import {CarSound} from './car-sound.js';
 import {HotdogAudio} from './hotdog-audio.js';
 
 const always=['steps','bell','bike','lake','grove'];
+// Trim ambient loops by 2.5 dB without attenuating gameplay cues.
+const ambience=.75;
 export const VOICE_DUCK=0.55;
 
 /** Coordinate-based environmental mix. No audio context is opened until a gesture. */
@@ -14,9 +16,10 @@ export class Outdoors {
     this.world=world;this.enabled=enabled;
     this.volume=clamp(Number.isFinite(volume)?volume:1,0,1);
     this.duck=1;
-    this.buffers={};this.tracks={};this.due={};this.prev=-1;this.bankDist=0;
+    this.buffers={};this.tracks={};this.due={};this.prev=-1;this.bankDist=Infinity;
     this.px=Infinity;this.pz=Infinity;this.zone='title';
     this.layers=new Map();
+    this.bed={lake:0,grove:0};
     this.hotdog=new HotdogAudio(this);
   }
   async init(){
@@ -41,7 +44,9 @@ export class Outdoors {
       this.buffers[key]=buf;
       if(key!=='steps'&&key!=='bell'){
         const source=a.createBufferSource();source.buffer=buf;source.loop=true;
-        const gain=a.createGain();gain.gain.value=0;
+        // A late download can finish while the map or phone has stopped
+        // simulation ticks. Start at the last environmental target.
+        const gain=a.createGain();gain.gain.value=this.listening?(this.bed[key]??0):0;
         source.connect(gain);gain.connect(this.mix);source.start();
         this.tracks[key]={source,gain:gain.gain};
       }
@@ -53,7 +58,7 @@ export class Outdoors {
   async request(name){
     if(performance.now()<this.due[name])return;
     this.due[name]=Infinity;
-    const raw=await asset('sound/'+name+'.mp3').catch(()=>null);
+    const raw=await sounds[name].load().catch(()=>null);
     if(raw)return this.ctx.decodeAudioData(raw).catch(()=>null);
     this.due[name]=performance.now()+8000
   }
@@ -68,19 +73,28 @@ export class Outdoors {
     this.duck=next;
     this.fade()
   }
+  // Browsing pauses movement. The local mix keeps the last listening position.
+  get listening(){return this.zone==='game'||this.zone==='browse'}
   fade(){
     if(!this.mix)return;
     const t=this.ctx.currentTime;
     const hidden=typeof document!=='undefined'&&document.hidden;
-    const base=this.zone==='game'?.87:this.zone==='title'?.47:.22;
-    this.mix.gain.setTargetAtTime(!this.enabled||hidden?0:base*this.volume*this.duck,t,.11);
-    this.tracks.grove?.gain.setTargetAtTime(this.indoor?.046:.61,t,.55);
+    const base=this.listening?.87:this.zone==='title'?.47:.22;
+    this.mix.gain.setTargetAtTime(!this.enabled||hidden&&!this.listening?0:base*this.volume*this.duck,t,.11);
+    // Never restore a title-screen lake loop in an inland pause menu.
+    if(!this.listening){
+      this.tracks.grove?.gain.setTargetAtTime(this.zone==='title' ? .18*ambience : 0,t,.2);
+      this.tracks.lake?.gain.setTargetAtTime(this.zone==='title' ? .12*ambience : 0,t,.2)
+    }
     if(this.zone!=='game'||!this.enabled||hidden){
-      for(const key of this.layers.keys())this.layer(key,0);
+      // Stop motion sounds when the simulation stops. The indoor room
+      // tone is environmental, like the grove and lake loops above.
+      for(const key of this.layers.keys()){
+        if(key!=='hall'||!this.enabled||!this.listening)this.layer(key,0)
+      }
       this.motor?.engine(false);
       this.hotdog.stop();
       this.tracks.bike?.gain.setTargetAtTime(0,t,.094);
-      this.tracks.lake?.gain.setTargetAtTime(.25,t,.51);
     }
   }
   mode(zone){this.zone=zone;this.fade()}
@@ -127,7 +141,7 @@ export class Outdoors {
       if(level&&this.enabled)this.request(name).then(buffer=>{
         if(!buffer)return;
         track.buffer=buffer;
-        if(this.enabled&&this.zone==='game'&&!document.hidden)this.layer(name,track.level,track.rate)
+        if(this.enabled&&this.listening&&(name==='hall'||this.zone==='game'&&!document.hidden))this.layer(name,track.level,track.rate)
       });
       return
     }
@@ -159,7 +173,7 @@ export class Outdoors {
     if(always.some(key=>performance.now()>=this.due[key]))this.load();
     const sailing=s.mode==='sail',power=clamp(s.speed/4.15);
     if(s.mode==='car')this.car.engine(true,s.speed);else this.motor?.engine(false);
-    this.layer('hall',this.indoor==='hall'?.63:0);
+    this.layer('hall',this.indoor==='hall' ? .63*ambience : 0);
     this.layer('dinghy',sailing?.054+.6*power:0,.83+.32*power);
     // A slack main snaps in a tack. Once filled, cloth noise falls
     // away while the bow wave grows with speed.
@@ -167,15 +181,19 @@ export class Outdoors {
     if(hotdogPos)this.hotdog.setSource(hotdogPos,inCab);
     if((s.mode==='hotdog'&&this.radioPlaying)||hotdogRadioMuted)this.hotdog.stop();
     else this.hotdog.update(s,this.indoor);
-    if(dist(this.px,this.pz,s.x,s.z)>3){
+    if(dist(this.px,this.pz,s.x,s.z)>(this.bankDist<32 ? .75 : 3)){
       this.bankDist=closest(this.world.water[0][0],s.x,s.z,true).dist;
       this.px=s.x;this.pz=s.z;
     }
-    let water=clamp(1-this.bankDist/89)**2;
-    if(this.world.deck(s.x,s.z)||isAfloat(s.mode))water=1;
-    const t=this.ctx.currentTime;
-    if(this.indoor)water*=.08;
-    this.tracks.lake?.gain.setTargetAtTime(water*(s.mode==='sail'?.759+.197*clamp(s.speed/4):s.mode==='kayak'?.85:.673),t,.63);
+    // The grove recording includes wind. Retain a quiet campus bed away
+    // from the water, with no surf indoors. Preserve the mix aboard boats.
+    const t=this.ctx.currentTime,afloat=isAfloat(s.mode);
+    const near=(afloat||this.world.deck(s.x,s.z)) ? 1 : clamp(1-this.bankDist/24)**2;
+    const level=sailing?.759+.197*clamp(s.speed/4):s.mode==='kayak'?.85:.40;
+    this.bed.lake=this.indoor||this.world?.lakeFrozen?0:near*level*ambience;
+    this.bed.grove=(this.indoor ? .012 : .055+.135*near)*ambience;
+    this.tracks.lake?.gain.setTargetAtTime(this.bed.lake,t,.18);
+    this.tracks.grove?.gain.setTargetAtTime(this.bed.grove,t,.28);
     if(this.tracks.bike){
       const wheeled=s.mode==='bike'||s.mode==='recumbent';
       const maxSpeed=travelSpeed(s.mode,true);

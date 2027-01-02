@@ -6,7 +6,7 @@ import {rgb} from './mesh.js';
 const {cos,sin,sqrt}=Math;
 const pours={
   amber:0xd06a0d,brown:0x7d300d,gold:0xe79215,pilsner:0xedaa27,farmhouse:0xd4821e,
-  flight:0xe7a133,strawberry:0xe35d4a,cola:0x542313,lemon:0xffdf72,rose:0xea8b94,float:0x78411f
+  flight:0xe7a133,strawberry:0xe35d4a,cola:0x542313,'cold-brew':0x482519,lemon:0xffdf72,rose:0xea8b94,float:0x78411f
 };
 const brews={drip:0x351807,espresso:0x562206,tea:0x944110,cider:0xc66e18,
   chai:0xbb7347,cappuccino:0xaf6036,latte:0x99501d,pumpkin:0xb75b17};
@@ -159,7 +159,7 @@ function iced(m,flavor,level,r){
       if(i===1&&flavor==='strawberry')continue;
       const w=m.random(7.673,9.218);
       m.place([x,level+m.random(-4.326,.871),z],[m.random(-.471,.711),a+.337,.531],
-        ()=>chunk(m,[0,0,0],[w,w*.973,w*1.07],flavor==='cola'?0xd6b180:0xfdf9cc,S.ice,12))
+        ()=>chunk(m,[0,0,0],[w,w*.973,w*1.07],(flavor==='cola'||flavor==='cold-brew')?0xd6b180:0xfdf9cc,S.ice,12))
     }
   }
   if(flavor==='strawberry'){

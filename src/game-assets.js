@@ -1,10 +1,33 @@
 // Idempotent, local art and map downloads only. Never repeat a room
 // request, user action or external link on a transient failure.
-export async function file(path){
+/** @param {string} path */
+export function assetUrl(path){
+  const files=/** @type {typeof globalThis & {MENDOTA_FILES?: Record<string,string>}} */ (globalThis).MENDOTA_FILES;
   // Offline bundles store one copy of each file, without the hosted cache key.
-  return globalThis.MENDOTA_FILES?.[path.split('?')[0]]||'./'+path
+  return files?.[path.split('?')[0]]||'./'+path
 }
 
+/** @param {string} path */
+export async function file(path){return assetUrl(path)}
+
+/**
+ * @overload
+ * @param {string} path
+ * @returns {Promise<ArrayBuffer>}
+ */
+/**
+ * @template T
+ * @overload
+ * @param {string} path
+ * @param {(response: Response) => Promise<T>} read
+ * @param {boolean} [retrying]
+ * @returns {Promise<T>}
+ */
+/**
+ * @param {string} path
+ * @param {(response: Response) => Promise<unknown>} [read]
+ * @param {boolean} [retrying]
+ */
 export async function asset(path,read=reply=>reply.arrayBuffer(),retrying=false){
   const url=await file(path);
   const attempts=url.startsWith('data:')?1:3;
@@ -18,12 +41,13 @@ export async function asset(path,read=reply=>reply.arrayBuffer(),retrying=false)
       }
       return await read(response)
     }catch(e){
-      if(!retry||i+1===attempts||e.name==='AbortError')throw e;
+      if(!retry||i+1===attempts||(e && typeof e==='object' && 'name' in e && e.name==='AbortError'))throw e;
       await new Promise(resolve=>setTimeout(resolve,180*3**i))
     }
   }
 }
 
+/** @param {Blob} blob */
 export async function imageFromBlob(blob){
   const url=URL.createObjectURL(blob);
   try{
@@ -35,4 +59,5 @@ export async function imageFromBlob(blob){
   }finally{URL.revokeObjectURL(url)}
 }
 
+/** @param {string} path */
 export const webp=path=>asset(path,async reply=>imageFromBlob(await reply.blob()));

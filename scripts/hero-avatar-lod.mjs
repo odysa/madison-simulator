@@ -11,7 +11,10 @@ const align=n=>(n+3)&~3;
 await MeshoptSimplifier.ready;
 
 const [source,near,far]=process.argv.slice(2);
-if(source==='--rays'){
+if(source==='--compact'){
+  if(!near||!far)throw Error('Usage: node scripts/hero-avatar-lod.mjs --compact <source.glb> <crowd.glb>');
+  build(near,null,far)
+}else if(source==='--rays'){
   // Rebuild just the reflection indices without transcoding existing WebP images.
   if(!near)throw Error('Usage: node scripts/hero-avatar-lod.mjs --rays <crowd.glb> ...');
   for(const file of process.argv.slice(3))writeFileSync(file,withRayIndices(readFileSync(file)));
@@ -20,7 +23,89 @@ if(source==='--rays'){
   build(source,near,far)
 }
 
-function simplify(geometry,triangles,error){
+// Compact characters with separate eyeballs need enough surface samples at
+// the cornea and eyelids to avoid closing the eye during simplification.
+function preserveEyes(geometry,joints){
+  const {position,region,mimic}=geometry.attributes;
+  const locked=new Uint8Array(position.count);
+  for(const center of [joints.LEye,joints.REye]){
+    if(!center)continue;
+    const samples=[];
+    for(let i=0;i<position.count;i++){
+      if(region.getX(i)!==1)continue;
+      const x=position.getX(i)-center[0],y=position.getY(i)-center[1],z=position.getZ(i)-center[2];
+      if(Math.abs(x)<.018&&Math.abs(y)<.012&&z>0)samples.push({i,x,y,z,eye:mimic.getZ(i)>.9})
+    }
+    if(!samples.some(p=>p.eye))continue;
+    // Sample the front of each eye and the surrounding rim separately.
+    for(const [eye,rx,ry,count] of [
+      [true,0,0,1],[true,.008,.005,12],[true,.011,.006,16],
+      [false,.008,.003,16],[false,.011,.0045,16],[false,.014,.008,16],[false,.017,.011,22]
+    ]){
+      for(let k=0;k<count;k++){
+        const a=k*2*Math.PI/count,x=rx*Math.cos(a),y=ry*Math.sin(a);
+        let best=-1,distance=Infinity;
+        for(const p of samples)if(p.eye===eye){
+          const d=(p.x-x)**2+(p.y-y)**2+.04*(p.z-.014)**2;
+          if(d<distance){best=p.i;distance=d}
+        }
+        if(best>=0)locked[best]=1
+      }
+    }
+  }
+  // Keep both sides of the eyeglass rims and bridge on the same budget.
+  // The head accessories live in the opaque body region above the neck.
+  if(joints.LEye){
+    const [cx,cy,cz]=joints.LEye;
+    const rim=[];
+    for(let i=0;i<position.count;i++){
+      if(region.getX(i)!==0)continue;
+      const x=position.getX(i),y=position.getY(i)-cy,z=position.getZ(i)-cz;
+      if(Math.abs(y)<.026&&Math.abs(x)<.09&&z>-.10)rim.push({x,y,z,i})
+    }
+    for(const side of [-1,1])for(let j=0;j<12;j++){
+      const a=j*Math.PI/6;
+      for(const r of [.86,1.15]){
+        const x=side*(cx+.003+r*.027*Math.cos(a)),y=r*.015*Math.sin(a);
+        let closest=null,distance=Infinity;
+        for(const p of rim){
+          const d=(p.x-x)**2+(p.y-y)**2+.01*(p.z-.029)**2;
+          if(d<distance){closest=p;distance=d}
+        }
+        if(closest)locked[closest.i]=1
+      }
+    }
+    for(const p of rim)if(Math.abs(p.x)<.004||p.z<-.06)locked[p.i]=1
+  }
+  return locked
+}
+
+// The Wisconsin T-shirt and arms are one mesh. Preserve both sides of
+// the material boundary, plus the front of each sleeve and the face. These
+// sample distances are calibrated in metres for this specific bind pose.
+function preserveShirt(geometry,locked){
+  const {position:p,mimic}=geometry.attributes,indices=geometry.index.array;
+  const used=new Set();
+  const keep=(i,spacing,group)=>{
+    const cell=[p.getX(i),p.getY(i),p.getZ(i)].map(v=>Math.round(v/spacing)).join('/');
+    const key=group+':'+cell;
+    if(!used.has(key)){locked[i]=1;used.add(key)}
+  };
+  for(let j=0;j<indices.length;j+=3){
+    const tri=indices.subarray(j,j+3);
+    if(!tri.some(i=>p.getY(i)>1.2&&p.getY(i)<1.48&&Math.abs(p.getX(i))>.146))continue;
+    if(tri.some(i=>mimic.getW(i)!==mimic.getW(tri[0]))){
+      for(const i of tri)keep(i,.04,mimic.getW(i))
+    }
+  }
+  for(let i=0;i<p.count;i++){
+    const x=Math.abs(p.getX(i)),y=p.getY(i),z=p.getZ(i);
+    if(x>.14&&y>1.23&&y<1.5&&z>=0)keep(i,.025,'sleeve');
+    if(x<.08&&y>1.62&&y<1.78&&z>.04)keep(i,.017,'face')
+  }
+}
+
+function simplify(geometry,triangles,error,locks=null,shirt=false){
   const {position,normal,uv,jointIds,weights}=geometry.attributes;
   const indices=geometry.index.array;
 
@@ -35,9 +120,10 @@ function simplify(geometry,triangles,error){
     for(let j=0;j<4;j++)attributes[start+2+jointIds.getComponent(i,j)]+=weights.getComponent(i,j);
     for(let j=0;j<3;j++)attributes[start+17+j]=normal.getComponent(i,j);
   }
-  const costs=[.10,.10,...Array(15).fill(.04),.012,.012,.012];
+  const uvCost=shirt?.12:.10;
+  const costs=[uvCost,uvCost,...Array(15).fill(shirt?.07:.04),.012,.012,.012];
   const [result]=MeshoptSimplifier.simplifyWithAttributes(indices,position.array,3,
-    attributes,stride,costs,null,Math.min(indices.length,triangles*3),error,['Prune','RegularizeLight']);
+    attributes,stride,costs,locks,Math.min(indices.length,triangles*3),error,['Prune','RegularizeLight']);
   return result
 }
 
@@ -49,7 +135,13 @@ function withRayIndices(raw){
   const meta=gltf.meshes[0].extras.madverse;
   const {geometry}=parseHeroGLB(raw);
   if(geometry.index.count>2700*3)throw Error('Expected a crowd GLB');
-  const indices=simplify(geometry,1960,.06);
+  let indices=simplify(geometry,1960,.06);
+  // Ray-tracing proxy indices only use positions/skinning (not UVs), so allow Permissive
+  // when high-genus UV charts stall strict simplification above the 2,000-face BVH cap.
+  if(indices.length>2000*3){
+    const {position}=geometry.attributes;
+    [indices]=MeshoptSimplifier.simplify(geometry.index.array,position.array,3,1960*3,.12,['Prune','RegularizeLight','Permissive']);
+  }
   if(!indices.length||indices.length>2000*3)throw Error('Avatar exceeds ray face budget');
   const packed=Buffer.alloc(indices.length*2);
   for(const [i,n] of indices.entries())packed.writeUInt16LE(n,i*2);
@@ -88,7 +180,7 @@ function build(source,near,far){
   const jsonEnd=20+raw.readUInt32LE(12);
   const file=JSON.parse(raw.toString('utf8',20,jsonEnd));
   const bin=raw.subarray(jsonEnd+8);
-  const {geometry}=parseHeroGLB(raw);
+  const {geometry,joints}=parseHeroGLB(raw);
   const {position}=geometry.attributes;
   const temp=mkdtempSync(join(tmpdir(),'madverse-avatar-lod-'));
   try{
@@ -98,14 +190,17 @@ function build(source,near,far){
       writeFileSync(inPath,bin.subarray(view.byteOffset,view.byteOffset+view.byteLength));
       execFileSync('dwebp',[inPath,'-quiet','-o',join(temp,`${i}.png`)]);
     }
-    writeLevel(near,24000,.018,[1024,512]);
-    writeLevel(far,2600,.060,[256,128]);
+    if(near)writeLevel(near,24000,.018,[1024,512]);
+    if(file.meshes[0].extras.madverse.id==='hero-m')writeLevel(far,2660,.060,[480,96],true);
+    else writeLevel(far,2600,.060,[256,128]);
   }finally{
     rmSync(temp,{recursive:true,force:true});
   }
 
-  function writeLevel(output,triangles,error,sizes){
-    const result=simplify(geometry,triangles,error);
+  function writeLevel(output,triangles,error,sizes,shirt=false){
+    const locks=output===far?preserveEyes(geometry,joints):null;
+    if(shirt)preserveShirt(geometry,locks);
+    const result=simplify(geometry,triangles,error,locks,shirt);
     if(!result.length)throw Error(`No triangles for ${output}`);
     const vertices=[...new Set(result)].sort((a,b)=>a-b);
     const remap=new Map(vertices.map((vertex,index)=>[vertex,index]));
@@ -142,7 +237,8 @@ function build(source,near,far){
     editedViews.set(indexAccessor.bufferView,packedIndices);
     for(const [i,image] of gltf.images.entries()){
       const out=join(temp,`lod-${i}.webp`),size=String(sizes[i]);
-      execFileSync('cwebp',['-quiet','-q',i?'80':'86','-resize',size,size,join(temp,`${i}.png`),'-o',out]);
+      const quality=shirt?(i?'72':'84'):output===near&&!i?'93':i&&output===far?'80':'86';
+      execFileSync('cwebp',['-quiet','-q',quality,'-resize',size,size,join(temp,`${i}.png`),'-o',out]);
       editedViews.set(image.bufferView,readFileSync(out));
     }
     Object.assign(gltf.meshes[0].extras.madverse,{

@@ -5,6 +5,9 @@ import {readdirSync,readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import * as T from 'three';
 import {CHARACTERS,defaultCharacter,isCharacter} from '../src/characters.js';
+import {Bicycle} from '../src/bicycle.js';
+import {parseHeroGLB,heroKeyForCharacter} from '../src/hero-avatars.js';
+import {position as skinned} from './visitor-skin.mjs';
 import {limbGeometry} from '../src/character-limbs.js';
 import {SailingBoat} from '../src/sailing-boat.js';
 import {decodeVisitors} from '../src/visitor-library.js';
@@ -42,6 +45,59 @@ for(const {id} of CHARACTERS){
     assert.equal(openEdges(limbGeometry(asset,'arms'),new T.Vector3(...asset.joints[side+' UpperArm']),.07),0,`${id} has a hole at the ${side} shoulder`)
 }
 console.log('Own sleeves and trousers: every character, closed at the shoulders');
+
+// Cockpits use the compact GLBs when available. Check the actual posed
+// sleeves, including minor joint influences that can pull them above the bars.
+{
+  const models=new Map(visitors);
+  for(const {id} of CHARACTERS)if(heroKeyForCharacter(id)){
+    const path=new URL(`../public/art/hero-avatars/${id}-low.glb`,import.meta.url);
+    models.set(id,parseHeroGLB(readFileSync(path)))
+  }
+  // The gloves of every cockpit end 4 cm up the arm. A sleeve that starts
+  // further up leaves a hand without an arm.
+  for(const {id} of CHARACTERS){
+    const asset=models.get(id),{position}=limbGeometry(asset,'arms').attributes,p=new T.Vector3();
+    for(const [side,sign] of [['R',-1],['L',1]]){
+      const [wrist,elbow]=['Hand','Forearm'].map(k=>new T.Vector3(...asset.joints[side+' '+k])),fore=elbow.sub(wrist).normalize();
+      let start=Infinity;
+      for(let i=0;i<position.count;i++)if(p.fromBufferAttribute(position,i).x*sign>0)start=Math.min(start,p.sub(wrist).dot(fore));
+      assert(start<.04,`${id}: the ${side} sleeve starts ${(1000*start).toFixed(0)} mm from the wrist`)
+    }
+  }
+  const bike=new Bicycle({u:{},visitors:models});
+  for(const {id} of CHARACTERS){
+    bike.wear(id);
+    const {position}=bike.arms.mesh.geometry.attributes;
+    assert(position.count>0,id+' has sleeves');
+    for(const steer of [-.19,0,.19]){
+      bike.reach(steer,steer===0?0:1);
+      for(let i=0;i<position.count;i++)
+        assert(skinned(bike.arms,i).y<0,id+' sleeve crosses eye level')
+    }
+  }
+  // Portrait phone framing keeps uniform 1:1 proportions and keeps shoulder
+  // caps off-screen even when looking down.
+  const cam=new T.PerspectiveCamera(64,390/844,.04,1000);
+  const noop={autoClear:true,clearDepth(){},render(){}};
+  bike.wear('f09');
+  for(const pitch of [-3,-18]){
+    bike.lastYaw=null;bike.raising=1;
+    bike.render(noop,cam,{speed:0,turn:0,bob:0,distance:0,keys:new Set(),state:{mode:'bike',yaw:0,pitch}},.5,false,false);
+    assert.equal(bike.bars.scale.x,bike.bars.scale.y,'uniform bicycle cockpit scale in portrait');
+    assert.equal(bike.bars.scale.y,bike.bars.scale.z,'uniform bicycle cockpit scale in portrait');
+    bike.cam.updateMatrixWorld(true);bike.bars.updateMatrixWorld(true);
+    const {position}=bike.arms.mesh.geometry.attributes,{joints}=models.get('f09');
+    const q=new T.Vector3();
+    for(let i=0;i<position.count;i++){
+      q.fromBufferAttribute(position,i);
+      const [top,bend]=['UpperArm','Forearm'].map(k=>new T.Vector3(...joints[(q.x<0?'R ':'L ')+k]));
+      if(q.sub(bend).dot(top.sub(bend).normalize())<=.23)continue;
+      const p=skinned(bike.arms,i).clone().applyMatrix4(bike.bars.matrixWorld).project(bike.cam);
+      assert(Math.abs(p.x)>=1||Math.abs(p.y)>=1,`f09 shoulder visible in portrait at pitch ${pitch}`)
+    }
+  }
+}
 
 // A sailor who flies the drone lets go of the boat, then takes it back.
 {

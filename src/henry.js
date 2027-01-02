@@ -3,8 +3,9 @@
 import patch from './henry.json' with {type:'json'};
 import {closest,dist} from './geo.js';
 
-export const district={north:128,south:384,east:874};
-export const terrain={west:768,east:1024,north:0,south:512};
+import {addSquare,district,squareFixtures} from './capitol-square.js';
+export {district};
+export const terrain={west:768,east:1536,north:0,south:512};
 
 // OpenStreetMap has nine trunks, a lamp and a bus stop of W Johnson on or
 // inside its curbs. The city's tree survey has the trunks right behind them.
@@ -62,6 +63,7 @@ export function addHenry(w){
   w.behindCurb=behindCurb(block);
   for(const key of ['roads','areas','trees','props'])
     w[key]=w[key].concat(block[key]);
+  addSquare(w);
   // Fill both sidewalk strips between the centerline pavement and
   // the building fronts, including the triangular corner on Henry.
   for(const p of [
@@ -101,7 +103,8 @@ export function henryHeight(h,x,z){
 
 // The 2 m walking grid ends at x=1024. Beyond that point a clamped
 // elevation was burying shop windows by a full storey. Use a separate
-// visual grade for State Street, without extending the playable area.
+// grade for the streamed square and the skyline. Mirror the west slope
+// beyond the last transect to estimate the unsurveyed east side.
 // USGS 3DEP transects [z, y1056, y1088, ..., y1280] relative to Mendota.
 // The first column, x=1024, comes from the actual Henry tile edge.
 const transects=[
@@ -114,12 +117,18 @@ const transects=[
 ];
 export function squareGrade(field,x,z){
   if(x<=1024)return henryHeight(field,x,z);
+  // Grade a level apron under all four entrances. The outer paths
+  // blend back into the measured slope before reaching the street.
+  const radius=Math.hypot(x-1289.55,z-256.45);
+  if(radius<=73)return 22.7;
+  if(x>1280)x=Math.max(1024,2560-x);
   const col=(x-1024)/32,i=Math.min(7,Math.floor(col)),u=col-i;
   let j=1;
   while(j<transects.length-1&&z>transects[j][0])j++;
   const a=transects[j-1],b=transects[j],v=Math.max(0,Math.min(1,(z-a[0])/(b[0]-a[0])));
   const height=k=>k===0?henryHeight(field,1024,z):a[k]*(1-v)+b[k]*v;
-  return height(i)*(1-u)+height(i+1)*u
+  const y=height(i)*(1-u)+height(i+1)*u;
+  return y+(22.7-y)*Math.max(0,(102-radius)/29)
 }
 
 // Only the ungraded parcels fronting State beyond the station. Keep
@@ -130,9 +139,9 @@ const raisedFronts=new Set([
   655263771,245018513,314912397,245018514,314912396,245018512,305446413
 ]);
 // The trim and door thresholds sample each bay separately. Their
-// world-floor query clamps to campus terrain beyond the last tile.
+// State Street may cross the survey edge in the middle of a frontage.
 export function frontageGrade(w,id,x,z){
-  return x>terrain.east&&w.east&&raisedFronts.has(id)?squareGrade(w.henryField,x,z):w.floor(x,z)
+  return x>1024&&w.east&&raisedFronts.has(id)?squareGrade(w.henryField,x,z):w.floor(x,z)
 }
 function gradeFronts(buildings,field){
   for(const b of buildings)if(raisedFronts.has(b[0])){
@@ -147,6 +156,7 @@ function gradeFronts(buildings,field){
 }
 
 export function henryFixtures(w){
+  squareFixtures(w);
   // Match projecting lobby columns, planters and the 311 Henry stoop.
   function fixture(x,z,dx,dz,left,right,depth,back=0){
     const corner=(u,v)=>[x+dx*u-dz*v,z+dz*u+dx*v];

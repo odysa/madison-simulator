@@ -188,6 +188,28 @@ function soup(m){
   herb(m,[-7,15.773,1.627],19.067,[.19,-.617,.217])
 }
 
+// Each quadrant has a different topping. The last is also on the fork.
+const riceCuts={
+  'four-roast':[[0xcd5741,0x982415],[0xc28656,0x833417],[0xe8ad83,0xc47028],[0xf6cf97,0xba5322]],
+  clay:[[0xc75c42,0x982415],[0x79953c,0xa6bf57],[0xc27341,0x9b4525],[0xcb6043,0x983014]],
+  salt:Array(4).fill([0xf6dcad,0xf1c46c]),
+  eggplant:[[0xa45c3a,0x793a24],[0xd6b07e,0x532945],[0xcca868,0x683358],[0xbc754f,0x813823]],
+  breakfast:[[0x8eaf45,0xc3d66b],[0x55312a,0x382621],[0xefba4d,0xffcd53],[0xffda67,0xffec93]]
+};
+function riceBowl(m,cuts){
+  turn(m,0,0,[[2,49],[16,54],[21,39],[22,.04]],0xfff3d6,S.inside,32);
+  cuts.forEach(([flesh,skin],i)=>m.when(4-i,()=>{
+    m.place([0,0,0],[0,i*PI/2,0],()=>{
+      for(let j=-1;j<=1;j++)m.place([j*10,25,29-Math.abs(j)*2],[0,.2*j,.21],()=>{
+        chunk(m,[0,0,0],[5,5,13],flesh,S.meat,8);
+        chunk(m,[0,5,0],[5,1.8,13],skin,S.barbecue,8)
+      });
+      for(let j=0;j<10;j++)bead(m,[m.pick([-1,1])*(17+j%4),21,11+j*2],[1.1,.9,2],0xfff9e1,S.seed,5,3);
+      herb(m,[0,33,21],8,[0,i,.1])
+    })
+  }))
+}
+
 function servingBowl(m,item){
   const f=item.flavor;
   cup(m,{bottom:-48.,top:23.671,r0:37.191,r1:59.238,
@@ -203,7 +225,8 @@ function servingBowl(m,item){
         [i*.079,a,-.13],f==='vegetable')
     });
     dip(m,0,2.391,1.117,14.113,22.714,'chili')
-  }else pasta(m,f);
+  }else if(riceCuts[f])riceBowl(m,riceCuts[f]);
+  else pasta(m,f);
   return {kind:'bowl',hand:grip(44.921,.247),center:[0,-23.741,0]}
 }
 
@@ -292,6 +315,11 @@ function mouthful(m,item){
       for(let i=0;i<2;i++)breaded(m,[(i-.5)*7.617,103.183+18.531*i,5.571],27.13,14.112,13.617,
         [.217,i,.471*i+.519],f==='tots'?'tot':'curd')
     }
+  }else if(riceCuts[f]){
+    const [flesh,skin]=riceCuts[f][3];
+    bead(m,[0,110,3],[12,14,5],0xfff3d6,S.inside,9,5);
+    chunk(m,[0,111,9],[9,11,4],flesh,S.meat,8);
+    chunk(m,[0,111,13],[9,11,1],skin,S.barbecue,8)
   }else if(f==='noodles'){
     // A loose forkful, with the topmost strand trailing over the tines.
     for(let j=0;j<10;j++){

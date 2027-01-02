@@ -2,7 +2,7 @@
 // layers of the side fairing, mirrors and the clear screen. The view from the
 // seat draws the same parts. Outlines are [z,y] as seen from the side,
 // a third value marks a seam with the next panel.
-import {sheet,paint,plastic,lamp,mirror,clear,fins} from './motorcycle-shape.js';
+import {trimBand,metal,sheet,paint,plastic,lamp,mirror,clear,fins} from './motorcycle-shape.js';
 import {skin,hull,thin,curved,flop,face,both,candy,shadow,dark} from './motorcycle-tourer-kit.js';
 
 // Outer edge of the lamp, top edge of the shoulder and the crease under it.
@@ -108,6 +108,10 @@ export function mirrors(m,level=2){
     hull(m,[[[.303,1.078,.540],[.303,1.080,.482],[.303,1.030,.462],[.303,1.020,.540]],[[.36,1.130,.495],[.36,1.127,.460],[.36,1.036,.456],[.36,1.030,.495]],[[.40,1.134,.480],[.40,1.131,.464],[.40,1.050,.464],[.40,1.045,.480]]].map(r=>r.map(([a,b,c])=>[s*a,b,c])),0x1b1c1e,plastic,{only:1,crease:.5});
     if(fine)skin(m,wing.slice(1).map(([a,,r,t,b])=>[[s*a,t-.02*(t-b),r-.003],[s*a,b,r-.003]]),0x1b1c1e,plastic,{only:1,about:[s*.44,1.1,1]});
     if(!far)hull(m,[rim(1.07),rim(1.055).map(([a,b,c])=>[a,b,c-.015]),rim(1.005).map(([a,b,c])=>[a,b,c-.011])],0x17181a,plastic,{only:1,caps:false,crease:.7});
+    if(level>2){
+      const lip=rim(1.034).map(([a,b,c])=>[a,b,c-.016]);
+      trimBand(m,lip,rim(1.055).map(([a,b,c])=>[a,b,c-.015]),[s*.455,1.1,.7],0x74777b,metal)
+    }
     face(m,rim(1),[-.2*s,0,-1],0xb9c6cf,mirror,q=>[.5+s*(.4555-q[0]*s)/.151,(q[1]-1.052)/.098])
   })
 }

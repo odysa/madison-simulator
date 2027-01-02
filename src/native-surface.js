@@ -226,9 +226,23 @@ fn driftNoise(p:vec2f)->f32{
   return mix(mix(campusHash(a),campusHash(a+vec2f(1.,0.)),f.x),
     mix(campusHash(a+vec2f(0.,1.)),campusHash(a+1.),f.x),f.y);
 }
-fn snowDepth(p:vec3f,exposure:f32)->f32{
-  let drift=.62*driftNoise(p.xz*.73)+.38*driftNoise(p.xz*3.9+p.y);
-  return smoothstep(0.,.3,frame.weather.y*exposure*1.32-drift);
+fn snowDrift(p:vec3f)->f32{
+  return .62*driftNoise(p.xz*.73)+.38*driftNoise(p.xz*3.9+p.y);
+}
+// climate-shader.js snowOn / snowed for exposed surfaces (with optional
+// exposure factor matching exposedSurface in WebGL 2).
+fn snowOnExposed(p:vec3f,up:f32,exposure:f32)->f32{
+  if(frame.weather.y<.004||up<=.299||exposure<=0.){return 0.;}
+  let drift=snowDrift(p);
+  let slope=smoothstep(.42,.77,up+.24*(drift-.5));
+  return slope*smoothstep(0.,.3,frame.weather.y*exposure*1.32-drift)*smoothstep(1.05,1.62,distance(frame.eyeTime.xyz,p));
+}
+fn snowOn(p:vec3f,up:f32)->f32{
+  return snowOnExposed(p,up,1.);
+}
+fn snowed(base:vec3f,p:vec3f,up:f32,exposure:f32)->vec3f{
+  let cover=snowOnExposed(p,up,exposure);
+  return select(base,mix(base,vec3f(.902,.921,.951),cover),cover>0.);
 }
 fn seamMask(uv:vec2f,halfGap:vec2f)->f32{
   let d=.5-abs(fract(uv)-.5);
@@ -360,7 +374,7 @@ fn meadowAt(p:vec2f,h:f32,dist:f32,detail:vec2f)->vec3f{
 }
 // Match curb masks from the terrain worker. RGB selects one of eight
 // surveyed substrates and alpha encodes building / tree contact shadows.
-struct TerrainSample { color:vec3f, rough:f32, pores:f32, turf:f32, ao:f32, shine:f32 }
+struct TerrainSample { color:vec3f, rough:f32, pores:f32, turf:f32, ao:f32, shine:f32, exposure:f32 }
 fn terrainAt(i:Vary,dist:f32)->TerrainSample {
   let p=i.world.xz;
   let mask=textureSample(detailSheet,clamped,i.uv);
@@ -431,23 +445,25 @@ fn terrainAt(i:Vary,dist:f32)->TerrainSample {
     let fall=textureSample(closeUp,repeating,uvFall,7);
     tint=mix(tint,fall.rgb*(.619+fall.a*.634),piles*clamp(1.+(fall.a-.612)*1.89,.28,1.843));
   }
-  // The same splat weights drive snow retention. Cleared, worn
-  // pavement remains darker than turf, especially along brick joints.
-  let cover=frame.weather.y;
-  if(cover>0.){
-    let cleared=max(max(m.r,m.g),trail*.62);
-    let exposure=1.-cleared*select(.79,.52,frame.climate.z>.5);
-    let frost=vec3f(.902,.921,.951)*(.96+.04*tint.g);
-    tint=mix(tint*(1.-.12*cover),frost,snowDepth(i.world,exposure));
-  }
+  // Match ground.js:250,294-295: apply detail modulation before snow, then
+  // evaluate snow cover here so both surface() and terrainAt() unit tests
+  // (tests/native-trail.mjs) observe the same winter snowpack.
+  tint*=1.+.17*detail.y;
   let woodland=(1.-smoothstep(.12,.479,m.r))*smoothstep(.483,.703,m.b)*smoothstep(.478,.713,m.g);
+  let cleared=max(max(m.r,m.g),trail*.62)*(1.-woodland);
+  let exposure=1.-cleared*select(.79,.52,frame.climate.x>.94&&frame.weather.x<.5);
+  if(frame.weather.y>.004){
+    let up=select(1.,normalize(i.normal).y,dot(i.normal,i.normal)>.0001);
+    let damp=frame.weather.x*exposure*smoothstep(-.1,.75,up);
+    tint=snowed(tint*(1.-.27*damp),i.world,up,exposure)/(1.-.27*damp);
+  }
   let clearing=smoothstep(.73,.998,mask.a+detail.z*.226);
   let turf=max(bed,woodland*clearing);
   let dirtMask=m.b>.5;
   let driveMask=m.g>.5&&!dirtMask;
   let hardMask=m.r>.5&&!driveMask&&!dirtMask;
   let shine=select(select(select(.087,.52,hardMask),.8,driveMask),.32,dirtMask);
-  return TerrainSample(tint*(1.+.17*detail.y),mix(.86,.67,m.r)-.189*pores,pores,turf,mask.a,shine);
+  return TerrainSample(tint,mix(.86,.67,m.r)-.189*pores,pores,turf,mask.a,shine,exposure);
 }
 
 ${windowWGSL}
@@ -466,7 +482,7 @@ fn paneFraction(id:i32,uv:vec2f)->f32{
   return amount;
 }
 fn paneSpecular(cosine:f32,seed:f32)->f32{
-  return mix(.115+.041*seed,.793,pow(max(0.,1.-max(.16,cosine)),4.));
+  return mix(.165+.04*seed,.86,pow(max(0.,1.-max(.16,cosine)),4.));
 }
 fn facadeReflectedTree(outdoor:vec3f,p:vec3f,ray:vec3f,horizontal:vec2f,depth:f32)->vec3f{
   let cell=roadCell(p.xz+horizontal*depth);
@@ -538,7 +554,64 @@ fn facadeReflection(p:vec3f,n:vec3f,view:vec3f,detail:f32)->vec3f{
   }
   return outdoor;
 }
+fn musicLobbyWGSL(p:vec3f,n:vec3f,view:vec3f)->vec3f{
+  let d=p-vec3f(162.71,5.724,400.246);
+  let right=vec2f(n.z,-n.x);
+  let slope=-vec2f(dot(view.xz,right),view.y)/max(.13,dot(n,view));
+  let pos=vec2f(dot(d.xz,right),d.y)+slope*dot(d,n);
+  let t=clamp((8.73-pos.y)/max(.005,slope.y),.06,14.);
+  let hit=pos+slope*t;
+  var interior=vec3f(.32,.236,.158);
+  if(t<14.){
+    let q=vec2f(hit.x,t);
+    let beam=smoothstep(.455,.471,abs(fract(q.x*.178)-.5));
+    let grooves=q.x*8.;
+    let gap=abs(fract(q*.826)-.5);
+    let star=1.-smoothstep(.013,.043+min(.056,fwidth(q.x)),length(gap));
+    interior*=1.-.219*fract(grooves)*(1.-smoothstep(.1,.5,fwidth(grooves)));
+    interior+=vec3f(.203,.212,.196)*beam+star*vec3f(.91,.79,.58);
+  }else if(hit.y<3.9){
+    if(hit.y<0.){
+      let depth=clamp(-pos.y/min(-.001,slope.y),0.,14.);
+      let slab=vec2f(pos.x+slope.x*depth,depth)*.41;
+      let seam=abs(fract(slab)-.5);
+      let joint=smoothstep(.001,.009+min(.046,fwidth(slab.y)),min(seam.x,seam.y));
+      interior=vec3f(.416,.332,.251)*(.797+.208*joint-.357*smoothstep(8.,14.,depth));
+    }else{
+      let u=abs(fract(hit.x*.24)-.5);
+      let pair=step(.3,u)*step(hit.y,2.59);
+      let edge=step(.314,u)*step(u,.492)*step(hit.y,2.53);
+      interior=mix(vec3f(.405,.047,.117),vec3f(.094,.067,.051),pair);
+      interior+=vec3f(.202,.105,.063)*edge;
+      interior*=select(.46,.77+.064*hit.y,abs(hit.x)<9.6);
+    }
+  }
+  var ledge=pos+slope*8.;
+  ledge+=slope*min(5.9,.051*ledge.x*ledge.x);
+  let h=ledge.y-clamp(8.8-ledge.x,-.8,0.)*4.42;
+  if(t>8.&&abs(h-3.92)<.572&&abs(ledge.x)<14.){
+    let rim=1.-smoothstep(.012,.044+.5*fwidth(h),abs(h-3.63));
+    interior=vec3f(.427,.356,.266)+rim*vec3f(.563,.48,.369);
+  }
+  let post=pos+2.14*slope;
+  let bar=abs(fract(post.x*.211)-.5);
+  var pole=1.-smoothstep(.027,.032+.107*fwidth(post.x),bar);
+  if(t>2.14){
+    pole*=select(.235*smoothstep(-1.3,0.,post.y),1.,post.y>0.);
+    interior=mix(interior,vec3f(.35,.046,.061)*(.708+bar*11.),pole);
+  }
+  return interior*(.87+.27*lowSunFactor());
+}
 fn behindGlassRoom(p:vec3f,n:vec3f,view:vec3f,base:vec3f,seed:f32,pane:vec2f,openingHeight:f32)->vec3f{
+  if(n.z>.995&&p.z>399.78&&p.z<401.315&&p.x>147.42&&p.x<180.72&&p.y>5.67&&p.y<14.89){
+    return musicLobbyWGSL(p,n,view);
+  }
+  if(p.x>118.61&&p.x<123.72&&p.z>103.235&&p.z<104.246&&p.y>4.977&&p.y<7.37){
+    let at=(p-view*(1.228/max(.217,view.z))).xy;
+    let globe=1.-smoothstep(.133,.183,length(vec2f(abs(at.x-121.24)-2.079,at.y-6.492)));
+    let trim=smoothstep(.419,.474,abs(fract(at.y*2.07)-.5));
+    return vec3f(.213,.192,.109)*(1.-.167*trim)+globe*vec3f(.857,.759,.513);
+  }
   let right=vec2f(n.z,-n.x);
   let u=dot(p.xz,right);
   let h=openingHeight;
@@ -607,173 +680,219 @@ fn furnishing(q:vec2f,x:f32,y:f32,w:f32,h:f32,aa:f32)->f32{
 }
 // Exact port of src/campus-rooms.js campusRoom() for all 14 architectural window room styles.
 fn campusRoomWGSL(s:f32,pIn:vec2f,slope:vec2f,height:f32,pane:vec2f,seed:f32,range:f32)->vec3f{
+  let lakeview=s==1.;let armory=s==2.;
+  let books=s==3.||s==4.||s==5.;
+  let grainger=s==6.;let commons=s==7.;let dorm=s==8.;let bascom=s==9.;let usouth=s==10.;
   let retail=s>=11.;let coffee=s==11.;let scoop=s==12.;let store=s==13.;let tea=s==14.;
-  let books=s==3.||s==4.||s==5.;let dorm=s==8.;let lounge=s==1.||s==7.||s==10.;
-  var base=0.;
-  if(s==1.){base=4.26;}else if(coffee){base=4.56;}else if(scoop){base=7.78;}
-  else if(store){base=3.46;}else if(tea){base=7.45;}else if(s==7.){base=8.02;}
+  let openHall=lakeview||armory||commons||usouth||grainger;
+
   var p=pIn;
-  var rise=max(3.12,height+.88);
-  if(base>0.){
-    p.y-=base;
-    rise=select(select(3.58,4.76,s==7.),3.504,s==1.);
+  var rise=max(3.25,height+.82);
+  if(lakeview&&p.y>3.9&&p.y<8.1){
+    p.y-=4.26;
+    rise=3.504;
+  }else if(retail&&height<1.35){
+    p.y=max(2.25,3.52-pane.y*height);
+    rise=3.62;
   }else{
-    p.y=(1.-pane.y)*height+select(.81,.19,height>2.5);
+    p.y=(1.-pane.y)*height+select(.76,.14,height>2.35);
+    rise=max(3.35,height+select(1.05,.72,height>2.35));
   }
-  if(dorm){p.x+=seed*6.;}
-  let rear=select(select(select(6.16,7.7,s==2.),3.72,dorm),4.65,retail);
-  let up=clamp(p.y,.001,rise-.001);
-  let stop=min(rear,select(rise-up,up,slope.y>0.)/max(.00001,abs(slope.y)));
-  let back=p-slope*stop;
-  let aa=clamp(.0011*(range+stop)*(1.+length(slope)),.004,.103);
-  let pitch=select(select(4.18,3.46,books),3.15,retail);
-  let q=vec2f(bayX(back.x,pitch),back.y);
-  let bay=floor(back.x/pitch+.5);
+  if(dorm){p.x+=seed*5.7;}
+
+  let bayW=select(select(select(select(4.1,3.6,retail),3.3,dorm),3.9,books),4.8,openHall);
+  let halfW=bayW*.5;
+  let rear=select(select(select(select(select(5.6,4.9,retail),3.8,dorm),5.8,books),6.6,openHall),7.2,lakeview);
+  let up=clamp(p.y,.01,rise-.01);
+
+  let tVert=select(rear+1.,select(rise-up,up,slope.y>0.)/max(.0001,abs(slope.y)),abs(slope.y)>.0001);
+  let lx=bayX(p.x,bayW);
+  var tSide=rear+1.;
+  var hitPier=false;
+  if(abs(slope.x)>.0002){
+    let dirX=-slope.x;
+    let t0=(halfW-sign(dirX)*lx)/abs(dirX);
+    if(t0>.04&&t0<rear){
+      if(!openHall){
+        tSide=t0;hitPier=true;
+      }else{
+        let stepT=bayW/abs(dirX);
+        for(var k=0;k<3;k++){
+          let tc=t0+f32(k)*stepT;
+          if(tc>=rear){break;}
+          if(fract(tc/2.85)<.24){tSide=tc;hitPier=true;break;}
+        }
+      }
+    }
+  }
+
+  let tHit=min(rear,min(tVert,tSide));
+  let isVert=tVert<=tSide&&tVert<rear;
+  let isCeil=isVert&&slope.y<0.;
+  let isFloor=isVert&&slope.y>=0.;
+  let isSide=!isVert&&hitPier&&tSide<rear;
+
+  let hit=vec2f(p.x,up)-slope*tHit;
+  let hx=bayX(hit.x,bayW);
+  let bay=floor(hit.x/bayW+.5);
   let vSeed=campusHash(vec2f(bay,s));
-  let timber=vec3f(.346,.237,.161);
-  let iron=vec3f(.102,.113,.115);
-  let glow=vec3f(1.08,.953,.74);
-  let plaster=vec3f(.49,.451,.392);
-  var c=plaster;
-  if(stop<rear){
-    let cell=abs(vec2f(bayX(back.x,1.38),bayX(stop,1.22)));
-    if(slope.y<0.){
-      let grid=1.-smoothstep(.043-aa,.043+aa,min(cell.x,cell.y));
-      c=mix(plaster*1.03,select(plaster*.71,timber,s==1.||s==2.),grid);
-      let strip=deskMask(cell-vec2f(.345,.305),vec2f(.24,.045),aa);
-      let coffer=select(select(.062,.22,retail),0.,s==1.);
-      c+=glow*coffer*(.66*strip+.14*exp(-5.*length(cell-vec2f(.345,.305))))*(1.-smoothstep(12.,30.,range));
+  let aa=clamp(.0011*(range+tHit)*(1.+length(slope)),.004,.095);
+
+  let oak=vec3f(.235,.156,.098);
+  let darkOak=vec3f(.138,.092,.061);
+  let stone=vec3f(.285,.264,.234);
+  let warmWall=vec3f(.315,.282,.236);
+  let slate=vec3f(.165,.176,.186);
+  let iron=vec3f(.078,.084,.088);
+  let lampWarm=vec3f(1.05,.86,.58);
+  let lampClean=vec3f(.96,.92,.82);
+  let lampTint=select(lampWarm,mix(lampWarm,lampClean,.48),commons||grainger||books);
+
+  let lPitchX=select(1.9,2.4,openHall);
+  let lPitchZ=select(1.85,2.35,openHall);
+  let lCell=vec2f(bayX(hit.x,lPitchX),bayX(tHit-1.15,lPitchZ));
+  let lDist=length(lCell);
+  let pool=exp(-lDist*lDist*.82)*(1.-smoothstep(18.,44.,range));
+
+  var c=warmWall;
+  if(isCeil){
+    let grid=abs(vec2f(bayX(hit.x,1.42),bayX(tHit,1.34)));
+    let beamW=select(.036,.068,lakeview||armory);
+    let beam=1.-smoothstep(beamW-aa,beamW+aa,min(grid.x,grid.y));
+    let deck=select(select(select(vec3f(.245,.236,.218),vec3f(.185,.145,.112),armory),vec3f(.145,.148,.152),commons||retail),vec3f(.215,.184,.145),lakeview);
+    let rib=select(slate*.78,darkOak,lakeview||armory||usouth);
+    c=mix(deck,rib,beam);
+    let can=1.-smoothstep(.072-aa,.115+aa,lDist);
+    let strip=deskMask(lCell,vec2f(.42,.042),aa);
+    let linearStyle=select(0.,1.,commons||grainger||books);
+    let fixture=mix(can,strip,linearStyle)*smoothstep(.35,.95,tHit);
+    let halo=exp(-lDist*3.8)*.16*smoothstep(.35,.95,tHit);
+    c+=lampTint*(fixture*.88+halo)*(1.-smoothstep(18.,46.,range));
+  }else if(isFloor){
+    let plank=campusHash(vec2f(floor(hit.x*4.2),floor(tHit*.65)));
+    let seam=1.-smoothstep(.01,.04+aa,abs(fract(hit.x*4.2)-.5));
+    let woodFloor=vec3f(.175,.124,.082)*(.86+.22*plank)*(1.-.18*seam);
+    let stoneFloor=vec3f(.155,.152,.148)*(.92+.14*campusHash(floor(vec2f(hit.x,tHit)*.9)));
+    c=mix(woodFloor,stoneFloor,select(.15,.82,commons||books||grainger||usouth));
+    c*=.72+.36*pool;
+  }else if(isSide){
+    let wainscot=1.-smoothstep(1.12-aa,1.18+aa,hit.y);
+    let rail=1.-smoothstep(.02,.048+aa,abs(hit.y-1.17));
+    if(openHall){
+      let pierCol=select(select(vec3f(.225,.222,.215),vec3f(.205,.125,.092),armory),oak,lakeview||usouth);
+      let band=1.-smoothstep(.018,.045+aa,min(abs(hit.y-1.17),abs(hit.y-(rise-.32))));
+      c=mix(pierCol,darkOak*.75,band*.65);
     }else{
-      c=mix(timber*.88,plaster*.62,select(.25,1.,retail||s==6.));
-      c*=.56+.48*smoothstep(.02,1.1,abs(stop-1.71)+.27*abs(q.x));
-      c+=.14*exp(-stop*.83);
+      let sideWall=select(select(warmWall*.9,mix(warmWall,oak,.28),retail),stone,books);
+      c=mix(sideWall,darkOak,wainscot*select(.35,.85,lakeview||bascom||coffee));
+      c=mix(c,iron,rail*.35);
     }
-  }else if(books){
-    let row=q.y*2.95;
-    let slot=vec2f(q.x*13.+floor(row)*.3,row);
-    let book=campusHash(floor(slot)+bay);
-    let spine=mix(vec3f(.153,.19,.193),vec3f(.523,.343,.215),book);
-    let cover=deskMask(fract(slot)-vec2f(.5,.44),vec2f(.43,.286+.096*book),min(.25,aa*4.));
-    var stack=mix(timber*.52,spine,cover);
-    stack+=.082*smoothstep(.85,.99,fract(row));
-    c=mix(plaster,stack,furnishing(q,0.,1.25,1.53,1.25,aa));
-    if(s==5.){c=mix(c,vec3f(.253,.354,.39),furnishing(q,0.,2.38,1.28,.48,aa));}
-  }else if(retail||s==1.){
-    c=select(select(select(plaster,vec3f(.34,.534,.437),scoop),vec3f(.644,.534,.46),tea),vec3f(.085,.32,.287),coffee);
-    if(store){
-      c=mix(c,vec3f(.52,.074,.074),furnishing(q,0.,2.38,1.54,.24,aa));
-    }else{
-      let board=vec2f(bayX(q.x,.89),q.y-2.17);
-      c=mix(c,timber,furnishing(q,0.,1.12,1.54,.51,aa));
-      var menu=deskMask(board,vec2f(.39,.46),aa);
-      let mod3=bay-3.*floor(bay/3.);
-      let mod2=bay-2.*floor(bay/2.);
-      if((s==1.&&mod3!=0.)||(retail&&mod2==0.)){
-        menu=0.;
-        c=mix(c,timber,furnishing(q,0.,2.04,1.31,.51,aa));
-        c=mix(c,mix(vec3f(.165,.254,.31),vec3f(.347,.425,.446),smoothstep(1.68,2.57,q.y)),furnishing(q,0.,2.04,1.25,.463,aa));
-      }
-      let line=deskMask(vec2f(board.x,bayX(board.y,.105)),vec2f(.28,.012),aa);
-      c=mix(c,iron+line*vec3f(.46,.398,.31),menu);
-      c+=glow*.29*furnishing(q,0.,1.58,1.51,.026,aa);
-    }
+    c*=.68+.34*exp(-abs(hit.y-1.65)*.38)*(.75+.25*pool);
   }else{
-    c=mix(c,timber*.81,1.-smoothstep(.96,1.01,q.y));
-    let frame=q-vec2f(.26,1.85);
-    c=mix(c,iron,deskMask(frame,vec2f(.94,.603),aa));
-    let art=mix(vec3f(.29,.38,.41),vec3f(.53,.263,.16),vSeed);
-    c=mix(c,art*(.83+.23*smoothstep(-.21,.23,frame.y+.16*sin(frame.x*7.))),deskMask(frame,vec2f(.865,.53),aa));
-    if(s==2.){
-      let brace=abs(abs(q.x)-1.98+.67*max(0.,q.y-1.22));
-      c=mix(c,iron,1.-smoothstep(.06-aa,.06+aa,brace));
-    }
-  }
-  c*=.69+.38*smoothstep(0.,1.76,back.y);
-  if(stop>3.04){
-    let f=p-slope*3.04;
-    let x=bayX(f.x,pitch);
-    let v=vec2f(x,f.y);
-    if(store){
-      let rail=furnishing(v,0.,1.96,1.52,.019,aa);
-      c=mix(c,iron,rail);
-      let shirt=vec2f(bayX(f.x,.63),f.y-1.44);
-      let code=campusHash(vec2f(floor(f.x/.63+.5),7.));
-      let cotton=select(select(vec3f(.684,.084,.097),iron,code<.2),vec3f(.65,.63,.6),code>.64);
-      let cloth=max(deskMask(shirt,vec2f(.193,.385),aa),furnishing(shirt,0.,.24,.295,.112,aa));
-      c=mix(c,cotton*(.9+.105*sin(shirt.x*54.)),cloth);
-      c+=.28*furnishing(shirt,0.,.133,.127,.042,aa);
-    }else if(retail||s==1.){
-      let top=select(1.04,1.28,scoop||tea);
-      let panel=abs(bayX(f.x,.28));
-      var front=select(timber*(.85+.24*smoothstep(.012,.04,panel)),vec3f(.69,.649,.534),scoop);
-      if(scoop){
-        let dotUV=vec2f(bayX(f.x+.42*floor(f.y*2.9),.78),bayX(f.y,.345));
-        front*=.75+.25*smoothstep(.073,.114,length(dotUV));
-      }
-      if(scoop||tea){
-        let bin=campusHash(vec2f(floor(f.x*3.),s));
-        let pastry=mix(vec3f(.68,.414,.216),vec3f(.91,.794,.599),bin);
-        front=mix(front,pastry,smoothstep(.72,.78,f.y));
-        front=mix(front,vec3f(.318,.434,.447)+.32*smoothstep(.84,1.29,f.y),smoothstep(.91,.96,f.y));
-        front+=glow*(.42*smoothstep(1.21,1.28,f.y)+.24*exp(-43.*abs(f.y-.94)));
-        front*=.48+.52*smoothstep(.012,.035,abs(bayX(f.x,1.76)));
-        if(tea&&f.y>.58){
-          let tray=vec2f(bayX(f.x,.197),bayX(f.y-.73,.22));
-          let bun=1.-smoothstep(.061-aa,.083+aa,length(tray*vec2f(.87,1.29)));
-          front=mix(vec3f(.183,.121,.09),pastry,bun)*(.86+.17*bin);
-          front+=glow*.34*smoothstep(.077,.108,abs(tray.y));
-        }
-      }else{
-        let bi=floor(f.x/pitch+.5);
-        let machine=step(.5,bi-2.*floor(bi*.5));
-        c=mix(c,select(iron,vec3f(.786,.372,.086),coffee),machine*furnishing(v,.61,1.27,.442,.212,aa));
-        c+=.37*machine*furnishing(v,.61,1.43,.411,.031,aa);
-        c=mix(c,iron,furnishing(v,-.54,1.35,.126,.31,aa));
-      }
-      c=mix(c,front,1.-smoothstep(top-aa,top+aa,f.y));
-      c+=glow*.36*(1.-smoothstep(.012,.044,abs(f.y-top)));
-    }else if(dorm){
-      let post=furnishing(abs(v),1.02,1.031,.045,1.03,aa);
-      c=mix(c,timber*1.27,max(post,furnishing(v,0.,1.39,1.06,.105,aa)));
-      c=mix(c,mix(vec3f(.192,.298,.349),vec3f(.597,.334,.213),seed),furnishing(v,0.,1.6,1.,.127,aa));
-      c=mix(c,plaster*1.44,furnishing(v,-.71,1.785,.272,.077,aa));
+    let colPilaster=1.-smoothstep(.16-aa,.21+aa,halfW-abs(hx));
+    let wainscot=1.-smoothstep(1.14-aa,1.20+aa,hit.y);
+    let rail=1.-smoothstep(.018,.048+aa,abs(hit.y-1.19));
+    let crown=smoothstep(rise-.26,rise-.16,hit.y);
+    if(books){
+      let shelfY=hit.y*2.85;
+      let shelfRow=floor(shelfY);
+      let bookX=hx*14.5+shelfRow*.37;
+      let bHash=campusHash(vec2f(floor(bookX)+bay*19.,shelfRow+s*7.));
+      let bTone=campusHash(vec2f(floor(bookX)*1.7,shelfRow*3.1));
+      var spine=mix(vec3f(.11,.13,.15),vec3f(.31,.21,.14),bHash);
+      spine=mix(spine,vec3f(.24,.11,.10),step(.78,bTone)*.65);
+      spine=mix(spine,vec3f(.16,.21,.16),step(.88,fract(bHash*5.3))*.65);
+      let shelfBoard=1.-smoothstep(.04,.11,fract(shelfY));
+      let gap=smoothstep(.04,.14,abs(fract(bookX)-.5));
+      let bookH=step(fract(shelfY),.72+.16*bTone);
+      var stack=mix(darkOak*.65,spine*(.78+.28*gap),bookH*(1.-shelfBoard));
+      stack=mix(stack,darkOak*.9,shelfBoard);
+      let caseMask=furnishing(vec2f(hx,hit.y),0.,1.24,halfW-.28,1.22,aa);
+      c=mix(stone*.92,stack,caseMask);
+      c=mix(c,stone*.85,colPilaster);
+    }else if(lakeview){
+      c=mix(warmWall*.94,oak,wainscot);
+      c=mix(c,darkOak,rail);
+      let niche=furnishing(vec2f(hx,hit.y),0.,2.06,halfW-.72,.58,aa);
+      let frameOut=furnishing(vec2f(hx,hit.y),0.,2.06,halfW-.64,.65,aa)-niche;
+      var artGrad=mix(vec3f(.185,.155,.122),vec3f(.265,.225,.175),smoothstep(1.5,2.6,hit.y));
+      artGrad*=.88+.16*sin(hx*1.8+bay*2.3);
+      c=mix(c,artGrad,niche*.72);
+      c=mix(c,darkOak,frameOut*.85);
+      c=mix(c,oak*.82,colPilaster);
+      let cove=exp(-abs(hit.y-(rise-.34))*6.5)*.22;
+      c+=lampWarm*cove;
+    }else if(commons||grainger||usouth){
+      let wallBase=select(stone,vec3f(.215,.222,.228),commons);
+      let woodBand=smoothstep(.88,.96,hit.y)*(1.-smoothstep(2.25,2.34,hit.y));
+      let slat=.88+.12*sin(hx*28.);
+      c=mix(wallBase,oak*slat,woodBand*select(.55,.75,commons));
+      c=mix(c,slate*.72,1.-smoothstep(.82,.88,hit.y));
+      c=mix(c,slate*.85,colPilaster);
+      let cove=exp(-abs(hit.y-2.34)*9.)*.24+exp(-abs(hit.y-(rise-.28))*7.)*.18;
+      c+=lampTint*cove;
+    }else if(armory){
+      let brickWall=vec3f(.245,.142,.105)*(.9+.12*campusHash(floor(vec2f(hx*3.,hit.y*6.))));
+      c=mix(brickWall,darkOak,wainscot);
+      let brace=abs(abs(hx)-halfW+.62*max(0.,hit.y-1.1));
+      c=mix(c,iron,1.-smoothstep(.055-aa,.075+aa,brace));
+      c=mix(c,darkOak*.85,colPilaster);
+    }else if(retail){
+      let tintWall=select(select(select(vec3f(.268,.224,.182),vec3f(.255,.225,.192),store),vec3f(.245,.268,.258),scoop),vec3f(.205,.188,.168),coffee);
+      c=mix(tintWall,darkOak,wainscot*.92);
+      c=mix(c,darkOak*.75,rail);
+      let shelfY=hit.y*2.4;
+      let shelfLine=1.-smoothstep(.04,.11,fract(shelfY));
+      let itemHash=campusHash(vec2f(floor(hx*7.5+bay*11.),floor(shelfY)));
+      let itemOcc=step(.28,itemHash)*step(fract(shelfY),.66)*smoothstep(1.22,1.3,hit.y)*(1.-smoothstep(2.45,2.55,hit.y));
+      let itemCol=mix(vec3f(.19,.16,.13),vec3f(.34,.26,.19),fract(itemHash*4.7));
+      let bayRecess=furnishing(vec2f(hx,hit.y),0.,1.9,halfW-.38,.66,aa);
+      c=mix(c,mix(tintWall*.76,itemCol,itemOcc),bayRecess*.85);
+      c=mix(c,darkOak*.82,shelfLine*bayRecess);
+      c=mix(c,darkOak*.85,colPilaster);
+      let underShelf=exp(-abs(hit.y-1.26)*8.)*.24+exp(-abs(hit.y-2.55)*7.)*.22;
+      c+=lampWarm*underShelf*bayRecess;
     }else{
-      let fabric=select(select(vec3f(.142,.229,.247),vec3f(.56,.122,.134),s==6.),vec3f(.411,.143,.113),lounge);
-      c=mix(c,fabric,furnishing(v,0.,.59,select(.753,1.269,lounge),.443,aa));
-      c=mix(c,iron,furnishing(v,0.,.164,1.19,.068,aa));
+      c=mix(warmWall*(.88+.12*vSeed),darkOak,wainscot*select(.45,.9,bascom));
+      c=mix(c,darkOak*.75,rail*select(.4,1.,bascom));
+      c=mix(c,stone*.78,colPilaster*select(.45,.9,bascom));
+    }
+    c=mix(c,darkOak*.72,crown*.65);
+    let wash=exp(-lCell.x*lCell.x*1.1)*exp(-abs(hit.y-(rise-.75))*.95);
+    c+=lampTint*wash*.18;
+  }
+
+  if((retail||lakeview)&&tHit>3.15){
+    let mid=vec2f(p.x,up)-slope*3.15;
+    if(mid.y<1.06){
+      let mask=1.-smoothstep(1.02-aa,1.02+aa,mid.y);
+      let slat=.9+.1*sin(mid.x*18.);
+      let die=darkOak*slat*(.68+.32*smoothstep(0.,1.02,mid.y));
+      let topEdge=1.-smoothstep(.008,.038+aa,abs(mid.y-1.02));
+      c=mix(c,mix(die,oak*1.18+lampWarm*.08,topEdge),mask*select(.88,.72,lakeview));
     }
   }
-  if(stop>1.71){
-    let f=p-slope*1.71;
-    let v=vec2f(bayX(f.x,select(2.42,2.78,books)),f.y);
-    if(!scoop&&!tea&&s!=7.){
-      let w=select(select(select(.582,.372,coffee),.842,store),.993,books);
-      let legs=furnishing(abs(v),w*.81,.371,.039,.37,aa);
-      c=mix(c,iron,legs);
-      c=mix(c,timber*1.53,furnishing(v,0.,.774,w,.048,aa));
-      c+=.134*furnishing(v,0.,.808,w,.012,aa);
-      if(books||s==9.){
-        c=mix(c,vec3f(.651,.478,.201),furnishing(v,0.,1.038,.019,.235,aa));
-        c=mix(c,select(plaster*1.27,vec3f(.083,.413,.242),s==3.),furnishing(v,0.,1.29,.212,.073,aa));
-        c+=glow*.58*furnishing(v,0.,1.219,.206,.018,aa);
-      }else if(store){
-        for(var idx=0;idx<3;idx++){
-          let yy=.89+f32(idx)*.116;
-          c=mix(c,select(vec3f(.63,.085,.089),plaster*1.25,idx==1),furnishing(abs(v),.34,yy,.26,.05,aa));
-        }
-      }else{
-        let chair=vec2f(abs(v.x)-.713,v.y);
-        c=mix(c,iron,furnishing(chair,0.,.444,.18,.039,aa));
-        c=mix(c,select(timber,vec3f(.52,.177,.109),lounge),furnishing(chair,.148,.733,.048,.282,aa));
-        c=mix(c,iron,furnishing(chair,.12,.226,.024,.215,aa));
-      }
-    }
-    let bulb=v-vec2f(0.,rise-.94);
-    let radius=length(bulb);
-    c=mix(c,iron,furnishing(bulb,0.,.54,.013,.48,aa));
-    c+=glow*(.18*exp(-radius*5.7)+.69*(1.-smoothstep(.114-aa,.114+aa,radius)))*(1.-smoothstep(15.,35.,range));
+
+  if((lakeview||coffee||tea)&&tHit>1.95){
+    let pend=vec2f(p.x,up)-slope*1.95;
+    let px=bayX(pend.x,select(2.8,3.4,lakeview));
+    let py=pend.y-(rise-.78);
+    let rad=length(vec2f(px,py));
+    let rod=deskMask(vec2f(px,pend.y-(rise-.38)),vec2f(.009,.38),aa);
+    let shadeCap=deskMask(vec2f(px,py-.055),vec2f(.075,.024),aa);
+    let orb=1.-smoothstep(.042-aa,.062+aa,rad);
+    let softGlow=exp(-rad*8.5)*.22;
+    let nearFade=1.-smoothstep(16.,38.,range);
+    c=mix(c,iron,max(rod*.65,shadeCap*.8)*nearFade);
+    c+=lampWarm*(orb*.72+softGlow)*nearFade;
   }
-  return c*(.965+.111*exp(-stop*.55))*select(1.,.82,s==1.);
+
+  let aoY=smoothstep(0.,.38,hit.y)*smoothstep(0.,.38,rise-hit.y);
+  let aoZ=select(1.,smoothstep(0.,.55,rear-tHit),isVert||isSide);
+  let aoX=select(smoothstep(0.,.36,halfW-abs(hx)),1.,isSide);
+  let ao=(.64+.36*aoY)*(.76+.24*aoZ)*(.82+.18*aoX);
+  let depthFalloff=.38+.62*exp(-tHit*.21);
+  return c*ao*depthFalloff;
 }
 fn frameExposure(pos:vec3f,n:vec3f,coverage:f32,ordinary:f32)->f32{
   if(lowSunFactor()<.01||frame.sun.w<=0.||coverage<.052||dot(n,frame.dir.xyz)<.015){return ordinary;}
@@ -846,11 +965,19 @@ fn glassColorParts(i:Vary,n:vec3f,view:vec3f)->GlassResult {
     let cloth=mix(vec3f(.334,.357,.369),vec3f(.592,.562,.496),fract(lit*16.831))*(.91+.081*smudge.b+.084*pane.y);
     room=sqrt(max(vec3f(0.),mix(room*room,cloth*cloth,.96*blind)));
   }
+  room*=.84+.16*smoothstep(.0,.22,pane.y);
+  let vestibule=id== -1&&abs(i.world.z-39.47)<.18&&abs(i.world.x+104.405)<4.85&&i.world.y>9.4&&i.world.y<12.9;
+  let daySun=(1.-frame.climate.w)*(1.-.35*frame.climate.x)*(1.-.35*lowSunFactor());
+  let dayVis=mix(select(.92,.96,shop||vestibule),select(.48,.66,shop||vestibule),daySun);
+  let glassAbsorb=mix(vec3f(.92,.96,.95),vec3f(1.),frame.climate.w);
+  let roomView=room*dayVis*glassAbsorb;
   let outside=facadeReflection(i.world,glassN,view,detail);
-  let fres=paneSpecular(facing,lit);
-  let glassTint=mix(vec3f(.823,.916,.952),vec3f(.886,.909,.937),lowSunFactor());
+  let grazing=pow(1.-facing,4.);
+  let f0=select(.175+.045*lit,.145+.035*lit,shop);
+  let fres=mix(f0,.86,grazing);
+  let glassTint=mix(vec3f(.84,.92,.96),vec3f(.90,.92,.94),lowSunFactor());
   let mirror=outside*glassTint;
-  var col=sqrt(max(vec3f(0.),room*room*(1.-fres)+mirror*mirror*fres));
+  var col=sqrt(max(vec3f(0.),roomView*roomView*(1.-fres)+mirror*mirror*fres));
   let gap=min(pane,1.-pane);
   let edge=min(gap.x,gap.y);
   let trapped=(1.-smoothstep(.0,.071,edge))*regPane;
@@ -864,7 +991,7 @@ fn glassColorParts(i:Vary,n:vec3f,view:vec3f)->GlassResult {
   // (building-glazing.js adds climate.y * nightGlow AFTER vColor tinting & paneBlend).
   let occupancy=step(.34,fract(lit*7.31));
   let warmGlow=mix(vec3f(.98,.67,.34),vec3f(.87,.84,.71),fract(lit*23.7))*(.62+.5*fract(lit*3.17))*occupancy;
-  let lamp=select(warmGlow*(.32+1.7*dot(room,vec3f(.4,.5,.1))),room*vec3f(.56,.495,.39),shop)*(1.-.35*blind);
+  let lamp=select(warmGlow*(.32+1.55*dot(room,vec3f(.4,.5,.1))),room*vec3f(.68,.56,.40),shop)*(1.-.35*blind);
   return GlassResult(col,lamp);
 }
 fn glassColor(i:Vary,n:vec3f,view:vec3f)->vec3f {
@@ -1083,11 +1210,11 @@ fn masonrySurface(id:i32,p:vec2f,pos:vec3f,n:vec3f,uv:vec2f,tileVal:f32,tintIn:v
   if(streetBrick){roughness=mix(.824,roughness,.245);}
   return MasonrySample(albedo*tint,reliefN,roughness,cavity);
 }
-fn daylightLit(baseIn:vec3f,n:vec3f,point:vec3f,view:vec3f,shIn:f32,roughIn:f32,cavity:f32,glossIn:f32)->vec3f{
+fn daylightLitWith(baseIn:vec3f,n:vec3f,point:vec3f,view:vec3f,shIn:f32,roughIn:f32,cavity:f32,glossIn:f32,dampExposure:f32,snowExposure:f32)->vec3f{
   // Exact port of WebGL 2 surface.js daylight() + climateLit() in display space.
   let rain=frame.weather.x;
-  let damp=rain*smoothstep(-.1,.75,n.y);
-  var base=baseIn*(1.-.27*damp);
+  let damp=rain*dampExposure*smoothstep(-.1,.75,n.y);
+  let base=snowed(baseIn*(1.-.27*damp),point,n.y,snowExposure);
   let rough=mix(roughIn,.3,.72*damp);
   let gloss=mix(glossIn,.92,.7*damp);
   let sun=frame.dir.xyz;
@@ -1129,7 +1256,15 @@ fn daylightLit(baseIn:vec3f,n:vec3f,point:vec3f,view:vec3f,shIn:f32,roughIn:f32,
   if(night>.004){col+=col*localLights(point,n);}
   return col;
 }
-fn litAtRaw(base:vec3f,n:vec3f,shIn:f32,point:vec3f)->vec3f{
+fn daylightLitExposed(baseIn:vec3f,n:vec3f,point:vec3f,view:vec3f,shIn:f32,roughIn:f32,cavity:f32,glossIn:f32,exposure:f32)->vec3f{
+  return daylightLitWith(baseIn,n,point,view,shIn,roughIn,cavity,glossIn,exposure,exposure);
+}
+fn daylightLit(baseIn:vec3f,n:vec3f,point:vec3f,view:vec3f,shIn:f32,roughIn:f32,cavity:f32,glossIn:f32)->vec3f{
+  return daylightLitWith(baseIn,n,point,view,shIn,roughIn,cavity,glossIn,1.,1.);
+}
+fn litAtRaw(baseIn:vec3f,n:vec3f,shIn:f32,point:vec3f)->vec3f{
+  let damp=frame.weather.x*smoothstep(-.1,.75,n.y);
+  let base=snowed(baseIn*(1.-.24*damp),point,n.y,1.);
   let sun=frame.dir.xyz;
   let face=dot(n,sun);
   let late=lowSunFactor();
@@ -1542,6 +1677,7 @@ fn surface(i:Vary,front:bool)->vec4f {
   var map=-1;
   var soilAo=1.;
   var soilShine=.42;
+  var soilExposure=1.;
   var useDaylight=false;
   var dCavity=1.;
   var dGloss=.256;
@@ -1772,7 +1908,7 @@ fn surface(i:Vary,front:bool)->vec4f {
   }else if(k==1){
     if(point.y<.001||(point.x>= -24.&&point.x<=144.&&point.z>= -20.&&point.z<select(40.,10.22,point.x>64.))){discard;return vec4f(0.);}
     let soil=terrainAt(i,dist);
-    color=soil.color;rough=soil.rough;soilAo=soil.ao;soilShine=soil.shine;
+    color=soil.color;rough=soil.rough;soilAo=soil.ao;soilShine=soil.shine;soilExposure=soil.exposure;
     if(frame.counts.w==0.){opacity=1.-.767*soil.turf;}
     // The concrete scan stores height over a 2.5 mm range. Evaluate
     // both derivatives before deciding whether this pixel is pavement.
@@ -1911,13 +2047,17 @@ fn surface(i:Vary,front:bool)->vec4f {
     if(k==4){color*=1.37;n=normalize(view+vec3f(0.,1.,0.));}
     if(k==2){n=normalize(.4*n+vec3f(0.,1.,0.));color*=vec3f(1.06,1.18,1.02);if(frame.counts.w==0.){opacity=.208;}}
     if(distant||(k==3&&id>=48&&id<=69)){color=seasonCrown(color);}
-    if(k==2||(k==20&&(id==3||id==4||id==5||id==7))||(k==3&&id>=40&&id<=43)){color=seasonTurf(color);}
-    if(k==21){color=mix(color,vec3f(.52,.41,.29)*(.35+.75*dot(color,vec3f(.33,.52,.15))),.88*frame.foliageYear.x);}
-    color=mix(color,vec3f(dot(color,vec3f(.25,.65,.1))),.17);
-    if(k==3||k==4||k==21){
-      let peak=max(color.r,max(color.g,color.b));
-      let excess=max(0.,peak-.818);
-      color*=1.-(excess*excess)/((.148+excess)*max(.001,peak));
+    let foliageTurf=k==3&&!distant&&(i.tile<47.5||i.tile>69.5)&&(i.tile<34.5||i.tile>35.5)&&i.tile>.5;
+    if(k==2||(k==20&&(id==3||id==4||id==5||id==7))||foliageTurf){color=seasonTurf(color);}
+    if(k==21){
+      color=mix(color,vec3f(.52,.41,.29)*(.35+.75*dot(color,vec3f(.33,.52,.15))),.88*frame.foliageYear.x);
+    }else{
+      color=mix(color,vec3f(dot(color,vec3f(.25,.65,.1))),.17);
+      if(k==3||k==4){
+        let peak=max(color.r,max(color.g,color.b));
+        let excess=max(0.,peak-.818);
+        color*=1.-(excess*excess)/((.148+excess)*max(.001,peak));
+      }
     }
     if(k==3&&id>=48){
       let vein=dot(leaf.rgb,vec3f(.2126,.7152,.0722))/max(.114,leaf.a);
@@ -2066,7 +2206,7 @@ fn surface(i:Vary,front:bool)->vec4f {
     let bucky=buckySurface(i,n,dist);
     var shB=1.;
     if(frame.sun.w>0.){shB=visibility(point,bucky.normal);}
-    let colB=daylightLit(bucky.color,bucky.normal,point,view,shB,bucky.rough,bucky.ao,bucky.gloss)
+    let colB=daylightLitExposed(bucky.color,bucky.normal,point,view,shB,bucky.rough,bucky.ao,bucky.gloss,0.)
       +buckyVelvet(bucky.color,bucky.normal,view,sunDir,shB*frame.sun.w,bucky.sheen)*climateToneColor();
     let fogB=facadeFog(colB,point,dist);
     return vec4f(fogB*fogB,1.);
@@ -2866,6 +3006,7 @@ fn surface(i:Vary,front:bool)->vec4f {
     if(id>=100){
       color*=paletteAt(wallId,wall/3.3).rgb;
     }else if(id>0&&id<76&&(id<16||id>19)){
+      if(k==19&&id>=48&&frame.foliageYear.w>.01&&campusHash(floor(point.xz*4.))<frame.foliageYear.w){discard;return vec4f(0.);}
       var matUv=uv;
       if(id==7){matUv=uv*1.31;}
       var texel=paletteAt(id,matUv);
@@ -2910,7 +3051,9 @@ fn surface(i:Vary,front:bool)->vec4f {
   if(frame.sun.w>0.){sh=visibility(point+shOffset,n);}
   if(k==8&&obj.extra.w>.5){sh=sliceShadow(0u,point,n);}
   if(useDaylight){
-    var litD=daylightLit(color,n,point,view,sh,rough,dCavity,dGloss)*dMul;
+    // landmark-surfaces.js SHELTERED: no snow or rain under a roof.
+    let sheltered=k==12&&id<= -2&&id>= -11&&i.tile-f32(id)>.125;
+    var litD=daylightLitExposed(color,n,point,view,sh,rough,dCavity,dGloss,select(1.,0.,sheltered))*dMul;
     litD+=dShScale*(.482+.33*sh*frame.sun.w)*climateToneColor()+dAdd;
     let fogD=facadeFog(litD,point,dist);
     return vec4f(fogD*fogD,opacity);
@@ -2924,21 +3067,11 @@ fn surface(i:Vary,front:bool)->vec4f {
     rough=select(mix(rough,rel.w,.59),relData.b,k==0||k==12);
     cavity=select(1.,.4+.6*relData.a,k==0||k==12);
   }
-  let up=saturate(n.y);
-  let wet=select(rain*up*(1.-metal),0.,k==66);
-  color*=1.-.175*wet;
-  rough=mix(rough,.27,wet);
-  if(snow>.004&&k!=1&&!cockpit&&k!=8&&k!=9&&k!=14&&k!=11&&k!=66){
-    let cleared=k==19||k==27;
-    let expose=select(1.,select(.21,.48,frame.climate.z>.5),cleared);
-    let catchment=select(snowDepth(point,expose)/snow,.18,blade)*smoothstep(.42,.77,up);
-    let hold=select(catchment,.83,k==2&&i.tile> -1.5);
-    color=mix(color,vec3f(.866,.902,.941),hold*snow);
-  }
-  // Match WebGL 2 ground.js (k=1), roadside-material.js (k=19), terrace-steps (k=27),
-  // and objFrag/landmark-surfaces.js (k=0, k=12 with id>=0).
+  // Match WebGL 2 ground.js (k=1), roadside-material.js (k=19), quay.js (k=27),
+  // and objFrag/landmark-surfaces.js (k=0, k=12 with id>=0) via daylightLitExposed / litAtDisplay
+  // so dampness and snowed() apply once with exact WebGL 2 exposure rules.
   if(k==1){
-    let litD=daylightLit(color,n,point,view,sh,rough,cavity,soilShine)*soilAo;
+    let litD=daylightLitWith(color,n,point,view,sh,rough,cavity,soilShine,soilExposure,0.)*soilAo;
     let fogD=facadeFog(litD,point,dist);
     return vec4f(fogD*fogD,opacity);
   }
@@ -2962,10 +3095,61 @@ fn surface(i:Vary,front:bool)->vec4f {
         }
       }
     }else{
-      litD=daylightLit(color,n,point,view,sh,rough,cavity,select(.317,.454,k==19));
+      // quay.js (k=27) has exposedSurface=1; roadside-material.js (k=19) clears
+      // roadway overlays & castings only while leaving curbs/ramps/pavers exposed.
+      let clearedRoad=k==19&&(id==3||id== -1||id== -2||(id<= -6&&id>= -9)||id== -11||id== -13);
+      let exp19=select(1.,select(.21,.48,frame.climate.x>.94&&frame.weather.x<.5),clearedRoad);
+      litD=daylightLitExposed(color,n,point,view,sh,rough,cavity,select(.317,.454,k==19),exp19);
     }
     let fogD=facadeFog(litD,point,dist);
     return vec4f(fogD*fogD,opacity);
+  }
+  if(k==21){
+    // Exact port of src/terrace-botany.js gardenFragment: litAt() + soft wrap
+    // transmission in display space so planter mums & shrubs match WebGL 2
+    // in both Fall bloom and Winter snow cover.
+    let shVis=sh*frame.sun.w;
+    var litG=litAtRaw(color,n,sh,point);
+    if(id==72||id==73){litG+=.067*color*(1.-shVis);}
+    let wrap=saturate(dot(-n,sunDir));
+    let warmL=mix(vec3f(1.,.949,.769),vec3f(1.,.769,.519),lowSunFactor());
+    let trans=select(select(.045,.087,id==72||id==73),.221,id==2||id==3);
+    litG+=color*(.064+trans*(.246+shVis*wrap)*warmL);
+    litG*=climateToneColor();
+    if(night>.004){litG+=litG*localLights(point,n);}
+    let fogG=facadeFog(litG,point,dist);
+    return vec4f(fogG*fogG,opacity);
+  }
+  let up=saturate(n.y);
+  let wet=select(rain*up*(1.-metal),0.,k==66);
+  color*=1.-.175*wet;
+  rough=mix(rough,.27,wet);
+  if(snow>.004&&!cockpit&&k!=8&&k!=9&&k!=14&&k!=11&&k!=66&&k!=4&&k!=31){
+    if(k==2){
+      // meadow.js:87 — winter grass turns snow-white alongside buried blades.
+      color=mix(color,vec3f(.86,.89,.93),smoothstep(.35,.85,snow));
+    }else if(k==3){
+      // foliage.js:274-301 — distant deciduous cards (30..31) & broadleaf sprays
+      // (48..69) take no snow; id==0 uses litAt snowed(); conifers, 3D needles
+      // and riverbank/garden shrubs take .55 * snowOn(abs(n.y)+.3).
+      if(id==0){
+        color=snowed(color,point,n.y,1.);
+      }else if(!(i.tile>29.5&&i.tile<31.5)&&!(i.tile>47.5&&i.tile<69.5)){
+        color=mix(color,vec3f(.88,.9,.94),.55*snowOn(point,abs(n.y)+.3));
+      }
+    }else if(k==20){
+      // woodland.js:58-77 — woodland plants boost n.y upward before daylight()/snowed();
+      // shore stones use normal n.y with full snowed().
+      let isWoodPlant=id==3||id==4||id==5||id==7;
+      let snowUp=select(n.y,normalize(vec3f(n.x,abs(n.y)+.56,n.z)).y,isWoodPlant);
+      color=snowed(color,point,snowUp,1.);
+    }else if(k==25&&(id== -4||id== -16)){
+      // lake.js:183-204 — backlit sailcloth overwrites litAt (no snow).
+    }else{
+      // terrace-botany.js (k=21), terrace-wells.js (k=29), lake.js piers/docks (k=25),
+      // landmark-distance.js (k=12 -51..-53), and custom signs (k=13).
+      color=snowed(color,point,n.y,1.);
+    }
   }
   let lin=color*color;
   let towards=dot(n,sunDir);
@@ -3025,6 +3209,16 @@ fn surface(i:Vary,front:bool)->vec4f {
     lit*=armoryIrradiance(point,n);
   }
   if(k==12&&id== -56){
+    if(snow>.004){
+      // WebGL mixes the sky and trees with a snow-covered bed before
+      // applying the scene tone. Keep the reflection out of PBR lighting.
+      let under=litAtRaw(i.tint*obj.base.rgb,geoNormal,sh,point);
+      let pool=pondColor(point,view,i.pos.xy/frame.counts.xy,under*under);
+      var display=sqrt(max(pool,vec3f(0.)))*climateToneColor();
+      if(night>.004){display+=display*localLights(point,geoNormal);}
+      let fog=facadeFog(display,point,dist);
+      return vec4f(fog*fog,opacity);
+    }
     lit=pondColor(point,view,i.pos.xy/frame.counts.xy,lit);
   }
   if(window>.01){
@@ -3036,7 +3230,7 @@ fn surface(i:Vary,front:bool)->vec4f {
     var pane=sqrt(max(vec3f(0.),fRoom*fRoom*(1.-fFres)+fSky*fSky*fFres))*climateToneColor();
     if(night>.004){
       let occ=step(.34,fract(fSeed*7.31));
-      pane+=night*occ*mix(vec3f(.98,.67,.34),vec3f(.87,.84,.71),fract(fSeed*23.7))*(.44+.35*fract(fSeed*3.17));
+      pane+=night*occ*(1.-snowOn(point,n.y))*mix(vec3f(.98,.67,.34),vec3f(.87,.84,.71),fract(fSeed*23.7))*(.44+.35*fract(fSeed*3.17));
     }
     lit=mix(lit,pane*pane,window);
   }

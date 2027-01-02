@@ -10,9 +10,12 @@ import {
 } from './bucky-model.js';
 import {createPose, evaluatePose, applyRig, blendPose} from './bucky-pose.js';
 
-// Bascom Hill turf center & sleep threshold (0 perf overhead everywhere else on campus).
+// The two active areas are disjoint, so a single rig can serve both.
 export const BASCOM_HOME = {x: -260, z: 192};
 export const BUCKY_SLEEP_RADIUS = 180;
+// West side of the level landing below the lake-facing Union doors.
+export const UNION_HOME = {x: 39.05, z: 25.4, faceYaw: 0.38};
+const UNION_RADIUS = 86;
 export const BUCKY_NOTICE_RADIUS = 9.0;
 export const BUCKY_LEAVE_RADIUS = 10.6;
 export const BUCKY_INTERACT_RADIUS = 4.5;
@@ -79,10 +82,11 @@ function groundSlope(world, x, z) {
  * Pure autonomous mascot brain & state machine (no WebGL required; directly unit-testable).
  */
 export class BuckyBrain {
-  constructor(world, seed = 18480726) {
+  constructor(world, seed = 18480726, post = null) {
     this.world = world;
     this.rand = random(seed);
-    const start = BASCOM_WAYPOINTS[0];
+    this.post = post;
+    const start = post ?? BASCOM_WAYPOINTS[0];
     this.x = start.x;
     this.z = start.z;
     this.y = groundHeight(world, this.x, this.z);
@@ -181,7 +185,7 @@ export class BuckyBrain {
 
   pickNextActivity() {
     // Alternate between strolling/sprinting to a new spot on Bascom Hill and doing an antic!
-    if (!this.wasMoving) {
+    if (!this.post && !this.wasMoving) {
       const wp = this.pickNextWaypoint();
       this.wasMoving = true;
       const doSprint = this.rand() < 0.32;
@@ -189,7 +193,7 @@ export class BuckyBrain {
       return;
     }
     this.wasMoving = false;
-    const wp = BASCOM_WAYPOINTS[this.waypointIndex];
+    const wp = this.post ?? BASCOM_WAYPOINTS[this.waypointIndex];
     if (wp?.faceYaw !== undefined) this.targetYaw = wp.faceYaw;
     const antic = ANTIC_POOL[this.anticCursor % ANTIC_POOL.length];
     this.anticCursor++;
@@ -301,7 +305,7 @@ export class BuckyBrain {
 
     // Locomotion for strut / sprint (and slow tiptoe creep for silly sneak!)
     const isMoving = this.state === 'strut' || this.state === 'sprint' || (this.state === 'silly' && (this.variant % 3) === 0);
-    if (isMoving) {
+    if (!this.post && isMoving) {
       if (this.state === 'strut' || this.state === 'sprint') {
         const wp = this.targetWaypoint || this.pickNextWaypoint();
         const dx = wp.x - this.x;
@@ -374,10 +378,10 @@ export class BuckyBrain {
 }
 
 /**
- * Bucky Badger 3D Campus Mascot on Bascom Hill!
+ * Bucky Badger on Bascom Hill and at Memorial Union Terrace.
  * Renders in 2 draw calls when idle/walking (1 GPU-skinned mascot mesh + 1 silky 60-FPS
  * sun-projected articulated shadow; +1 temporary draw call for the 3D Motion "W" sign in wiscPose)
- * and sleeps with 0 draw/CPU cost when > 180 m from Bascom Hill.
+ * and skips animation and shadow updates outside both areas.
  */
 const DEFAULT_SUN = new T.Vector3(0.654, 0.602, 0.458).normalize();
 const _vA = new T.Vector3();
@@ -430,7 +434,9 @@ export class Bucky {
     this.scene = scene;
     this.world = world;
     this.light = light;
-    this.brain = new BuckyBrain(world);
+    this.bascom = new BuckyBrain(world);
+    this.union = new BuckyBrain(world, 1928, UNION_HOME);
+    this.brain = this.bascom;
 
     this.geometry = new T.BufferGeometry();
     const {surface, pose, emote, placeholderMap} = createBuckyMaterials(light);
@@ -444,12 +450,12 @@ export class Bucky {
     this.ready = false;
 
     this.mesh = new T.Mesh(this.geometry, surface);
-    this.mesh.name = 'Bascom Hill · Bucky Badger';
+    this.mesh.name = 'Bucky Badger';
     this.mesh.frustumCulled = true;
     this.mesh.visible = false;
 
     this.wiscSign = createWiscSign(light);
-    this.mesh.add(this.wiscSign.mesh);
+    this.mesh.add(this.wiscSign.mesh, this.wiscSign.hands);
 
     this.shadow = createBuckyShadow(light);
     this.shadow.mesh.visible = false;
@@ -567,6 +573,14 @@ export class Bucky {
       signMesh.scale.setScalar(signScale);
     }
 
+    const hands = this.wiscSign.hands;
+    hands.visible = !this.sleeping && this.ready && b.pose.handW > .02 && !showSign;
+    if (hands.visible) {
+      const torso = this.poseMatrices[JOINT_INDEX.torso];
+      hands.position.set(0, .414, .31).applyMatrix4(torso);
+      hands.quaternion.setFromRotationMatrix(torso);
+      hands.scale.setScalar(b.pose.handW);
+    }
     this.mesh.updateMatrix();
 
     if (conformShadow) {
@@ -637,23 +651,22 @@ export class Bucky {
    * Always returns false (never triggers expensive static world shadow-map rebuilds).
    */
   update(dt, viewerPos, playerInfo = null) {
-    const viewDist = dist(viewerPos.x, viewerPos.z, BASCOM_HOME.x, BASCOM_HOME.z);
-    if (viewDist > BUCKY_SLEEP_RADIUS) {
-      if (!this.sleeping) {
-        this.sleeping = true;
-        this.group.visible = false;
-        this.brain.nearInteract = false;
-        this.brain.noticed = false;
-        this.brain.speech = '';
-        this.brain.speechTimer = 0;
-      }
-      return false;
-    }
-    if (this.sleeping) {
-      this.sleeping = false;
-      this.group.visible = true;
-      this.mesh.visible = this.ready;
-      this.shadow.mesh.visible = this.ready;
+    const {x,z} = viewerPos;
+    const next = dist(x, z, UNION_HOME.x, UNION_HOME.z) <= UNION_RADIUS ? this.union :
+      dist(x, z, BASCOM_HOME.x, BASCOM_HOME.z) <= BUCKY_SLEEP_RADIUS ? this.bascom : null;
+    if (this.sleeping && !next) return false;
+    if (next !== this.brain || this.sleeping) {
+      // Map travel can switch areas without ever crossing the sleep boundary.
+      const previous = this.brain;
+      previous.nearInteract = previous.noticed = false;
+      previous.speech = '';
+      previous.speechTimer = previous.greetCooldown = 0;
+      previous.lastGestureKey = null;
+      this.sleeping = !next;
+      this.group.visible = !this.sleeping;
+      this.mesh.visible = this.shadow.mesh.visible = this.ready && !this.sleeping;
+      if (!next) return false;
+      this.brain = next;
     }
     this.brain.update(dt, playerInfo);
     this.syncVisuals(true);
@@ -663,13 +676,14 @@ export class Bucky {
   stats() {
     const buckyTris = this.geometry.index ? this.geometry.index.count / 3 : (this.geometry.attributes.position?.count ?? 0) / 3;
     const shadowTris = this.shadow.mesh.geometry.index.count / 3;
-    const signTris = this.wiscSign.mesh.visible ? this.wiscSign.mesh.geometry.attributes.position.count / 3 : 0;
+    const prop = this.wiscSign.hands.visible ? this.wiscSign.hands : this.wiscSign.mesh;
+    const signTris = prop.visible ? prop.geometry.attributes.position.count / 3 : 0;
     return {
       triangles: Math.round(buckyTris),
       shadowTriangles: Math.round(shadowTris),
       signTriangles: Math.round(signTris),
       totalTriangles: Math.round(buckyTris + shadowTris + signTris),
-      drawCalls: 2 + (this.wiscSign.mesh.visible ? 1 : 0)
+      drawCalls: 2 + (prop.visible ? 1 : 0)
     };
   }
 
@@ -679,6 +693,7 @@ export class Bucky {
     if (!this._sharedAssets) this.geometry.dispose();
     this._placeholderMap.dispose();
     this.surface.dispose();
+    this.wiscSign.hands.geometry.dispose();
     this.wiscSign.mesh.geometry.dispose();
     this.wiscSign.mesh.material.dispose();
     this.shadow.mesh.geometry.dispose();

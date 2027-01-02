@@ -157,21 +157,19 @@ try{
   const retired=source.replace(js,'assets/index-old.js').replace(css,'assets/style-old.css');
   const start=pages+'?start=bascom&mode=bike&light=afternoon&piers=summer';
   const invite='#room=23456789ABCDEFGH';
-  for(const [name,url,shown] of [
-    ['new visitor',pages,true],
-    ['new visitor with October invite',pages+'?piers=fall'+invite,false]
+  for(const [name,url] of [
+    ['new visitor',pages],
+    ['new visitor with October invite',pages+'?piers=fall'+invite]
   ]){
     await visit(name,{url},async({page})=>{
       const state=await page.evaluate(()=>{
         document.querySelector('#tools [data-do=options]').click();
-        const checked=()=>document.querySelector('[data-do=piers]').getAttribute('aria-checked');
-        const saved=()=>JSON.parse(localStorage.getItem('mendota.v1')).summerPiers;
+        const piersToggle=document.querySelector('[data-do=piers]');
         document.querySelector('[data-do=motion]').click();
-        const before=[checked(),saved()];
-        document.querySelector('[data-do=piers]').click();
-        return [...before,checked(),saved()]
+        const saved=JSON.parse(localStorage.getItem('mendota.v1')).summerPiers;
+        return [piersToggle===null,saved]
       });
-      assert.deepEqual(state,[String(shown),true,String(!shown),!shown])
+      assert.deepEqual(state,[true,true])
     })
   }
   await visit('invitation defaults',{url:start+invite},async({page})=>{
@@ -187,10 +185,9 @@ try{
       };
       click('#tools [data-do=options]');
       const light=document.querySelector('#sunlight');
-      const actual=[light.value,document.querySelector('[data-do=piers]').getAttribute('aria-checked')];
+      const actual=[light.value,document.querySelector('[data-do=piers]')===null];
       click('[data-do=motion]');
       const before=read();
-      click('[data-do=piers]');click('[data-do=piers]');
       for(const value of ['morning','afternoon']){
         light.value=value;light.dispatchEvent(new Event('change',{bubbles:true}))
       }
@@ -199,7 +196,7 @@ try{
       click('#where');click('[data-start=bascom]');
       return [actual,before,read()]
     });
-    assert.deepEqual(result,[['afternoon','true'],['library','walk',false,false],['bascom','bike',true,true]])
+    assert.deepEqual(result,[['afternoon',true],['library','walk',false,false],['bascom','bike',true,false]])
   });
   await visit('old page, new assets',{url:start+'&refreshCampus=123&%72efreshCampus=7'+invite,initial:retired},async t=>{
     assert.equal(await t.page.locator('#startup-failed[open]').count(),1);

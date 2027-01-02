@@ -287,10 +287,11 @@ export class Optics{
   targets(w,h,q,still=-1){
     const baseSamples=this.software||this.compact||q<2?0:4;
     const temporal=q>0||!!this.autoAA||!!this.lens;
-    const interactiveTwo=!!(baseSamples&&this.highlightSupport.two&&!this.capturing&&still<0);
+    const interactiveTwo=!!(!this.film&&baseSamples&&this.highlightSupport.two&&!this.capturing&&still<0);
     // Evaluate HDR eligibility at the interactive 2x sample count so Retina High
     // (~4.88M px) keeps both 2x MSAA and RGBA16F instead of falling back to 4x 8-bit.
-    const wide=keepHighlights(this.highlightSupport,w,h,interactiveTwo?2:baseSamples,q);
+    const wide=keepHighlights(this.highlightSupport,w,h,interactiveTwo?2:baseSamples,q)||
+      !!(this.film&&this.highlightSupport.multi);
     // Halve interactive HDR sample storage alongside TAA. Keep 4x for
     // captures (including direct photograph calls) and 8-bit targets.
     const samples=interactiveTwo&&wide?2:baseSamples;

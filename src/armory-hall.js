@@ -10,7 +10,7 @@ import {angle,origin,floor,rise,east,bays,back} from './redgym-plan.js';
 // galleries. Set the sash at the outer end of the interior masonry jamb.
 const front=-6.63,rear=-58.316;
 const sill=rise+2.915,glass=east+.563;
-const glassColor=[1.169,1.128,1.067];
+const glassColor=[0.95,0.93,0.89];
 const shingles=0xa7a098;
 const roofEdge=10.046,shedEdge=15.259;
 const clerestory=9.822,eave=15.424,peak=27.9;

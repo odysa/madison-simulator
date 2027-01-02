@@ -11,6 +11,7 @@ export function createPose() {
     groundAlign: 0,     // 0 = vertical standing, 1 = aligned to terrain slope (push-ups)
     pawCurl: 0,         // 0..1 curl fingers into fist (flex)
     pawSpread: 0,       // 0..1 fan fingers wide (W pose, high-five, wave)
+    handW: 0,
     wiscSign: 0,        // 0..1 pop-in scale for 3D Motion "W" stadium sign during wiscPose
     happy: 0.4,
     joints
@@ -23,6 +24,7 @@ function zeroPose(p) {
   p.groundAlign = 0;
   p.pawCurl = 0;
   p.pawSpread = 0;
+  p.handW = 0;
   p.wiscSign = 0;
   p.happy = 0.4;
   for (const name of BUCKY_JOINTS) {
@@ -235,13 +237,13 @@ export function evaluatePose(out, state, phase, opts = {}) {
   }
 
   if (state === 'wiscPose') {
-    // ICONIC WISCONSIN "W" POSE!
-    // Bucky raises both arms proudly overhead-forward, gripping the bottom-left and bottom-right
-    // edges of his big crimson-and-white 3D Motion "W" stadium sign above his head!
+    // Hold a hand W for photos, then lift the stadium sign for the cheer.
+    const cheer = smooth(duration*.65, duration*.78, phase);
     const groove = Math.sin(phase * 2.6);
     const bounce = Math.sin(phase * 5.2) * 0.5 + 0.5;
     const popOut = Math.max(0.5, duration - 0.25);
-    out.wiscSign = smooth(0, 0.25, phase) * (1 - smooth(popOut, duration, phase));
+    out.handW = smooth(.22, .50, phase) * (1 - smooth(duration*.59, duration*.65, phase));
+    out.wiscSign = smooth(duration*.78, duration*.85, phase) * (1 - smooth(popOut, duration, phase));
     out.rootPos[1] = -0.005 + 0.020 * bounce;
     setJ(out, 'root', 0.02, 0.08 * groove, 0.025 * groove);
     setJ(out, 'torso', -0.10, 0.06 * groove, -0.02 * groove);
@@ -256,14 +258,18 @@ export function evaluatePose(out, state, phase, opts = {}) {
     setJ(out, 'rShin', 0.24, 0, 0);
     setJ(out, 'rFoot', -0.10, -0.08, 0.16);
 
-    // Both arms raised high & forward gripping the left & right handles of the 3D "W" overhead!
-    const lift = 0.04 * bounce;
-    setJ(out, 'lUpperArm', -2.42 - lift, 0.0, 0.18);
-    setJ(out, 'lForearm', -0.08, 0.0, -0.20);
-    setJ(out, 'lPaw', 0.05, 0.0, -0.15);
-    setJ(out, 'rUpperArm', -2.42 - lift, 0.0, -0.18);
-    setJ(out, 'rForearm', -0.08, 0.0, 0.20);
-    setJ(out, 'rPaw', 0.05, 0.0, 0.15);
+    const lift = mix(-1.21, -2.42 - 0.04 * bounce, cheer);
+    const flare = mix(-.12, .18, cheer);
+    const elbow = mix(-.55, -.08, cheer);
+    const fold = mix(-.95, -.20, cheer);
+    const wrist = mix(-1, .05, cheer);
+    const roll = mix(.95, -.15, cheer);
+    setJ(out, 'lUpperArm', lift, 0, flare);
+    setJ(out, 'lForearm', elbow, 0, fold);
+    setJ(out, 'lPaw', wrist, 0, roll);
+    setJ(out, 'rUpperArm', lift, 0, -flare);
+    setJ(out, 'rForearm', elbow, 0, -fold);
+    setJ(out, 'rPaw', wrist, 0, -roll);
     out.pawSpread = 0.95;
     out.happy = 1.0;
     return out;
@@ -446,6 +452,7 @@ export function blendPose(current, target, alpha) {
   current.groundAlign = mix(current.groundAlign, target.groundAlign, t);
   current.pawCurl = mix(current.pawCurl, target.pawCurl, t);
   current.pawSpread = mix(current.pawSpread, target.pawSpread, t);
+  current.handW = mix(current.handW, target.handW, t);
   current.wiscSign = mix(current.wiscSign, target.wiscSign, Math.min(1, t * 1.4));
   current.happy = mix(current.happy, target.happy, t);
   for (const name of BUCKY_JOINTS) {

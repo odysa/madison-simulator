@@ -1,5 +1,5 @@
 // University Avenue corridor realism pass verification:
-// checks all 20 upgraded University Ave buildings across LOD 0-2,
+// checks all 21 upgraded University Ave buildings across LOD 0-2,
 // awning/canopy pedestrian clearance (>= 2.65 m), unobstructed signage
 // (awningTop <= signBot - 0.05 m), street-facing doors, and triangle budgets.
 // Run with node tests/university-ave.mjs. No browser or network required.
@@ -38,6 +38,17 @@ for(const id of UNIVERSITY_AVE_IDS){
     m.uaveMetrics=[];
     building(m,b,world,lod);
 
+    if(id===153063317){
+      const sub=m.doors.find(d=>d.name==='SUBWAY'),qq=m.doors.find(d=>d.name==='QQ EXPRESS');
+      assert(sub&&qq&&sub.x>qq.x,'Subway belongs left of QQ Express from University Avenue');
+      assert(sub.facing[1]<-.99&&qq.facing[1]<-.99,'Both entrances must face the bike lane');
+      const signs=m.uaveMetrics.filter(rec=>rec.kind==='sign');
+      assert.equal(signs.length,2);
+      const lightbox=signs.find(s=>s.shop==='QQ EXPRESS');
+      assert(lightbox.r-lightbox.l<2.5,'Keep the QQ Express lightbox narrow');
+      assert(sub.x-qq.x>2&&sub.x-qq.x<2.5,'Entrances belong next to each other');
+      assert(qq.x>-757&&qq.x< -756,'The QQ door belongs east of the long blank wall');
+    }
     const n=m.tile.length;
     assert(n>0,`Empty mesh for ${id} LOD ${lod}`);
     assert.equal(m.pos.length,n*3,`pos length ${id} LOD ${lod}`);
@@ -95,7 +106,7 @@ for(const id of UNIVERSITY_AVE_IDS){
   assert(tris[0]<=maxLod0,`LOD 0 budget exceeded for ${id}: ${tris[0]} > ${maxLod0}`);
 }
 
-assert(UNIVERSITY_AVE_IDS.length===20,'Expected 20 University Ave corridor buildings');
+assert(UNIVERSITY_AVE_IDS.length===21,'Expected 21 University Ave corridor buildings');
 assert(canopyCount>=24,`Expected >= 24 canopies/awnings checked, got ${canopyCount}`);
 assert(signCount>=28,`Expected >= 28 fascia signs checked, got ${signCount}`);
 assert(doorCount>=22,`Expected >= 22 street-facing doors checked, got ${doorCount}`);

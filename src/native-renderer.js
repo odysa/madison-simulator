@@ -22,7 +22,7 @@ import {profiling} from '../devtool/perf/enabled.js';
 import {MeshCache} from './native-mesh.js';
 import {classify,depthKind} from './native-surface.js';
 import {pipelines} from './native-passes.js';
-import {cameraBytes} from './native-shader.js';
+import {cameraBytes,writeDepthProjection} from './native-shader.js';
 import {ClusterLight} from './cluster-light.js';
 import {updateParticles,particleState} from './particles.js';
 import {MotorcyclePass} from './native-motorcycle.js';
@@ -246,6 +246,7 @@ class NativeRenderer{
     vp.toArray(data,j);this.inverse.copy(vp).invert().toArray(data,j+16);
     (mode===3?cam:g.camera).position.toArray(data,j+32);data[j+35]=g.time;
     writeNativeWeather(data,j,g.light);
+    writeDepthProjection(data,j,cam.projectionMatrix.elements);
     const dusk=u.dusk.value.z;
     data.set([1,1-.33*dusk,1-.55*dusk,this.optics.u.exposure.value],j+44);
     data.set([this.color.width,this.color.height,mode?0:this.optics.clusters.count,mode],j+52);

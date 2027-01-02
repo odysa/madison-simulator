@@ -9,6 +9,25 @@ const group=destinationGroup;
 const parent=p=>p?.building||p;
 const ink=color=>typeof color==='string'&&/^#[0-9a-f]{6}$/i.test(color)?color:'#465c91';
 
+// Campus overviews stop at 1.24. Closer in, a district kilometers away would
+// only be in the way.
+const DISTRICT_ZOOM=1.25;
+
+// A district beyond the map waits at the edge it lies past, in the nearest gap
+// along that edge. Fall back to a gap for the icon if its name fits nowhere.
+function edgeSpot(x,y,w,h,free,inset=24) {
+  const X=clamp(x,inset,w-inset),Y=clamp(y,inset,h-inset);
+  if (X===x&&Y===y) return;
+  const upright=Math.abs(x-X)>=Math.abs(y-Y);
+  const turn=Math.atan2(y-Y,x-X)*180/Math.PI;
+  for (const named of [true,false]) for (let i=0;i<81;i++) {
+    const step=(i%2?1:-1)*Math.ceil(i/2)*8;
+    const u=upright?X:X+step,v=upright?Y+step:Y;
+    if (u<inset||u>w-inset||v<inset||v>h-inset||!free(u,v,named)) continue;
+    return {x:u,y:v,turn};
+  }
+}
+
 // These markers have no effect on the route graph or the landmark count.
 // Static labels, dynamic pins and map controls share one collision list.
 export class SiteLayer {
@@ -29,7 +48,7 @@ export class SiteLayer {
     this.hoverOver(null);
     this.byWeight=this.atlas.directory.sites.map((place,i)=>{
       // Interleave names instead of filling one side of the map first.
-      const weight=place.category!=='academic'?5:featured.has(place.mapId)?4:place.code?3:1;
+      const weight=place.district?7:place.category!=='academic'?5:featured.has(place.mapId)?4:place.code?3:1;
       return {place,weight:weight+(i*.618)%1};
     }).sort((a,b)=>b.weight-a.weight).map(row=>row.place);
   }
@@ -60,7 +79,7 @@ export class SiteLayer {
   get focus() {
     const {selected,state}=this.atlas;
     const site=selected||state.target;
-    return site&&destinationGroup(site)!=='places'?site:null;
+    return site&&(site.district||destinationGroup(site)!=='places')?site:null;
   }
 
   // Hit-testing the actual roof also serves sites whose names were suppressed.
@@ -135,12 +154,17 @@ export class SiteLayer {
     return b;
   }
 
+  caption(x,y,width,size,available) {
+    const t=width/2,g=size/2+5;
+    const options=[[g,-9],[-g-width,-9],[-t,g],[-t,-g-18]];
+    return options.find(([u,v])=>available(x+u-2,y+v-2,x+u+width+2,y+v+20));
+  }
+
   // The icon stays fixed on the map. Only its caption may move or disappear.
   position(b,x,y,width,size,available,occupied) {
-    const r=size/2,t=width/2,g=r+5;
-    const options=[[g,-9],[-g-width,-9],[-t,g],[-t,-g-18]];
+    const r=size/2;
     const label=b.lastChild;
-    const offset=width&&options.find(([u,v])=>available(x+u-2,y+v-2,x+u+width+2,y+v+20));
+    const offset=width&&this.caption(x,y,width,size,available);
     b.style.transform=`translate(${Math.round(x)}px,${Math.round(y)}px)`;
     b.style.setProperty('--pin-size',size+'px');
     label.hidden=!offset;
@@ -164,17 +188,22 @@ export class SiteLayer {
     // draw a short leader from the exact location when two icons overlap.
     const anchor=(place,tint,friend=false)=>{
       const X=pos.x+place.x*k,Y=pos.y+place.z*k;
-      if (X<0||Y<0||X>w||Y>h) return;
+      const edge=place.team||place.campus;
+      if (!edge&&(X<0||Y<0||X>w||Y>h)) return;
       let x=X,y=Y;
-      const pad=friend?12:19;
+      if(edge){
+        const k=Math.max(1,Math.abs(X-w/2)/(w/2-26),Math.abs(Y-h/2)/(h/2-26));
+        x=w/2+(X-w/2)/k;y=h/2+(Y-h/2)/k
+      }
+      const originX=x,originY=y,pad=friend?12:19;
       const fits=()=>available(x-pad,y-pad,x+pad,y+pad);
       for (let i=0;i<(friend?32:70)&&!fits();i++) {
         const t=2.4*i-.94,r=(friend?36:43)+Math.floor(i/10)*15;
-        x=clamp(X+Math.cos(t)*r,24,w-24);
-        y=clamp(Y+Math.sin(t)*r,24,h-24);
+        x=clamp(originX+Math.cos(t)*r,24,w-24);
+        y=clamp(originY+Math.sin(t)*r,24,h-24);
       }
-      if (friend&&!fits()) return;
-      if (dist(X,Y,x,y)>2) {
+      if (friend&&!fits()&&!edge) return;
+      if (dist(X,Y,x,y)>2&&X>=0&&X<=w&&Y>=0&&Y<=h) {
         ctx.beginPath();ctx.moveTo(X,Y);ctx.lineTo(x,y);
         ctx.lineWidth=3;ctx.strokeStyle='#fffbee';ctx.stroke();
         ctx.lineWidth=1.5;ctx.strokeStyle=tint;ctx.stroke();
@@ -187,7 +216,7 @@ export class SiteLayer {
     const spot=p&&anchor(p,'#b51f31');
     if (spot) {
       const b=this.button(p.id,p,true);
-      b.classList.remove('compact');
+      b.classList.remove('compact','away');
       const width=ctx.measureText(b.lastChild.textContent).width+5;
       this.position(b,spot.x,spot.y,width,mobile?28:34,available,occupied);
     }
@@ -195,7 +224,10 @@ export class SiteLayer {
       const spot=anchor(peer,ink(peer.color),true);
       if (!spot) continue;
       const b=this.button('peer:'+id,null);
-      const name=Array.from(String(peer.name||'').trim()).slice(0,24).join('')||'Guest';
+      b.classList.toggle('teammate',!!peer.team);
+      b.classList.toggle('position-only',!Number.isFinite(peer.yaw));
+      const label=Array.from(String(peer.name||'').trim()).slice(0,24).join('')||'Guest';
+      const name=peer.team?'Team · '+label:label;
       if (name!==b.title) {
         b.title=b.lastChild.textContent=name;
         b.setAttribute('aria-label',name);
@@ -240,32 +272,38 @@ export class SiteLayer {
       }
       for (const p of candidates) {
         const hover=this.hover===p;
-        if (this.shown.has(p.id)||focus===p) continue;
+        if (this.shown.has(p.id)||focus===p&&!p.district) continue;
         const academic=group(p)==='academic';
         const browse=d.group===group(p);
         const priority=hover||query||browse;
         if (!hover) {
           if (d.matches&&!d.matches.has(p.id)) continue;
-          if (!priority&&k<(academic?(mobile?.36:.505):.37)) continue;
+          if (!priority&&!p.district&&k<(academic?(mobile?.36:.505):.37)) continue;
           if (academic&&!priority&&(landmarks.has(p.mapId)||!p.code&&k<1.01&&!featured.has(p.mapId))) continue;
           if (academic&&k<.94&&!priority&&!featured.has(p.mapId)) continue;
         }
-        const x=pos.x+(p.labelX??p.x)*k,y=pos.y+(p.labelZ??p.z)*k;
-        if (x<4||x>w-4||y<4||y>h-4) continue;
+        let x=pos.x+(p.labelX??p.x)*k,y=pos.y+(p.labelZ??p.z)*k;
         const tight=priority||many;
-        const space=many||query?32:browse?(k>.84?48:68):k>1?68:103;
-        if (!hover&&centers.some(t=>dist(x,y,t.x,t.y)<space)) continue;
         const span=academic?(tight?18:15):(priority||many?24:20);
         const r=span/2+4;
-        if (!available(x-r,y-r,x+r,y+r)) continue;
         const key=p.id+'/'+size;
         if (!this.widths.has(key)) this.widths.set(key,ctx.measureText(p.shortName||p.name).width+3);
-        const b=this.button(p.id,p);
+        let width=this.widths.get(key);
+        const away=p.district&&k<DISTRICT_ZOOM&&edgeSpot(x,y,w,h,(u,v,named)=>
+          available(u-r,v-r,u+r,v+r)&&(!named||!!this.caption(u,v,width+15,span,available)));
+        if (away) { ({x,y}=away); width+=15; }
+        if (x<4||x>w-4||y<4||y>h-4) continue;
+        const space=many||query?32:browse?(k>.84?48:68):k>1?68:103;
+        if (!hover&&!away&&centers.some(t=>dist(x,y,t.x,t.y)<space)) continue;
+        if (!available(x-r,y-r,x+r,y+r)) continue;
+        const b=this.button(p.id,p,focus===p);
         const free=reserved.length?(a,b,c,d)=>available(a,b,c,d)&&!reserved.some(t=>
           t.p!==p&&t.x>a-16&&t.x<c+16&&t.y>b-16&&t.y<d+16):available;
-        const label=this.position(b,x,y,this.widths.get(key),span,free,occupied);
+        const label=this.position(b,x,y,width,span,free,occupied);
         b.classList.toggle('compact',!label&&academic);
-        centers.push({x,y});
+        b.classList.toggle('away',!!away);
+        if (away) b.style.setProperty('--turn',Math.round(away.turn)+'deg');
+        else centers.push({x,y});
       }
       ctx.restore();
     }

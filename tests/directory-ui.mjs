@@ -94,8 +94,35 @@ async function run(mobile) {
     assert(await find('[data-action=travel]').isVisible());
   };
   const device=mobile?'mobile':'desktop';
+  // Hilldale lies past the edge of every overview. Its marker waits there, clear
+  // of the landmarks, and the arrow in front of its name points to the mall.
+  const district=async(turn,at)=>{
+    await steady();
+    const pin=await page.evaluate(()=>{
+      const b=document.querySelector('.atlas-site[data-destination=hilldale]');
+      if(!b||b.hidden)return;
+      const r=b.querySelector('i').getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+      return {named:!b.lastChild.hidden,turn:parseFloat(b.style.getPropertyValue('--turn')),
+        open:document.elementFromPoint(x,y)?.closest('.atlas-site')===b};
+    });
+    assert(pin,'no Hilldale marker '+at);
+    assert(pin.open&&pin.named,'Hilldale is covered or has no name '+at);
+    const off=Math.abs(pin.turn-turn)%360;
+    assert(Math.min(off,360-off)<25,`arrow at ${pin.turn} degrees ${at}`);
+  };
 
   await open();
+  for(const [w,h] of mobile?[[320,568],[768,375],[390,844]]:[[1920,1080],[1365,835]]){
+    await page.setViewportSize(size(w,h));
+    await page.evaluate(()=>atlas.overview(false));
+    await district(180,`on the overview at ${w} by ${h}`);
+  }
+  for(const [side,turn] of [['minZ',90],['maxZ',-90]]){
+    await page.evaluate(side=>{atlas.view={x:-4284,z:world[side],k:1.2};atlas.request()},side);
+    await district(turn,'seen from '+side);
+  }
+  await page.evaluate(()=>atlas.overview(false));
+  await steady();
   await shot(device);
   assert.equal(await find('.atlas-pin').count(),17);
   assert.equal(await find('.atlas-track i').count(),17);

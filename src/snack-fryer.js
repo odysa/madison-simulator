@@ -112,7 +112,7 @@ function slaw(m){
 
 function tenderBasket(m,item){
   const {flavor,portions}=item,wing=flavor==='wing',fish=flavor==='hash'||flavor==='cod';
-  const box=item.key==='canes/box';
+  const caniac=item.key==='canes/caniac',box=item.key==='canes/box'||caniac;
   const holder=boat(m,flavor==='southern'||fish,box);
   if(box)slaw(m);
   if(flavor==='hash'){
@@ -127,8 +127,8 @@ function tenderBasket(m,item){
     })
   }else if(flavor==='waffle'){
     for(let i=0;i<3;i++)waffle(m,[-51.16+i*26.274,7.+i*1.936,21.335],.216*i)
-  }else crispyFries(m,flavor,fish?7:box?10:9,box);
-  const level=wing?[3.,3.,3.,19.,18.]:[4.273,5.682,22.45,24.61];
+  }else crispyFries(m,flavor,caniac?5:fish?7:box?10:9,box);
+  const level=wing?[3.,3.,3.,19.,18.]:[4.273,5.682,22.45,24.61,40.15];
   for(let i=0;i<portions-1;i++)m.when(i+2,()=>{
     const row=wing?i%3:i%2;
     const z=wing?-21.+14.242*row:-21.+22.16*row;

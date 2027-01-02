@@ -51,7 +51,7 @@ for name, entries in codes.items():
     for i in range(0, len(values), 10):
         print('  ' + ','.join(map(str, values[i:i+10])) + ',')
     print("])styles.set(id,'" + name + "');")
-print("""export function crossingTreatment(p){
-  const key=Math.round((p[0]+p.at(-2))*10)+Math.round((p[1]+p.at(-1))*10)*131072;
-  return styles.get(key)||'';
-}""")
+print("""const middle=p=>Math.round((p[0]+p.at(-2))*10)+Math.round((p[1]+p.at(-1))*10)*131072;
+export const crossingTreatment=p=>styles.get(middle(p))||'';
+// For districts whose data comes with its own crossings.
+export const markCrossing=(p,style)=>styles.set(middle(p),style);""")

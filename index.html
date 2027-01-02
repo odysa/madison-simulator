@@ -224,7 +224,7 @@
   </main>
   <section id="hud" hidden aria-label="Game controls">
     <div class="location"><img src="/crest.svg" alt=""><div><span>UW–Madison</span><strong id="area">Memorial Union Terrace</strong><div class="clock-menu" id="climate-menu"><button type="button" id="clock-toggle" class="clock-chip" data-sky="sun" aria-haspopup="true" aria-expanded="false" aria-controls="climate-popover" title="Change time of day"><span class="clock-sky" aria-hidden="true"><span class="sky-sun"><i data-icon="Sun"></i></span><span class="sky-moon"><i data-icon="Moon"></i></span></span><time id="clock"></time><span class="clock-caret" aria-hidden="true"><i data-icon="ChevronDown"></i></span></button><div id="climate-popover" class="glass" role="region" aria-label="Time of day" hidden></div></div></div></div>
-    <div id="compass" aria-hidden="true"><div id="ribbon"></div></div>
+    <div id="compass" aria-hidden="true"><div id="ribbon"></div><div id="team-bearings"></div></div>
     <div id="nav" class="glass" hidden>
       <span id="turn"><i data-icon="ArrowUp"></i></span>
       <button data-do="map" id="nav-info"></button>
@@ -245,6 +245,7 @@
     </div>
     <div id="speed" class="glass" hidden><span><b>0</b> mph</span><button data-do="bell" title="Ring bell (R)" aria-label="Ring bike bell"><i data-icon="BellRing"></i></button></div>
     <div class="shortcuts">
+      <button class="glass" id="phone-button" data-do="phone" aria-haspopup="dialog" aria-label="Phone" title="Phone (9)" aria-keyshortcuts="9"><i data-icon="Smartphone"></i><span>Phone</span><kbd>9</kbd></button>
       <button class="glass" data-do="map" aria-label="Campus map" title="Open campus map (M)"><i data-icon="Map"></i><span>Map</span><kbd>M</kbd></button>
       <button class="glass" data-do="photo" aria-label="Photo mode" title="Photo mode (P)"><i data-icon="Camera"></i><span>Photo</span><kbd>P</kbd></button>
       <button class="glass" id="drone-button" data-do="drone" aria-pressed="false" aria-label="Launch a drone (U)" title="Launch a drone (U)" aria-keyshortcuts="U"><i data-icon="Drone"></i><span>Drone</span><kbd>U</kbd></button>

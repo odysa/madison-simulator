@@ -16,6 +16,7 @@ const (
 	radioVehicleRadius   = 500
 	radioVehicleRadiusSq = int64(radioVehicleRadius) * int64(radioVehicleRadius)
 	voiceVersion         = 1
+	voiceCodecGuardedMic = 4 // client only, stripped after membership check
 	voiceCodecUlaw       = 1 // 16 kHz 8-bit ITU-T G.711 mu-law mono (mic voice)
 	voiceCodecRadio      = 2 // 16 kHz 8-bit ITU-T G.711 mu-law mono (vehicle radio PA)
 	voiceCodecHotdogPA   = 3 // server-stamped: parked/unmanned Hot Dog Mobile PA (50 m around w.hotdog)
@@ -161,14 +162,53 @@ func (p *player) queueVoice(packet []byte) {
 	}
 }
 
+// The sender's membership snapshot must match the authoritative ordered
+// team exactly. A stale private packet never falls through to proximity.
+func guardedMic(p *player, data []byte) []byte {
+	if len(data) < 10 || data[8] > 1 {
+		return nil
+	}
+	id := int(binary.LittleEndian.Uint32(data[4:8]))
+	n := int(data[9])
+	offset := 10 + 4*n
+	if n > teamMaxMembers || offset > len(data) {
+		return nil
+	}
+	if p.team == nil {
+		if id != 0 || n != 0 || data[8] != 0 {
+			return nil
+		}
+	} else {
+		if id != p.team.id || n != len(p.team.members) || (data[8] == 1) != (p.voiceScope == "all") {
+			return nil
+		}
+		for i, q := range p.team.members {
+			if int(binary.LittleEndian.Uint32(data[10+i*4:])) != q.id {
+				return nil
+			}
+		}
+	}
+	packet := data[offset-4:]
+	copy(packet[:3], data[:3])
+	packet[3] = voiceCodecUlaw
+	return packet
+}
+
 func (w *world) handleVoice(p *player, data []byte, now time.Time) bool {
-	if !validVoicePacket(data) {
+	guarded := len(data) >= 4 && data[3] == voiceCodecGuardedMic
+	if !guarded && !validVoicePacket(data) {
 		return false
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if _, active := w.players[p]; !active || p.seq == 0 || !p.hasVoiceCell {
 		return false
+	}
+	if guarded {
+		data = guardedMic(p, data)
+		if !validVoicePacket(data) {
+			return false
+		}
 	}
 	out := make([]byte, 4+len(data))
 	binary.LittleEndian.PutUint32(out[0:4], uint32(p.id))

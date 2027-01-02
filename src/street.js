@@ -1,3 +1,4 @@
+import {filmModels,filmLevel} from './film-models.js';
 import {staticBatch} from './panel-batch.js';
 import {nativeKernels} from './walk-bridge.js';
 import * as T from 'three';
@@ -12,6 +13,7 @@ import {selleryPosts,selleryHoop,selleryGlass} from './district-sellery.js';
 import {Batch,shade,fixedLocal} from './mesh.js';
 import {PI, TAU, RAD, bbox, clamp, closest, dist, Grid, inPolygon, random, wayTo} from './geo.js';
 import {lamp as mallLamp,planter as mallPlanter,uspsBox,cafeTable,fourLakes,furnishMall,shelter} from './mall-furniture.js';
+import {stateLampBanner,styleStateLamps,mallBinSingle,mallBins,mallKiosk,mallBollard,mallNewsbox,mallUtility,mallTreeGrate,mallBench,mallAFrame} from './mall-details.js';
 import {car} from './life-motor.js';
 import {blockBody} from './car-shape.js';
 import {parkAlongStreets} from './street-parking.js';
@@ -215,25 +217,30 @@ function basket(m,level){
   }
 }
 function rack(m,o,lod,world){
-  const {x,z,a,seed,rental}=o,r=random(seed);
+  const {x,z,a,seed,rental,mall}=o,r=random(seed);
   o.wheels=[];
   const n=rental?4:3,count=rental?3:r()>.42?2:1;
+  const bar=mall?0x262b30:steel;
+  if(mall&&!rental&&!lod){
+    // Dark steel ground rail anchoring the State Street inverted-U rack.
+    for(const s of [-1,1])m.box(0,.016,s*.344,(n-1)*.813+.34,.026,.07,0x22262a)
+  }
   for(let j=0;j<n;j++){
     const u=(j-(n-1)/2)*.813;
     if(rental)m.box(u,.431,.338,.155,.951,.16,0x40484b);
     else{
       const h=.721,w=.344,b=.109;
       for(const s of [-1,1]){
-        rail(m,[u,-.128,w*s],[u,h-b,w*s],.024,steel);
+        rail(m,[u,-.128,w*s],[u,h-b,w*s],.024,bar);
         const steps=lod?1:4;
         const arc=k=>[u,h-b+b*Math.sin(k*PI/(2*steps)),s*(w-b+b*Math.cos(k*PI/(2*steps)))];
-        for(let k=0;k<steps;k++)m.tube(arc(k),arc(k+1),.024,.024,steel,6,-3);
-        if(!lod){
+        for(let k=0;k<steps;k++)m.tube(arc(k),arc(k+1),.024,.024,bar,6,mall?0:-3);
+        if(!lod&&!mall){
           const y=world.altitude(x+u*Math.cos(a)-w*s*Math.sin(a),z+u*Math.sin(a)+w*s*Math.cos(a))-o.y;
           m.cyl(u,y+.011,w*s,.059,.022,0x848b90,8,.059,-3)
         }
       }
-      rail(m,[u,h,-w+b],[u,h,w-b],.024,steel)
+      rail(m,[u,h,-w+b],[u,h,w-b],.024,bar)
     }
   }
   for(let j=0;j<count;j++){
@@ -355,13 +362,23 @@ export function renderProps(group,surface,lod,world,small,wasm=nativeKernels('pr
         foodCart(m,o,lod,lod<2?(panes??=new Batch()):null);
         break;
       case 'mall-pot': mallPlanter(m,o,lod); break;
-      case 'mall-light': mallLamp(m,lod); break;
+      case 'mall-light': mallLamp(m,o,lod); break;
+      case 'mall-kiosk': mallKiosk(m,o,lod); break;
+      case 'mall-bins': if(lod<2)mallBins(fine,o,lod); break;
+      case 'mall-bollard': if(lod<2)mallBollard(fine,lod); break;
+      case 'mall-newsbox': if(lod<2)mallNewsbox(fine,o,lod); break;
+      case 'mall-utility': mallUtility(m,o,lod); break;
+      case 'tree-grate': if(lod<2)mallTreeGrate(fine,o,lod,world); break;
+      case 'a-frame': if(lod<2)mallAFrame(fine,o,lod); break;
       case 'usps-box': uspsBox(m,lod); break;
       case 'cafe-table': if(lod<2)cafeTable(m,lod); break;
       case 'four-lakes': fourLakes(m,lod); break;
       case 'bus_shelter': glass=shelter(m,o,lod,world); break;
       case 'touring': tourer(m,lod); break;
-      case 'street_lamp': lantern(m,lod,o.side); break;
+      case 'street_lamp':
+        lantern(m,lod,o.side);
+        if(o.mall)stateLampBanner(m,o.x,lod,o.bannerSide??1,false,false);
+        break;
       case 'road-lamp': roadLamp(m,lod); break;
       case 'traffic_signals': crossing(m,o,lod); break;
       case 'utility-pole': daytonPole(m,lod);break;
@@ -369,8 +386,8 @@ export function renderProps(group,surface,lod,world,small,wasm=nativeKernels('pr
       case 'bus_stop': bus(m); break;
       case 'flagpole': pole(m); break;
       case 'car': if(lod<2)car(fine,o,lod); break;
-      case 'bench': if(lod<2)bench(fine,lod,o.color);break;
-      case 'waste_basket': if(lod<2)basket(fine,lod);break;
+      case 'bench': if(lod<2)(o.mall?mallBench(fine,lod):bench(fine,lod,o.color));break;
+      case 'waste_basket': if(lod<2)(o.mall?mallBinSingle(fine,o,lod):basket(fine,lod));break;
       case 'bicycle_parking': case 'bicycle_rental':
         if(lod<2)rack(fine,o,lod,world);break;
       case 'picnic_table': if(lod<2)picnic(fine);break
@@ -470,7 +487,8 @@ function postStops(w,tiles,add){
 // centers or steep grades before registering any solid footprint.
 // Seat, tabletop or rim heights of the models below. Posts stay solid.
 const JUMPABLE={bench:.49,picnic_table:.81,waste_basket:1.07,bicycle_parking:1.05,
-  bicycle_rental:1.05,'mall-pot':.48,'usps-box':1.22,'cafe-table':.75};
+  bicycle_rental:1.05,'mall-pot':.48,'usps-box':1.22,'cafe-table':.75,
+  'mall-bins':1.08,'mall-bollard':.94,'mall-newsbox':1.06,'a-frame':.88};
 // Room for people to pass a lamp post on a walk.
 const LAMP_CLEARANCE=.4;
 // Buses turn close around two corners of Highland Avenue. The signal and the
@@ -483,10 +501,14 @@ function gather(w){
     for(const [p,q,u,v] of SET_BACK)if(dist(x,z,p,q)<.2){x+=u;z+=v}
     const y=w.altitude(x,z),wide=kind==='bench'||kind==='picnic_table',
       rack=kind==='bicycle_parking'||kind==='bicycle_rental';
-    const r=kind==='utility-pole'?.164:kind==='mall-pot'?.555:kind==='mall-light'?.167:kind==='usps-box'?.32:kind==='cafe-table'?.62:rack?.436:kind==='picnic_table'?.64:wide?.277:kind==='waste_basket'?.287:.099;
+    const r=kind==='utility-pole'?.164:kind==='mall-pot'?.555:kind==='mall-light'?.167:
+      kind==='mall-kiosk'?.36:kind==='mall-bins'?.32:kind==='mall-bollard'?.145:
+      kind==='mall-newsbox'?.28:kind==='mall-utility'?.44:kind==='a-frame'?.24:
+      kind==='usps-box'?.32:kind==='cafe-table'?.62:rack?.436:kind==='picnic_table'?.64:
+      wide?.277:kind==='waste_basket'?.287:.099;
     if(y<.35||w.collide(x,z,r+.05)||!clearOfTraffic(w,x,z,r))return;
     const height=JUMPABLE[kind];
-    const extent=wide?.695:rack?.86:0;
+    const extent=wide?.695:rack?.86:kind==='mall-kiosk'?.44:kind==='mall-bins'?.36:kind==='mall-newsbox'?.45:0;
     const c=Math.cos(a)*extent,s=Math.sin(a)*extent;
     if(extent){
       const maxSlope=rack?.18:.27;
@@ -573,6 +595,7 @@ function gather(w){
   if(w.buildings.some(b=>b[0]===484383229&&b[6]?.[0]?.length===52))musicSeats(tiles,add);
   parkAlongStreets(w,tiles);
   postRoadLamps(w,tiles,add,(x,z)=>clearOfTraffic(w,x,z,LAMP_CLEARANCE,true));
+  styleStateLamps(tiles);
   return tiles
 }
 
@@ -584,6 +607,7 @@ export class Street{
   constructor(scene,world,light){
     this.group=fixedLocal(new T.Group());this.group.name='Street life';scene.add(this.group);
     this.surface=finish(light);this.world=world;
+    this.light=light;
     this.surface.street=this; // so that bus-fleet.js finds it
     // Twins of the street finish that dissolve near their streaming edges.
     this.fades={keep:fadingFinish(this.surface),detail:fadingFinish(this.surface)};
@@ -626,7 +650,9 @@ export class Street{
     setSignalClock(campusSignals.value,seconds??time?.value??0);
     const [u,v]=lead,delta=dist(x,z,this.x,this.z),jump=delta>46+Math.hypot(u,v);
     let shadows=false,rebatch=false;
-    if(delta>8||this.q!==q){
+    const film=this.light?.film;
+    if(delta>8||this.q!==q||this.film!==film){
+      this.film=film;
       rebatch=true;
       if(this.q!==q&&this.surface.uniforms.cartPrint.value)cartPrint(this.surface,this.compact||!q);
       const grid=this.tiles,s=grid.step,range=[110,176,215][q]||176;
@@ -634,6 +660,7 @@ export class Street{
       // A cell is re-ranked after 8 m of travel, so anything inside these
       // radii is always resident at its current level.
       const reach=streetReach(q);
+      if(film)reach.detail=filmModels.street[1]-8;
       this.fades.keep.uniforms.propFade.value=reach.keep;
       this.fades.detail.uniforms.propFade.value=reach.detail;
       const keep=new Set();this.todo=[];
@@ -643,7 +670,7 @@ export class Street{
           const d=dist(x,z,clamp(x,i*s,i*s+s),clamp(z,j*s,j*s+s));
           if(wayTo(x,z,lead,i*s,j*s,s)>range)continue;
           const key=grid.key(i*s,j*s),old=this.visible.get(key);
-          const lod=d<(q===0?9:18)?0:d<(q===0?48:76)?1:2;
+          const lod=film?filmLevel('street',d,null,old?.lod):d<(q===0?9:18)?0:d<(q===0?48:76)?1:2;
           keep.add(key);
           if(lod!==old?.lod)this.todo.push({key,items,lod,d})
         }

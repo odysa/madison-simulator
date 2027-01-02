@@ -56,7 +56,7 @@ export function violations(graph){
     if(seen.has(file))return;
     seen.add(file);
     const next=[...chain,file];
-    if(/^(pool|bags-session|bowling-session|badminton-session|field-goal-session|native-renderer|college-visit|nick-room|bakke-room|redgym|rathskeller|fugu|bookstore|snack|motorcycle-[\w-]+-model)\.js$/.test(runtimeLeaf(file)))
+    if(/^(pool|bags-session|bowling-session|badminton-session|field-goal-session|native-renderer|college-visit|nick-room|bakke-room|neighbor-visit|redgym|rathskeller|fugu|bookstore|snack|motorcycle-[\w-]+-model)\.js$/.test(runtimeLeaf(file)))
       errors.push(next.join(' → ')+' bypasses lazy loading');
     for(const edge of graph.get(file)||[])if(!edge.dynamic)walk(edge.path,next)
   }

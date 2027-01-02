@@ -1,3 +1,5 @@
+import {createElement,Menu,CalendarDays,ClipboardList,Inbox,Gauge,EllipsisVertical,
+  Rocket,Layers,FilePenLine,ChartNoAxesColumn,BookOpenText,CalendarCheck} from 'lucide';
 import './campus-phone.css';
 import {clockText} from './madison-time.js';
 
@@ -38,6 +40,17 @@ const art=id=>{
 const button=(id,text,cls='')=>`<button type="button" class="${cls}" data-phone="${id}">${text}</button>`;
 const app=(name,label,svg)=>`<button data-do="${name}"><i>${svg}</i>${label}</button>`;
 
+const glyph=(shape,size=20)=>createElement(shape,{width:size,height:size,'stroke-width':1.6,'aria-hidden':'true'}).outerHTML;
+const tabs=[['dashboard','Dashboard',Gauge],['calendar','Calendar',CalendarDays],['todo','To Do',ClipboardList],
+  ['notifications','Notifications',CalendarCheck],['inbox','Inbox',Inbox]];
+const titles={home:'Madverse',dashboard:'Canvas',all:'All Courses',menu:'Canvas',course:'WISC 101',
+  quiz:'Campus memories',result:'Quiz results',grades:'Grades',modules:'Modules',syllabus:'Syllabus',
+  calendar:'Calendar',todo:'To Do',notifications:'Notifications',inbox:'Inbox',assignments:'Assignments',
+  details:'Course details',announcement:'Announcements'};
+const courseLinks=[['announcement','Announcements',icon=>icon('Megaphone')],
+  ['modules','Modules',()=>glyph(Layers)],['assignments','Assignments',()=>glyph(FilePenLine)],
+  ['grades','Grades',()=>glyph(ChartNoAxesColumn)],['syllabus','Syllabus',()=>glyph(BookOpenText)]];
+
 export function mountPhone(panel,name,icon){
   const s=restore();
   panel.dataset.name=name;
@@ -56,18 +69,24 @@ export function mountPhone(panel,name,icon){
     const n=s.answers.length,done=n===count;
     const score=s.answers.filter((a,i)=>a===questions[i][2]).length;
     const home=page==='home',dashboard=page==='dashboard';
-    const title={home:'Madverse',dashboard:'Dashboard',course:'WISC 101',quiz:'Campus memories',result:'Quiz results'}[page];
-    const back=dashboard?'home':page==='course'?'dashboard':'course';
+    const root=tabs.some(([id])=>id===page);
+    const back=root?'menu':['course','all','menu','details'].includes(page)?'dashboard':'course';
+    const mark=dashboard?'<span class="cell-mark" aria-hidden="true"></span>':'';
     phone.dataset.screen=page;
+    phone.classList.toggle('in-course',!home&&!root&&back!=='dashboard'||page==='course');
     phone.querySelector('.cell-nav').innerHTML=`
-      ${home?'':button(back,icon('ChevronLeft')+'<span>Back</span>')}
-      <h2 id="panel-title" tabindex="-1">${title}</h2>
+      ${home?'':button(back,root?glyph(Menu):icon('ChevronLeft'))}
+      <h2 id="panel-title" tabindex="-1">${mark}${titles[page]}</h2>
       <button data-do="dismiss" aria-label="Put away phone">${icon('X')}</button>`;
+    if(!home)phone.querySelector('.cell-nav button').setAttribute('aria-label',root?'Menu':'Back');
     const cta=(id,label)=>button(id,label,'cell-primary');
-    const status=done?'Submitted':n?'In progress':s.enrolled?'Not started':'Open for enrollment';
-    const card=`<img class="cell-cover" alt="" src="${art('terrace')}">
-      <div class="cell-info"><small>WISC 101 · SEC 001</small><h3>Life at UW–Madison</h3>
-      <p>Fall semester · ${status}</p></div>`;
+    const status=done?'Submitted':n||s.pending!=null?'In progress':s.enrolled?'Not started':'Open for enrollment';
+    const row=(id,label,graphic,detail='')=>button(id,graphic+`<span>${label}<small>${detail}</small></span>`+icon('ChevronRight',16),'cell-row');
+    const launch=done?'result':s.enrolled?'quiz':'course';
+    const quizLink=row(launch,'Campus memories',glyph(Rocket),'WISC 101 · '+(done?score+' / 6 pts':'6 pts · No due date'));
+    const start=cta(!s.enrolled?'enroll':done?'result':'quiz',!s.enrolled?'Enroll in WISC 101':done?'View results':n||s.pending!=null?'Resume quiz':'Take the quiz');
+    const welcome='<p>The walk up Bascom. A late night at College. A chair by the lake. How much do you remember?</p>';
+    const photo=`<img alt="" src="${art('terrace')}">`;
     if(home){
       body.innerHTML=`<div class="cell-wall"></div>
         <div class="cell-time"></div><p class="cell-city">Madison, Wisconsin</p>
@@ -79,21 +98,45 @@ export function mountPhone(panel,name,icon){
       body.querySelector('.cell-time').textContent=clock.replace(/ [AP]M$/,'');
       body.querySelector('.cell-wall').style.backgroundImage='url("'+art('lakeshore-ride')+'")'
     }else if(dashboard){
-      body.innerHTML=`<h3>${s.enrolled?'My courses':'Available courses'}</h3>
-        ${button('course',card,'cell-card')}
-        <h3>${done?'Recent feedback':s.enrolled?'To do':'Announcements'}</h3>
-        ${button('course',icon(done?'Check':s.enrolled?'BookOpen':'Megaphone')+`<span><strong>${s.enrolled?'Campus memories':'Welcome back, Badger!'}</strong>
-          WISC 101 · ${done?score+' / '+count+' pts':s.enrolled?'Quiz · 6 pts':'Enrollment is open'}</span>`+icon('ChevronRight',16),'cell-row')}`
+      body.innerHTML=`<div class="course-heading"><h3>Courses</h3>${button('all','All Courses')}</div>
+        <div class="course-grid"><div class="course-tile">
+          ${button('course',`<span class="course-image">${photo}</span>
+            <span class="course-name">Life at UW–Madison<small>WISC 101</small></span>`,'cell-card')}
+          <button class="course-more" data-phone="details" aria-label="Course details">${glyph(EllipsisVertical,17)}</button>
+        </div></div>
+        ${!s.enrolled?row('course','Enroll in WISC 101',icon('BookOpen'),'Fall semester · SEC 001'):''}`
     }else if(page==='course'){
-      body.innerHTML=`${card}<h3>Module 1 · Campus memories</h3>
-        <p>The walk up Bascom. A late night at College. A chair by the lake. How much do you remember?</p>
-        <div class="cell-meta">Quiz · ${count} questions · ${count} pts<br>No time limit · Unlimited attempts</div>
-        ${cta(!s.enrolled?'enroll':done?'result':'quiz',!s.enrolled?'Enroll in WISC 101':done?'View results':n?'Resume quiz':'Take the quiz')}`
+      body.innerHTML=`<div class="course-hero">${photo}<h3>Life at UW–Madison</h3><p>Fall semester</p></div>
+        ${row('modules','Home','','Recent Activity')}
+        ${start}
+        ${courseLinks.map(([id,label,graphic])=>row(id,label,graphic(icon))).join('')}`
+    }else if(page==='menu'){
+      body.innerHTML='<h3>Madverse</h3>'+row('home','Phone home',icon('Smartphone'))+
+        row('all','All Courses',icon('BookOpen'))+row('grades','Grades',glyph(ChartNoAxesColumn))+
+        '<p class="cell-meta">Practice course in Madverse. No connection to your university account.</p>'
+    }else if(page==='all'||page==='details'){
+      body.innerHTML='<h3>Fall semester</h3>'+row('course','Life at UW–Madison',icon('BookOpen'),'WISC 101 · SEC 001 · '+status)+
+        '<p class="cell-meta">This practice course is part of Madverse.</p>'
+    }else if(page==='modules'||page==='assignments'){
+      body.innerHTML='<h3>WISC 101 · Module 1</h3>'+quizLink
+    }else if(page==='syllabus'){
+      body.innerHTML='<h3>Life at UW–Madison</h3>'+welcome+
+        '<p class="cell-meta">Six questions · 6 points · No time limit<br>Unlimited attempts. Your highest score counts.</p>'+start
+    }else if(page==='grades'){
+      body.innerHTML='<h3>WISC 101</h3>'+(done||s.best?`<p>Best score · ${s.best} / 6 pts</p>`:'<p>No grades yet.</p>')+quizLink
+    }else if(page==='todo'||page==='calendar'){
+      body.innerHTML='<h3>All Courses</h3>'+(done?'<p>All caught up!</p>':page==='todo'?quizLink:
+        '<p>No scheduled deadlines.</p><h3>Undated</h3>'+quizLink)
+    }else if(page==='inbox'||page==='notifications'){
+      body.innerHTML='<h3>WISC 101</h3>'+(done?row('result','Quiz graded',icon('Check'),score+' / 6 pts'):'')+
+        row('announcement','Welcome back, Badger!',icon('Megaphone'),'Course announcement')
+    }else if(page==='announcement'){
+      body.innerHTML='<h3>Welcome back, Badger!</h3>'+welcome+quizLink
     }else if(page==='quiz'){
       const [prompt,choices]=questions[n];
-      body.innerHTML=`<div class="cell-meta">WISC 101 · Question ${n+1} of ${count}</div>
+      body.innerHTML=`<div class="cell-meta">Question ${n+1} of ${count} <span>1 pt</span></div>
         <progress value="${n}" max="${count}"></progress><h3>${prompt}</h3>
-        ${choices.map((text,i)=>button('answer',`<b>${'ABC'[i]}</b>${text}`,'cell-choice')).join('')}
+        ${choices.map((text,i)=>button('answer',`<b aria-hidden="true"></b>${text}`,'cell-choice')).join('')}
         ${cta('next',n===count-1?'Submit quiz':'Next question')}`;
       body.querySelector('.cell-primary').disabled=s.pending==null;
       body.querySelectorAll('.cell-choice').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===s.pending)))
@@ -105,8 +148,10 @@ export function mountPhone(panel,name,icon){
           ${s.answers[i]===correct?'':'<p>Your answer · '+choices[s.answers[i]]+'</p>'}
           <b>✓ ${choices[correct]}</b><p>${note}</p></article>`).join('')}`
     }
-    phone.querySelector('.cell-foot').innerHTML=home?'':`${button('dashboard',icon('BookOpen',17)+'Canvas')}
-      <span>${stored?'Madverse practice course':'Progress in memory only'}</span>`;
+    phone.querySelector('.cell-foot').innerHTML=home?'':tabs.map(([id,label,svg])=>
+      `<button data-phone="${id}" ${(root?id===page:id==='dashboard')?'aria-current="page"':''}>
+        ${id==='notifications'?icon('Bell',21):glyph(svg,21)}${label}</button>`).join('');
+    if(!stored&&!home)body.insertAdjacentHTML('beforeend','<p class="cell-meta">Progress in memory only</p>');
     body.scrollTop=0;
     phone.querySelector('h2').focus({preventScroll:true})
   }
@@ -120,7 +165,7 @@ export function mountPhone(panel,name,icon){
       stored=save(s);
       for(const option of choices)option.setAttribute('aria-pressed',String(option===b));
       body.querySelector('.cell-primary').disabled=false;
-      if(!stored)phone.querySelector('.cell-foot span').textContent='Progress in memory only';
+      if(!stored)body.querySelector('.cell-meta span').textContent='Memory only';
       return
     }
     if(page==='enroll'){s.enrolled=true;page='course'}

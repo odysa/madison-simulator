@@ -26,7 +26,15 @@ try{
     await page.goto(process.env.URL||'http://127.0.0.1:5174/');
     await open();
     await press('enroll');
-    await press('quiz');
+    await check("course");
+    for(const tab of ['calendar','notifications','inbox','todo']){
+      await hit('.cell-foot [data-phone="'+tab+'"]');
+      await check(tab)
+    }
+    await hit('.cell-foot [data-phone=dashboard]');
+    await hit('.cell-card');
+    await page.getByRole('button',{name:'Modules',exact:true}).click();
+    await hit('.cell-row');
     await check('quiz');
     assert(await page.locator('[data-phone=next]').isDisabled());
     const answer=async i=>{
@@ -48,7 +56,7 @@ try{
     await press('retry');
     for(const i of [1,0,2,1,0,2])await answer(i);
     assert.match(await page.locator('.cell-score').textContent(),/6 \/ 6/);
-    await press('home');
+    await hit(".cell-bar");
     await check('home');
     await page.keyboard.press('9');
     await page.locator('#panel').waitFor({state:'hidden'});

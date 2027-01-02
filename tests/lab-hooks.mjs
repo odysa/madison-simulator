@@ -14,6 +14,11 @@ for(const file of readdirSync('src').filter(name=>/^native-.*\.js$/.test(name)))
   modules.set(file,transform('src/'+file))
 }
 
+// Auto rays are off on software GPUs. Check the gate even on those runners.
+const renderer=modules.get('native-renderer.js');
+assert.match(renderer,/const trace=!globalThis\.__lightLab\.component&&rays\.active&&/);
+assert.match(renderer,/if\(trace\)rays\.render\(/);
+
 // Outdoor grading exits before the indoor code. All five views need a tap
 // there, in order, before vignette and dither.
 const sky=modules.get('native-sky.js');

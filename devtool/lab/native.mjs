@@ -10,6 +10,8 @@ export function instrumentNative(file,source){
     case 'native-renderer.js':
       edit('temporal.configure(this,scene,cam);','temporal.configure(this,scene,cam,!globalThis.__lightLab.mode);');
       edit('1-.55*dusk,this.optics.u.exposure.value],j+44);','1-.55*dusk,globalThis.__lightLab.code],j+44);');
+      // Rays composite into HDR. Keep them for the final image and post stages only.
+      edit('const trace=rays.active&&','const trace=!globalThis.__lightLab.component&&rays.active&&');
       edit('if(outside)p.contact.render(', 'if(outside&&!globalThis.__lightLab.component)p.contact.render(');
       edit('if(outside)eye.spray.draw(','if(outside&&!globalThis.__lightLab.component)eye.spray.draw(');
       edit('this.particleInstances=p.weather.draw','this.particleInstances=globalThis.__lightLab.component?0:p.weather.draw');

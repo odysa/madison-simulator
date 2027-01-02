@@ -17,6 +17,10 @@ import {Visitor,visitorFor,routeWardrobe} from './life-visitor.js';
 import {selectHeroAsset} from './hero-avatars.js';
 import {headwear} from './life-hair.js';
 import {isStateRoad,streetCenter} from './state-street.js';
+import {
+  WINTER_CARNIVAL_CENTER,WINTER_NIGHT_FLOOR,
+  WINTER_LIBERTY_VISITORS,WINTER_STROLL_PATH,WINTER_STROLL_VISITORS
+} from './winter-lake-site.js';
 
 // The shared visitor mesh and its optional bag, bicycle or cup follow
 // the same world-space contact targets. Retain the procedural fallback
@@ -454,7 +458,85 @@ function sit(actor,t,w){
   }
   if(actor.coffee)m.pedal.identity().setPosition(-.18,table+.063,(depth-(support?.222:.252))/scale)
 }
+function applyWinterPose(actor,time,seconds,hips,breath){
+  const kind=actor.winterPose;
+  if(!kind)return;
+  const {matrices:m,style}=actor;
+  const smooth=t=>{const c=clamp(t);return c*c*(3-2*c)};
+  const lookUp=(pitch,yawBias=0)=>{
+    const neck=landmark(actor,0,style,breath);
+    actor.euler.setFromRotationMatrix(m.head,'YXZ');
+    m.head.makeRotationFromEuler(actor.euler.set(
+      actor.euler.x+pitch,
+      actor.euler.y+yawBias,
+      actor.euler.z,'YXZ'
+    )).setPosition(neck)
+  };
+  if(kind==='admire'){
+    lookUp(-.21+.035*Math.sin(.62*seconds),.04*Math.sin(.41*seconds));
+    return
+  }
+  if(kind==='warm'){
+    actor.winterHands=true;
+    for(const [s,side] of sides){
+      if(side<0&&actor.coffee)continue;
+      const shoulder=landmark(actor,side,style,breath);
+      const rub=Math.sin(seconds*2.5+side*.7);
+      const wrist=new V(
+        side*(.088+.016*rub),
+        hips.y+.235+.022*Math.sin(seconds*1.85+side),
+        .335+.018*Math.cos(seconds*2.1)
+      );
+      flex(m[s+'arm'],m[s+'fore'],shoulder,wrist,.31,.279,-1,side*.24);
+      const palm=m[wristKey(side)];
+      palm.makeRotationY(-side*.38).premultiply(m[s+'fore'])
+    }
+    return
+  }
+  if(kind==='photo'){
+    lookUp(-.18+.025*Math.sin(.55*seconds));
+    const cycle=(seconds+actor.style*.73)%8.6;
+    const env=smooth(cycle/.55)*smooth((4.9-cycle)/.55);
+    if(env<=.01)return;
+    actor.winterHands=env>.08;
+    for(const [s,side] of sides){
+      const shoulder=landmark(actor,side,style,breath);
+      const restWrist=new V(0,.278,0).applyMatrix4(m[s+'fore']);
+      const target=new V(
+        side*(.076+.006*Math.sin(seconds*1.7)),
+        hips.y+.445+.008*Math.cos(seconds*1.3),
+        .335+.006*Math.sin(seconds*1.1)
+      );
+      const wrist=restWrist.lerp(target,env);
+      flex(m[s+'arm'],m[s+'fore'],shoulder,wrist,.31,.279,-1,side*.28*env);
+      const palm=m[wristKey(side)];
+      palm.makeRotationY(-side*.65*env).premultiply(m[s+'fore'])
+    }
+    return
+  }
+  if(kind==='wave'){
+    const cycle=(seconds+actor.style*.61)%7.4;
+    const env=smooth(cycle/.48)*smooth((2.4-cycle)/.52);
+    if(env<=.01){
+      lookUp(-.15+.03*Math.sin(.58*seconds));
+      return
+    }
+    lookUp(-.09*(1-env));
+    const phase=9.4*(cycle-.25);
+    const swing=.085*env*Math.sin(phase);
+    const shoulder=landmark(actor,1,style,breath);
+    const restWrist=new V(0,.278,0).applyMatrix4(m.rfore);
+    const target=new V(.30+swing,shoulder.y+.24+.022*Math.cos(phase),.17);
+    const wrist=restWrist.lerp(target,env);
+    flex(m.rarm,m.rfore,shoulder,wrist,.31,.279,-1,.42*env);
+    m.rear.copy(m.rfore);
+    actor.wave=env;
+    actor.waveTurn=.52*env;
+    actor.waveLag=.08*env*Math.cos(phase)
+  }
+}
 function pose(actor,entry,w,time){
+  actor.wave=0;actor.waveTurn=0;actor.waveLag=0;actor.winterHands=false;
   const {travel,grade}=entry;
   const seconds=attend(actor,entry,time),mood=actor.manner;
   const {y:breath,w:aside}=actor.u.motion.value;
@@ -573,6 +655,8 @@ function pose(actor,entry,w,time){
     m.front.multiplyMatrices(m.steer,rotatingWheel).setPosition(hub);
     m.rear.makeRotationX(offset/.344).setPosition(0,.343,-.524);
     m.pedal.makeRotationX(drive).setPosition(0,.308,-.077)
+  }else if(idle&&actor.winterPose){
+    applyWinterPose(actor,time,seconds,hips,breath)
   }
 }
 
@@ -586,7 +670,7 @@ const NIGHT_WALKERS=.27,NIGHT_CYCLISTS=.26,NIGHT_SITTERS=.17,NIGHT_STANDING=0;
 export function crowdPresence(agent,night=0){
   const n=clamp(night);
   if(n<=0)return 1;
-  const floor=agent.seated?NIGHT_SITTERS:agent.idle?NIGHT_STANDING:agent.ride?NIGHT_CYCLISTS:NIGHT_WALKERS;
+  const floor=agent.nightFloor??(agent.seated?NIGHT_SITTERS:agent.idle?NIGHT_STANDING:agent.ride?NIGHT_CYCLISTS:NIGHT_WALKERS);
   const target=mix(1,floor,n);
   const rank=agent.nightRank??random(((agent.seed??agent.style*1327)^0x3c6ef372)|0)();
   const band=.24*n*(1-n);
@@ -699,6 +783,40 @@ export function lanePoint({line,length,shore},{lane:r,ride},s){
 function company(x,z,heading,style,scale,coffee=false,nightRank){
   return {idle:true,ride:false,style,scale,coffee,start:style,speed:1,x,z,dx:Math.sin(heading),dz:Math.cos(heading),nightRank}
 }
+function winterLibertyCrowd(){
+  return {
+    winterLake:true,
+    agents:WINTER_LIBERTY_VISITORS.map((spec,i)=>{
+      const heading=Math.atan2(spec.lookAt[0]-spec.x,spec.lookAt[1]-spec.z);
+      return Object.assign(
+        company(spec.x,spec.z,heading,spec.style,spec.scale,!!spec.coffee,spec.nightRank),
+        {
+          id:spec.id,character:spec.character,seed:9001+i*17,
+          heroEligible:true,winterLake:true,nightFloor:WINTER_NIGHT_FLOOR,
+          winterPose:spec.winterPose,pairPhase:spec.pairPhase,
+          speaker:spec.speaker,solo:!!spec.solo
+        }
+      )
+    })
+  }
+}
+function winterStrollRoute(){
+  let length=0;
+  const line=[];
+  for(let i=0;i<WINTER_STROLL_PATH.length;i+=2){
+    const x=WINTER_STROLL_PATH[i],z=WINTER_STROLL_PATH[i+1],last=line[line.length-1];
+    length+=last?dist(last.x,last.z,x,z):0;
+    line.push({x,z,s:length})
+  }
+  const agents=WINTER_STROLL_VISITORS.map(spec=>({
+    id:spec.id,ride:false,idle:false,character:spec.character,
+    seed:spec.seed,style:spec.style,scale:spec.scale,
+    speed:spec.speed,start:spec.start,lane:spec.lane,
+    nightRank:spec.nightRank,nightFloor:WINTER_NIGHT_FLOOR,
+    heroEligible:true,winterLake:true
+  }));
+  return {line,length,agents,lakeside:true,winterLake:true}
+}
 function pass(pt,agent,x,z,dt,from){
   const {dx,dz}=pt;
   const offset=(pt.z-z)*dx-(pt.x-x)*dz;
@@ -776,8 +894,24 @@ export class People{
       Object.assign(company(36.1,7.47,-1.61,9,1.019,false,.68),{heroEligible:true,character:'m16'}),
       ...guests(w,company)
     ]};
+    this.winterLake=winterLibertyCrowd();
+    this.winterStroll=winterStrollRoute();
+    this.lastFrozen=!!w.lakeFrozen;
     this.shadows=new Footprints(scene,light);this.lastX=Infinity;this.lastZ=Infinity;
     this.fragment=skinFragment;
+  }
+  setLakeFrozen(frozen){
+    const on=!!frozen;
+    this.lastFrozen=on;
+    this.lastX=Infinity;this.lastZ=Infinity;
+    if(on)return;
+    for(const [agent,actor] of this.active){
+      if(!agent.winterLake)continue;
+      actor.mesh.visible=false;
+      this.group.remove(actor.mesh);
+      actor.shader.dispose();actor.visitor?.shader.dispose();
+      this.active.delete(agent);agent.slide=0;agent.passSide=0;agent.stood=null;agent.dancePause=null
+    }
   }
   model(actor,detail,accessories=false){
     const {ride,coffee,seated}=actor;
@@ -915,9 +1049,13 @@ export class People{
     // A fast rider has to stop for people on the street a long way ahead, so those come first.
     const far=moto?.far>range?moto.far:0,ahead=pt=>{const at=far&&moto.on(pt.x,pt.z);return at&&at[0]>0&&Math.abs(at[1])<9};
     camera.getWorldDirection(forward);
-    if(dist(x,z,this.lastX,this.lastZ)>18){
-      this.lastX=x;this.lastZ=z;this.routes=[];
+    const frozen=!!w.lakeFrozen;
+    if(dist(x,z,this.lastX,this.lastZ)>18||frozen!==this.lastFrozen){
+      this.lastX=x;this.lastZ=z;this.lastFrozen=frozen;this.routes=[];
       if(dist(x,z,37,9)<134)this.routes.push(this.terrace);
+      if(frozen&&dist(x,z,WINTER_CARNIVAL_CENTER.x,WINTER_CARNIVAL_CENTER.z)<160){
+        this.routes.push(this.winterLake,this.winterStroll)
+      }
       const roads=new Set(w.street.near(x,z,122));
       if(far)for(const [{a,b,c,d},on] of moto.way)if(on>90)for(const road of w.street.near((a+c)/2,(b+d)/2,8))roads.add(road);
       for(const road of roads){
@@ -936,6 +1074,7 @@ export class People{
     const facing=Math.cos(width+.51);
     const {u,v,late}=this.shadows;
     for(const path of this.routes)for(const agent of path.agents){
+      if(agent.winterLake&&!frozen){agent.slide=agent.passSide=0;agent.stood=null;agent.dancePause=null;continue}
       const presence=night>0?crowdPresence(agent,night):1;
       if(presence<=0){agent.slide=agent.passSide=0;agent.stood=null;agent.dancePause=null;continue}
       const rider=agent.ride&&path.circuit.at(time+agent.begin);
@@ -1097,7 +1236,7 @@ export class People{
     for(const [agent,actor] of this.active){
       if(!actor.seen){
         actor.mesh.visible=false;
-        if(Math.abs(time-actor.lastSeen)>1.9){
+        if(Math.abs(time-actor.lastSeen)>1.9||(agent.winterLake&&!frozen)){
           this.group.remove(actor.mesh);
           actor.shader.dispose();actor.visitor?.shader.dispose();
           this.active.delete(agent);agent.slide=0

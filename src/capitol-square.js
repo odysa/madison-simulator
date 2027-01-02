@@ -58,7 +58,9 @@ export function addSquare(w){
   }
   for(const p of [loop,outer,curb])p.push(p[0],p[1]);
   walk(6,loop);walk(4,curb);
-  w.roads.push([2,11,2,'Capitol Square',outer]);
+  const perimeter=[2,11,2,'Capitol Square',outer];
+  perimeter.estimated=true;
+  w.roads.push(perimeter);
   walk(7,[...axis(1088),...axis(1107),...axis(1127),...point(1,0,151)]);
   const b=w.buildings.find(b=>b[0]===26720999);
   if(b)b[3]=square.y

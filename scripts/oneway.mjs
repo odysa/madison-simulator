@@ -34,8 +34,9 @@ const key=(p,a,b,c)=>at(p,a)*5+at(p,b)+at(p,c)*3;
 
 const near=.15,problems=[],taken=new Set(),single=[],others=[];
 let both=0;
-for(const [kind,,,name,p] of world.roads){
-  if(kind<1||kind>3)continue;
+for(const road of world.roads){
+  const [kind,,,name,p]=road;
+  if(kind<1||kind>3||road.estimated)continue;
   const place=`${name||'unnamed street'} at ${p[0]}, ${p[1]}`;
   // Each street was cut from one way, which passes under all of its points
   // and under the middle of each piece between them.

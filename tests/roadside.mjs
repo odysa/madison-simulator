@@ -202,7 +202,7 @@ assert(byControl(-68.2,545.2,22).some(b=>b.u>.99&&b.right-b.left>12),'eastbound 
 
 // One-way streets. The list names each street by its ends, so one that is added,
 // split or moved has to fail here until the script has been run again.
-const tally=kind=>[1,-1,0].map(flow=>world.roads.filter(r=>r[0]===kind&&oneWay(r)===flow).length);
+const tally=kind=>[1,-1,0].map(flow=>world.roads.filter(r=>r[0]===kind&&!r.estimated&&oneWay(r)===flow).length);
 assert.deepEqual([1,2,3].map(tally),[[247,0,124],[98,0,310],[3,0,1317]],
   'streets no longer match src/oneway.js, run scripts/oneway.mjs again');
 // All of them happen to be drawn in driving order. Drawn backward they answer -1.

@@ -1,3 +1,4 @@
+import {bolt} from './cycle-bolt.js';
 import * as T from 'three';
 import {riderHand} from './cockpit-gloves.js';
 import {clothSwatch,textiles} from './cockpit-fabric.js';
@@ -68,12 +69,6 @@ function turned(m,a,b,profile,color,id,n=18,mirror=false){
   }
   if(mirror)reverseFaces(m,index)
 }
-function bolt(m,p,axis,r){
-  const end=f=>plus(p,axis,f*r);
-  rod(m,end(-.16),end(.13),r*1.31,0x4f504c,anodized,12);
-  rod(m,end(.081),end(.51),r,silver,satin,12);
-  rod(m,end(.495),end(.572),r*.536,0x242322,anodized,6)
-}
 function stem(m){
   // Burgundy enamel, two thin races, chromed quill and recessed hex cap.
   const base=[0,-.526,-.742],head=[0,-.276,-.688];
@@ -83,10 +78,15 @@ function stem(m){
     [.34,.03,.64],[.41,.031],[.699,.03],[.896,.025],[1,.019]],nickel,chrome);
   rod(m,P(.761),P(.822),.022,black,anodized,20);
   rod(m,P(.808),P(1.037),.018,silver,chrome,20);
+  // Two brass pinstripes on the quill and a raised seat for the cap screw.
+  for(const t of [.843,.879])m.tube(P(t),P(t+.012),.0186,.0186,gold,20,brass);
   const joint=[0,-.271,-.687];
   turned(m,P(.93),[0,-.238,-.68],[[0,.018],[.12,.022],[.81,.022],
     [.95,.021],[1,.017],[1,.0001,.55]],nickel,satin);
-  bolt(m,[0,-.238,-.68],[0,.976,.218],.0066);
+  const crown=[0,-.238,-.68],up=[0,.976,.218];
+  turned(m,plus(crown,up,-.001),plus(crown,up,.0015),
+    [[0,.015],[.65,.0145],[1,.012],[1,.0085,.55]],gold,brass,20);
+  bolt(m,crown,up,.0066);
   turned(m,joint,[0,-.245,-.781],[[0,.018],[.073,.021],[.316,.017],[.765,.0165],
     [.884,.022],[1,.022]],silver,satin,20);
   const left=[-.034,-.244,-.781],right=[.034,-.244,-.781];
@@ -132,6 +132,9 @@ function handle(m,s,moving){
   rod(m,p(.219,-.162,-.812),ferrule,.0054,silver,satin);
   rod(m,p(.222,-.162,-.811),p(.21,-.163,-.815),.0082,nickel,knurled,12);
   rod(m,p(.198,-.164,-.818),p(.188,-.164,-.82),.0063,black,rubber);
+  // Exposed threads between the knurled locknut and the cable boot.
+  const thread=t=>along(p(.21,-.163,-.815),p(.198,-.164,-.818),t);
+  for(let i=0;i<4;i++)m.tube(thread(i/4),thread((i+.55)/4),.0059,.0055,0x656463,9,satin);
   const first=m.tile.length;
   sweep(m,[pivot,p(.261,-.161,-.802),p(.299,-.16,-.783),
     p(.336,-.158,-.764),p(.373,-.156,-.756),p(.391,-.153,-.758)],
@@ -161,6 +164,9 @@ function bell(m){
     [.166,.032,.721],[.224,.032],[.34,.031],[.534,.029],
     [.68,.0255],[.809,.02],[.924,.014],[.979,.008],[1,.001]
   ],gold,brass,30);
+  // Rolled bead at the bottom of the bell and a dished brass washer at the crown.
+  turned(m,[x,-.141,z],[x,-.137,z],[[0,.032],[.35,.0333],[.75,.0333],[1,.032]],0xb77931,brass,30);
+  turned(m,[x,-.109,z],[x,-.106,z],[[0,.014],[.68,.012],[1,.009],[1,.005,.6]],0xb7813e,brass,20);
   rod(m,[x,-.107,z],[x,-.104,z],.0059,0x8d632f,brass,13);
   m.box(x,-.1036,z,.009,.001,.0019,0x49362e,anodized);
   rod(m,[-.213,-.155,-.732],[-.226,-.152,-.727],.0078,0x6a6351,satin,8);

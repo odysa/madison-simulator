@@ -1,7 +1,7 @@
 import {indexTrees} from './tree-index.js';
 import {indexFootprints} from './footprint-kernel.js';
 import {indexRoadways} from './roadway-kernel.js';
-import {rendererOption} from './renderer-option.js';
+import {rendererOption} from '#madison/bootstrap/settings/renderer-option.js';
 import * as T from 'three';
 import {createSpray} from './hagenah-water.js';
 import {createFireworks} from './fireworks.js';

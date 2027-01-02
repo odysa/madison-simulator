@@ -101,6 +101,11 @@ export function shell(m,points,faces,color,id,{crease=.62,tone,uv=id===chain?alo
     for(let i=2;i<ids.length;i++)m.idx.push(ids[0],ids[i-1],ids[i])
   })
 }
+// A narrow bevel between matching outlines, leaving the glass and its UVs alone.
+export function trimBand(m,inner,outer,about,color,id){
+  const n=inner.length;
+  shell(m,[...inner,...outer],inner.map((_,i)=>[i,(i+1)%n,n+(i+1)%n,n+i]),color,id,{about})
+}
 // Closed rings of points joined into one body, with flat ends.
 export function loft(m,rings,color,id,{crease=.5,caps=true,tone,uv}={}){
   const n=rings[0].length,points=rings.flat(),faces=[];

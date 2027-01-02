@@ -1,6 +1,7 @@
 // Stable public room numbers. The point is on the approach outside the door.
 // Dimensions describe the public portion of the building, not the entire lot.
-export const neighbors=[
+/** @typedef {'memorial-library'|'historical'|'pyle'|'one-alumni'|'science-hall'|'radio-hall'|'water-science'|'education'} NeighborSlug */
+const specs=/** @type {const} */ ([
   [9,'memorial-library','Memorial Library',431,150.43,218.48,1.1,3.53,24,29,4.3,'West Corridor'],
   [10,'historical','Wisconsin Historical Society',401,31.6,177.66,270.9,5.76,19,32,9.4,'Library Reading Room'],
   [11,'pyle','Pyle Center',450,163.46,110.62,1.3,3.63,16,24,3.7,'Lee Lounge'],
@@ -9,7 +10,8 @@ export const neighbors=[
   [14,'radio-hall','Radio Hall',451,-139.12,91.86,164.6,13.71,10,12,3.5,'Radio Hall Lobby'],
   [15,'water-science','Water Science and Engineering Laboratory',488,-156.2,-1.16,318.6,6.28,11,15,3.8,'Water Science'],
   [16,'education','Education Building',372,-187.14,162.33,.7,21.71,18,20,5.2,'Education Commons']
-].map(([id,slug,name,mapId,x,z,yaw,floor,width,depth,h,area])=>{
+]);
+export const neighbors=specs.map(([id,slug,name,mapId,x,z,yaw,floor,width,depth,h,area])=>{
   const angle=yaw*Math.PI/180,s=Math.sin(angle),c=Math.cos(angle);
   const origin={x:x+1.7*s,z:z-1.7*c};
   const X=origin.x+s*depth/2,Z=origin.z-c*depth/2;

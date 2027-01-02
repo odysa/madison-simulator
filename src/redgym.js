@@ -1,6 +1,6 @@
 import {indoorBatch} from './indoor-kernel.js';
 import * as T from 'three';
-import {indoorTexture} from './indoor-texture.js';
+import {redgym} from '#madison/world/levels/campus/interiors/interiors.js';
 import {spawn,exits,origin,angle,floor,upper,stair,roomPoint,redGymArea,redGymFloor} from './redgym-plan.js';
 import {M,Armory} from './redgym-kit.js';
 import {parts} from './redgym-room.js';
@@ -11,7 +11,7 @@ import {sightlines} from './redgym-sight.js';
 import {joinShell} from './redgym-seams.js';
 import {cutMats} from './indoor-mat.js';
 
-const sheets=['light','sun','probes','tiles','prints','yarn'];
+const sheets=Object.keys(redgym);
 const yieldFrame=()=>new Promise(resolve=>setTimeout(resolve,0));
 
 async function furnish(){
@@ -31,8 +31,7 @@ async function furnish(){
 }
 
 async function loadSheet(loader,name,anisotropy){
-  const stem=name==='tiles'?'rath-tiles':'redgym-'+name;
-  const texture=await indoorTexture(loader,'inside/'+stem+'.webp');
+  const texture=await redgym[name].load(loader);
   texture.name='Red Gym '+name;
   texture.flipY=false;
   texture.colorSpace=T.NoColorSpace;

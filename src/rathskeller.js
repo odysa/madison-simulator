@@ -1,6 +1,6 @@
 import {indoorBatch} from './indoor-kernel.js';
 import * as T from 'three';
-import {indoorTexture} from './indoor-texture.js';
+import {union} from '#madison/world/levels/campus/interiors/interiors.js';
 import {spawn,exits,counters,staff,origin,angle,floor} from './rathskeller-plan.js';
 import {Workshop} from './rathskeller-frame.js';
 import {parts} from './rathskeller-room.js';
@@ -9,7 +9,7 @@ import {firelight} from './rathskeller-fire.js';
 import {sightlines} from './rathskeller-sight.js';
 import {windowView} from './rathskeller-window.js';
 
-const sheets=['light','sun','probes','tiles','prints'];
+const sheets=Object.keys(union);
 const yieldFrame=()=>new Promise(resolve=>setTimeout(resolve,0));
 
 async function furnish(){
@@ -26,7 +26,7 @@ async function furnish(){
 }
 
 async function loadSheet(loader,name,anisotropy){
-  const texture=await indoorTexture(loader,'inside/rath-'+name+'.webp');
+  const texture=await union[name].load(loader);
   texture.name='Memorial Union '+name;
   texture.flipY=false;
   texture.colorSpace=T.NoColorSpace;

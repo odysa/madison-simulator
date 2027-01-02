@@ -75,6 +75,7 @@ vec3 lateReflection(vec3 pane,vec3 ray,vec3 n){
 }
 void main(){
   float id=floor(vTile+.5);
+  if(id<=-2.&&id>=-11.&&vTile-id>.125)exposedSurface=0.;
   vec3 n=normalize(vN);
   vec3 base=vColor;
   float glass=0.;

@@ -1,8 +1,10 @@
 import {atlasKernel,atlasAlpha,atlasTiles} from './atlas-kernel.js';
+import {sheets} from '#madison/render/materials/sheets.js';
+export {sheets};
+
 // Convert each source sheet to contiguous, vertically flipped array
 // layers. Single-source for OffscreenCanvas and the main-thread fallback.
 // Each full sheet is read once. Process each in turn to keep memory bounded.
-export const sheets=['materials','objects','plants','natural','canopy','perennials','relief','close-maps','close'];
 const layout=[[0,16],[16,8],[24,8],[32,20],[52,20],[72,4],[0,16],[16,8],[0,8]];
 // Distant views through indoor windows only use the colour layers.
 // Keep the original indices in both stages, including on fallback.

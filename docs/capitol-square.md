@@ -11,3 +11,9 @@ Search for **Capitol Square** to arrive at the State Street approach, or follow 
 The shared skyline mesh stays visible from across campus. Street-level details load in the building grid, with the same materials and worker path as nearby buildings. The terrain, tree and furniture grids supply the walkable surface and collision. No multiplayer protocol changes are required.
 
 ![Walk from State Street to the west portico](capitol-square.jpg)
+
+The [State Street elevation](https://commons.wikimedia.org/wiki/File:Madison_August_2022_075_(Wisconsin_State_Capitol).jpg)
+and [longer view](https://commons.wikimedia.org/wiki/File:Madison_August_2022_074_(Wisconsin_State_Capitol).jpg)
+show three tiers behind the six columns, blind granite returns, three low doors and lamps.
+The west elevation is repeated on the other wings. Sculpture, flags and landscaping are simplified.
+Rebuild the shared granite column with `blender -b -t 2 -P scripts/capitol-stone.py`.

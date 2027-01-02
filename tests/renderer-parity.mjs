@@ -1,4 +1,4 @@
-// CHROME=/path/to/chromium node tests/renderer-parity.mjs [--tier=1|--tier=2]
+// CHROME=/path/to/chromium node tests/renderer-parity.mjs [--tier=1|--tier=2] [--shard=i/n]
 // Cross-backend WebGPU (native) vs WebGL 2 numeric alignment & PSNR parity test.
 //
 // Tier 1 (Auto-discovered per-op / per-shader micro-probes):
@@ -36,6 +36,16 @@ const FIXED_DATE='2026-10-14T17:00:00Z';
 const tierArg=process.argv.find(a=>a.startsWith('--tier='))?.split('=')[1];
 const RUN_TIER1=!tierArg||tierArg==='1';
 const RUN_TIER2=!tierArg||tierArg==='2';
+const shardArg=process.argv.find(a=>a.startsWith('--shard='))?.split('=')[1];
+let SHARD_INDEX=1,SHARD_TOTAL=1;
+if(shardArg){
+  const m=/^(\d+)\/(\d+)$/.exec(shardArg);
+  if(!m)throw Error(`Invalid --shard=${shardArg} (expected i/n, e.g. 1/2)`);
+  SHARD_INDEX=Number(m[1]);SHARD_TOTAL=Number(m[2]);
+  if(SHARD_TOTAL<1||SHARD_INDEX<1||SHARD_INDEX>SHARD_TOTAL){
+    throw Error(`Invalid --shard=${shardArg}: index must be in 1..${SHARD_TOTAL}`)
+  }
+}
 
 const place=id=>{
   const p=PLACES.find(v=>v.id===id);
@@ -137,6 +147,9 @@ const TIER2_VIEWPOINTS=[
   {name:'library-night',kind:'outdoor',spot:place('library'),time:'night'},
   ...INDOORS.map(site=>({name:`indoor-${site.slug}`,kind:'indoor',site:site.slug,entry:0,time:'morning'}))
 ];
+const SELECTED_TIER2_VIEWPOINTS=SHARD_TOTAL>1
+  ?TIER2_VIEWPOINTS.filter((_,idx)=>idx%SHARD_TOTAL===SHARD_INDEX-1)
+  :TIER2_VIEWPOINTS;
 
 function launchArgs(backend){
   const software=process.platform==='linux'||process.env.SWIFTSHADER==='1';
@@ -346,10 +359,48 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
         pinClocks()
       };
 
+      // Stream and position an outdoor spot without triggering arrive()'s
+      // throwaway full-scene render before our actual capture render.
+      const primeOutdoor=async spot=>{
+        if(g.interior)indoors.leave();
+        pinClocks();
+        if(!g.outdoors)await g.prepareOutside();
+        g.relocate(spot);
+        g.size(0,false,false,true);
+        g.player.camera(g.camera,g.settings.reduce);
+        await g.stream.prime(g.state.x,g.state.z,g.camera,()=>{});
+        pinClocks();
+        g.optics.temporal.reset()
+      };
+
+      // Compile specialized WebGPU surface pipelines needed by a scene in
+      // parallel via createRenderPipelineAsync instead of synchronously 1-by-1
+      // on first draw (major win under SwiftShader LLVM/Subzero JIT).
+      const warmScenePipelines=async scene=>{
+        if(!g.native?.p?.warmPipelines)return;
+        const pairs=[];
+        scene.traverseVisible(o=>{
+          if(!o.isMesh||o===g.weather?.sky||o===g.weather?.water||o===g.fireworks?.mesh)return;
+          const geo=o.geometry;
+          if(!geo?.attributes?.position?.count||!geo.drawRange.count)return;
+          if(o.isInstancedMesh&&!o.count)return;
+          const mats=Array.isArray(o.material)?o.material:[o.material];
+          for(const m of mats){
+            if(!m?.visible)continue;
+            const info=classify(m,geo,o);
+            if(info.skip||info.waterfront)continue;
+            pairs.push([info.kind,!!info.transparent])
+          }
+        });
+        if(pairs.length)await g.native.p.warmPipelines(pairs)
+      };
+
       // ---- TIER 1: Auto-discovered per-op micro-probes ----
       const tier1Discovered=tier1Plan?null:{};
       const tier1Results={};
       const tier2Results={};
+      const tStart=performance.now();
+      let tTier1=0,tTier2=0;
 
       try{
       if(runTier1){
@@ -513,8 +564,6 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
             probeScene.add(back)
           }
 
-          const prevW=g.canvas.width,prevH=g.canvas.height;
-          g.renderer.setSize(probeSize,probeSize,false);
           g.optics.temporal.reset();
           g.time=12;g.weatherTick=null;
 
@@ -566,18 +615,21 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
           }finally{
             g.camera.position.copy(savedPos);
             g.camera.quaternion.copy(savedQuat);
-            g.camera.updateMatrixWorld(true);
-            g.renderer.setSize(prevW,prevH,false)
+            g.camera.updateMatrixWorld(true)
           }
           return {rgba,mask}
         }
 
         async function visitTier1(locType,loc){
+          const where=locType==='outdoor'?loc.id:loc.label;
+          const planned=tier1Plan
+            ?Object.values(tier1Plan).filter(s=>s.locType===locType&&s.where===where)
+            :null;
+          if(planned&&!planned.length)return;
+
           if(locType==='outdoor'){
-            if(g.interior)indoors.leave();
-            pinClocks();
-            await g.arrive(loc,()=>{});
-            pinClocks();
+            await primeOutdoor(loc);
+            await warmScenePipelines(g.scene);
             g.render(0,{force:true,primed:true})
           }else{
             const site=findSite(loc.slug,loc.arrival);
@@ -585,11 +637,11 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
             const ok=await indoors.enter(site,loc.arrival?-1:loc.entry);
             if(!ok)throw Error('Failed to enter indoor site '+loc.label);
             pinClocks();
+            await warmScenePipelines(g.interior.scene);
             g.render(0,{force:true})
           }
           const scene=g.interior?g.interior.scene:g.scene;
           const meshes=listMeshes(scene);
-          const where=locType==='outdoor'?loc.id:loc.label;
 
           function meshSignature(o,geo){
             if(!geo.boundingBox)geo.computeBoundingBox();
@@ -598,6 +650,9 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
             return {center:c.toArray(),verts:geo.attributes.position.count,inst:o.isInstancedMesh?o.count:1}
           }
 
+          const prevW=g.canvas.width,prevH=g.canvas.height;
+          g.renderer.setSize(probeSize,probeSize,false);
+          try{
           if(!tier1Plan){
             for(let idx=0;idx<meshes.length;idx++){
               const item=meshes[idx];
@@ -610,6 +665,7 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
               const sig=meshSignature(item.o,item.geo);
               tier1Discovered[item.key]={
                 key:item.key,kind:item.info.kind,transparent:!!item.info.transparent,
+                waterfront:!!item.info.waterfront,
                 matType:item.matType,colorSpace:item.colorSpace,
                 locType,where,meshIndex:idx,objName:item.o.name||'',matName:item.m.name||'',
                 sig,camSpec,isIndoor:!!g.interior
@@ -617,8 +673,7 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
               tier1Results[item.key]={rgba:toB64(rgba),mask:toB64(mask),cov}
             }
           }else{
-            for(const spec of Object.values(tier1Plan)){
-              if(spec.locType!==locType||spec.where!==where)continue;
+            for(const spec of planned){
               const candidates=meshes.filter(m=>m.key===spec.key);
               if(!candidates.length)continue;
               const named=candidates.filter(m=>m.o.name===spec.objName);
@@ -634,15 +689,27 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
               tier1Results[spec.key]={rgba:toB64(rgba)}
             }
           }
+          }finally{
+            g.renderer.setSize(prevW,prevH,false)
+          }
         }
 
+        if(tier1Plan&&g.native?.p?.warmPipelines){
+          const pairs=Object.values(tier1Plan)
+            .filter(s=>!s.waterfront)
+            .map(s=>[s.kind,!!s.transparent]);
+          if(pairs.length)await g.native.p.warmPipelines(pairs)
+        }
+        const t1Start=performance.now();
         for(const loc of tier1Outdoor)await visitTier1('outdoor',loc);
         for(const loc of tier1Indoor)await visitTier1('indoor',loc);
-        if(g.interior)indoors.leave()
+        if(g.interior)indoors.leave();
+        tTier1=performance.now()-t1Start
       }
 
       // ---- TIER 2: Full-scene canonical viewpoints ----
       if(runTier2){
+        const t2Start=performance.now();
         const shotCanvas=document.createElement('canvas');
         shotCanvas.width=width;shotCanvas.height=height;
         const shotCtx=shotCanvas.getContext('2d',{willReadFrequently:true});
@@ -654,12 +721,9 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
           await setTime(vp.time,vp.season,vp.weather);
           let rgba,geomMask=null,skyMask=null;
           if(vp.kind==='outdoor'){
-            if(g.interior)indoors.leave();
-            pinClocks();
-            await g.arrive(vp.spot,()=>{});
-            pinClocks();
-            g.optics.temporal.reset();
+            await primeOutdoor(vp.spot);
             if(g.native){
+              await warmScenePipelines(g.scene);
               rgba=await gpuCapture.capture(width,height,()=>g.render(0,{force:true,primed:true}))
             }else{
               g.render(0,{force:true,primed:true});
@@ -707,6 +771,7 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
             pinClocks();
             g.optics.temporal.reset();
             if(g.native){
+              await warmScenePipelines(g.interior.scene);
               rgba=await gpuCapture.capture(width,height,()=>g.render(0,{force:true}))
             }else{
               g.render(0,{force:true});
@@ -721,6 +786,7 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
             ...(skyMask?{skyMask:toB64(skyMask)}:{})
           }
         }
+        tTier2=performance.now()-t2Start
       }
 
       if(g.native)await g.native.device.queue.onSubmittedWorkDone();
@@ -730,13 +796,14 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
       }
       return {
         tier1Discovered,tier1Results,tier2Results,
+        timing:{evalMs:performance.now()-tStart,tier1Ms:tTier1,tier2Ms:tTier2},
         nativeErrors:g.native?[...g.native.errors]:[],
         glError:g.renderer.getContext?.().getError?.()??0
       }
     },{
       runTier1:RUN_TIER1,runTier2:RUN_TIER2,
       tier1Outdoor:TIER1_OUTDOOR_STOPS,tier1Indoor:TIER1_INDOOR_STOPS,
-      tier1Plan,tier2Viewpoints:TIER2_VIEWPOINTS,
+      tier1Plan,tier2Viewpoints:SELECTED_TIER2_VIEWPOINTS,
       width:WIDTH,height:HEIGHT,probeSize:PROBE_SIZE,fixedDate:FIXED_DATE
     });
 
@@ -983,7 +1050,8 @@ try{
   const t1=Date.now();
   const webgpu=await runBackend(baseUrl,'webgpu',webgl2.tier1Discovered);
   const t2=Date.now();
-  console.log(`Backends: webgl2 (${((t1-t0)/1000).toFixed(1)}s, software=${webgl2.meta.software}) vs webgpu (${((t2-t1)/1000).toFixed(1)}s, software=${webgpu.meta.software})`);
+  const fmtPhase=r=>`t1=${(r.timing.tier1Ms/1000).toFixed(1)}s, t2=${(r.timing.tier2Ms/1000).toFixed(1)}s`;
+  console.log(`Backends: webgl2 (${((t1-t0)/1000).toFixed(1)}s, ${fmtPhase(webgl2)}, software=${webgl2.meta.software}) vs webgpu (${((t2-t1)/1000).toFixed(1)}s, ${fmtPhase(webgpu)}, software=${webgpu.meta.software})`);
 
   if(process.env.OUT)mkdirSync(process.env.OUT,{recursive:true});
   const failures=[];
@@ -1060,7 +1128,7 @@ try{
   // ---- Evaluate Tier 2 ----
   if(RUN_TIER2){
     const tier2Rows=[];
-    for(const vp of TIER2_VIEWPOINTS){
+    for(const vp of SELECTED_TIER2_VIEWPOINTS){
       const rGPU=webgpu.tier2Results[vp.name],rGL=webgl2.tier2Results[vp.name];
       assert(rGPU&&rGL,`Missing Tier 2 capture for ${vp.name}`);
       assert.equal(rGPU.width,WIDTH,`${vp.name} WebGPU width`);
@@ -1125,14 +1193,16 @@ try{
         failures.push(`Tier 2 ${vp.name}: non-sky geomRatio ${gRatio.toFixed(2)} outside [${bar.minGeomRatio}, ${bar.maxGeomRatio}]`)
       }
     }
-    console.log(`\n[Tier 2] Full-scene canonical parity (${WIDTH}x${HEIGHT}) across ${TIER2_VIEWPOINTS.length} viewpoints:`);
+    const shardTag=SHARD_TOTAL>1?` [shard ${SHARD_INDEX}/${SHARD_TOTAL} of ${TIER2_VIEWPOINTS.length}]`:'';
+    console.log(`\n[Tier 2] Full-scene canonical parity (${WIDTH}x${HEIGHT}) across ${SELECTED_TIER2_VIEWPOINTS.length} viewpoints${shardTag}:`);
     console.table(tier2Rows)
   }
 
   if(failures.length){
     throw Error('Renderer parity check failed:\n  - '+failures.join('\n  - '))
   }
-  console.log('\nRenderer parity passed (Tier 1 + Tier 2)')
+  const scope=[RUN_TIER1&&'Tier 1',RUN_TIER2&&(SHARD_TOTAL>1?`Tier 2 shard ${SHARD_INDEX}/${SHARD_TOTAL}`:'Tier 2')].filter(Boolean).join(' + ');
+  console.log(`\nRenderer parity passed (${scope})`)
 }finally{
   await server?.close()
 }

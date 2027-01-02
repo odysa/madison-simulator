@@ -90,16 +90,7 @@ jobs:
 
       - name: Run selected Node checks
         if: env.NODE_TESTS
-        run: |
-          for test in $NODE_TESTS; do
-            file="tests/$test.mjs"
-            echo "Checking $test"
-            case "$test" in
-              asset-recovery) node "$file" --node ;;
-              roof-coverage) node "$file" --all ;;
-              *) node "$file" ;;
-            esac
-          done
+        run: node scripts/run-node-tests.mjs
 
       - name: Use Chrome on the runner or the pinned Playwright Chromium
         if: env.BROWSER_TESTS || matrix.portable || strategy.job-index == 0
@@ -136,15 +127,16 @@ jobs:
           trap 'kill "$server" 2>/dev/null || true' EXIT
           curl -fsS --retry 10 --retry-delay 1 --retry-connrefused "$GAME_URL/" >/dev/null
           for test in $BROWSER_TESTS; do
-            file="tests/$test.mjs"
             echo "Checking $test"
             case "$test" in
-              sailing-layout) RACE=1 node "$file" ;;
-              facade-fallback) OUT="$RUNNER_TEMP" node "$file" ;;
-              indoor-layout) STYLES=dist/assets node "$file" ;;
+              renderer-parity:tier1) node tests/renderer-parity.mjs --tier=1 ;;
+              renderer-parity:tier2:*) node tests/renderer-parity.mjs --tier=2 --shard="${test#renderer-parity:tier2:}" ;;
+              sailing-layout) RACE=1 node "tests/$test.mjs" ;;
+              facade-fallback) OUT="$RUNNER_TEMP" node "tests/$test.mjs" ;;
+              indoor-layout) STYLES=dist/assets node "tests/$test.mjs" ;;
               vehicle-layout)
-                MOBILE=1 node "$file"
-                MOBILE=0 node "$file" ;;
-              *) node "$file" ;;
+                MOBILE=1 node "tests/$test.mjs"
+                MOBILE=0 node "tests/$test.mjs" ;;
+              *) node "tests/$test.mjs" ;;
             esac
           done

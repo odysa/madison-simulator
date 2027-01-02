@@ -1,7 +1,7 @@
 // Runs on the checkout itself with no npm installation or browser.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {changed,select,testJobs} from '../scripts/ci.mjs';
+import {changed,PARITY_SHARDS,select,testJobs} from '../scripts/ci.mjs';
 
 const none={world:false,film:false,portable:false,node:'',browser:''};
 const full=select(null);
@@ -194,18 +194,20 @@ test('push verifies the old tip and falls back to full on missing history',()=>{
 
 test('parallel runners execute each selected check exactly once',()=>{
   assert.deepEqual(testJobs(none),[]);
+  const parityTokens=PARITY_SHARDS.map(s=>s.browser);
+  const expandBrowser=list=>list.flatMap(t=>t==='renderer-parity'?parityTokens:[t]);
   for(const plan of [full,select(['src/main.js']),select(['src/geo.js']),select(['src/room-ui.js']),
     select(['server/meeting.js']),select(['tests/portable.mjs']),select(['tests/recumbent.mjs']),
+    select(['tests/renderer-parity.mjs']),select(['src/foliage.js']),
     {...none,browser:full.browser+' future-test'}]){
     const jobs=testJobs(plan);
     assert.ok(jobs.every(j=>j.node||j.browser||j.portable));
     assert.equal(new Set(jobs.map(j=>j.name)).size,jobs.length);
     assert.ok(jobs.every(j=>!j.portable||(!j.node&&!j.browser)));
     assert.equal(jobs.filter(j=>j.portable).length,Number(plan.portable));
-    for(const kind of ['node','browser']){
-      const names=s=>s.split(' ').filter(Boolean);
-      assert.deepEqual(jobs.flatMap(j=>names(j[kind])).sort(),names(plan[kind]).sort())
-    }
+    const names=s=>s.split(' ').filter(Boolean);
+    assert.deepEqual(jobs.flatMap(j=>names(j.node)).sort(),names(plan.node).sort());
+    assert.deepEqual(jobs.flatMap(j=>names(j.browser)).sort(),expandBrowser(names(plan.browser)).sort())
   }
   const jobs=testJobs(full);
   const ride=name=>jobs.find(job=>job.browser.split(' ').includes(name));
@@ -213,7 +215,9 @@ test('parallel runners execute each selected check exactly once',()=>{
   assert.notEqual(ride('recumbent'),ride('madverse'));
   assert.equal(jobs.filter(j=>j.node).length,1);
   assert.equal(testJobs(select(['tests/recumbent.mjs'])).length,1);
-  assert.equal(testJobs(select(['tests/portable.mjs'])).length,1)
+  assert.equal(testJobs(select(['tests/portable.mjs'])).length,1);
+  assert.equal(testJobs(select(['tests/renderer-parity.mjs'])).length,PARITY_SHARDS.length);
+  assert.ok(!jobs.find(j=>j.name==='Road and rendering').browser.includes('renderer-parity'))
 });
 
 test('vehicle and climate changes retain simulation and layout coverage',()=>{
@@ -227,7 +231,7 @@ test('ordinary client edits do not schedule a standalone release',()=>{
   const files=['src/main.js','src/runtime.js','index.html','public/art/background.webp','src/activities.js'];
   for(const path of files)assert.equal(select([path]).portable,false,path);
   assert.equal(select([...files,'scripts/package.mjs']).portable,true);
-  assert.equal(testJobs(select(files)).length,4)
+  assert.equal(testJobs(select(files)).length,4+PARITY_SHARDS.length)
 });
 
 test('new regression checks follow the relevant changed paths and run once',()=>{
@@ -237,13 +241,16 @@ test('new regression checks follow the relevant changed paths and run once',()=>
     includes(select([path]).node,'babcock-turning roadside');
   for(const path of ['src/geo.js','src/lawn-ground.js','src/ground.js','src/roadside.js'])
     includes(select([path]).browser,'crossing-mask');
-  for(const [kind,list] of Object.entries({node:['house-entries','street-finishes','babcock-turning','stadium','slope-windows','west-shore','quay-west'],browser:['crossing-mask','renderer-parity']})){
+  for(const [kind,list] of Object.entries({node:['house-entries','street-finishes','babcock-turning','stadium','slope-windows','west-shore','quay-west'],browser:['crossing-mask']})){
     for(const name of list){
       assert.deepEqual(select(['tests/'+name+'.mjs']),{...none,[kind]:name});
       const count=testJobs(full).flatMap(j=>j[kind].split(' ')).filter(t=>t===name).length;
       assert.equal(count,1)
     }
   }
+  assert.deepEqual(select(['tests/renderer-parity.mjs']),{...none,browser:'renderer-parity'});
+  const parityScheduled=testJobs(full).flatMap(j=>j.browser.split(' ')).filter(t=>t.startsWith('renderer-parity:'));
+  assert.deepEqual(parityScheduled,PARITY_SHARDS.map(s=>s.browser))
 });
 
 test('renderer parity runs for native, lighting, optics, sky, water, foliage and indoor edits',()=>{

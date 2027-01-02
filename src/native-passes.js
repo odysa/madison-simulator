@@ -97,7 +97,21 @@ export async function pipelines(d,game,format){
       }
       return program
     }
-    return {opaque:specialized[0],transparent:glass[0],skyPass,spray,fireworks,details,waterfront,specialized,glass,getPipeline}
+    async function warmPipelines(pairs){
+      const seen=new Set(),pending=[];
+      for(const [kind,transparent] of pairs){
+        const table=transparent?glass:specialized,key=kind+':'+(transparent?1:0);
+        if(table[kind]||seen.has(key))continue;
+        seen.add(key);
+        pending.push(
+          pipeline((transparent?'Transparent ':'Surface ')+kind,main,'vertex','fragment',
+            'less-equal',!transparent,transparent?alpha:undefined,{surfaceKind:kind},count)
+            .then(program=>{table[kind]=program})
+        )
+      }
+      if(pending.length)await Promise.all(pending)
+    }
+    return {opaque:specialized[0],transparent:glass[0],skyPass,spray,fireworks,details,waterfront,specialized,glass,getPipeline,warmPipelines}
   }
   const wantHigh=wantsCoverage(game);
   let high,pending;

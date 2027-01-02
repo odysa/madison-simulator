@@ -215,11 +215,20 @@ export function select(files){
     node:[...checks.node].join(' '),browser:[...checks.browser].join(' ')}
 }
 
-// Keep short selections together. For broad plans, isolate the offline
-// walk and distribute the slow browser checks by runtime.
+export const PARITY_SHARDS=[
+  {name:'Renderer parity (Tier 1)',browser:'renderer-parity:tier1'},
+  {name:'Renderer parity (Tier 2 1/2)',browser:'renderer-parity:tier2:1/2'},
+  {name:'Renderer parity (Tier 2 2/2)',browser:'renderer-parity:tier2:2/2'}
+];
+
+// Keep short selections together, while always sharding renderer-parity across
+// dedicated parallel runners (Tier 1 micro-probes + two balanced Tier 2 shards)
+// so SwiftShader WebGPU parity finishes alongside the fast browser lanes.
 export function testJobs({node,browser,portable}){
   const tests=words(browser);
   if(!node&&!browser&&!portable)return [];
+  const hasParity=tests.includes('renderer-parity');
+  const regular=tests.filter(t=>t!=='renderer-parity');
   const jobs=[];
   function lane(name,node='',browser='',portable=false){
     const job={name,node,browser,portable};
@@ -227,15 +236,19 @@ export function testJobs({node,browser,portable}){
     return job
   }
   if(portable)lane('Offline package','','',true);
-  if(tests.length<12)lane('E2E & Vehicle Tests',node,browser);
-  else{
+  if(regular.length<12){
+    if(node||regular.length)lane('E2E & Vehicle Tests',node,regular.join(' '))
+  }else{
     if(node)lane('Node',node);
     const ui=lane('Campus UI'),road=lane('Road and rendering'),lake=lane('Lake and controls');
-    for(const test of tests){
-      const group=['voice-rtc','recumbent','ray-shaders','facade-fallback','optics','leaf-lighting','visitor-grip','ray-cover','flamingo-layout','indoor-layout','motorcycle-livery','renderer-parity'].includes(test)?road:
+    for(const test of regular){
+      const group=['voice-rtc','recumbent','ray-shaders','facade-fallback','optics','leaf-lighting','visitor-grip','ray-cover','flamingo-layout','indoor-layout','motorcycle-livery'].includes(test)?road:
         ['vehicle-layout','regatta-map','sailing-layout','launch-pad-dom','directory-ui','two-tabs','webgpu-precipitation','native-windows','native-climate','native-lens','native-needles','native-ray-kernel','native-ray-receivers','native-trail','native-livery'].includes(test)?lake:ui;
       group.browser+=(group.browser?' ':'')+test
     }
+  }
+  if(hasParity){
+    for(const shard of PARITY_SHARDS)lane(shard.name,'',shard.browser)
   }
   return jobs.filter(j=>j.node||j.browser||j.portable)
 }

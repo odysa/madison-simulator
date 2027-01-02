@@ -58,6 +58,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - Two Terrace students and the navy-jacket profile have new faces and outfits. Three profiles keep the same look at a distance and appear in ray-traced reflections (#480).
 
 ### Changed
+- **License hygiene & offline Blender script isolation:** Removed the unused legacy MPFB2 avatar script (`scripts/build-hero-avatars.py`), isolated all 24 offline Blender `bpy` authoring scripts under `scripts/blender/` with updated paths and `scripts/blender/README.md`, excluded `scripts/blender/` from `Madverse-source.zip`, and expanded `public/credits.txt` to list `src/oneway.js`, `src/stops.js`, `src/botany-site.js` (ODbL 1.0) and optional `posthog-js` analytics with its transitive dependencies.
 - Restore the west garden railing, return stairs and garden lamps at the Wisconsin State Capitol (#605).
 - Keep test selection and lazy import checks working during the Madison directory migration (#612).
 - Look down while riding to see new mirror rims and instrument details on all five motorcycles, brass fittings on the upright bicycle and an extension scale on the recumbent (follow-up to #369 and #590).

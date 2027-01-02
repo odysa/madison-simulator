@@ -27,9 +27,11 @@ these under world/ relative to the game page. Keep this offer, the
 attribution and the license URL with any redistributed database copies. The
 README explains how to read the data.
 
-The source includes src/road-rules.js, the streets open to the motorcycle
-and their speed limits. It is derived from OpenStreetMap and available under
-ODbL 1.0. Some limits were corrected by hand from public City of Madison and
+The source includes src/road-rules.js, src/oneway.js, src/stops.js and
+src/botany-site.js (streets open to the motorcycle and their speed limits,
+one-way streets, stop-sign positions, and the Botany Garden pond and crossing
+outlines). They are derived from OpenStreetMap and available under ODbL 1.0.
+Some speed limits were corrected by hand from public City of Madison and
 UW–Madison pages, each named in scripts/road-rules.mjs. They are for play only
 and must not be used for real navigation.
 
@@ -169,8 +171,9 @@ https://polyhaven.com/a/tree_stump_01
 THIRD-PARTY SOFTWARE AND TYPEFACES
 
 The notices below accompany the Three.js rendering library, Lucide icons
-(including Feather-derived icons), and the DM Sans and Fraunces variable
-fonts distributed by Fontsource. Each license applies to its own component.
+(including Feather-derived icons), the DM Sans and Fraunces variable fonts
+distributed by Fontsource, and optional PostHog analytics on hosted builds.
+Each license applies to its own component.
 
 ---- three ----
 
@@ -436,6 +439,36 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+
+
+---- posthog-js (optional hosted analytics) ----
+
+Optional analytics used only on hosted builds configured with a PostHog token;
+inactive in offline and unconfigured builds.
+
+posthog-js and @posthog/{browser-common,core,types}
+Copyright 2020 Posthog / Hiberly, Inc.
+Copyright 2015 Mixpanel, Inc.
+Copyright (c) 2022 PostHog (part of Hiberly Inc)
+Licensed under the Apache License, Version 2.0 and the MIT License.
+https://github.com/PostHog/posthog-js
+
+Transitive runtime dependencies bundled with posthog-js:
+- dompurify — dual-licensed under MPL-2.0 OR Apache-2.0; used under the
+  Apache License, Version 2.0 election (see Apache-2.0 text below).
+  https://github.com/cure53/DOMPurify
+- fflate — MIT License, Copyright (c) 2020 Arjun Barrett
+  https://github.com/101arrowz/fflate
+- preact — MIT License, Copyright (c) 2015-present Jason Miller
+  https://github.com/preactjs/preact
+- core-js — MIT License, Copyright (c) 2013–2025 Denis Pushkarev (zloirock.ru),
+  Copyright (c) 2025–2026 CoreJS Company (core-js.io)
+  https://github.com/zloirock/core-js
+- web-vitals — Apache License, Version 2.0 (see Apache-2.0 text below)
+  https://github.com/GoogleChrome/web-vitals
+
+The MIT License terms above and the Apache License, Version 2.0 text below
+apply to their respective components.
 
 ADULT CHARACTER MODELS
 

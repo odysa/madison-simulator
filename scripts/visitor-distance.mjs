@@ -1,4 +1,4 @@
-// Final offline step for visitor-rig.py. This is the only place we use
+// Final offline step for scripts/blender/visitor-rig.py. This is the only place we use
 // meshoptimizer. The browser sees aligned Uint16 indices, with no decoder.
 // Verify an existing library via node scripts/visitor-distance.mjs --check.
 import {readFileSync} from 'node:fs';
@@ -163,6 +163,6 @@ if(pipeline){
   process.stdout.write(out);
   console.error('Visitor meshes',{models:models.size,near,far})
 }else{
-  if(!raw.equals(out))throw Error('Rebuild visitors.gz with scripts/visitor-rig.py');
+  if(!raw.equals(out))throw Error('Rebuild visitors.gz with scripts/blender/visitor-rig.py');
   console.log('Visitor library verified',{models:models.size,near,far,bytes:out.length,gzip:archive.length})
 }

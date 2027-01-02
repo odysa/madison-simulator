@@ -66,6 +66,7 @@ for(const file of ['devtool/lab/console-ui.html','devtool/lab/survey-points.json
 }
 assert(names.has('devtool/perf/enabled.js')&&names.has('devtool/perf/vite-plugin.mjs'));
 assert(![...names].some(file=>file.startsWith('devtool/perf/logs/')&&file.endsWith('.json')));
+assert(![...names].some(file=>file.startsWith('scripts/blender/')),'Offline Blender scripts must be excluded from source archive');
 for(const dep of ['three','lucide','@fontsource-variable/dm-sans','@fontsource-variable/fraunces']){
   assert(html.includes(readFileSync(join(root,'node_modules',dep,'LICENSE'),'utf8').trim()),'Missing license for '+dep)
 }

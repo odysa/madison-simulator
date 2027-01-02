@@ -9,6 +9,7 @@ import {BusRide} from './bus-ride.js';
 import {BusRiders} from './bus-riders.js';
 import {SolidTraffic} from './solid-traffic.js';
 import {readCampus,unpack,clamp} from './geo.js';
+import {limitHilldale} from './hilldale.js';
 import {loadPalette,loadDetails,Light,getImage} from './light.js';
 import {plantMaterials,plantDetails,Drift} from './foliage.js';
 import {loadCrowns} from './treeline.js';
@@ -25,6 +26,7 @@ import {Terrace} from './terrace.js';
 import {AlumniPark} from './alumni-park.js';
 import {PicnicPoint} from './picnic-point.js';
 import {Lake} from './lake.js';
+import {WinterLake} from './winter-lake.js';
 import {Wildlife} from './wildlife.js';
 import {Bucky} from './bucky.js';
 import {drive} from './ramp.js';
@@ -34,7 +36,7 @@ import {Roadside} from './roadside.js';
 import {ParkBridge} from './park-bridge.js';
 import {Wayfinding} from './wayfinding.js';
 import {loadVisitors} from './visitor-library.js';
-import {loadHeroAvatars} from './hero-avatars.js';
+import {loadHeroAvatars,warmFilmAvatars} from './hero-avatars.js';
 import {CampusLife} from './life.js';
 import {RayWorld} from './ray-world.js';
 import {Optics} from './optics.js';
@@ -58,6 +60,7 @@ import {DronePilot} from './drone-pilot.js';
 import {defaultCharacter} from './characters.js';
 import {FrameGate} from './frame-gate.js';
 import {warmupShaders} from './shader-warmup.js';
+import {filmScale} from './film.js';
 import {profiling} from '../devtool/perf/enabled.js';
 
 const phone=matchMedia('(pointer:coarse)').matches;
@@ -142,6 +145,7 @@ export class Runtime{
     // when deviceMemory is unavailable. Larger hardware uses full atlases.
     const ram=navigator.deviceMemory||4;
     const compact=this.compact=phone&&(ram<=4||this.software)||(ram<=2&&this.q===0);
+    const film=this.settings.film&&!compact&&!this.software;
     const afternoon=!!this.settings.afternoon;
     const params=new URLSearchParams(location.search);
     this.textureWorker=params.get('textures')==='sync'?null:textureURL;
@@ -150,7 +154,7 @@ export class Runtime{
     // build the campus. No material is drawn until both are complete.
     // Start fetching the 5.4 MB visitor library immediately in the background,
     // attaching error handling right away so an early failure cannot reject
-    // unhandled while geometry builds. Only block first-frame startup indoors.
+    // unhandled while geometry builds. Wait for visitors indoors and for Film takes.
     this._visitorsPromise=null;
     this._heroPromise=null;
     const visitorsPromise=this.ensureVisitors();
@@ -168,8 +172,8 @@ export class Runtime{
             .then(details=>({details,isCompact:true}))
             .catch(()=>loadDetails(false,this.textureWorker).then(details=>({details,isCompact:false})))
         : Promise.resolve(null),
-      inside?visitorsPromise:Promise.resolve(null),
-      inside?heroPromise:Promise.resolve(null),
+      inside||film?visitorsPromise:Promise.resolve(null),
+      film?heroPromise.then(warmFilmAvatars):inside?heroPromise:Promise.resolve(null),
       getImage(afternoon?'treeline-late':'treeline',compact),
       inside?null:this.outdoorAssets()
     ]);
@@ -193,7 +197,8 @@ export class Runtime{
     if(this.outlook)light.setScene(this.outlook);
     if(outside)await this.finishOutside(outside);
     if(this.native)await this.native.prepare(this);
-    if(this.world.summerPiers!==!!this.settings.summerPiers)this.setPiers(this.settings.summerPiers);
+    const wantPiers=this.world.lakeFrozen?false:this.settings.summerPiers!==false;
+    if(this.world.summerPiers!==wantPiers)this.setPiers(wantPiers);
     this.ready=true;
     return this
   }
@@ -247,10 +252,13 @@ export class Runtime{
     indexRoadways(world,nativeKernels('roads'));
     indexTrees(world,nativeKernels('treeIndex'));
     indexFootprints(world,nativeKernels('footprints'));
-    if(this.settings.summerPiers)world.setPiers(true);
+    const frozen=!!this.outlook?.frozen;
+    world.setLakeFrozen(frozen);
+    if(!frozen&&this.settings.summerPiers)world.setPiers(true);
     await breathe();
     const light=this.light=new Light(this.renderer,null,this.q,world,bounce,{compact:this.compact,afternoon});
     light.software=this.software;
+    light.film=!!this.settings.film&&!this.compact&&!this.software;
     this.spray=createSpray(this.scene,light);
     this.fireworks=createFireworks(this.scene,light,this.audio);
     plantMaterials(light);
@@ -272,6 +280,7 @@ export class Runtime{
     // Piers, seated guests and street furniture are also used in the
     // indoor lake views, map routes and multiplayer meeting points.
     this.lake=await prepareScenery(Lake,this.scene,world,light);
+    this.winterLake=new WinterLake(this.scene,world,light);
     world.moorings=this.lake.moored;
     world.sailFleet=this.lake.fleet;
     await breathe();
@@ -405,9 +414,35 @@ export class Runtime{
     const {climate,foliageYear}=light.u;
     const before=[...climate.value,...foliageYear.value];
     light.setScene(scene);
-    const changed=[...climate.value,...foliageYear.value].some((v,i)=>Math.abs(v-before[i])>.05);
+    const frozen=!!scene.frozen;
+    const frozeChanged=!!this.world&&this.world.lakeFrozen!==frozen;
+    if(frozeChanged)this.applyLakeFreeze(frozen);
+    const changed=frozeChanged||[...climate.value,...foliageYear.value].some((v,i)=>Math.abs(v-before[i])>.05);
     if(changed||light.afternoon!==afternoon||light.sun.distanceToSquared(sun)>SUN_JUMP){this.optics.temporal.reset();this.optics.rays.reset()}
     this.force=true
+  }
+  applyLakeFreeze(frozen){
+    const w=this.world;
+    if(!w)return;
+    w.setLakeFrozen(frozen);
+    this.winterLake?.setVisible(frozen);
+    this.rays.invalidate();
+    this.nightLights?.invalidate?.();
+    if(frozen)this.fishing?.stow();
+    const wantPiers=frozen?false:this.settings.summerPiers!==false;
+    if(w.summerPiers!==wantPiers)this.setPiers(wantPiers);
+    if(!this.ready||this.interior)return;
+    const s=this.state;
+    if(frozen&&isAfloat(s.mode)){
+      s.mode='walk';
+      this.player.relocate({...s,foot:0});
+      this.toast?.('Lake Mendota froze over · Stepping onto the ice',3200,'Snowflake')
+    }else if(!frozen&&!isAfloat(s.mode)&&w.floor(s.x,s.z)<.14){
+      if(s.mode==='car'){this.cars?.reset();s.mode='walk'}
+      else if(s.mode==='moto'){this.player.ride.leave();s.mode='walk'}
+      if(!this.player.landShore())this.player.relocate({x:49.2,z:6.67,yaw:330,pitch:-12});
+      this.toast?.('Lake Mendota thawed · Returned to shore',3200,'Waves')
+    }
   }
   setPiers(show){
     if(!!show===this.world.summerPiers)return;
@@ -422,7 +457,7 @@ export class Runtime{
     this.optics.temporal.reset();this.optics.rays.reset();
     if(this.ready&&isAfloat(this.state.mode)){
       this.player.launchWater(true)
-    }else if(!this.interior&&this.ready&&this.world.floor(x,z)<.14){
+    }else if(!this.interior&&this.ready&&!this.world.lakeFrozen&&this.world.floor(x,z)<.14){
       this.player.relocate({x:49.2,z:6.67,yaw:330,pitch:-12})
     }
     this.force=true
@@ -433,6 +468,17 @@ export class Runtime{
   apply(){
     this.scale=1;this.average=0;this.frame=0;
     const q=this.quality();
+    // High and Film share q=2. Refresh just the affected rings when
+    // switching between them, keeping resident cells for the crossfade.
+    if(this.light){
+      const film=!!this.settings.film&&!this.compact&&!this.software;
+      if(film!==this.light.film){
+        this.light.film=film;
+        if(film)this.ensureHeroAvatars().then(warmFilmAvatars);
+        if(this.stream&&q===this.q)this.stream.lastX=Infinity;
+        this.rays.invalidate();this.force=true
+      }
+    }
     if(q!==this.q){
       if(q===2&&this._needsFullDetails)this.ensureFullDetails();
       this.stream?.setQuality(q);
@@ -568,6 +614,9 @@ export class Runtime{
     const targetDPR=Math.max(devicePixelRatio||1,this.q===2&&!this.software?1.334:1.);
     let k=Math.min(targetDPR,density,Math.sqrt(pixels/(w*h)))*(auto&&!photo?this.scale:1);
     if(save)k=Math.min(3,Math.max(k,Math.min(2560/Math.max(w,h),Math.sqrt((this.compact?2.23e6:4.2e6)/(w*h)))));
+    if(this.light?.film){
+      k=filmScale(w,h,this.settings.filmHeight)
+    }
     const W=Math.max(1,Math.round(w*k)),H=Math.max(1,Math.round(h*k));
     if(this.canvas.width!==W||this.canvas.height!==H){
       this.renderer.setSize(W,H,false);
@@ -586,6 +635,7 @@ export class Runtime{
       this.hotdog?.wear(this.character);
       this.hotdog?.update(player,dt,!this.outdoors,this.friends?.room?.peers?.values(),this.friends?.room?.hotdog);
     }
+    limitHilldale(this.world,this.state,!!this.friends?.room);
     const flying=drone.flying,{x,z}=flying?drone:this.state;
     force=force||this.force||save;this.force=false;
     this.time+=dt;this.frame++;
@@ -593,6 +643,7 @@ export class Runtime{
     this.size(dt,photo,save,force);
     // On touch hardware, retain fine twigs and sunlit rigging at the
     // Auto resolution budget. Performance remains the low-memory option.
+    if(!this.native)this.optics.film=this.light?.film;
     this.optics.lens=photo?this.focus:null;
     this.optics.capturing=save;this.optics.photo=photo;
     this.optics.autoAA=q===0&&!this.software&&this.settings.quality==='auto';
@@ -678,6 +729,7 @@ export class Runtime{
     this.busRiders.update(camera,this.time,dt,q);
     this.nightLights.update(camera,this.state,!this.thirdPerson.active&&!this.drone.flying);
     this.lake.update(this.time,camera);
+    this.winterLake?.update(this.time,camera,light.u.climate.value.y);
     this.wildlife.update(camera,this.time,dt,q);
     const buckyEligible=!this.interior&&!flying&&!photo&&!this.fishing?.busy&&!player.chair&&
       (this.state.mode==='walk'||this.state.mode==='bike'||this.state.mode==='recumbent');

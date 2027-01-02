@@ -1,8 +1,10 @@
+import {onDistrict} from './capitol-square.js';
 import {nearPoint,pointDeck} from './progress-point.js';
 import {roofHeight} from './drone-roof.js';
 import {Takeoff} from './drone-launch.js';
 import {ReturnFlight} from './drone-return.js';
 import {clamp,mix,RAD} from './geo.js';
+import {reachesWest} from './hilldale.js';
 
 export const FEET=3.28084;
 // US rules keep small drones within 400 ft of the ground.
@@ -63,8 +65,8 @@ export class Drone{
   }
   inside(x,z){
     const {bounds:[x0,z0,x1,z1],east}=this.world;
-    const limit=east&&z>=east.north&&z<=east.south?Math.max(east.east,x1-SURVEY_MARGIN):x1-SURVEY_MARGIN;
-    return x>=x0+SURVEY_MARGIN&&x<=limit&&z>=z0+SURVEY_MARGIN&&z<=z1-SURVEY_MARGIN
+    if(x<x0+SURVEY_MARGIN&&reachesWest(this.world,x,z))return true;
+    return x>=x0+SURVEY_MARGIN&&(x<=x1-SURVEY_MARGIN||onDistrict(east,x,z))&&z>=z0+SURVEY_MARGIN&&z<=z1-SURVEY_MARGIN
   }
   clear(x,z){
     return this.inside(x,z)&&this.y>=this.roof(x,z)+ROOF_CLEARANCE-1e-6

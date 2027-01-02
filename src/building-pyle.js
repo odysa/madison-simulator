@@ -116,7 +116,7 @@ export function pyleEast(m,index,len,foot,top){
   for(const [lo,hi] of [[f,4.893],[base,head]]){
     // The glass folds through the corner, leaving a single steel fin
     // at the joint rather than a pair of heavy masonry piers.
-    glazing(m,l,r,lo,hi,0,side?3:2,lo===f?2:3,[1.143,1.166,1.128],PAINTED_SASH);
+    glazing(m,l,r,lo,hi,0,side?3:2,lo===f?2:3,[0.94,0.96,0.94],PAINTED_SASH);
     if(!m.buildingLod)for(const t of [l,r]){
       face(m,t-.042,t+.042,lo,hi,aluminum,ENAMEL,.051)
     }

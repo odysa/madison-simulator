@@ -7,6 +7,7 @@
 import {northWindow,hasNorthDisplay} from './street-displays.js';
 import {entry,noodles,studio,cafes,gyros,terrace} from './henry-fronts.js';
 import {streetBuilding,course,lettering} from './street-kit.js';
+import {verticalBlade} from './state-200-100-blocks.js';
 import {STREET_BRICK,ENAMEL,CUT_STONE,IRON_SASH,PAINTED_SASH,DENTIL,LEADED} from './landmark-surfaces.js';
 import {facade,face,glazing,recess,blade,belt} from './landmark-corridor-kit.js';
 
@@ -173,6 +174,7 @@ function shops(edge,tint,cornice,pitch,width,units,options={}){
       const dx=wall.len/units.length;
       for(let j=0;j<units.length;j++)shop(m,wall,j*dx,(j+1)*dx,units[j],h-.159)
     }
+    if(options.blade)verticalBlade(m,options.blade.x??wall.len-.65,options.blade.y0,options.blade.y1,options.blade);
     if(!lod&&options.gable){
       const c=wall.len/2;
       m.tri([c-1.29,b[4]-.03,.16],[c+1.29,b[4]-.03,.16],[c,b[4]+.689,.16],stone,CUT_STONE);
@@ -201,12 +203,14 @@ export const northModels=new Map([
   [359839957,market],
   [425416184,shops(4,0xcdbc9e,stone,3.523,2.72,[
     ['Madison Modern Market',moss,.819],['Princess of India',iron,.28,true,'Clothing and Jewelry']
-  ],{gable:true,sash:LEADED,frame:0xab9174})],
+  ],{gable:true,sash:LEADED,frame:0xab9174,blade:{x:1.05,y0:4.25,y1:7.35,proj:1.0,depth:.58,bg:0x1b2e28,panel:0x276b54,neon:0xffd268,text:'MARKET',compact:true}})],
   // See docs/shop-windows.md for the State Street photographs, April 2026.
-  [425416192,shops(6,0xe8dfc9,stone,2.124,1.362,gyros,{cap:true,sill:ivory,upper:terrace})],
+  [425416192,shops(6,0xe8dfc9,stone,2.124,1.362,gyros,{cap:true,sill:ivory,upper:terrace,
+    blade:{x:.85,y0:4.3,y1:7.35,proj:1.04,depth:.58,bg:0x132642,panel:0x1a5cb0,neon:0x5ee4ff,text:'P',compact:true}})],
   [425416190,shops(0,0xd3bfa1,stone,0,0,cafes,{cap:true})],
   [425416189,shops(5,0x9d5241,ivory,4.2,2.04,studio,{frame:0x5a4339,sill:ivory})],
-  [425416188,shops(0,0xbdb7ad,0xa8a39d,1.858,1.34,noodles,{sash:IRON_SASH})],
+  [425416188,shops(0,0xbdb7ad,0xa8a39d,1.858,1.34,noodles,{sash:IRON_SASH,
+    blade:{x:.85,y0:4.25,y1:7.45,proj:1.0,depth:.58,bg:0x421414,panel:0xc22826,neon:0xffd268,text:'NOODLES',compact:true}})],
   [425416186,shops(4,ochre,0x6b3f2d,3,1.1,[
     ['',iron,.686],['Soli',iron,.5,true,'by Jazzman'],['',0x535548,.214]
   ],{belt:ochre,sill:0xecd59c})]

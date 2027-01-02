@@ -27,11 +27,31 @@ function setText(node,text){
 }
 const titles={walk:'On foot',bike:'Bike',recumbent:'Recumbent',kayak:'Kayak',sail:'Sailboat'};
 const units=m=>m>999?(m*.001).toFixed(1)+' km':Math.max(1,Math.round(m))+' m';
+const teamButton=()=>`<button type="button" data-room="team-invite" class="voice-team-btn" data-team-state="idle">${icon('UsersRound',14)}<span>Team up</span></button>`;
+function updateTeamButton(item,voice,id,name,live){
+  const teamBtn=item.querySelector?.('[data-room="team-invite"]');
+  if(teamBtn?.setAttribute){
+    const isMate=voice.isTeammate(id);
+    const pending=!isMate&&voice.isInvitePending(id);
+    const state=isMate?'member':pending?'pending':'idle';
+    if(teamBtn.dataset.teamState!==state){
+      teamBtn.dataset.teamState=state;
+      const span=teamBtn.querySelector?.('span');
+      if(span)span.textContent=isMate?'In team':pending?'Invited…':'Team up'
+    }
+    teamBtn.disabled=!live||isMate||pending;
+    const tLabel=isMate?name+' is in your team':pending?'Team invite sent to '+name:'Invite '+name+' to team';
+    if(teamBtn.getAttribute('aria-label')!==tLabel){
+      teamBtn.setAttribute('aria-label',tLabel);
+      teamBtn.title=tLabel
+    }
+  }
+}
 function rosterCard(id,person,canMeet=false,canTeam=false){
   // Insert player-chosen text separately. IDs and palette colors are fixed.
   const actions=id?`<div class="friend-actions">
     <button type="button" data-room="mute-voice" class="voice-peer-mute" aria-pressed="false" aria-label="Mute voice">${icon('Volume2',15)}</button>
-    ${canTeam?`<button type="button" data-room="team-invite" class="voice-team-btn" data-team-state="idle">${icon('UsersRound',14)}<span>Team up</span></button>`:''}
+    ${canTeam?teamButton():''}
     ${canMeet?`<button type="button" data-room="meet">Meet${icon('Navigation',14)}</button>`:''}
   </div>`:'';
   return `<li data-member="${id}"><span class="friend-disc" style="background:${person.color};color:${person.ink}">${icon('Bird',20)}</span>
@@ -98,7 +118,7 @@ function groupArrivals(peers,records){
   }
 }
 export class Friends{
-  constructor({game,read,ready=()=>true,atlas,travel,toast,dismiss,popup,view,saveName,activity,voiceVolume=1,onVolumeChange}){
+  constructor({game,read,ready=()=>true,atlas,travel,toast,dismiss,popup,view,saveName,activity,voiceVolume=1,backgroundVoice=true,onVolumeChange}){
     Object.assign(this,{game,read,ready,atlas,travel,toast,dismiss,popup,view,saveName,onVolumeChange});
     this.endpoint=roomEndpoint(location);
     this.worldEndpoint=worldEndpoint(location);
@@ -111,7 +131,7 @@ export class Friends{
     this.gestures=new Gestures(this,activity);
     this.voice=new VoiceController({
       audio:game?.audio,
-      volume:voiceVolume,
+      volume:voiceVolume,backgroundVoice,
       toast:toast||(()=>{}),
       onChange:()=>this.voiceChanged()
     });
@@ -186,9 +206,9 @@ export class Friends{
     this.button.classList.toggle('in-room',!!room&&!room.closed);
     const size=this.button.querySelector('span');
     const live=room?.status==='live';
-    const badge=live?String(room.peers.size+(room.public?0:1)):room&&!room.closed?'…':'';
+    const badge=live?String(room.public?room.online:room.peers.size+1):room&&!room.closed?'…':'';
     if(size.textContent!==badge)size.textContent=badge;
-    this.button.setAttribute('aria-label',badge?'Friends, '+(live?badge+(room.public?' nearby':' in room'):room.status):'Friends')
+    this.button.setAttribute('aria-label',badge?'Friends, '+(live?badge+(room.public?' online':' in room'):room.status):'Friends')
   }
   mount(){
     const box=this.query('#friends');
@@ -232,6 +252,7 @@ export class Friends{
     const callbacks={read:()=>forFriends(this.read()),change:room=>this.changed(room)};
     this.room=code?new FriendRoom({...callbacks,code,endpoint:this.endpoint,direct}):
       new World({...callbacks,endpoint:this.worldEndpoint});
+    this.room.onTeamMap=()=>this.updateMap(performance.now());
     this.lastStatus=this.room.status;
     if(this.room.public){
       this.chat=new WorldChat(this.room);
@@ -282,8 +303,10 @@ export class Friends{
         break
       }
       case 'team-invite':{
-        const id=b.closest('li')?.dataset.member;
-        if(id){this.voice.sendTeamInvite(id);this.refresh()}
+        const {member,online}=b.closest('li').dataset;
+        if(member||online&&this.room.public&&this.room.roster?.has(online)){
+          this.voice.sendTeamInvite(member||online);this.refresh()
+        }
         break
       }
       case 'meet':await this.meet(b.closest('li').dataset.member);break;
@@ -297,7 +320,12 @@ export class Friends{
     this.waiting=null;
     const r=this.room,p=r?.peers.get(id);
     // A public map pin opens the roster, without moving the visitor.
-    if(r?.public)return;
+    if(r?.public){
+      const row=this.query(`#friend-roster [data-online="${id}"],#friend-roster [data-member="${id}"]`);
+      row?.scrollIntoView({block:'nearest'});
+      row?.querySelector('[data-room="team-invite"]')?.focus({preventScroll:true});
+      return
+    }
     if(!p){this.note('Your friend has left the room.');return}
     const time=performance.now(),s=p.motion.read(time,this.game.interior??this.game.outdoorChairs);
     // Map pins are retained briefly across dropped packets. If a person
@@ -320,7 +348,7 @@ export class Friends{
     if(!destination){
       // Prediction can briefly carry a moving peer past the edge of a dock.
       const last=p.motion.samples?.at(-1)??s;
-      if(pierMismatch(world,last))this.note(`In Settings, turn Summer piers ${world.summerPiers?'off':'on'} and try Meet again.`,7000);
+      if(pierMismatch(world,last))this.note('Your seasonal pier layout differs from this friend’s link · Open their invite link to match docks.',7000);
       else this.note('No clear spot nearby. Ask your friend to move a few steps.');
       return
     }
@@ -329,6 +357,11 @@ export class Friends{
     if(this.view()==='game')this.toast('Near '+p.name,2100,'Navigation')
   }
   voiceChanged(){
+    const key=[...this.voice.teamMembers.keys()].join(',');
+    if(this.teamKey!==key&&this.room){
+      this.teamKey=key;
+      this.updateMap(performance.now())
+    }
     this.voiceHud?.render();
     if(this.open)this.refresh()
   }
@@ -340,7 +373,7 @@ export class Friends{
       [...this.voice.teamMembers.values()].map(m=>m.id+':'+m.name+':'+(this.voice.isPeerSpeaking(m.id)?1:0)).join(','),
       this.voice.micOpen&&this.voice.speaking?1:0
     ].join('|');
-    const key=[this.voice.mode,!!this.voice.micTrack,!!this.voice.micUnavailable,this.voice.deafened,this.game?.audio?.enabled!==false,r.public,r.voiceSupported,r.peers.size>0,r.fast>0,teamKey].join(':');
+    const key=[this.voice.backgroundVoice,this.voice.mode,!!this.voice.micTrack,!!this.voice.micUnavailable,this.voice.deafened,this.game?.audio?.enabled!==false,r.public,r.voiceSupported,r.peers.size>0,r.fast>0,teamKey].join(':');
     if(key!==this.voicePanelKey){
       this.voicePanelKey=key;
       slot.innerHTML=voicePanelMarkup(this.voice,r);
@@ -376,13 +409,42 @@ export class Friends{
     setText(size.querySelector('small'),live?detail:r.status==='reconnecting'?'Reconnecting…':'Connecting…');
     const canTeam=this.voice.teamSupported;
     const peers=[...r.peers.values()].sort((a,b)=>a.seat-b.seat);
-    const signature=[r.id,r.seat,canTeam?1:0,...peers.map(p=>p.id+'-'+p.seat)].join('/');
-    if(signature!==this.rosterKey){
+    // The total can change several frames before the next complete directory.
+    // Keep the last roster until its replacement arrives instead of emptying
+    // the scroller between packets. Disconnect clears both snapshots.
+    const directory=live&&r.public?r.roster:null;
+    const remoteState=directory&&canTeam?[...this.voice.teamMembers.keys(),'pending',...this.voice.outgoingInvites.keys()].join(','):'';
+    const signature=[r.id,r.seat,canTeam?1:0,remoteState,...peers.map(p=>p.id+'-'+p.seat)].join('/');
+    let anchor,offset;
+    if(signature!==this.rosterKey||this.directory!==directory){
+      // Keep a visible player in place when rows above move or disappear.
+      const top=directory&&list.scrollTop;
+      anchor=top&&Array.from(list.children).find(row=>row.offsetTop>=top);
+      offset=anchor&&anchor.offsetTop-top;
       list.innerHTML=(self?rosterCard('',self):'')+peers.map(p=>rosterCard(p.id,p,!r.public,canTeam)).join('');
+      // Direct invites use server IDs. Distant rows have no proximity controls.
+      if(directory){
+        const extra=[];
+        for(const [id,name] of directory){
+          if(id===r.id||r.peers.has(id))continue;
+          const person=worldIdentity(+id);
+          const item=document.createElement('li');
+          item.dataset.online=id;
+          item.innerHTML=`<span class="friend-disc" style="background:${person.color};color:${person.ink}">${icon('Bird',20)}</span>
+            <div><strong dir="auto"></strong><small>Online</small></div>
+            ${canTeam?`<div class="friend-actions">${teamButton()}</div>`:''}`;
+          item.querySelector('strong').textContent=name;
+          if(canTeam)updateTeamButton(item,this.voice,id,name,live);
+          extra.push(item)
+        }
+        list.append(...extra)
+      }
+      this.directory=directory;
       this.rosterKey=signature
     }
     const time=performance.now(),{state}=this.read();
     for(const item of list.children){
+      if(item.dataset.online)break;
       const p=r.peers.get(item.dataset.member);
       const small=item.querySelector('small'),name=p?.name||r.profile?.name||self?.name;
       setText(item.querySelector('strong'),p?name:name+' · You');
@@ -402,23 +464,7 @@ export class Friends{
             muteBtn.title=label
           }
         }
-        const teamBtn=item.querySelector?.('[data-room="team-invite"]');
-        if(teamBtn?.setAttribute){
-          const isMate=this.voice.isTeammate(p.id);
-          const pending=!isMate&&this.voice.isInvitePending(p.id);
-          const state=isMate?'member':pending?'pending':'idle';
-          if(teamBtn.dataset.teamState!==state){
-            teamBtn.dataset.teamState=state;
-            const span=teamBtn.querySelector?.('span');
-            if(span)span.textContent=isMate?'In team':pending?'Invited…':'Team up'
-          }
-          teamBtn.disabled=!live||isMate||pending;
-          const tLabel=isMate?name+' is in your team':pending?'Team invite sent to '+name:'Invite '+name+' to team';
-          if(teamBtn.getAttribute('aria-label')!==tLabel){
-            teamBtn.setAttribute('aria-label',tLabel);
-            teamBtn.title=tLabel
-          }
-        }
+        updateTeamButton(item,this.voice,p.id,name,live)
       }
       const meetBtn=p&&!r.public?item.querySelector('[data-room="meet"]'):null;
       if(meetBtn)meetBtn.setAttribute('aria-label','Meet '+name);
@@ -432,10 +478,18 @@ export class Friends{
         (r.cars?.[p.id]?.[4]?'Driving':s.fishing?'Fishing':(()=>{const c=occupiedChair(this.game.outdoorChairs,s);return c?(c.label||'Seated on the Terrace'):titles[s.mode]})())+' · '+units(distance(s,state))+paused);
       if(meetBtn)meetBtn.disabled=!live||p.age>10500;
     }
+    if(anchor){
+      const {member,online}=anchor.dataset;
+      const row=online?list.querySelector(`[data-online="${online}"]`):
+        member&&list.querySelector(`[data-member="${member}"]`);
+      if(row)list.scrollTop=row.offsetTop-offset
+    }
     this.query('[data-room="wave"]').disabled=!live||!count;
     if(time>=this.noticeUntil)setText(this.query('.room-status'),!live?
       (r.status==='reconnecting'?'Trying again. Solo play is still available.':'Connecting…'):
-      r.public?`You can see up to ${WORLD_NEARBY} players within 185 m.`:
+      r.public&&!directory&&r.online>count+1?'This server only shows nearby names. A server update is needed for the full list.':
+      r.public&&r.campusMapSupported?'Your in-game location is public on the map.':
+      r.public?'Campus-wide pins need the updated server.':
       !count?'Share the link with someone you trust.':'Pick Meet to travel to a friend.')
   }
   changed(room){
@@ -462,6 +516,7 @@ export class Friends{
     this.lastStatus=room.status;
     if(this.voice.room!==room)this.voice.attach(room);
     else this.voice.syncAudioState();
+    if(room.public)this.voice.syncCampusInvites();
     this.voiceHud?.render();
     this.chat?.sync();
     const live=room.status==='live',now=performance.now();
@@ -554,12 +609,29 @@ export class Friends{
     return list
   }
   updateMap(now){
-    const peers=[];
-    for(const [id,p] of this.room?.peers||[]){
+    const room=this.room,peers=[],team=[];
+    for(const [id,p] of room?.peers||[]){
       const s=p.motion.read(now,this.game.interior??this.game.outdoorChairs);
-      if(s&&p.age<19000&&!disguised(this.room.hunt,id))peers.push({id,name:p.name,color:p.color,x:s.x,z:s.z,yaw:s.yaw})
+      if(!s||p.age>=19000||disguised(room.hunt,id))continue;
+      const mate=room.status==='live'&&this.voice.isTeammate(id);
+      (mate?team:peers).push({id,name:p.name,color:p.color,x:s.x,z:s.z,yaw:s.yaw,team:mate,campus:room.public})
     }
-    this.atlas.setPeers?.(peers)
+    // The far feed never enters room.peers, voice, collisions or the avatar renderer.
+    // Prefer interpolated nearby poses. A team member gets exactly one pin.
+    if(room?.status==='live')for(const [id,s] of room.teamPositions||[]){
+      if(!this.voice.isTeammate(id)||disguised(room.hunt,id)||team.some(p=>p.id===id))continue;
+      team.push({id,...s,name:this.voice.teamMembers.get(id).name,color:worldIdentity(+id).color,team:true})
+    }
+    if(room?.public&&room.status==='live'&&room.roster&&room.campusPositions?.size){
+      const shown=new Set([...team,...peers].map(p=>p.id));
+      for(const [id,s] of room.campusPositions){
+        if(shown.has(id)||!room.roster.has(id)||disguised(room.hunt,id))continue;
+        const mate=this.voice.isTeammate(id);
+        (mate?team:peers).push({id,...s,name:room.roster.get(id),color:worldIdentity(+id).color,team:mate,campus:true})
+      }
+    }
+    this.teamPins=team;
+    this.atlas.setPeers?.(team.length?team.concat(peers):peers)
   }
   projectChat(labels,camera,photo){
     if(!this.chat)return;
@@ -665,6 +737,7 @@ export class Friends{
     if(now-(this.lastMap||0)>128){this.lastMap=now;this.updateMap(now)}
   }
   cleanup(){
+    this.directory=null;
     this.hunt?.dispose();this.hunt=null;
     this.voice.detach();
     this.gestures.reset();
@@ -673,6 +746,7 @@ export class Friends{
     for(const {label} of this.records.values())label.remove();
     this.records.clear();
     this.company?.dispose();this.company=null;
+    this.teamPins=[];
     this.atlas.setPeers?.([])
   }
   leave(){

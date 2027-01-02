@@ -9,6 +9,7 @@ import {common,material} from './light.js';
 import {buildHorizon,shoreField} from './horizon.js';
 import {waterline} from './waterfront.js';
 import {depthGrid} from './mendota-depth.js';
+import {WINTER_LIBERTY} from './winter-lake-site.js';
 
 function bathymetry(){
   const {data,width,height,left,top,step}=depthGrid();
@@ -70,10 +71,12 @@ varying vec4 reflectionPoint;
 varying vec2 swell;
 uniform mat4 mirrorVP;
 uniform float time;
+uniform vec4 foliageYear;
 ${waveMotion}
 void main(){
   p=(modelMatrix*vec4(position,1.)).xyz;
-  vec3 motion=gravityWave(p.xz,length(position.xz));
+  float frozen=smoothstep(.5,.95,foliageYear.x);
+  vec3 motion=gravityWave(p.xz,length(position.xz))*(1.-frozen);
   p.y+=motion.z;
   swell=motion.xy;
   gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
@@ -157,6 +160,107 @@ void main(){
   float shoreLate=lowSun();
   vec2 q=p.xz;
   float bank=shoal(q);
+  float frozen=smoothstep(.5,.95,foliageYear.x);
+  if(frozen>.5){
+    vec2 dx=dFdx(q),dz=dFdy(q);
+    float footprint=max(length(dx),length(dz));
+    float snow=climate.z;
+    float night=climate.y;
+    float cloud=climate.x;
+    // Anisotropic wind-swept snowdrifts aligned with Madison's NW-SE winter winds.
+    vec2 wq=mat2(.82,.57,-.57,.82)*q;
+    float d1=softNoise(wq*vec2(.017,.054));
+    float d2=softNoise(wq*vec2(.072,.205)+4.3);
+    float d3=softNoise(q*.62+11.7);
+    float drift=d1*.52+d2*.33+d3*.15;
+    // Swept clear pond-hockey / skating oval east of Lady Liberty.
+    float rinkMask=1.-smoothstep(.76,1.03,length((q-vec2(76.,-25.))/vec2(10.4,6.2)));
+    float shoreSnow=(1.-smoothstep(0.,4.6,bank))*.66;
+    float snowMask=clamp(smoothstep(.34,.78,drift+snow*.38-.20)*smoothstep(.04,.48,snow)+shoreSnow,0.,1.);
+    snowMask*=1.-.88*rinkMask;
+    // Deep translucent blue-slate lake ice with internal frost clouding.
+    float depth=max(.04,column(q,bank));
+    vec3 iceDeep=mix(vec3(.24,.38,.49),vec3(.10,.19,.30),1.-exp(-depth*.44));
+    float frost=softNoise(q*.34+2.1)*.62+softNoise(q*1.42-3.7)*.38;
+    vec3 iceBase=mix(iceDeep,vec3(.53,.66,.77),frost*.54+(1.-smoothstep(0.,8.,bank))*.22);
+    // Delicate Lake Mendota pressure cracks & refrozen fissures (anti-aliased).
+    float aa=1.-smoothstep(.07,.52,footprint);
+    float warp1=softNoise(q*.11)*2.6+softNoise(q*.37)*.7;
+    float r1=abs(fract(dot(q,vec2(.047,.031))+warp1*.28)-.5);
+    float r2=abs(fract(dot(q,vec2(-.035,.051))+warp1*.33+.37)-.5);
+    float cMacro=max(1.-smoothstep(.003,.023,r1),1.-smoothstep(.003,.021,r2));
+    float warp2=softNoise(q*.43+7.1)*1.4;
+    float r3=abs(fract(dot(q,vec2(.17,-.11))+warp2*.35)-.5);
+    float cFine=(1.-smoothstep(.004,.032,r3))*(1.-smoothstep(14.,52.,d));
+    float crack=clamp(cMacro*.85+cFine*.52,0.,1.)*aa*(1.-smoothstep(28.,145.,d))*(1.-snowMask*.86);
+    iceBase=mix(iceBase,vec3(.79,.89,.97),crack*.70);
+    // Subtle static frost micro-normal (no animated ripples).
+    vec2 gIce=(texture2D(slopes,q*.085).rg-.5)*(.038+.072*snowMask);
+    vec3 nIce=normalize(vec3(gIce.x,1.,gIce.y));
+    vec3 rIce=reflect(-view,nIce);
+    float rough=smoothstep(.04,.22,footprint);
+    vec3 flatRay=vec3(-view.x,view.y,-view.z);
+    vec3 sky=openSky(normalize(mix(rIce,flatRay,.24*rough)));
+    vec3 env=sky;
+    if(hasMirror>.01&&d<165.&&reflectionPoint.w>.01){
+      float reach=min(8.,.236*reflectionPoint.w);
+      vec4 point=reflectionPoint+(mirrorVP*vec4(rIce,0.))*reach;
+      vec2 uv=point.xy/point.w*.5+.5;
+      vec2 border=min(uv,1.-uv);
+      float usable=smoothstep(.006,.075,min(border.x,border.y))*(1.-smoothstep(72.,165.,d));
+      env=mix(env,texture2D(reflection,uv).rgb,usable*hasMirror*(1.-.84*snowMask));
+    }
+    vec3 snowCol=vec3(.86,.90,.95)*(.91+.14*d3);
+    vec3 surf=mix(iceBase,snowCol,snowMask);
+    float wet=visibility(p,vec3(0.,1.,0.));
+    vec3 fill=mix(vec3(.56,.62,.71),vec3(.50,.54,.61),shoreLate);
+    vec3 directTint=mix(vec3(.68,.60,.50),vec3(.82,.60,.38),shoreLate);
+    vec3 litSurf=surf*(fill+directTint*wet*pow(max(0.,dot(nIce,sun)),.72));
+    litSurf=mix(litSurf,vec3(dot(litSurf,vec3(.3,.6,.1)))*vec3(.97,1.03,1.07),.35*cloud)*climateTone();
+    float nv=sat(dot(nIce,view));
+    float fres=(.08+.56*pow(1.-nv,4.1))*(1.-.86*snowMask);
+    vec3 color=mix(litSurf,env,fres);
+    // Crisp sun specular reflection on swept blue ice + gentle frost sheen on snow.
+    float direct=mix(wet,smoothstep(.14,.93,wet),shoreLate);
+    float sunAlign=sat(dot(sun,rIce));
+    vec3 rayTint=mix(vec3(1.,.96,.88),vec3(1.,.74,.44),shoreLate);
+    color+=direct*rayTint*(pow(sunAlign,180.)*(1.-.88*snowMask)*1.55+pow(sunAlign,22.)*(.12+.08*(1.-snowMask)));
+    // Soft winter aurora reflection across clear ice patches at night.
+    if(dusk.w>.004){
+      vec3 auroraShimmer=auroraBorealis(normalize(mix(rIce,flatRay,.16*rough)))*(1.-.9*cloud);
+      color+=auroraShimmer*(.14+.52*fres)*(1.-.68*snowMask)*smoothstep(-.08,.12,rIce.y);
+    }
+    // Campus shoreline lamps + warm flickering light pools from Lady Liberty's torch & carnival fire pits.
+    float flicker=1.+.09*sin(t*7.3)+.05*sin(t*13.7);
+    if(night>.004)color+=surf*lampLight(p)*night*.34;
+    float nightTorch=clamp(night*1.25+dusk.z*.55,0.,1.);
+    vec3 warmGlow=vec3(0.);
+    if(nightTorch>.01){
+      vec3 lp=vec3(${WINTER_LIBERTY.torchX},${WINTER_LIBERTY.torchY},${WINTER_LIBERTY.torchZ})-p;
+      float ld2=dot(lp,lp);
+      float att=1./(1.+ld2*.0095)*exp(-ld2*.0011);
+      vec3 ldir=lp*inversesqrt(max(.01,ld2));
+      float lspec=pow(sat(dot(rIce,ldir)),48.)*(1.-.78*snowMask);
+      warmGlow+=vec3(1.,.68,.24)*nightTorch*flicker*(surf*att*.82+vec3(1.,.82,.42)*lspec*att*1.25);
+    }
+    // Cozy warm pools from the two Winter Carnival warming fire pits.
+    float fireVis=.14+nightTorch*.72;
+    for(int fi=0;fi<2;fi++){
+      vec3 fp=(fi==0?vec3(33.,1.35,-17.):vec3(60.,1.35,-17.))-p;
+      float fd2=dot(fp,fp);
+      float fatt=1./(1.+fd2*.065)*exp(-fd2*.0055);
+      vec3 fdir=fp*inversesqrt(max(.01,fd2));
+      float fspec=pow(sat(dot(rIce,fdir)),36.)*(1.-.78*snowMask);
+      warmGlow+=vec3(1.,.52,.16)*fireVis*flicker*(surf*fatt*.68+vec3(1.,.72,.35)*fspec*fatt*.85);
+    }
+    // Soft highlight roll-off in display space so warm torchlight never clips to flat white.
+    color+=warmGlow/(vec3(1.)+warmGlow*.95);
+    float air=1.-exp(-max(.0,d-85.)*.00057-max(0.,d-7.)*keyLight.w);
+    vec3 distanceTint=mix(vec3(.68,.75,.82),vec3(.127,.172,.213)+sky*.458,shoreLate);
+    color=mix(color,atmosphere(distanceTint,-view),air);
+    gl_FragColor=vec4(color,.111);
+    return;
+  }
   ${waterSlope}
   vec3 R=reflect(-view,n);
   // A screen row can span several wavelets at grazing angles. Mipmaps
@@ -338,6 +442,7 @@ class ReflectionArea{
 
 export class Weather{
   constructor(scene,world,light,prepared){
+    this.world=world;
     this.light=light;
     const sMat=material(light.u,skyVert,skyFrag,{depthWrite:false,side:T.BackSide});
     this.sky=new T.Mesh(new T.SphereGeometry(1,24,12),sMat);
@@ -371,7 +476,8 @@ export class Weather{
   reflect(renderer,scene,cam,now,q,force=false){
     const pos=cam.position;
     this.water.position.set(pos.x,0,pos.z);
-    this.leaves.update(pos.x,pos.z,now);
+    if(this.world?.lakeFrozen)this.leaves.mesh.visible=false;
+    else this.leaves.update(pos.x,pos.z,now);
     const forward=cam.getWorldDirection(this.forward);
     const angle=cam.fov*Math.PI/360;
     const near=pos.y<15&&pos.z<135&&forward.y<Math.sin(angle+.02);

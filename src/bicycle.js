@@ -251,8 +251,8 @@ void main(){
     n.xz=turn(-steering*.506*reach)*n.xz;
   }
   if(dressed>.5&&tile==11.){
-    // Reach over the end of the character's own sleeve.
-    p+=vec3(.086*sign(p.x),-.59,.8)*.025*smoothstep(-.6,-.566,position.z);
+    // Reach cleanly over the tucked end of the character's own sleeve.
+    p+=vec3(.086*sign(p.x),-.59,.8)*.014*smoothstep(-.6,-.566,position.z);
   }
   if(tile==12.||tile==13.){
     vec2 hub=vec2(-.753,-.98);
@@ -417,7 +417,9 @@ void main(){
   gl_FragColor=vec4(climateLit(c,pos),1.);
 }`;
 // Along the sleeve of the gloved hand, in the handlebar's frame.
-const WRIST=[.336,-.174,-.608],ELBOW=[.363,-.361,-.354],SHOULDER=[.381,-.57,-.142];
+// Elbows flare slightly outward with a relaxed cycling bend and anatomical
+// bone lengths so forearms keep natural volume and exit cleanly off-edge.
+const WRIST=[.334,-.184,-.606],ELBOW=[.456,-.335,-.412],SHOULDER=[.452,-.520,-.148];
 export class Bicycle{
   constructor(light){
     this.scene=new T.Scene();
@@ -433,13 +435,16 @@ export class Bicycle{
     this.lastYaw=null
   }
   wear(id){if(this.arms.wear(id))this.bars.material.uniforms.dressed.value=1}
-  // The wrists follow the bar. The elbows stay nearer the rider.
+  // The wrists follow the bar. The elbows stay nearer the rider with clamped
+  // bone lengths so steering turns never stretch or crush the sleeves.
   reach(steer,brake){
     const {wrist,elbow,shoulder}=this;
     for(const side of [-1,1]){
       wrist.set(side*WRIST[0],WRIST[1],WRIST[2]);
-      elbow.set(side*ELBOW[0]-steer*.1,ELBOW[1]-brake*.007,ELBOW[2]);
-      shoulder.set(side*SHOULDER[0]-steer*.24,SHOULDER[1]-brake*.016,SHOULDER[2]);
+      elbow.set(side*ELBOW[0]-steer*.14,ELBOW[1]-brake*.007,ELBOW[2]+side*steer*.12);
+      elbow.sub(wrist).clampLength(.245,.295).add(wrist);
+      shoulder.set(side*SHOULDER[0]-steer*.32,SHOULDER[1]-brake*.016,SHOULDER[2]+side*steer*.24);
+      shoulder.sub(elbow).clampLength(.275,.335).add(elbow);
       this.arms.arm(side,wrist,elbow,shoulder)
     }
   }
@@ -485,18 +490,23 @@ export class Bicycle{
     const steer=-turn*clamp(.965/(speed+1.61),.083,.19);
     const pitch=(state.pitch??-3)+3;
     this.cam.aspect=aspect;
-    this.cam.fov=53+(reduced?0:clamp(speed-2,0,8)*.286);
-    this.cam.rotation.x=this.raising*clamp(pitch*.0115-.613*this.grade,-.443+.188*narrow,.462);
+    const fov=53+46*narrow+(reduced?0:clamp(speed-2,0,8)*.286);
+    this.cam.fov=fov;
+    this.cam.rotation.x=this.raising*clamp(pitch*.0115-.613*this.grade,-.443+.34*narrow,.462);
     this.cam.updateProjectionMatrix();
-    const horizontal=clamp(aspect/(1.53-.225*narrow),.223,.968);
-    // Keep the knuckle and bell proportions closer to round on a narrow
-    // phone. The extra depth below the grip keeps the fork in frame.
-    const body=clamp(horizontal+.082,.428,1);
+    // Keep true 1:1 proportions across all viewports (no horizontal squash on
+    // portrait phones). Back the frame slightly so both hands fit comfortably
+    // even at full steering lock while shoulders stay naturally off-screen.
+    const tanV=Math.tan(fov*PI/360),tanH=tanV*aspect;
+    const needZ=Math.max(.68,.435/(.84*tanH));
+    const zPull=-(needZ-.68);
     const dip=reduced?0:.014*u.braking.value*riding;
-    const low=-.025-.635*(1-this.raising)-.031*narrow+rumble-.0036*Math.cos(phase*2)*bob-dip;
-    this.bars.position.set(.721*body*Math.sin(steer)+sway,low-.209*(1-body),-.122*narrow-.692*(1-body));
+    const targetY=(-.53-.05*narrow)*needZ*tanV+.167;
+    const baseY=narrow>0?mix(-.025,targetY,clamp(narrow*2.2)):(-.025);
+    const low=baseY-.635*(1-this.raising)+rumble-.0036*Math.cos(phase*2)*bob-dip;
+    this.bars.position.set(.721*Math.sin(steer)+sway,low,zPull);
     this.bars.rotation.set(.009*bob,steer,bank,'YXZ');
-    this.bars.scale.set(horizontal,body,body);
+    this.bars.scale.set(1,1,1);
     u.direction.value.set(c,s);
     u.rider.value.copy(cam.position);
     this.arms.heading(yaw,cam.position);this.reach(steer,u.braking.value);

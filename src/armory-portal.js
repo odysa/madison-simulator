@@ -174,7 +174,7 @@ function mainLeaves(m,x,y,d,r,n){
   // A continuous rebate closes the joint between the swept heads and
   // their imposts, including oblique views under the moulding.
   arch(m,n,x,t,u-.171,u+.015,d+.007,d+.007,oak,OAK);
-  arch(m,n,x,t,u,r,d,d,[1.108,1.153,.944],GLASS);
+  arch(m,n,x,t,u,r,d,d,[0.93,0.95,0.86],GLASS);
   // Close the back of the two leaves on the fanlight plane. Even from
   // the side of the porch there should be no daylight between planks.
   m.panel(x,y+h*.5,d,r*2,h,paint,OAK);

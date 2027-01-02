@@ -34,8 +34,9 @@ const key=(p,a,b,c)=>at(p,a)*5+at(p,b)+at(p,c)*3;
 
 const near=.15,problems=[],taken=new Set(),single=[],others=[];
 let both=0;
-for(const [kind,,,name,p] of world.roads){
-  if(kind<1||kind>3)continue;
+for(const road of world.roads){
+  const [kind,,,name,p]=road;
+  if(kind<1||kind>3||road.estimated)continue;
   const place=`${name||'unnamed street'} at ${p[0]}, ${p[1]}`;
   // Each street was cut from one way, which passes under all of its points
   // and under the middle of each piece between them.
@@ -83,4 +84,10 @@ const key=${key};
  *  them, 0 both ways. Driveways and parking lots are not in the list and answer 0. */
 export const oneWay=({4:p})=>streets.has(key(p,0,2,-2))?1:streets.has(key(p,-2,-4,0))?-1:0;
 /** True on a one-way street with a single lane, which has no line down the middle. */
-export const oneLane=({4:p})=>single.has(key(p,0,2,-2))||single.has(key(p,-2,-4,0));`);
+export const oneLane=({4:p})=>single.has(key(p,0,2,-2))||single.has(key(p,-2,-4,0));
+/** For districts whose data comes with its own one-way streets. */
+export function markOneWay(p,way,lane){
+  const id=way>0?key(p,0,2,-2):key(p,-2,-4,0);
+  streets.add(id);
+  if(lane)single.add(id)
+}`);

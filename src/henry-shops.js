@@ -2,6 +2,7 @@
 // Henry crossing. Offsets are metres along individual survey edges.
 // See tests/henry-references.md for sources and estimates.
 import {address,entrance,lettering} from './street-kit.js';
+import {verticalBlade,neonWindow} from './state-200-100-blocks.js';
 import {face,belt,blade,doors,recess,glazing,threshold} from './landmark-corridor-kit.js';
 import {STREET_BRICK,CUT_STONE,ENAMEL,MILK_GLASS,GLASS,PAINTED_SASH,
   IRON_SASH,OAK,BRONZE,FRET} from './landmark-surfaces.js';
@@ -211,7 +212,12 @@ function shop(m,l,r,top,level,foot,s){
   if((name||s.title)&&!s.noLabel&&kind!=='noodles')
     lettering(m,s.title??name,x,y,kind==='soap'?.26:.18,(kind==='soap'?.682:.851)*w,Math.min((top-head)*.55,s.size??.424),paint);
   if(s.shade)sunshade(m,a,b,head+.054,s.shade);
+  if(s.blade)verticalBlade(m,l+(s.blade.x??.85),s.blade.y0,s.blade.y1,s.blade);
   if(!near)return;
+  if(s.neon){
+    const nx=s.neon.x!=null?l+s.neon.x:(a+L)/2;
+    if(L-a>1.3||s.neon.x!=null)neonWindow(m,nx,sill+1.22,-.16,.96,.34,s.neon.col??0xffd268,s.neon.text)
+  }
   if(s.pier){
     for(const v of [l+post/2,r-post/2]){
       for(const j of [-1,0,1])blade(m,v+j*post*.25,.041,g+.184,top-.34,.11,ivory,CUT_STONE,.062);
@@ -252,15 +258,21 @@ const wing={window:true,title:'BAKED WINGS',trim:ink,sign:0xa42f28,kind:'cafe'};
 export const henryShops=new Map([
   [425409547,row(0xc4b48f,3.88,{1:[
     {name:'Ragstock',number:'329',trim:0x79b5a1,doorColor:0xf36e34,sign:0xe5e7cd,paint:0x166141,
-      rule:0x46826b,kind:'fashion',door:15.3,double:false,size:.572,band:1.012}
+      rule:0x46826b,kind:'fashion',door:15.3,double:false,size:.572,band:1.012,
+      blade:{x:1.35,y0:4.05,y1:6.9,proj:1.02,depth:.64,bg:0x1b332d,panel:0x1e8068,neon:0xff8e42,text:'RAGSTOCK'},
+      neon:{x:5.2,text:'VINTAGE',col:0xff8e42}}
   ]},{n:1,bays:[{p:4.38,w:3.73,h:1.19,y:.429,c:5}],sash:IRON_SASH},cap(teal))],
   [425409548,row(0x956249,3.97,{1:[
     {name:'The Soap Opera',number:'319',trim:0x824029,sign:cream,paint:0x753a35,kind:'soap',
-      door:4.3,post:.347,pier:ivory,band:.983}
+      door:4.3,post:.347,pier:ivory,band:.983,
+      blade:{x:.75,y0:3.55,y1:5.75,proj:.94,depth:.56,bg:0x4a2420,panel:0xc25468,neon:0xffe2a8,text:'SOAP',header:'THE'},
+      neon:{x:1.9,text:'OPEN',col:0xffd268}}
   ]},{n:0},cap(0x754538))],
   [425409549,row(0x954b36,4.04,{1:[
     {name:"Mackesey's Irish Pub",title:'IRISH PUB',number:'317',kind:'pub',trim:pine,door:5.2,
-      double:false,terrace:true,paint:0xffdf91,rule:brass,post:.24,shade:0x167347}
+      double:false,terrace:true,paint:0xffdf91,rule:brass,post:.24,shade:0x167347,
+      blade:{x:1.15,y0:4.35,y1:8.65,proj:1.08,depth:.68,bg:0x123324,panel:0x178246,neon:0xffd268,text:'IRISH',header:'STATE',footer:'PUB',deco:true},
+      neon:{x:2.3,text:'BEER',col:0x6ef0a0}}
   ]},{n:2,lintel:ivory,bays:[{p:2.48,w:1.217,h:2.272,y:.55,arch:ivory}]},{type:'cornice',tint:pine,d:.467})],
   [425409550,row(0xbab19d,4.29,{1:[
     {...skylight,end:6.19,kind:'gifts'},
@@ -283,11 +295,14 @@ export const henryShops=new Map([
     // Mapped doorway at 250 State is on the narrow chamfer between streets.
     8:[{name:'Baked Wings and Things',number:'250',post:.082,noLabel:true,trim:ink,sign:wing.sign}]},{n:1,bays:[{p:3.66,w:2.052,h:2.307,y:.729,c:2,r:2}]})],
   [359839963,row(0x97452e,4.19,{1:[
-    {name:'Noodles and Company',number:'232',kind:'noodles',trim:ink,sign:0x923c29,door:13.8,band:1.135}
+    {name:'Noodles and Company',number:'232',kind:'noodles',trim:ink,sign:0x923c29,door:13.8,band:1.135,
+      blade:{x:1.25,y0:4.25,y1:8.15,proj:1.12,depth:.7,bg:0x4a1414,panel:0xd42220,neon:0xffd268,text:'NOODLES',footer:'CO',deco:true},
+      neon:{x:5.4,text:'NOODLES',col:0xffd268}}
   ],5:[{kind:'cafe',window:true,trim:ink,sign:red}]},{n:1,sash:IRON_SASH,bays:[{p:3.36,w:2.56,h:2.24,y:.57,c:3,r:2}]},cap(0x673e30))],
   [513166484,row(0xb99465,3.98,{3:[
-    {name:'Little Luxuries',kind:'gifts',trim:teal,end:6.91,door:5.8},
-    {name:'Anthology',kind:'gifts',trim:0x46474b,sign:ivory,paint:ink,door:8.2}
+    {name:'Little Luxuries',kind:'gifts',trim:teal,end:6.91,door:5.8,shade:ink,
+      blade:{x:.95,y0:4.15,y1:7.45,proj:1.0,depth:.6,bg:0x1c2b2c,panel:0x246e70,neon:0xffe2a8,text:'GIFTS',header:'STATE'}},
+    {name:'Anthology',kind:'gifts',trim:0x46474b,sign:ivory,paint:ink,door:8.2,shade:ink}
   ]},{n:2,lintel:ivory})],
   [1459609419,row(0x934635,3.975,{2:[{trim:ink,kind:'gifts'}],4:[
     {name:'Cleopatra Ink',number:'301',trim:ink,paint:brass,door:13.31,shade:ink}

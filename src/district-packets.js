@@ -19,8 +19,8 @@ import {gravel,convergence} from './shallows.js';
 // Party walls need the roof heights and footprints on the adjacent lot.
 // Rebuild the small facade index in the worker. No trees, street furniture,
 // gardens, routing graph or solid collision grid cross the thread boundary.
-export function districtSeed({bounds,cols,elevation,east,henryField,street,piersGrid,swimPier,buildings,solid}){
-  return {bounds,cols,elevation,east,henryField,street,piersGrid,swimPier,buildings,solidStep:solid.step}
+export function districtSeed({bounds,cols,elevation,east,henryField,west,westField,street,piersGrid,swimPier,buildings,solid}){
+  return {bounds,cols,elevation,east,henryField,west,westField,street,piersGrid,swimPier,buildings,solidStep:solid.step}
 }
 export function openDistrict(seed){
   for(const key of ['street','piersGrid'])Object.setPrototypeOf(seed[key],Grid.prototype);

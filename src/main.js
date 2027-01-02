@@ -1,6 +1,7 @@
 import {initAnalytics,track} from './posthog.js';
 import './style.css';
 import './hud.css';
+import {FilmClock,filmHeight} from './film.js';
 import {profiling} from '../devtool/perf/enabled.js';
 import './panels.css';
 import './bug-report.css';
@@ -13,6 +14,7 @@ import {decorate,icon,$,all,showPage} from './interface.js';
 import {PLACES} from './places.js';
 import {shoreName,waterModesVisible,WATER_MODE_RANGE} from './waterfront-place.js';
 import {dist,closest,clamp} from './geo.js';
+import {roomState} from './hilldale.js';
 import {Friends} from './room-ui.js';
 import {isLivePanel,toggleMicKey} from './voice-keys.js';
 import {worldAvailable,worldEndpoint} from './world.js';
@@ -52,13 +54,14 @@ import {bikeOf,isBike} from './motorcycle-garage.js';
 import {playerProfile,validName} from './profile.js';
 import {Guide} from './guide.js';
 import {Atlas} from './atlas.js';
+import {drawTeamBearings} from './team-bearings.js';
 import {CarTalk} from './car-talk.js';
 import {BuckyUI} from './bucky-ui.js';
 import {resolveDestination} from './destinations.js';
 import {enableLook,enablePad,motionKeys} from './player.js';
 
 import {PhotoSession} from './photo-session.js';
-import {captureCanvasSnapshot,collectDiagnostics,mountBugReport} from './bug-report.js';
+import {bugScreenshotEndpoint,captureCanvasSnapshot,collectDiagnostics,mountBugReport} from './bug-report.js';
 const photoSession=new PhotoSession();
 const canvas=$('#game'),title=$('#title'),panel=$('#panel'),hud=$('#hud'),loading=$('#loading');
 const action=name=>document.querySelector(`#tools [data-do="${name}"]`);
@@ -95,7 +98,7 @@ const savedTime=savedTimeChoice(stored);
 const savedSeason=choice(SEASONS,stored.season,DEFAULT_CLIMATE.season),savedWeather=choice(WEATHERS,stored.weather,DEFAULT_CLIMATE.weather);
 // Let a visitor sample High from a direct link on one device without
 // overwriting the quality they chose for subsequent ordinary visits.
-let savedQuality=['0','1','2'].includes(stored.quality)?stored.quality:'auto';
+let savedQuality=['0','1','2','film'].includes(stored.quality)?stored.quality:'auto';
 const rayChoice=s=>['on','off','auto'].includes(s)?s:null;
 let savedRays=rayChoice(stored.rays)||'auto';
 // Joining a room can set the scene for this visit. Keep the guest's
@@ -113,7 +116,7 @@ if(invited){
   if(link.has('weather'))guestDefaults.weather=savedWeather;
   if(link.has('piers'))guestDefaults.summerPiers=usualPiers
 }
-const requestQuality=new Map([['auto','auto'],['performance','0'],['balanced','1'],['high','2']]);
+const requestQuality=new Map([['auto','auto'],['performance','0'],['balanced','1'],['high','2'],['film','film']]);
 const settings={
   time:choice(TIMES,link.get('light'),savedTime),
   season:resolveSeason(link.get('season'),savedSeason,ENABLE_SEASON_WEATHER,import.meta.env.DEV||import.meta.env.MODE==='lab'),
@@ -128,11 +131,21 @@ const settings={
   driverView:stored.driverView===true,
   bike:bikeOf(isBike(link.get('bike'))?link.get('bike'):stored.bike).id,
   bgVolume:Number.isFinite(stored.bgVolume)?clamp(stored.bgVolume,0,1):1,
+  backgroundVoice:stored.backgroundVoice!==false,
   voiceVolume:Number.isFinite(stored.voiceVolume)?clamp(stored.voiceVolume,0,2):1,
   perfHud:profiling&&(linkPerf==='1'||(linkPerf!=='0'&&savedPerfHud)),
   otelEnabled:profiling&&(linkOtelOn||(!linkOtelOff&&savedOtelEnabled)),
   otelEndpoint:savedOtelEndpoint
 };
+// Render Film on High's numeric path. Save only the selected preset,
+// never transient resolution overrides or flags from a shared URL.
+const filmClock=new FilmClock();
+Object.defineProperties(settings,{
+  film:{value:settings.quality==='film',writable:true},
+  filmHeight:{value:filmHeight(link.get('filmHeight'))}
+});
+if(settings.film)settings.quality='2';
+
 const climate=new ClimateSession(settings,()=>updateScenery());
 // Which of the two baked lights suits the sun. Invitations and older saves use it.
 settings.afternoon=climate.read().afternoon;
@@ -185,6 +198,10 @@ function catchUp(){
   }catch{return}
   const {visited,reduce,pocket,nickname,character,bike}=save;
   if(Array.isArray(visited))for(const id of visited.filter(place))state.visited.add(id);
+  if(typeof save.backgroundVoice==='boolean'&&save.backgroundVoice!==settings.backgroundVoice){
+    settings.backgroundVoice=save.backgroundVoice;
+    friends?.voice?.setBackgroundVoice(settings.backgroundVoice)
+  }
   if(typeof reduce==='boolean'){settings.reduce=reduce;motion()}
   // The last chosen name, outfit and motorcycle stay saved. A game in play keeps its own.
   for(const to of view==='title'&&!panelName?[settings,guestDefaults]:[guestDefaults]){
@@ -309,6 +326,10 @@ function mode(to){
     if(to!=='sail')race?.stop();
     // Without a street in reach nothing changes, except that a boat still lands.
     if(riding&&!player.ride.mount(state))return isAfloat(prev)?mode('walk'):undefined;
+    if(isAfloat(to)&&game?.world?.lakeFrozen){
+      if(view==='game')toast('Lake Mendota is frozen in winter · Walk, bike or drive onto the ice',2800,'Snowflake');
+      return
+    }
     if(isAfloat(to)&&!isAfloat(prev)&&player&&active()&&!waterModesVisible(game?.world,state,game?.interior,waterModesShown)){
       toast(`Move within ${WATER_MODE_RANGE} m of Lake Mendota to ${to==='sail'?'sail':'kayak'}`,2400,'Waves');
       return
@@ -379,8 +400,9 @@ function mode(to){
   syncWaterModes(true)
 }
 function unlock(){if(document.pointerLockElement)document.exitPointerLock?.()}
-function stop(){
-  radio.vehicle(false,null,true);
+function stop({browse=false}={}){
+  if(browse)radio.open(false);
+  else radio.vehicle(false,null,true);
   friends?.chat?.close();
   friends?.gestures.reset();
   game?.snack?.quiet();
@@ -390,7 +412,8 @@ function stop(){
   player?.stop();state.speed=0;
   unlock();cancelAnimationFrame(queued);queued=0;
   hintOff();flash.classList.remove('visible');
-  audio.mode('pause')
+  audio.mode(browse?'browse':'pause');
+  if(browse)radio.notifyBroadcast()
 }
 // Keep direct-link hints for a solo retry if joining from the title fails.
 // A deliberate return home or a new destination consumes them together.
@@ -460,6 +483,7 @@ function screen(to,{unavailable=false}={}){
   lastTick=lastDraw=performance.now();lastInfo=0;
   if(profiling)game?.perf?.resetPacing();
   audio.mode('game');
+  radio.notifyBroadcast();
   canvas.focus({preventScroll:true});
   if(to==='game'){if(!flying())race?.resume();flock?.refresh();telemetry(true)}
   if(!queued)queued=requestAnimationFrame(update)
@@ -520,12 +544,13 @@ async function prepare(startsInside=!!initialVisit){
       }
       friends=game.friends=new Friends({
         game,atlas,saveName,activity,ready:leaveVehicle,voiceVolume:settings.voiceVolume,
+        backgroundVoice:settings.backgroundVoice,
         onVolumeChange:({bg,voice,commit})=>{
           if(bg!==undefined)settings.bgVolume=bg;
           if(voice!==undefined)settings.voiceVolume=voice;
           if(commit)persist()
         },
-        read:()=>({player,state,profile:playerProfile(settings),paused:view!=='game',interior:game.interior?.id,
+        read:()=>({player,state:roomState(game.world,state),profile:playerProfile(settings),paused:view!=='game',interior:game.interior?.id,
           dance:friends?.gestures.dance,
           snack:state.mode==='walk'&&!flying()&&!game.fishing?.busy?game.snack?.presence:undefined,
           fishing:game.fishing?.pose?.()}),toast,dismiss,popup,view:()=>view,
@@ -651,7 +676,14 @@ document.addEventListener('pointerdown',e=>{
 async function applyScenery(scene){
   await prepare();
   if(problem)throw problem;
-  await game.setOutlook(scene)
+  const hadPiers=game.world?.summerPiers,wasMode=state.mode;
+  await game.setOutlook(scene);
+  if(game.world?.summerPiers!==hadPiers){
+    atlas?.updateDocks?.();
+    if(state.target)atlas?.routeTo?.(state.target,state)
+  }
+  if(state.mode!==wasMode)mode(state.mode);
+  syncWaterModes(true)
 }
 function noteScenery(scene){
   settings.afternoon=state.afternoon=scene.afternoon;
@@ -748,6 +780,10 @@ async function enter(site,i=-1,peer,others){
     return true
   }catch(err){
     console.warn('Indoor visit unavailable',err);
+    // Browsers remember failed module URLs for the lifetime of this page.
+    // Never reload automatically and disconnect a multiplayer session.
+    if(err instanceof TypeError&&/dynamically imported module|importing a module script|module script failed/i.test(err.message))
+      indoors.notice='Room files unavailable. Check your connection and refresh the page.';
     return false
   }finally{
     loading.hidden=true;loading.style.removeProperty('--progress');
@@ -970,8 +1006,8 @@ async function travel(destination=origin,to,activity){
     if(activity||course)flock.stop();
     indoors.leave();game.bus?.leave();
     game.cars?.reset();
-    if(to)mode(to);
-    else if(state.mode==='car')mode('walk');
+    if(to)mode(game.world?.lakeFrozen&&isAfloat(to)?'walk':to);
+    else if(state.mode==='car'||game.world?.lakeFrozen&&isAfloat(state.mode))mode('walk');
     if(play)counters.servings.pack();
     state.target=null;atlas.routeTo(null,state);zoom=1;
     if(visit){
@@ -1004,7 +1040,7 @@ async function travel(destination=origin,to,activity){
     if(seating&&indoors.seat)indoors.sit();
     if(!course&&!flock.hunt&&!play)firstWalk();
     friends.welcome();
-    if(visit)toast('The room is unavailable. Try the door again.',3200,'DoorOpen');
+    if(visit)toast(indoors.notice||'The room is unavailable. Try the door again.',3200,'DoorOpen');
     if(view==='game'){
       if(openGame)await playLocal(play);
       else if(journal)popup('flock');
@@ -1069,7 +1105,7 @@ async function land(){
 function openMap(){
   if(view==='map'){atlas.close();return}
   if(view!=='game'&&view!=='pause')return;
-  dismiss(true);stop();view='map';
+  dismiss(true);stop({browse:audio.listening});view='map';
   atlas.open(game.interior?{...state,...indoors.outside()}:state);
   if(profiling)atlas.perfHeatmap?.onMapOpen()
 }
@@ -1248,6 +1284,8 @@ function areaName(nearest,distance,{x,z,mode}=state){
   }
   if(name)return name;
   if(z<-410)return 'Lakeshore Nature Preserve';
+  if(x<-4180&&z>205)return 'Hilldale';
+  if(x<-3584)return z<195?'Shorewood Hills':'Near West Side';
   if(x<-1690)return 'West Campus';
   if(z<0)return 'Lakeshore';
   if(x>-340&&x<-92&&z>70&&z<310)return 'Bascom Hill';
@@ -1352,6 +1390,7 @@ function telemetry(start=false){
   $('#visited').textContent=room?'Campus map':visited.size+' / '+PLACES.length+' visited';
   const bearing=state.mode==='sail'?player.sail.viewYaw:state.mode==='car'?player.driving.viewYaw:state.mode==='moto'?player.ride.viewYaw:state.yaw;
   $('#ribbon').style.transform='translateX('+(-2.4*bearing)+'px)';
+  drawTeamBearings($('#team-bearings'),friends?.teamPins,state,bearing);
   $('#speed b').textContent=(state.speed*2.23694).toFixed(state.speed<4?1:0);
   if(state.mode==='sail')helm.update();
   let nav=room?null:atlas.draw(state);
@@ -1447,6 +1486,10 @@ function update(){
     queued=requestAnimationFrame(update);
     return
   }
+  if(settings.film&&view==='game'&&!filmClock.ready(document.timeline.currentTime??now)){
+    queued=requestAnimationFrame(update);
+    return
+  }
   banners?.follow(game.stream);
   if(view==='photo'){
     const rayChanged=photoSession.field!==game.rays.generation;
@@ -1491,6 +1534,7 @@ function resumeLive(){
   lastTick=lastDraw=performance.now();
   if(profiling)game?.perf?.resetPacing();
   audio.mode('game');
+  radio.notifyBroadcast();
   if(!document.hidden&&!queued)queued=requestAnimationFrame(update)
 }
 function popup(name,error,{pause=false}={}){
@@ -1511,7 +1555,7 @@ function popup(name,error,{pause=false}={}){
       unlock();
       player?.stop();
     }else{
-      view='pause';stop()
+      view='pause';stop({browse:!pause&&name!=='pause'&&name!=='error'})
     }
   }else if(view==='pause'&&live){
     resumeLive()
@@ -1545,7 +1589,7 @@ async function openBugReport(){
     });
     const snapshot=await captureCanvasSnapshot(game,canvas);
     if(view!=='game'&&view!=='pause')return;
-    bugReport={diagnostics,snapshot};
+    bugReport={diagnostics,snapshot,uploadEndpoint:bugScreenshotEndpoint()};
     popup('bug')
   }finally{openBugReport.busy=false}
 }
@@ -1719,15 +1763,13 @@ function dispatch(what){
     case 'character':case 'help':case 'activities':case 'locations':case 'about':case 'options':case 'pause':case 'bikes':popup(what);break;
     case 'touch':case 'keyboard':
       touch=what==='touch';showPage('help',{touch},!!previous);break;
-    case 'piers':
-      settings.summerPiers=!settings.summerPiers;
-      panel.querySelector('[data-do="piers"]').setAttribute('aria-checked',String(settings.summerPiers));
-      if(game?.ready){
-        cancelGuide();
-        game.setPiers(settings.summerPiers);atlas.updateDocks();
-        if(state.target)atlas.routeTo(state.target,state)
-      }
-      persist('summerPiers');break;
+    case 'background-voice':{
+      catchUp();
+      settings.backgroundVoice=!settings.backgroundVoice;
+      friends?.voice?.setBackgroundVoice(settings.backgroundVoice);
+      panel.querySelector('[data-do="background-voice"]')?.setAttribute('aria-checked',String(settings.backgroundVoice));
+      persist();break
+    }
     case 'motion':{
       const reduce=!settings.reduce;
       catchUp();settings.reduce=reduce;motion();persist();break
@@ -1845,9 +1887,16 @@ panel.addEventListener('change',e=>{
     settings.rays=savedRays=e.target.value;persist();game?.apply()
   }
   if(e.target.id==='quality'){
-    settings.quality=savedQuality=e.target.value;persist();game?.apply();rayOptions()
+    if(settings.film!==(e.target.value==='film')){
+      settings.film=e.target.value==='film';
+      filmClock.reset();
+      if(profiling)game?.perf?.resetPacing(true)
+    }
+    savedQuality=e.target.value;
+    settings.quality=settings.film?'2':savedQuality;
+    persist();game?.apply();rayOptions()
   }
-  if(e.target.id==='otel-endpoint'){
+  if(profiling&&e.target.id==='otel-endpoint'){
     const clean=localOtlp(e.target.value);
     if(e.target.value.trim()&&!clean)toast('OTLP endpoint must use localhost / 127.0.0.1');
     e.target.value=clean;
@@ -2027,8 +2076,12 @@ window.addEventListener('blur',()=>{
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden&&view==='game'&&race?.run&&!race.run.finished)popup('pause',undefined,{pause:true});
   friends?.gestures.reset();
-  friends?.voice?.syncAudioState();
-  audio.fade();radio.sync();player?.stop();lastTick=lastDraw=performance.now();
+  friends?.voice?.visibilityChanged();
+  audio.fade();
+  // Never start media on a hide event. The voice controller independently
+  // gates capture, incoming speech and vehicle broadcasts while hidden.
+  if(!document.hidden)radio.sync();
+  player?.stop();lastTick=lastDraw=performance.now();
   if(profiling)game?.perf?.resetPacing();
   photoSession.reset();
   if(!document.hidden&&active()&&!queued)queued=requestAnimationFrame(update)

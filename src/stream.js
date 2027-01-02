@@ -1,3 +1,4 @@
+import {filmModels,filmLevel} from './film-models.js';
 import {pavement,nativeKernels} from './walk-bridge.js';
 import * as T from 'three';
 import {profiling} from '../devtool/perf/enabled.js';
@@ -7,6 +8,7 @@ import {release,fixedLocal} from './mesh.js';
 import {buildGround} from './ground.js';
 import {WalkField} from './walk-surface.js';
 import {terrain} from './henry.js';
+import {inHilldale} from './hilldale.js';
 import {visitWindows} from './shop-windows.js';
 import {cityBlock} from './architecture.js';
 import {bindArmoryDepth} from './armory-shadow.js';
@@ -85,14 +87,15 @@ export class WorldStream{
     const forward=level?camera.getWorldDirection(new T.Vector3()):null;
     // The next ring change follows 15 metres of travel. Once the bearing
     // is clear, prepare only the dense tiles likely to change on that hop.
+    const film=this.light?.film;
     const travel=dist(px,pz,this.lastX,this.lastZ);
     if(!level&&!arriving&&travel>=6&&travel<15&&!this.predicted&&this.queue?.terrainEnabled){
       this.predicted=true;
       const x=this.lastX+(px-this.lastX)*16/travel,z=this.lastZ+(pz-this.lastZ)*16/travel;
       const jobs=[];
-      visitCells(x,z,128,238,null,(i,j,x,z,d)=>{
-        const lod=d<(this.quality===0?36:72)?0:1;
+      visitCells(x,z,128,film?filmModels.g[1]:238,null,(i,j,x,z,d)=>{
         const prev=this.active.get('g'+i+'_'+j);
+        const lod=film?filmLevel('g',d,null,prev?.lod):d<(this.quality===0?36:72)?0:1;
         if(prev&&prev.lod!==lod)jobs.push({kind:'g',x,z,lod})
       });
       if(jobs.length)this.queue.prefetchTerrain(jobs)
@@ -119,7 +122,7 @@ export class WorldStream{
         [q===0?26:33+level*7,104+level*(q===0?60:87)]:[97,313+level*42,571+level*68];
       visitCells(px,pz,size,max,grid,(i,j,x,z,d,items)=>{
         if(kind==='g'){
-          if(x<minX||z<minZ||z>=maxZ)return;
+          if(x<minX&&!inHilldale(w,x+size/2,z+size/2)||z<minZ||z>=maxZ)return;
           if(x>=maxX&&(!w.east||x>=terrain.east||z<terrain.north||z>=terrain.south))return;
         }
         let close=false;
@@ -133,7 +136,7 @@ export class WorldStream{
         }
         if(!close&&d>normalMax)return;
         const id=kind+i+'_'+j,old=this.active.get(id);
-        const lod=detailLevel(d,close?extra:ranges);
+        const lod=film?filmLevel(kind,d,close?extra:null,old?.lod):detailLevel(d,close?extra:ranges);
         needed.add(id);
         if(arriving&&kind==='b'&&old?.lod===0&&this.light.software&&camera)
           placeFacades(old.node,camera.position);

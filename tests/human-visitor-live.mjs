@@ -1,9 +1,18 @@
 // URL=http://127.0.0.1:5174/ OUT=../scratch node tests/human-visitor-live.mjs
+import {CHARACTERS} from '../src/characters.js';
+import {heroKeyForCharacter} from '../src/hero-avatars.js';
 import {launch} from './screen.mjs';
 import {writeFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 const out=process.env.OUT||'../scratch',touch=process.env.TOUCH==='1';
-const {page,browser,errors}=await launch(touch?393:984,touch?812:574,touch);
+// These daytime crowd fixtures need a predictable population. Madison's
+// live clock removes many of the target visitors at night.
+const url=new URL(process.env.URL||'http://127.0.0.1:5174/');
+url.searchParams.set('light','noon');
+url.searchParams.set('weather','clear');
+url.searchParams.set('season','fall');
+process.env.URL=url.href;
+const {page,browser,errors}=await launch(touch?393:984,touch?812:574,touch,'webgl2');
 const cases=[
   ['temin',33.78,-697.51,-99.75,299.97,-11.4,8,1.93],
   ['hillside',7.68,-217.84,173.2,267,-6.5,5,1.77],
@@ -23,14 +32,15 @@ try{
   await page.waitForFunction(()=>window.tour,null,{timeout:65000});
   // A forced photo right after a teleport can capture the streaming placeholder.
   // Wait for the detailed meshes on desktop. Compact mode must never request them.
-  const compact=await page.evaluate(async()=>{
+  const keys=CHARACTERS.map(({id})=>heroKeyForCharacter(id));
+  const compact=await page.evaluate(async keys=>{
     const g=tour.game;
     await g.ensureVisitors();
     const models=await g.ensureHeroAvatars();
-    if(!models.compact)for(const id of ['hero-f','hero-m','m04'])models.request(id);
+    if(!models.compact)for(const id of keys)models.request(id);
     return models.compact
-  });
-  if(!compact)await page.waitForFunction(()=>tour.game.light.heroVisitors.size===3,null,{timeout:60000});
+  },keys);
+  if(!compact)await page.waitForFunction(keys=>keys.every(key=>tour.game.light.heroVisitors.has(key)),keys,{timeout:60000});
   for(const [name,...args] of cases){
     if(process.argv.length>2&&!process.argv.includes(name))continue;
     const {image,...info}=await page.evaluate(async({args,touch})=>{
@@ -47,7 +57,8 @@ try{
       const shared=live.every(a=>a.visitor&&a.mesh.material.uniforms.sun.value===g.light.sun&&
         a.mesh.geometry===(a.close||a.source.low?a.source.geometry:a.source.distant));
       const width=target?.source.map.image.width;
-      const expected=target?.source.low?256:target?.source.hero?(target.source.id==='m04'?1024:2048):(g.compact?512:1024);
+      const fullSize=['hero-f','hero-m'].includes(target?.source.id)?2048:1024;
+      const expected=target?.source.low?256:target?.source.hero?fullSize:(g.compact?512:1024);
       const body=target?.mesh.geometry.index.count/3;
       for(const a of near)a.mesh.traverseVisible(obj=>{calls++;tris+=obj.geometry.index.count/3});
       return {gl:g.renderer.getContext().getError(),asset:target?.visitor?.asset.id,shared,width,expected,body,
@@ -64,6 +75,11 @@ try{
       assert.equal(info.asset,compact?low:full);
       assert.equal(info.body,compact?2600:30000);
       if(name==='cycling')assert(info.tris>info.body,'rider must also draw the bike');
+    }else if(info.width===256){
+      // A lone compact visitor now draws just the compact body. There
+      // need not be any larger packed model in the same photo.
+      assert(info.body>1500&&info.body<=2700);
+      assert(info.tris>=info.body);
     }else assert(info.tris>=6700);
     assert.equal(info.shadows,info.count*(args[7]?360:54))
   }

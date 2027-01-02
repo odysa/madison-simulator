@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import {teamBearings} from '../src/team-bearings.js';
+import {World} from '../src/world.js';
+
+const state={x:0,z:0};
+const north={x:0,z:-320};
+const east={x:300,z:0};
+const [center]=teamBearings([north],state,0,300);
+assert.equal(center.x,0);
+assert.equal(center.distance,320);
+assert.equal(teamBearings([north],state,359,300)[0].x,2.4);
+assert.equal(teamBearings([east],state,0,300)[0].arrow,'›');
+assert.equal(teamBearings([east],state,120,300)[0].x,-72);
+assert.equal(teamBearings([east],state,180,300)[0].arrow,'‹');
+const group=teamBearings(Array(7).fill(east),state,0,180);
+assert(group.every(({x},i)=>Math.abs(x)<=75&&(!i||x-group[i-1].x>=22)));
+
+const room=new World({change(){}});
+room.status='live';room.id='1';
+const team={teamEvent:'state',teamId:2,scope:'team',members:[{id:1},{id:4}]};
+const positions={teamEvent:'positions',teamId:2,points:[[4,30500,-150,930],[7,12300,0,0]]};
+room.handleTeamEvent(positions);
+assert.equal(room.teamPositions.size,0);
+room.handleTeamEvent(team);
+room.handleTeamEvent(positions);
+assert.equal(room.teamPositions.size,1);
+assert.deepEqual(room.teamPositions.get('4'),{x:305,z:-1.5,yaw:93});
+assert.equal(room.peers.size,0);
+room.handleTeamEvent({...team,teamId:0,members:[]});
+room.handleTeamEvent(positions);
+assert.equal(room.teamPositions.size,0);
+room.handleTeamEvent(team);
+room.handleTeamEvent(positions);
+room.disconnect();
+assert.equal(room.teamPositions.size,0);
+console.log('Team compass wrap, crowd separation and map lifetime passed');

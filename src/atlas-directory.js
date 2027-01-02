@@ -9,6 +9,7 @@ import {
   DirectoryIndex, TEACHING, green, nick, bakke, destinationGroup, resolveDestination, roomDestination,
 } from './destinations.js';
 
+import { squareStop } from './capitol-square.js';
 import { campusGames, gamesAt } from './activities.js';
 
 export const directoryIcons={
@@ -135,7 +136,7 @@ export class AtlasDirectory {
     this.atlas.action('group-food').hidden=!extras.length;
     if (!extras.length&&this.group==='food') this.group='places';
     this.atlas.action('group-games').hidden=!this.atlas.onGame;
-    this.sites=[...TEACHING,green,nick,bakke,...extras];
+    this.sites=[...TEACHING,green,nick,bakke,squareStop,...extras];
     this.show();
   }
 

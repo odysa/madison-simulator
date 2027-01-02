@@ -4,7 +4,17 @@ import {PLACES} from './places.js';
 export const REPO_ISSUES_URL='https://github.com/odysa/madverse/issues/new';
 export const PUBLIC_BASE_URL='https://odysa.github.io/madverse/';
 export const MAX_ISSUE_URL_LENGTH=6000;
+export const BUG_SHOT_MAX_UPLOAD_BYTES=Math.floor(1.5*1024*1024);
+export const BUG_SHOT_UPLOAD_TIMEOUT_MS=7000;
+export const BUG_SHOT_COMPRESSION_STEPS=Object.freeze([
+  Object.freeze({maxDim:1920,quality:0.85}),
+  Object.freeze({maxDim:1920,quality:0.72}),
+  Object.freeze({maxDim:1440,quality:0.70}),
+  Object.freeze({maxDim:1280,quality:0.60}),
+  Object.freeze({maxDim:1024,quality:0.55})
+]);
 
+const BUG_SHOT_PATH_RE=/^\/bug-shots\/[a-f0-9]{32}\.jpg$/;
 const SENSITIVE_PARAMS=/^(?:room|invite|token|key|secret|auth|code|session|password|refreshcampus)$/i;
 const PUBLIC_MODES=new Set(['walk','bike','recumbent','kayak','sail','moto']);
 const QUALITY_NAMES={auto:'Auto','0':'Performance','1':'Balanced','2':'High'};
@@ -92,7 +102,37 @@ export function pasteShortcut(mac=isMacPlatform()){
   return mac?'Cmd+V':'Ctrl+V'
 }
 
-export function formatBugReport(info,{description='',screenshotReady=true,mac=false}={}){
+export function bugScreenshotEndpoint(loc=globalThis.location,configuredHost=import.meta.env?.VITE_WORLD_URL){
+  if(!configuredHost||!loc||loc.protocol==='file:')return null;
+  try{
+    const url=new URL(String(configuredHost));
+    if(url.protocol==='wss:')url.protocol='https:';
+    else if(url.protocol==='ws:')url.protocol='http:';
+    if(url.protocol!=='https:'&&!(url.protocol==='http:'&&loc.protocol==='http:'))return null;
+    return new URL('/bug-screenshot',url.origin).href
+  }catch{
+    return null
+  }
+}
+
+export function isSafeScreenshotUrl(rawUrl,endpointUrl=''){
+  if(typeof rawUrl!=='string'||!rawUrl||/[\s()[\]<>]/.test(rawUrl))return false;
+  try{
+    const parsed=new URL(rawUrl);
+    if(parsed.protocol!=='https:'&&parsed.protocol!=='http:')return false;
+    if(parsed.username||parsed.password||parsed.search||parsed.hash)return false;
+    if(!BUG_SHOT_PATH_RE.test(parsed.pathname))return false;
+    if(endpointUrl){
+      const ep=new URL(endpointUrl);
+      if(ep.protocol==='https:'&&parsed.protocol!=='https:')return false
+    }
+    return true
+  }catch{
+    return false
+  }
+}
+
+export function formatBugReport(info,{description='',screenshotReady=true,screenshotUrl='',mac=false}={}){
   const desc=String(description||'').trim();
   const build=info?.build||{};
   const loc=info?.location||{};
@@ -111,15 +151,18 @@ export function formatBugReport(info,{description='',screenshotReady=true,mac=fa
   const weatherText=cfg.weatherEffective&&cfg.weather==='auto'?`auto (${cfg.weatherEffective})`:(cfg.weather||'auto');
   const timeText=cfg.timeEffective&&cfg.time==='auto'?`auto (${cfg.timeEffective})`:(cfg.time||'auto');
   const raysText=cfg.raysStatus&&cfg.raysStatus!==cfg.rays?`${cfg.rays||'auto'} (${cfg.raysStatus})`:(cfg.rays||'auto');
+  const safeShotUrl=isSafeScreenshotUrl(screenshotUrl)?screenshotUrl:'';
 
   const lines=[
     '## What went wrong',
     desc||'_Describe what you saw and what you expected._',
     '',
     '## Screenshot',
-    screenshotReady
-      ?`<!-- Screenshot copied to your clipboard — press ${pasteShortcut(mac)} here to paste it (or drag the saved PNG). -->`
-      :'_Screenshot was unavailable._',
+    safeShotUrl
+      ?`![Bug screenshot](${safeShotUrl})`
+      :screenshotReady
+        ?`<!-- Screenshot copied to your clipboard — press ${pasteShortcut(mac)} here to paste it (or drag the saved PNG). -->`
+        :'_Screenshot was unavailable._',
     '',
     '## Diagnostics',
     `- **Build:** ${buildText}`,
@@ -151,11 +194,11 @@ function encodeIssueUrl(title,body){
   return url.href
 }
 
-export function buildIssueUrl(info,{title='',description='',screenshotReady=true,mac=false,maxLength=MAX_ISSUE_URL_LENGTH}={}){
+export function buildIssueUrl(info,{title='',description='',screenshotReady=true,screenshotUrl='',mac=false,maxLength=MAX_ISSUE_URL_LENGTH}={}){
   const area=info?.location?.area||'Campus';
   const cleanTitle=truncateCodePoints(String(title||'').trim()||`Bug near ${area}`,120);
   const rawDesc=String(description||'').trim();
-  let body=formatBugReport(info,{description:rawDesc,screenshotReady,mac});
+  let body=formatBugReport(info,{description:rawDesc,screenshotReady,screenshotUrl,mac});
   let href=encodeIssueUrl(cleanTitle,body);
   if(href.length<=maxLength)return href;
 
@@ -166,12 +209,12 @@ export function buildIssueUrl(info,{title='',description='',screenshotReady=true
     while(lo<hi){
       const mid=Math.ceil((lo+hi)/2);
       const attempt=encodeIssueUrl(cleanTitle,formatBugReport(info,{
-        description:truncateCodePoints(rawDesc,mid)+suffix,screenshotReady,mac
+        description:truncateCodePoints(rawDesc,mid)+suffix,screenshotReady,screenshotUrl,mac
       }));
       if(attempt.length<=maxLength)lo=mid;else hi=mid-1
     }
     body=formatBugReport(info,{
-      description:lo>0?truncateCodePoints(rawDesc,lo)+suffix:'',screenshotReady,mac
+      description:lo>0?truncateCodePoints(rawDesc,lo)+suffix:'',screenshotReady,screenshotUrl,mac
     });
     href=encodeIssueUrl(cleanTitle,body);
     if(href.length<=maxLength)return href
@@ -310,9 +353,83 @@ export async function captureCanvasSnapshot(game,canvas,{maxDim=1920}={}){
     ctx.drawImage(canvas,0,0,width,height);
     const blob=await new Promise(resolve=>shot.toBlob(resolve,'image/png'));
     if(!blob||!blob.size)return null;
-    return {blob,width,height}
+    return {blob,width,height,canvas:shot}
   }catch{
     return null
+  }
+}
+
+export async function encodeBugScreenshotJpeg(source,{
+  maxBytes=BUG_SHOT_MAX_UPLOAD_BYTES,
+  steps=BUG_SHOT_COMPRESSION_STEPS,
+  createCanvas=()=>document.createElement('canvas')
+}={}){
+  const srcW=source?.width||0,srcH=source?.height||0;
+  if(!source||!srcW||!srcH)return null;
+  let work=null;
+  let lastW=0,lastH=0;
+  try{
+    for(const step of steps){
+      const scale=Math.min(1,step.maxDim/Math.max(srcW,srcH));
+      const width=Math.max(1,Math.round(srcW*scale));
+      const height=Math.max(1,Math.round(srcH*scale));
+      if(!work||width!==lastW||height!==lastH){
+        work=work||createCanvas();
+        work.width=width;
+        work.height=height;
+        const ctx=work.getContext?.('2d');
+        if(!ctx)return null;
+        ctx.fillStyle='#1c1610';
+        ctx.fillRect(0,0,width,height);
+        ctx.drawImage(source,0,0,width,height);
+        lastW=width;lastH=height
+      }
+      const blob=await new Promise(resolve=>work.toBlob(resolve,'image/jpeg',step.quality));
+      if(blob&&blob.size>0&&blob.size<=maxBytes){
+        return {blob,width,height,quality:step.quality}
+      }
+    }
+    return null
+  }catch{
+    return null
+  }finally{
+    if(work){work.width=0;work.height=0}
+  }
+}
+
+export async function uploadBugScreenshot(blob,endpoint,{
+  timeoutMs=BUG_SHOT_UPLOAD_TIMEOUT_MS,
+  fetchImpl=globalThis.fetch
+}={}){
+  if(!blob||!blob.size||blob.size>2*1024*1024||!endpoint||typeof fetchImpl!=='function'){
+    return {ok:false,reason:'unavailable'}
+  }
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),timeoutMs);
+  try{
+    const res=await fetchImpl(endpoint,{
+      method:'POST',
+      headers:{'Content-Type':blob.type==='image/png'?'image/png':'image/jpeg'},
+      body:blob,
+      signal:controller.signal,
+      credentials:'omit',
+      referrerPolicy:'no-referrer',
+      cache:'no-store',
+      mode:'cors'
+    });
+    if(!res.ok){
+      const reason=res.status===429?'rate_limit':res.status===404?'unsupported':'http_error';
+      return {ok:false,status:res.status,reason}
+    }
+    const data=await res.json();
+    if(!data||!isSafeScreenshotUrl(data.url,endpoint)){
+      return {ok:false,reason:'invalid_response'}
+    }
+    return {ok:true,id:String(data.id||''),url:data.url}
+  }catch(err){
+    return {ok:false,reason:err?.name==='AbortError'?'timeout':'network'}
+  }finally{
+    clearTimeout(timer)
   }
 }
 
@@ -378,13 +495,20 @@ export function bugReportPanel(icon){
         <textarea id="bug-desc" rows="2" maxlength="2000" placeholder="What did you see, and what did you expect?"></textarea>
       </label>
     </div>
+    <label class="bug-upload-opt" id="bug-upload-wrap" for="bug-upload-check">
+      <input id="bug-upload-check" type="checkbox">
+      <span>
+        <strong>Upload screenshot to a public link for this GitHub issue</strong>
+        <small id="bug-upload-note">Uploads when you click Open GitHub Issue — no need to paste.</small>
+      </span>
+    </label>
     <details class="bug-details">
       <summary><span>Auto-collected details</span><small>No private room codes</small></summary>
       <dl class="bug-dl" id="bug-dl"></dl>
     </details>
     <p class="bug-status" id="bug-status" role="status" aria-live="polite"></p>
     <p class="bug-paste-hint" id="bug-paste-hint"></p>
-    <button type="button" class="primary" id="bug-open">${icon('ArrowUpRight',18)}Open GitHub Issue</button>
+    <button type="button" class="primary" id="bug-open">${icon('ArrowUpRight',18)}<span class="bug-open-label">Open GitHub Issue</span></button>
     <div class="bug-actions">
       <button type="button" class="bug-secondary bug-copy-shot" id="bug-copy-shot">${icon('Image',16)}Copy screenshot</button>
       <button type="button" class="bug-secondary" id="bug-copy-details">${icon('Copy',16)}Copy details</button>
@@ -396,6 +520,7 @@ export function bugReportPanel(icon){
 
 export function mountBugReport(panel,report){
   const {diagnostics,snapshot}=report;
+  const uploadEndpoint=report.uploadEndpoint!==undefined?report.uploadEndpoint:bugScreenshotEndpoint();
   const mac=isMacPlatform();
   const shortcut=pasteShortcut(mac);
   const preview=panel.querySelector('#bug-preview');
@@ -405,27 +530,63 @@ export function mountBugReport(panel,report){
   const dl=panel.querySelector('#bug-dl');
   const titleInput=panel.querySelector('#bug-title');
   const descInput=panel.querySelector('#bug-desc');
+  const uploadWrap=panel.querySelector('#bug-upload-wrap');
+  const uploadCheck=panel.querySelector('#bug-upload-check');
+  const uploadNote=panel.querySelector('#bug-upload-note');
   const statusEl=panel.querySelector('#bug-status');
   const pasteHintEl=panel.querySelector('#bug-paste-hint');
   const openBtn=panel.querySelector('#bug-open');
+  const openLabel=openBtn.querySelector('.bug-open-label')||openBtn;
   const copyShotBtn=panel.querySelector('#bug-copy-shot');
   const copyDetailsBtn=panel.querySelector('#bug-copy-details');
   const downloadBtn=panel.querySelector('#bug-download');
 
   let previewUrl='';
-  if(snapshot?.blob){
+  let uploadedUrl='';
+  let uploading=false;
+  const hasSnapshot=!!snapshot?.blob;
+
+  const isOnline=()=>!!uploadEndpoint&&globalThis.navigator?.onLine!==false;
+
+  const syncUploadHint=()=>{
+    if(!hasSnapshot){
+      uploadWrap.hidden=true;
+      pasteHintEl.hidden=false;
+      pasteHintEl.textContent='Opens GitHub with your exact location, camera pose, and device details pre-filled.';
+      return
+    }
+    const online=isOnline();
+    uploadWrap.hidden=false;
+    uploadCheck.disabled=!online;
+    if(!online)uploadCheck.checked=false;
+    uploadWrap.classList.toggle('is-disabled',!online);
+    if(!online){
+      uploadNote.textContent='Unavailable offline — screenshot will be copied or saved locally instead.';
+      pasteHintEl.hidden=false;
+      pasteHintEl.textContent=`Clicking Open GitHub Issue copies this screenshot automatically — just press ${shortcut} in GitHub.`
+    }else if(uploadCheck.checked){
+      uploadNote.textContent='Uploads when you click Open GitHub Issue — no need to paste.';
+      pasteHintEl.hidden=true
+    }else{
+      uploadNote.textContent='Screenshot won’t be uploaded — copied to clipboard instead.';
+      pasteHintEl.hidden=false;
+      pasteHintEl.textContent=`Clicking Open GitHub Issue copies this screenshot automatically — just press ${shortcut} in GitHub.`
+    }
+  };
+
+  if(hasSnapshot){
     previewUrl=URL.createObjectURL(snapshot.blob);
     preview.src=previewUrl;
     preview.hidden=false;
     meta.textContent=`${snapshot.width}×${snapshot.height} PNG`;
-    pasteHintEl.textContent=`Clicking Open GitHub Issue copies this screenshot automatically — just press ${shortcut} in GitHub.`
+    uploadCheck.checked=isOnline()
   }else{
     empty.hidden=false;
     meta.textContent='No screenshot';
-    pasteHintEl.textContent='Opens GitHub with your exact location, camera pose, and device details pre-filled.';
     copyShotBtn.disabled=true;
-    downloadBtn.disabled=true;
+    downloadBtn.disabled=true
   }
+  syncUploadHint();
   place.textContent=diagnostics.location.area;
 
   dl.textContent='';
@@ -436,34 +597,108 @@ export function mountBugReport(panel,report){
   }
 
   const filename=screenshotFilename(diagnostics.location.area);
-  const currentOptions=()=>({
+  const currentOptions=(shotUrl=uploadedUrl)=>({
     title:titleInput.value,
     description:descInput.value,
-    screenshotReady:!!snapshot?.blob,
+    screenshotReady:hasSnapshot,
+    screenshotUrl:uploadCheck.checked?shotUrl:'',
     mac
   });
 
-  const setStatus=(text)=>{statusEl.textContent=text};
+  const setStatus=(text,issueHref='')=>{
+    statusEl.textContent='';
+    if(!text)return;
+    statusEl.append(document.createTextNode(text));
+    if(issueHref){
+      statusEl.append(document.createTextNode(' '));
+      const a=document.createElement('a');
+      a.href=issueHref;
+      a.target='_blank';
+      a.rel='noopener noreferrer';
+      a.textContent='Open issue link';
+      statusEl.append(a)
+    }
+  };
+
+  const fallbackLocalShot=async(reason='')=>{
+    const copied=await copyImageToClipboard(snapshot.blob);
+    if(copied){
+      return reason
+        ?`${reason}; copied to clipboard — press ${shortcut} in GitHub.`
+        :`Screenshot copied — press ${shortcut} in the GitHub issue box.`
+    }
+    downloadBlob(snapshot.blob,filename);
+    return reason
+      ?`${reason}; saved PNG to attach in GitHub.`
+      :'Clipboard image copy unavailable — screenshot downloaded to attach in GitHub.'
+  };
+
+  uploadCheck.addEventListener('change',syncUploadHint);
+  const onNetChange=()=>{
+    if(hasSnapshot&&isOnline()&&!uploadCheck.disabled)return;
+    if(hasSnapshot&&isOnline())uploadCheck.checked=true;
+    syncUploadHint()
+  };
+  globalThis.window?.addEventListener?.('online',onNetChange);
+  globalThis.window?.addEventListener?.('offline',onNetChange);
 
   openBtn.addEventListener('click',async()=>{
-    const issueUrl=buildIssueUrl(diagnostics,currentOptions());
-    let shotNote='';
-    if(snapshot?.blob){
-      const copied=await copyImageToClipboard(snapshot.blob);
-      if(copied)shotNote=`Screenshot copied — press ${shortcut} in the GitHub issue box.`;
-      else{
-        downloadBlob(snapshot.blob,filename);
-        shotNote='Clipboard image copy unavailable — screenshot downloaded to attach in GitHub.'
-      }
-    }else{
-      shotNote='GitHub issue opened with diagnostics.'
+    if(uploading)return;
+    const wantUpload=hasSnapshot&&uploadCheck.checked&&isOnline();
+    if(!wantUpload){
+      const issueUrl=buildIssueUrl(diagnostics,currentOptions(''));
+      let shotNote='';
+      if(hasSnapshot)shotNote=await fallbackLocalShot();
+      else shotNote='GitHub issue opened with diagnostics.';
+      window.open(issueUrl,'_blank','noopener,noreferrer');
+      setStatus(shotNote);
+      return
     }
-    window.open(issueUrl,'_blank','noopener,noreferrer');
-    setStatus(shotNote)
+
+    uploading=true;
+    openBtn.disabled=true;
+    openBtn.dataset.busy='1';
+    openLabel.textContent='Uploading screenshot…';
+    setStatus('Uploading screenshot…');
+    try{
+      let shotUrl=uploadedUrl;
+      let fallbackPrefix='';
+      if(!shotUrl){
+        const encoded=snapshot.canvas
+          ?await encodeBugScreenshotJpeg(snapshot.canvas)
+          :null;
+        if(encoded?.blob){
+          const res=await uploadBugScreenshot(encoded.blob,uploadEndpoint);
+          if(res.ok&&res.url){
+            shotUrl=uploadedUrl=res.url
+          }else if(res.reason==='rate_limit'){
+            fallbackPrefix='Upload limit reached'
+          }else{
+            fallbackPrefix='Couldn’t upload screenshot automatically'
+          }
+        }else{
+          fallbackPrefix='Couldn’t compress screenshot for upload'
+        }
+      }
+      const issueUrl=buildIssueUrl(diagnostics,currentOptions(shotUrl));
+      let shotNote='';
+      if(shotUrl){
+        shotNote='Screenshot uploaded and linked in the GitHub issue.'
+      }else{
+        shotNote=await fallbackLocalShot(fallbackPrefix)
+      }
+      window.open(issueUrl,'_blank','noopener,noreferrer');
+      setStatus(shotNote,issueUrl)
+    }finally{
+      uploading=false;
+      openBtn.disabled=false;
+      delete openBtn.dataset.busy;
+      openLabel.textContent='Open GitHub Issue'
+    }
   });
 
   copyShotBtn.addEventListener('click',async()=>{
-    if(!snapshot?.blob)return;
+    if(!hasSnapshot)return;
     const copied=await copyImageToClipboard(snapshot.blob);
     if(copied)setStatus(`Screenshot copied — press ${shortcut} in the GitHub issue box.`);
     else{
@@ -479,12 +714,15 @@ export function mountBugReport(panel,report){
   });
 
   downloadBtn.addEventListener('click',()=>{
-    if(!snapshot?.blob)return;
+    if(!hasSnapshot)return;
     const saved=downloadBlob(snapshot.blob,filename);
     setStatus(saved?`Saved ${filename}.`:'Could not download screenshot.')
   });
 
   return ()=>{
+    globalThis.window?.removeEventListener?.('online',onNetChange);
+    globalThis.window?.removeEventListener?.('offline',onNetChange);
     if(previewUrl){URL.revokeObjectURL(previewUrl);previewUrl=''}
+    if(snapshot?.canvas){snapshot.canvas.width=0;snapshot.canvas.height=0}
   }
 }

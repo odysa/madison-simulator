@@ -184,7 +184,7 @@ for(const [x,z,yaw] of [[795.4,210.1,45],[786,288.4,135],[871,242,90]]){
   const meeting=meetingPoint(patch,state,host);
   assert(meeting&&meeting.x>618&&meeting.x<=874&&meeting.z>=128&&meeting.z<=384);
   assert.equal(patch.collide(meeting.x,meeting.z,.52),null);
-  for(const b of [{z:127.9},{z:384.1},{x:874.1},{mode:'kayak'}])
+  for(const b of [{z:127.9},{z:384.1},{x:874.1,z:216},{mode:'kayak'}])
     assert.equal(meetingPoint(patch,state,{...host,...b}),null)
 }
 // At these positions a summer visitor can walk and an October visitor

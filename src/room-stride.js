@@ -23,10 +23,10 @@ const DIP_IN=.085,DIP_OUT=.36,DIP=.2;
 
 // Each value is [walk, run].
 const GAIT={
-  duty:[.575,.37],centre:[-.045,-.1],width:[.082,.058],strike:[.3,.07],push:[.72,.98],
-  lift:[.055,.27],kick:[.3,.62],hip:[.95,.915],bounce:[.02,-.042],shift:[.021,.012],
+  duty:[.57,.348],centre:[-.056,-.117],width:[.082,.058],strike:[.3,.07],push:[.72,.98],
+  lift:[.055,.27],kick:[.3,.62],hip:[.942,.902],bounce:[.018,-.026],shift:[.021,.012],
   lean:[.055,.19],pelvis:[.12,.19],chest:[.13,.23],
-  arm:[.43,.72],hang:[-.06,-.27],bend:[.3,1.5],pump:[.17,.3],out:[.1,.2],across:[.05,.3],fist:[.27,.74]
+  arm:[.42,.68],hang:[-.06,-.27],bend:[.3,1.5],pump:[.17,.3],out:[.1,.2],across:[.05,.3],fist:[.27,.74]
 };
 // Shapes of a jump: leaving the ground, at the top, and reaching to land.
 const AIR={
@@ -40,7 +40,7 @@ const AIR={
   lean:[{pitch:-.03},{pitch:.16},{pitch:.13}]
 };
 
-const ankles=[new Vector3(),new Vector3()],hips=[new Vector3(),new Vector3()],pitches=[0,0];
+const ankles=[new Vector3(),new Vector3()],hips=[new Vector3(),new Vector3()],pitches=[0,0],planted=[false,false];
 const centre=new Vector3(),elbow=new Vector3(),target=new Vector3(),turn=new Matrix4(),wrist=new Matrix4();
 const ease=t=>{t=clamp(t);return t*t*(3-2*t)};
 const approach=(from,to,rate,dt)=>mix(from,to,1-Math.exp(-rate*dt));
@@ -73,11 +73,60 @@ function leg(g,stride,cycle,out){
   const v=-stride*(1-g.duty)*.62;
   out.toe=mix(lifted.toe,landing.toe,k);
   out.z=front-stride*g.duty*(1-k)+v*(t*(1-t)**2-t*t*(1-t));
-  out.y=mix(lifted.y,landing.y,k)+g.lift*Math.sin(PI*t**.8)**2;
+  out.y=mix(lifted.y,landing.y,k)+g.lift*Math.sin(PI*t**1.03)**2;
   out.pitch=mix(g.push,-g.strike,ease(t*1.12))+g.kick*Math.sin(PI*clamp(t/.72))**2;
   out.planted=false;
   return out
 }
+// Remember the world-space contact and yaw under the shoe, independent of
+// body travel and stride length. Release the offset during recovery.
+// Do not drag the leg beyond reach if a remote snapshot corrects course.
+function soleRoll(angle,travel){
+  const k=clamp(20+20*angle,0,39.999),j=Math.floor(k);
+  return SOLE*Math.sin(angle)+(angle<0?HEEL:TOE)*(1-Math.cos(angle))+
+    mix(travel[j],travel[j+1],k-j)
+}
+function plant(contact,ankle,entry,angle,yaw,travel,f,duty){
+  const {x,z,dx,dz}=entry,bodyYaw=Math.atan2(dx,dz);
+  let footYaw=yaw;
+  if(f<duty){
+    if(contact.down&&contact.wyaw!==undefined){
+      footYaw=clamp(wrap(contact.wyaw-bodyYaw),yaw-.42,yaw+.42)
+    }else{
+      contact.wyaw=bodyYaw+yaw
+    }
+  }else if(contact.wyaw!==undefined){
+    const release=1-ease((f-duty)/(1-duty));
+    const held=clamp(wrap(contact.wyaw-bodyYaw),yaw-.42,yaw+.42);
+    footYaw=mix(yaw,held,release)
+  }
+  const r=soleRoll(angle,travel);
+  const ax=ankle.x-r*Math.sin(footYaw),az=ankle.z-r*Math.cos(footYaw);
+  const wx=x+ax*dz+az*dx,wz=z-ax*dx+az*dz;
+  if(f<duty){
+    if(contact.down){
+      const u=contact.x-wx,v=contact.z-wz;
+      const gain=Math.min(1,.205/Math.max(.001,Math.hypot(u,v)));
+      contact.u=(u*dz-v*dx)*gain;
+      contact.v=(u*dx+v*dz)*gain
+    }else{
+      contact.x=wx;contact.z=wz;contact.u=contact.v=0
+    }
+    contact.x=wx+contact.u*dz+contact.v*dx;
+    contact.z=wz-contact.u*dx+contact.v*dz;
+    contact.release=1
+  }else if(contact.u!==undefined){
+    contact.release=1-ease((f-duty)/(1-duty))
+  }
+  contact.down=f<duty;
+  contact.wasDown=contact.down;
+  contact.localYaw=footYaw;
+  contact.stepX=ankle.x+(contact.u||0)*(contact.release||0);
+  contact.stepZ=ankle.z+(contact.v||0)*(contact.release||0);
+  ankle.x=contact.stepX;ankle.z=contact.stepZ;
+  return footYaw
+}
+
 // `rise` runs from 1 at take-off through 0 at the top to -1 coming down.
 function shape(frames,rise,out={}){
   const a=frames[1],b=frames[rise>0?0:2],k=ease(Math.abs(rise));
@@ -90,6 +139,7 @@ function shape(frames,rise,out={}){
 export class Stride{
   phase=0;speed=0;weight=0;run=0;yaw=0;push=0;facing=0;
   x=0;z=0;
+  contacts=null;lastHip=null;
   air=0;rise=0;leap=0;lead=0;launch=1;aloft=false;
   dip=0;landed=Infinity;impact=0;
   get active(){return this.weight>.001||this.air>.001||this.dip>.0005}
@@ -97,10 +147,12 @@ export class Stride{
   advance({step,forward,side,moving,aloft,climb,dt,software,dance=0}){
     dt=Math.abs(dt);
     if(!dt)return;
+    if(!this.active){this.contacts=null;this.lastHip=null}
     const pace=moving?Math.min(step/dt,Math.hypot(forward,side)*1.15+.35):0;
     const before=this.speed;
     this.speed=approach(this.speed,pace,13,dt);
     this.push=approach(this.push,clamp((this.speed-before)/dt*.03,-.12,.12),8,dt);
+    this.moving=moving;this.dt=dt;
     this.run=ease((this.speed-WALK_TOP)/(RUN_FROM-WALK_TOP));
     this.weight=approach(this.weight,moving?clamp(this.speed/FULL_STEP):0,moving?14:9,dt);
     const total=Math.hypot(forward,side);
@@ -117,7 +169,11 @@ export class Stride{
       this.x=approach(this.x,Math.sin(way),11,dt);this.z=approach(this.z,Math.cos(way),11,dt);
       this.yaw=approach(this.yaw,clamp(way,-HIP_TURN,HIP_TURN),10,dt);
       if(!aloft){
-        const next=this.phase+(back?-1:1)*step/strideLength(this.speed,this.run);
+        // At a slow pace the blend shortens the step. Keep cadence in
+        // proportion so the stance foot travels the distance actually covered.
+        if(before<.05&&this.weight<.02)this.phase=.21;
+        const amplitude=clamp(pace/FULL_STEP,.5,1);
+        const next=this.phase+(back?-1:1)*step/(strideLength(this.speed,this.run)*amplitude);
         this.phase=next-Math.floor(next)
       }
     }else{
@@ -168,6 +224,11 @@ export class Stride{
     const height=(x,z)=>clamp(floor.floor(entry.x+x*entry.dz+z*entry.dx,entry.z-x*entry.dx+z*entry.dz)-entry.y,-.3,.3);
     const wave=Math.cos(phase*TAU),mid=phase-g.duty*.5;
     const ground=weight*(1-air);
+    // Only live locomotion owns contacts. Venue actors have their own
+    // path solver. Reset across jumps, stops, seats and teleports.
+    const track=this.moving&&actor.visitor&&air<.01&&weight>.001;
+    if(!actor.visitor||air>.01||weight<.001)this.contacts=null;
+    const contacts=track?(this.contacts??=[{},{}]):null;
 
     // Hips and feet. Everything starts from the standing pose.
     const twist=weight*(this.yaw+(1-air)*g.pelvis*wave);
@@ -183,47 +244,109 @@ export class Stride{
       const [s,side]=sides[i],ankle=ankles[i].setFromMatrixPosition(m[s+'shoe']);
       euler.setFromRotationMatrix(m[s+'shoe'],'YXZ');
       let pitch=euler.x,yaw=euler.y;
+      let isPlanted=true;
       if(weight>.001){
         const step=leg(g,stride,phase+(i?.5:0),this.step??={});
+        isPlanted=step.planted;
         const across=side*g.width;
         const u=Math.sin(this.yaw),v=Math.cos(this.yaw);
         const x=across*v+step.z*this.x+step.toe*u,z=-across*u+step.z*this.z+step.toe*v;
         const y=step.y+height(x,z)+(step.planted?0:.02*Math.abs(grade));
         ankle.lerp(target.set(x,y,z),weight);
         pitch=mix(pitch,step.pitch-Math.atan(grade)*this.z,weight);
-        yaw=mix(yaw,this.yaw+side*.07,weight)
+        yaw=mix(yaw,this.yaw+side*.07,weight);
+        if(contacts){
+          const f=(phase+i*.5)%1;
+          yaw=plant(contacts[i],ankle,entry,pitch+Math.atan(grade)*this.z,yaw,
+            actor.visitor.soles[i].travel,f,g.duty);
+          contacts[i].weight=weight
+        }else if(this.contacts){
+          const saved=this.contacts[i];
+          const u=ease(1-weight/Math.max(.001,saved.weight)),fade=u*u;
+          const heldYaw=saved.wyaw!==undefined?clamp(wrap(saved.wyaw-Math.atan2(entry.dx,entry.dz)),yaw-.42,yaw+.42):yaw;
+          yaw=mix(heldYaw,yaw,fade);
+          if(saved.wasDown&&saved.x!==undefined){
+            const r=soleRoll(pitch+Math.atan(grade)*this.z,actor.visitor.soles[i].travel);
+            const ux=saved.x-entry.x,uz=saved.z-entry.z;
+            const heldX=ux*entry.dz-uz*entry.dx+r*Math.sin(yaw);
+            const heldZ=ux*entry.dx+uz*entry.dz+r*Math.cos(yaw);
+            ankle.x=mix(heldX,ankle.x,fade);
+            ankle.z=mix(heldZ,ankle.z,fade)
+          }else{
+            ankle.x=mix(saved.stepX,ankle.x,fade);
+            ankle.z=mix(saved.stepZ,ankle.z,fade)
+          }
+          saved.down=false
+        }
       }
       if(air>.001){
         const leads=i===this.lead,a=shape(leads?AIR.lead:AIR.trail,rise,this.a??={}),b=shape(leads?AIR.leapLead:AIR.leapTrail,rise,this.b??={});
         const reach=mix(a.z,b.z,leap),tuck=SOLE+(mix(a.y,b.y,leap)-SOLE)*this.launch;
         ankle.lerp(target.set(side*.095+reach*this.x*leap,tuck,reach*mix(1,this.z,leap)),air);
         pitch=mix(pitch,mix(a.pitch,b.pitch,leap),air);
-        yaw=mix(yaw,this.yaw*leap+side*.1,air)
+        yaw=mix(yaw,this.yaw*leap+side*.1,air);
+        isPlanted=true
       }
+      planted[i]=isPlanted;
       pitches[i]=pitch;
       m[s+'shoe'].makeRotationFromEuler(euler.set(pitch,yaw,0,'YXZ')).setPosition(ankle);
       const hip=hips[i].set(centre.x+side*HIP*cos,0,centre.z-side*HIP*sin);
-      centre.y=support(centre.y,hip,ankle,0)
+      if(isPlanted){
+        centre.y=support(centre.y,hip,ankle,0)
+      }
     }
     // Standing legs are already within reach. Do not settle them again.
     if(weight+air+dip<.02)centre.y=mix(uncurbed,centre.y,(weight+air+dip)/.02);
 
+    // A leg that was on the limit of its reach can suddenly release all
+    // its compression at take-off. Ease the rise without moving the foot.
+    if(this.dt){
+      if(this.lastHip!==null)centre.y=Math.min(centre.y,this.lastHip+this.dt*2.6);
+      this.lastHip=centre.y
+    }
     const upper=Math.max(weight,air,clamp(dip*8));
     const chest=weight*(.42*this.yaw-(1-air)*g.chest*wave);
     const tilt=shape(AIR.lean,rise,this.c??={}).pitch;
     const lean=mix(weight*(this.z*(g.lean+this.push)+.25*grade),tilt+.06*leap,air)+1.7*dip;
-    const sway=weight*(1-air)*(.02*Math.cos(mid*TAU)-this.x*.5*g.lean);
+    // Transfer the shoulders over the stance leg a little after the pelvis.
+    const sway=ground*(.026*Math.cos(mid*TAU-.22)-this.x*.5*g.lean);
     orient(m.body,euler,centre,lean,chest,sway,upper);
-    m.head.setPosition(shoulderPoint(actor,0,style,breath));
+    // Stabilize the head toward the travel horizon and lead smoothly into turns.
+    const neck=shoulderPoint(actor,0,style,breath);
+    orient(m.head,euler,neck,-.28*grade+.16*dip-.025*run,this.yaw*.52,-.42*sway,upper*.72);
 
     turn.makeRotationY(chest);
+    const hipDrop=ground*mix(.006,.0085,run)*Math.cos(mid*TAU);
     for(let i=0;i<2;i++){
-      const [s,side]=sides[i],hip=hips[i];hip.y=centre.y;
+      const [s,side]=sides[i],hip=hips[i];
+      hip.y=centre.y-side*hipDrop;
+      if(!planted[i]){
+        // Keep an airborne swinging ankle cleanly inside leg reach instead
+        // of pulling the pelvis down mid-flight.
+        const d=hip.distanceTo(ankles[i]);
+        if(d>.896){
+          const k=.896/d;
+          ankles[i].set(
+            hip.x+(ankles[i].x-hip.x)*k,
+            Math.max(ankles[i].y,hip.y+(ankles[i].y-hip.y)*k),
+            hip.z+(ankles[i].z-hip.z)*k
+          );
+          m[s+'shoe'].setPosition(ankles[i])
+        }
+      }else{
+        const dx=hip.x-ankles[i].x,dz=hip.z-ankles[i].z;
+        hip.y=Math.min(hip.y,ankles[i].y+Math.sqrt(Math.max(.35,.900**2-dx*dx-dz*dz)))
+      }
       reachTarget(m[s+'thigh'],m[s+'shin'],hip,ankles[i],THIGH,SHIN,1,-side*.06*upper);
       const arm=m[s+'arm'],fore=m[s+'fore'],hand=m[i?'rear':'front'];
       // Arms swing against the legs, and the hands trail a little behind.
-      const beat=side*Math.cos(phase*TAU-.12)*clamp(this.speed/1.9),late=side*Math.cos(phase*TAU-.5);
-      let up=g.hang+g.arm*beat+lean*.4,out=g.out,bend=g.bend+g.pump*late,over=g.across;
+      const rhythm=phase*TAU;
+      const beat=side*Math.cos(rhythm-.19)*clamp(this.speed/1.9);
+      const late=side*Math.cos(rhythm-.64);
+      // The elbow relaxes through the bottom of the swing. A running
+      // forearm stays tucked, with less travel at the shoulder.
+      let up=g.hang+g.arm*beat+lean*.4,out=g.out+.022*(1-beat*beat);
+      let bend=g.bend+g.pump*late-.065*(1-run)*(1-beat*beat),over=g.across;
       if(air>.001){
         const a=shape(AIR.arms,rise,this.a??={}),b=shape(i===this.lead?AIR.leapBack:AIR.leapFront,rise,this.b??={});
         const k=mix(.55,1,this.launch);
@@ -233,7 +356,8 @@ export class Stride{
       if(dip>0)up+=1.9*dip;
       swing(arm,shoulderPoint(actor,side,style,breath),up,side*out,upper,turn);
       swing(fore,elbow.set(0,UPPER_ARM,0).applyMatrix4(arm),up+bend,-side*over,upper,turn);
-      hand.copy(fore).multiply(wrist.makeRotationY(side*mix(.1,.35,run)*upper))
+      const wristLag=-.09*(1-run)*ground*side*Math.sin(rhythm-.85);
+      hand.copy(fore).multiply(wrist.makeRotationFromEuler(euler.set(wristLag,side*mix(.14,.34,run)*upper,0,'YXZ')))
     }
     return mix(open,g.fist,ground)
   }

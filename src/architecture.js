@@ -1,3 +1,7 @@
+import {gazeboId} from './botany-site.js';
+import {botanyGarden} from './botany-garden.js';
+import {capitolDetail} from './capitol-detail.js';
+import {randallFront} from './district-randall.js';
 import {csId} from './computer-sciences-site.js';
 import {computerSciences} from './district-computer-sciences.js';
 import {flattenToWall,wallCursor} from './building-morph.js';
@@ -95,7 +99,9 @@ import {olive} from './landmark-oliv.js';
 import {northModels} from './henry-north.js';
 import {gorhamModels} from './henry-gorham.js';
 import {stateStorefrontModels} from './street-storefronts.js';
+import {state200100Models} from './state-200-100-blocks.js';
 import {universityAveModels} from './street-university-ave.js';
+import {hilldaleModels} from './hilldale-mall.js';
 import {fuguExterior} from './fugu-exterior.js';
 import {luckysId} from './street-luckys-site.js';
 import {luckys} from './street-luckys.js';
@@ -104,7 +110,7 @@ import {isGreekMansion,greekRowHouse,dressGreekRow} from './greek-row.js';
 
 const streetLandmarks=new Map([
   [eastStop,eastCanopy],[lutherId,luther],
-  ...northModels,...gorhamModels,...stateStorefrontModels,...universityAveModels,[1059739111,olive],
+  ...northModels,...gorhamModels,...stateStorefrontModels,...state200100Models,...universityAveModels,...hilldaleModels,[1059739111,olive],
   [338130757,presHouseApartments],[360719077,presHouseChapel],
   [880849781,ovation],[425416196,globe],[102378509,fuguExterior],
   [98799451,overture],[102744378,frances],[102737839,gritty],
@@ -220,6 +226,7 @@ function useCustomFace(id,x,z){
 }
 
 export function building(m,b,w,lod){
+  if(b.capitolDetail){m.buildingLod=lod;return capitolDetail(m,lod,w)}
   const start=m.tile.length;
   const result=buildFacade(m,b,w,lod);
   // Custom buildings return early. Encode the surveyed room program on
@@ -238,6 +245,7 @@ function buildFacade(m,b,w,lod){
   const district=districtStyles.get(id)?.name;
   const start=m.tile.length;
   if(district==='village'||district==='eagle'||district==='heights')return apartments(m,b,w,lod,district);
+  if(id===gazeboId)return botanyGarden(m,b,w,lod);
   if(district==='greenhouse')return greenhouse(m,b,w,lod);
   if(district==='ashlar')return kronshage(m,b,w,lod);
   if(id===38226215&&rings[0].length===52)return holtCenter(m,b,w,lod);
@@ -252,6 +260,7 @@ function buildFacade(m,b,w,lod){
   if(id===175346220&&rings[0].length===40)return fieldHouse(m,b,w,lod);
   if(id===nielsenId&&rings[0].length===32)return nielsen(m,b,w,lod);
   if(id===ecbId&&rings[0].length===40)return engineeringCenters(m,b,lod);
+  if(randallFront(m,b,lod))return;
   if(id===csId&&rings[0].length===26)return computerSciences(m,b,w,lod);
   if(id===warfId&&rings[0].length===36)return warfTower(m,b,w,lod);
   if(id===skywalkId&&rings[0].length===8)return engineeringBridge(m,b,lod);

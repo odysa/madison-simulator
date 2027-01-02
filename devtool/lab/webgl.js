@@ -61,7 +61,7 @@ export function instrument(text){
   if(!text.includes('uniform vec3 sun;')||!text.includes('float lowSun()')||text.includes('#define RAY_DEPTH'))return text;
   const main=/void\s+main\s*\(\s*(?:void)?\s*\)/;
   if(!main.test(text)||!text.includes('gl_FragColor='))return text;
-  const before=(anchor,code)=>{text=text.replace(anchor,()=>code+'\n'+anchor)};
+  const before=(anchor,code)=>{text=text.replace(anchor,match=>code+'\n'+match)};
   const after=(anchor,code)=>{text=text.replace(anchor,()=>anchor+'\n'+code)};
   before('uniform vec3 sun;',helpers);
   after('float fade=max(distFade,boxFade);',`
@@ -170,8 +170,28 @@ export function instrument(text){
   if(lmView==49)lmSignal=gl_FragColor.rgb*gl_FragColor.rgb;
   if(lmView==50){vec3 v=clearSky(normalize(ray));lmSignal=v*v*(1.-climate.y);}
   if(lmView==52)lmSignal=vec3(mix(smoothstep(0.,.85,climate.x),climate.x*.94,climate.y));`);
+  // The ice branch returns before the open-water variables are in scope.
+  after('env=mix(env,texture2D(reflection,uv).rgb,usable*hasMirror*(1.-.84*snowMask));',
+    'lmPlanar=usable*hasMirror*(1.-.84*snowMask);');
+  after('pow(sunAlign,22.)*(.12+.08*(1.-snowMask)));','    vec3 lmIceSpec=color-mix(litSurf,env,fres);');
+  before(/gl_FragColor=vec4\(color,\.111\);(?=\s*return;)/,`
+    vec3 refl=env*fres;
+    vec3 body=litSurf*(1.-fres);
+    vec3 tint=atmosphere(distanceTint,-view);
+    if(lmView==2)lmSignal=vec3(1.-wet);
+    if(lmView==8)lmSignal=lmIceSpec*lmIceSpec;
+    if(lmView==9||lmView==56)lmSignal=refl*refl;
+    if(lmView==11)lmSignal=surf*surf;
+    if(lmView==12)lmSignal=nIce*.5+.5;
+    if(lmView==27)lmSignal=tint*tint;
+    if(lmView==28)lmSignal=vec3(air);
+    if(lmView==29)lmSignal=tint*tint*air*air;
+    if(lmView==55)lmSignal=vec3(snowMask);
+    if(lmView==57)lmSignal=body*body;
+    if(lmView==58)lmSignal=vec3(fres);
+    if(lmView==63)lmSignal=vec3(lmPlanar);`);
   after('env=mix(env,texture2D(reflection,uv).rgb,usable*hasMirror);','lmPlanar=usable*hasMirror;');
-  before('gl_FragColor=vec4(color,.111);',`
+  before(/gl_FragColor=vec4\(color,\.111\);(?=\s*\})/,`
   float weight=mix(1.,.74+.26*wet/max(.02,directPower()),smoothstep(.02,.3,directPower()));
   vec3 refl=env*fres*weight;
   vec3 body=basin*(1.-fres)*weight;

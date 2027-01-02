@@ -1,4 +1,5 @@
 // node tests/henry.mjs — Library Mall to both storefronts beyond the old east edge.
+import {squareStop} from '../src/capitol-square.js';
 import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
 import {createHash} from 'node:crypto';
@@ -64,7 +65,7 @@ for(const [x,z] of [[788,216],[785,273]])
 stream.schedule(794,245);
 for(const x of [768,896])for(const z of [0,128,256,384])
   assert(stream.jobs.some(j=>j.kind==='g'&&j.x===x&&j.z===z),'missing ground at '+[x,z]);
-for(const [x,z] of [[800,127],[800,385],[875,245],[896,245]])
+for(const [x,z] of [[800,127],[800,385],[875,225],[896,275],[1085,225],[1240,405]])
   assert.equal(world.collide(x,z,.302),'boundary','escaped onto terrain buffer at '+[x,z]);
 
 // Four streets once kept two lanes here whatever the map said. Everything
@@ -215,7 +216,7 @@ assert.equal(world.collide(740.2,251,.33),null,'pub entrance blocked');
 assert.equal(world.collide(717.01,236.9,.22),'furniture','missing shelter rear screen');
 for(let x=713.6;x<720.5;x+=.2)assert.equal(world.collide(x,238.51,.33),null,'bus aisle at '+x);
 
-// Stop 10078 used to be a full brick shop. The map ends at x=874.
+// Stop 10078 used to be a full brick shop. The eastward path now continues past this shelter.
 for(let x=868;x<=874;x+=.125)assert.equal(world.collide(x,250.9,.33),null,'eastbound bus aisle at '+x);
 assert.equal(world.collide(872.99,250.07,.18),'furniture','west post');
 assert.equal(world.collide(873.61,252.47,.18),'building','glass screen');
@@ -232,7 +233,7 @@ for(const lod of [0,1,2]){
 const row=stream.blocks.get(452,210);
 assert.deepEqual(row.filter(b=>b.x===452.65&&b.z===210.25).map(b=>b[0]),[1441901390]);
 assert.equal(world.buildings.filter(b=>b[0]===425645645).length,1,'packed index retained');
-const stops=[mall,...shops];
+const stops=[mall,...shops,squareStop];
 const junction={id:'State and Henry',x:800,z:242,yaw:309,pitch:14};
 const trips=stops.flatMap(from=>stops.filter(to=>from!==to).map(to=>[from,to]));
 for(const door of blockDoors)trips.push([junction,door]);

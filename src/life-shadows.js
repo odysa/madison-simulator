@@ -416,8 +416,20 @@ export class StreetShadows{
         // The front posts stand in the gutter, which rises 2 cm above the ground.
         for(const x of [-span,span])for(const z of [back,front])
           spot(o,x,z,.24,.24,-.291,.447,1,z===front?.031:.017)
+      }else if(o.kind==='tree-grate'){
+        // Flush cast-iron tree grates sit directly under a trunk; no extra blob needed.
+      }else if(o.kind==='mall-kiosk'){
+        spot(o,0,0,.92,.44,.42,.48,2)
+      }else if(o.kind==='mall-bins'){
+        for(const x of [-.36,.36])spot(o,x,0,.44,.44,-.26,.46,1)
+      }else if(o.kind==='mall-newsbox'){
+        spot(o,0,0,.88,.38,.36,.44,2)
+      }else if(o.kind==='mall-utility'){
+        spot(o,0,0,.64,.48,.46,.48,2)
+      }else if(o.kind==='a-frame'){
+        spot(o,0,0,.42,.36,-.22,.38,1)
       }else{
-        const radius=o.kind==='mall-pot'?.698:o.kind==='waste_basket'?.531:o.kind==='street_lamp'||o.kind==='mall-light'?.419:.195;
+        const radius=o.kind==='mall-pot'?.698:o.kind==='waste_basket'?.531:o.kind==='mall-bollard'?.26:o.kind==='street_lamp'||o.kind==='mall-light'?.419:.195;
         spot(o,0,0,radius,radius,-.291,.447,radius>.32?2:1)
       }
     }

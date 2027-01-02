@@ -254,11 +254,11 @@ export function galleryGlazing(m,x,z,w,n,doors,lod){
     const door=doors.includes(i),u=L+(i+.5)*bay;
     post(u-bay*.5,.064,cap+.006);
     const count=door?4:3,step=bay/count;
-    const tint=door?[1.09,1.156,1.151]:[1.171,1.216,1.197];
+    const tint=door?[0.88,0.93,0.92]:[0.92,0.96,0.95];
     for(let j=0;j<count;j++){
       const t=u+(j-(count-1)*.5)*step,leaf=door&&(j===1||j===2);
       if(j)post(t-step*.5,door?.068:.048);
-      m.panel(t,(mid+top)*.5,glass,step,top-mid,[1.12,1.173,1.169],GLASS);
+      m.panel(t,(mid+top)*.5,glass,step,top-mid,[0.90,0.95,0.94],GLASS);
       const low=leaf?sill+.171:kick;
       m.panel(t,(low+mid)*.5,leaf?glass+.019:glass,step,mid-low,tint,GLASS);
       if(!leaf){

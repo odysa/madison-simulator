@@ -7,6 +7,9 @@ import {shade} from './mesh.js';
 import {streetBuilding,entrance,lettering,address,course,bladeSign,signLamps,MIN_AWNING_CLEARANCE} from './street-kit.js';
 import {facade,face,blade,belt,glazing,recess,doors,threshold} from './landmark-corridor-kit.js';
 import {STREET_BRICK,CUT_STONE,GRANITE,ENAMEL,GLASS,IRON_SASH,PAINTED_SASH,BRONZE,OAK,MILK_GLASS,PANELS} from './landmark-surfaces.js';
+import {state600BlockModels,polishSevenEleven,polishTarget} from './state-600-block.js';
+import {state500Models,verticalBlade} from './state-500-block.js';
+import {state400Models} from './state-400-block.js';
 
 const B=STREET_BRICK,S=CUT_STONE,G=GRANITE,W=PAINTED_SASH,I=IRON_SASH,P=PANELS;
 const bay=(p,w,h=1.55,y=.86,o)=>({p,w,h,y,...o});
@@ -163,7 +166,8 @@ function sevenEleven(m,b,w,lod){
       bayTrim(m,l,r,sill,signBot,coolLight,ink,0x3a3e40)
     }
     sevenFascia(m,.02,L-.02,signBot,signTop,8.0,4.5);
-    sevenCornerBlade(m,L-.28,3.26,4.68)
+    sevenCornerBlade(m,L-.28,3.26,4.68);
+    polishSevenEleven(m,e,signBot,'state')
   };
   const drawLake=(m,e,top,level,foot)=>{
     const L=e.len;
@@ -177,7 +181,8 @@ function sevenEleven(m,b,w,lod){
       glazing(m,l,r,sill,signBot,back,Math.max(2,Math.round((r-l)/1.55)),1,0xb7c6cb,IRON_SASH);
       if(i<3)bayTrim(m,l,r,sill,signBot,coolLight,ink,0x3a3e40)
     }
-    sevenFascia(m,.02,L-.02,signBot,signTop,6.2,4.2)
+    sevenFascia(m,.02,L-.02,signBot,signTop,6.2,4.2);
+    polishSevenEleven(m,e,signBot,'lake')
   };
   streetBuilding(m,b,w,lod,{
     pick:e=>e.ring?0:e.index===1?1:e.index===0?2:0,
@@ -272,7 +277,8 @@ function targetStateStreet(m,b,w,lod){
         lettering(m,'TARGET',5.12,mid,.175,3.5,.38,targetWhite)
       }
       if(near)signLamps(m,.65,L-.65,signTop-.04);
-      targetBlade(m,L-.32,(signBot+signTop)/2+.02)
+      targetBlade(m,L-.32,(signBot+signTop)/2+.02);
+      polishTarget(m,L,signBot,signTop)
     }else if(i===3||i===4){
       // Recessed west corner vestibule return beside 620 State.
       const g=wall.level(L/2),sill=g+.32;
@@ -323,7 +329,7 @@ function towersCornerSign(m,x,y0,y1){
   const chars=[...'TOWERS'];
   for(const s of [-1,1]){
     m.at(px,oy,pz,angle-s*Math.PI/2);
-    m.panel(0,mid,w/2+.008,d-.14,h-.16,0xa82733,ENAMEL);
+    m.panel(0,mid,w/2+.008,d-.14,h-.16,0xb52a36,MILK_GLASS);
     chars.forEach((ch,idx)=>lettering(m,ch,0,y1-.48-idx*((h-.96)/(chars.length-1)),w/2+.018,.52,.36,cream))
   }
   Object.assign(m,{x:ox,y:oy,z:oz,cos,sin})
@@ -363,13 +369,22 @@ function theTowersOnState(m,b,w,lod){
       if(near)belt(m,l,r,sill-.05,sill,.08,limestonePier,S);
       recess(m,l,r,sill,signBot,-back,ink,ENAMEL);
       glazing(m,l,r,sill,signBot,back,Math.max(2,Math.round((r-l)/1.4)),1,0xbbc8ce,IRON_SASH);
-      bayTrim(m,l,r,sill,signBot,warmLight,ink,0x34383d)
+      bayTrim(m,l,r,sill,signBot,warmLight,ink,0x34383d);
+      // Warm backlit retail display-case lightboxes & vertical accent strips for night glow.
+      if(near&&r-l>2.0){
+        const bc=(l+r)/2,bw=r-l-.6;
+        m.panel(bc,sill+.12,-.36,bw,.05,warmLight,MILK_GLASS);
+        for(const sx of [l+.22,r-.22])m.panel(sx,(sill+signBot)/2,-.36,.045,signBot-sill-.35,warmLight,MILK_GLASS)
+      }
     }
-    // Minimalist matte-black architectural fascia band with crisp white lettering.
+    // Minimalist matte-black architectural fascia band with backlit halo & crisp lettering.
     belt(m,.04,L-.04,signBot,signTop,.15,0x1d1f22,ENAMEL);
     face(m,.04,L-.04,signTop,top,limestonePier,S,.18);
     if(lod<2){
-      lettering(m,'URBAN OUTFITTERS',L/2,(signBot+signTop)/2,.18,L-3.2,.44,cream)
+      const mid=(signBot+signTop)/2;
+      if(near)for(const y of [signBot+.08,signTop-.08])m.panel(L/2,y,.166,L-1.6,.038,warmLight,MILK_GLASS);
+      lettering(m,'URBAN OUTFITTERS',L/2,mid,.184,L-3.2,.44,cream);
+      verticalBlade(m,L-.28,3.6,6.8,0x1d1f22,0x1f2226,cream,'URBAN',{border:warmLight,glow:false,depth:.74,thick:.16})
     }
     towersCanopy(m,dl-.9,dr+.9,3.52,1.12,0x202326,limestonePier);
     if(near)signLamps(m,1.4,L-1.4,signTop-.04)
@@ -624,6 +639,9 @@ export const stateStorefrontModels=new Map([
   [102316970,theTowersOnState],
   [102376943,uspsPostOffice],
   [102376942,upsStore],
+  ...state600BlockModels,
+  ...state500Models,
+  ...state400Models,
 ]);
 
 /* ============================================================================

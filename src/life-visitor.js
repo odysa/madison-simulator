@@ -29,7 +29,11 @@ const helmets={m07:regular,m11:regular,m16:regular,m20:regular,
 const madisonHelmet={width:1.04,height:.036,vertical:1.08,depth:1.1,forward:.092,ear:.1,chin:.014,strapOffset:.063};
 const heroHelmets={
   'hero-m':madisonHelmet,m16:madisonHelmet,
-  'hero-f':{width:1.07,height:.007,vertical:1.04,depth:1.12,forward:-.038,ear:.111,chin:-.031,strapOffset:-.05}
+  'hero-f':{width:1.07,height:.007,vertical:1.04,depth:1.12,forward:-.038,ear:.111,chin:-.031,strapOffset:-.05},
+  f09:{width:1.04,height:-.012,vertical:1.04,depth:1.08,forward:.022,ear:.102,chin:-.018,strapOffset:.006},
+  m07:{width:1.08,height:.020,vertical:1.06,depth:1.14,forward:.082,ear:.104,chin:.012,strapOffset:.056},
+  m11:{width:1.06,height:.026,vertical:1.04,depth:1.10,forward:.048,ear:.10,chin:.014,strapOffset:.028},
+  m20:{width:1.16,height:.034,vertical:1.08,depth:1.22,forward:.042,ear:.114,chin:.014,strapOffset:.022}
 };
 // Alternative thread colours for duplicate outfits. Each row of these
 // small transforms sums close to one so cream screen prints, topstitching
@@ -157,7 +161,17 @@ function shoe(asset,joint,foot,toe){
       profile[j]=Math.min(profile[j],h)
     }
   }
-  return feet[joint]={frame,profile,foot}
+  // The derivative of a rolling sole's forward travel with respect
+  // to pitch is its height above the contact point. Integrate the
+  // measured height correction once per shoe, in both directions
+  // from flat. This removes the rigid rectangular toe assumption.
+  const travel=new Float32Array(profile.length);
+  for(const dir of [-1,1]){
+    for(let j=20+dir;j>=0&&j<profile.length;j+=dir){
+      travel[j]=travel[j-dir]-.025*dir*(profile[j-dir]+profile[j])
+    }
+  }
+  return feet[joint]={frame,profile,travel,foot}
 }
 
 // A padded strap lies against the jacket instead of following a fixed
@@ -304,9 +318,9 @@ function placeHand(actor,key,side,fore,out,inverse){
     center.applyMatrix4(hand);
     m.pedal.identity().setPosition(center)
   }else if(actor.wave&&side>0){
-    // The waving wrist follows the raised forearm, including the turn
-    // into the gesture while the other hand stays on the handlebar.
-    hand.copy(fore).multiply(roll.makeRotationY(actor.wave*.53))
+    // Finish the palm-forward turn smoothly at the wrist and add a subtle
+    // trailing tilt so the waving hand feels lively instead of rigid.
+    hand.copy(fore).multiply(roll.makeRotationFromEuler(actor.euler.set(0,-(actor.waveTurn||0),-(actor.waveLag||0),'YXZ')))
   }else if(actor.ride){
     // The grip sweeps back 43 mm over its 125 mm span. Align the
     // knuckles along its axis and curl the fingers down over the bar.

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {filmMs} from '../../src/film.js';
 import {PerfOtel} from './otel.js';
 
 export const HISTORY=120;
@@ -560,7 +561,12 @@ export class PerfProbe{
       this.inFrame=false;
     }
   }
-  resetPacing(){
+  resetPacing(newBudget=false){
+    // A rolling FPS average across two different caps is misleading.
+    if(newBudget){
+      this.count=0;this.baselineMs=this.runtime.settings.film?filmMs:16.67;
+      this.emaFpsJitter=0
+    }
     this.lastRaf=0;
     this.maxRafGapSinceRender=0;
     this.longTaskMs=0;
@@ -748,7 +754,8 @@ export class PerfProbe{
     // Catches single dropped frames on 60Hz (~26ms+), 2-frame drops on 120Hz (~22ms+),
     // lazy runtime shader compiles, slow GPU uploads, streaming stalls,
     // shadow map rebuilds, and browser/GC long tasks.
-    const stutterThreshold=Math.max(24,Math.min(34,this.baselineMs*1.65));
+    // A paced Film frame can legitimately span 33–42 ms on a 60–75 Hz panel.
+    const stutterThreshold=this.runtime.settings?.film?filmMs*1.5:Math.max(24,Math.min(34,this.baselineMs*1.65));
     const built=this.runtime.stream?.lastBuilt||[];
     const shaderEvent=(compileLinks>0||newProgs>0)&&(compileMs>=1.5||dt>=stutterThreshold);
     const uploadEvent=uploadMs>=3.5||(rayUploaded&&dt>=stutterThreshold)||(uploadBytes>=2*1048576&&dt>=stutterThreshold);
@@ -763,6 +770,7 @@ export class PerfProbe{
       else if(this.passCpu.shadow>=4||this.passCalls.shadow>=20)tag='shadow';
       else if(longTaskMs>=35&&cpuTotal<10)tag='gc';
       else if(cpuTotal>=15)tag='cpu';
+      else if(this.runtime.settings?.film&&dt>=stutterThreshold)tag='pacing';
       else if(dt>=stutterThreshold&&cpuTotal<6)tag='gc';
       else tag='gpu';
     }
@@ -823,7 +831,7 @@ export class PerfProbe{
     this.prevFps=instFps;
 
     // Auto-log sustained low FPS (< 30 FPS for >= 1.5s)
-    if(this.count>=12&&this.emaFps<30){
+    if(this.count>=12&&this.emaFps<(this.runtime.settings?.film?29.5:30)){
       if(!this.lowFpsSince)this.lowFpsSince=now;
       if(now-this.lowFpsSince>=1500&&now-this.lastLowFpsLogAt>=5000){
         this.lastLowFpsLogAt=now;
@@ -1093,7 +1101,7 @@ export class PerfProbe{
         memoryGB:nav.deviceMemory||null,
       },
       settings:{
-        qualitySetting:rt.settings.quality,
+        qualitySetting:rt.settings.film?'film':rt.settings.quality,
         effectiveQuality:rt.q,
         scale:Number(rt.scale.toFixed(3)),
         raysSetting:rt.settings.rays||'auto',
@@ -1159,6 +1167,9 @@ export class PerfProbe{
     }else if(rec.tag==='shadow'){
       title='Sun shadow update';
       detail=`Redrew sun shadow map (${fmtMs(rec.shadowCpu)} ms CPU, ${this.passCalls.shadow} draws)`;
+    }else if(rec.tag==='pacing'){
+      title='Missed frame budget';
+      detail=`Interval ${fmtMs(rec.dt)} ms · target ${fmtMs(filmMs)} ms`;
     }else if(rec.tag==='gpu'){
       title='Heavy GPU frame';
       detail=`${fmtCount(rec.tris)} tris in ${rec.calls} draws`;
@@ -1415,7 +1426,7 @@ export class PerfProbe{
       gpuShort:this.gpuLabel,
       gpuTimerSupported:this.gpu.supported,
       resolution:[rt.canvas.width,rt.canvas.height],
-      qualitySetting:rt.settings.quality,
+      qualitySetting:rt.settings.film?'film':rt.settings.quality,
       effectiveQuality:rt.q,
       scale:Number(rt.scale.toFixed(3)),
       msaa:opt?.samples||0,
@@ -1475,7 +1486,8 @@ export class PerfProbe{
         :latestSpike.tag==='gpu'?'gpu':'cpu';
       return {text:`Stutter · ${latestSpike.title} (${fmtMs(latestSpike.dt)} ms)`,cls};
     }
-    if(this.hasGpuSample&&this.emaGpu.total>14&&this.emaGpu.total>=this.emaCpu.total){
+    const film=this.runtime.settings?.film;
+    if(this.hasGpuSample&&this.emaGpu.total>(film?filmMs:14)&&this.emaGpu.total>=this.emaCpu.total){
       if(this.hasGpuPerPass){
         let top=PASS_DEFS[0],best=0;
         for(const p of PASS_DEFS){if(this.emaGpu[p.id]>best){best=this.emaGpu[p.id];top=p}}
@@ -1483,12 +1495,13 @@ export class PerfProbe{
       }
       return {text:`GPU busy · ${fmtMs(this.emaGpu.total)} ms`,cls:'gpu'};
     }
-    if(this.emaCpu.total>13){
+    if(this.emaCpu.total>(film?filmMs:13)){
       let top=CPU_DEFS[0],best=0;
       for(const c of CPU_DEFS){if(this.emaCpu[c.id]>best){best=this.emaCpu[c.id];top=c}}
       return {text:`CPU busy · ${top.label} (${fmtMs(best)} ms)`,cls:'cpu'};
     }
-    if(avgDt>21&&!this.hasGpuSample&&this.emaCpu.total<avgDt*.55){
+    if(film&&avgDt>34.5)return {text:`Below target · ${fmtMs(avgDt)} ms per frame`,cls:'stream'};
+    if(!film&&avgDt>21&&!this.hasGpuSample&&this.emaCpu.total<avgDt*.55){
       return {text:`GPU busy · ${fmtMs(avgDt)} ms`,cls:'gpu'};
     }
     if(p95Dt>Math.max(24,this.baselineMs*1.6)){

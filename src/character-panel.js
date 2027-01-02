@@ -4,7 +4,7 @@ import {NAME_LIMIT,cleanName,validName} from './profile.js';
 
 const portrait=id=>{
   const file='art/characters/'+id+'.webp';
-  return globalThis.MENDOTA_FILES?.[file]||'./'+file
+  return globalThis.MENDOTA_FILES?.[file]||'./'+file+'?v=hero5'
 };
 const choices=current=>`<div class="cast" role="group" aria-label="Character">${CHARACTERS.map(({id,name})=>`
     <button type="button" data-character="${id}" aria-pressed="${id===current}"><img alt="" width="150" height="190"><span>${name}</span></button>`).join('')}</div>`;

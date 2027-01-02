@@ -1,3 +1,4 @@
+import {doors as morgridgeDoors} from '../src/morgridge-place.js';
 import {ecbId,northDoor} from '../src/ecb-site.js';
 // Run with node tests/district-geometry.mjs. Geometry, doorway projection
 // and pedestrian continuity. No renderer, external data or GPU required.
@@ -282,7 +283,13 @@ for(const x of [-873,-855,-837,-819]){
 }
 // Door approaches from the directory, and a covered cut-through.
 walk(.37,[-217.8,-24.6],[-225.021,-25.21]);
-walk(.37,[-589.51,476.23],[-586.212,474.56]);
+walk(.37,[-589.51,476.23],[morgridgeDoors[0].x,morgridgeDoors[0].z]);
+for(const {x,z,yaw} of morgridgeDoors){
+  const a=yaw*Math.PI/180,dx=Math.sin(a),dz=-Math.cos(a);
+  const hit=cast(1391651477,[x-.45*dz,w.floor(x,z)+1.67,z+.45*dx],[dx,0,dz],2);
+  assert.equal(hit.tile,GLASS,'Morgridge entrance '+yaw);
+  near(hit.depth,1.598,.09,'Morgridge door setback '+yaw)
+}
 walk(.37,[-81.42,566.5],[-91.684,565.7]);
 walk(.37,alongJohnson(51.36,48.24),alongJohnson(51.36,41.64));
 walk(.37,alongJohnson(5.61,-1.5),alongJohnson(5.61,11.348),alongJohnson(-1.384,11.348));
@@ -292,7 +299,6 @@ for(const [id,x,z,dx,dz] of [
   [37727228,-520.103,157.81,-1,0],
   [1531310168,-91.187,565.196,-1,0],
   [1531310168,...alongJohnson(51.862,42.18),0,-1],
-  [1391651477,-586.798,475.045,1,0],
 ]){
   const hit=cast(id,[x,w.floor(x,z)+1.673,z],[dx,0,dz],1.37);
   assert.equal(hit.tile,GLASS,'door glazing '+id);

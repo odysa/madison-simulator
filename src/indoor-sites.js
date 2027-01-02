@@ -6,6 +6,7 @@ import {occupiedChair,besideChair} from './indoor-chair.js';
 import {inside as unionPoint,pose as unionPose} from './rathskeller-plan.js';
 import {pose as collegePose} from './college-plan.js';
 import {pose as bookstorePose} from './bookstore-plan.js';
+import {doors,arrivals,floor as morgridgeFloor} from './morgridge-place.js';
 import {upper as quietFloor} from './college-upper-plan.js';
 import {arrivals as nickStarts,court7,floor as nickFloor} from './nick-site.js';
 import {arrivals as bakkeArrivals,door as bakkeDoor,floor as bakkeFloor} from './bakke-place.js';
@@ -80,6 +81,9 @@ export const INDOORS=[
     entries:[door('The Nick',83.2,684,180,7),door('The Nick',96.6,686.6,176,7)],
     arrivals:nickStarts,play:{id:'badminton',...court7},
     bounds:[75,684,205,748]},
+  {id:8,slug:'morgridge',name:'Morgridge Hall',floor:morgridgeFloor,sound:'hall',
+    entries:doors.map(p=>door('Morgridge Hall',p.x,p.z,p.yaw,p.pitch)),
+    arrivals,bounds:[-589,419,-497,520]},
   {id:7,slug:'bakke',name:'Bakke Recreation & Wellbeing Center',floor:bakkeFloor,sound:'hall',useSpawn:true,
     entries:[door('the Bakke',bakkeDoor.x,bakkeDoor.z,bakkeDoor.yaw,bakkeDoor.pitch)],
     arrivals:bakkeArrivals,
@@ -147,7 +151,7 @@ export function approach(room,i,arrival){
   for(let d=.15;d<1.45;d+=.15){
     const x=spot.x+d*Math.sin(a),z=spot.z-d*Math.cos(a);
     if(room.blocked(x,z,.36,ground(room,spot)))break;
-    player={x,z,yaw:src.yaw,pitch:-1}
+    player={...spot,x,z,yaw:src.yaw,pitch:-1}
   }
   return room.blocked(player.x,player.z,.23,ground(room,spot))?room.spawn:player
 }

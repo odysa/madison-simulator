@@ -1,3 +1,5 @@
+import {ground} from './morgridge-shell.js';
+import {origin as morgridgeOrigin} from './morgridge-place.js';
 import {underHighland} from './highland-link.js';
 import {ecbId,ecbGrade} from './ecb-site.js';
 import {warfId,warfGround} from './warf-site.js';
@@ -45,12 +47,7 @@ export const levyBase=johnsonRing(
   36.8,41.08,36.8,46.1,24.8,46.1);
 export const levyPiers=[.72,11.49,22.25].flatMap(x=>[1.24,8.77].map(z=>alongJohnson(x,z)));
 
-// Glazed entry at the diagonal east corner of Morgridge Hall, under
-// the classroom bridge. Use the OSM west door at (-585.66,474.56).
-export const morgridgeBase=[
-  -585.4,423,-522.3,423.1,-517.8,427.4,-510.6,432.37,-510.64,439.23,
-  -506.89,447.9,-520.1,459.1,-542.2,475.5,-542.2,516.3,-585.9,516.1
-];
+export const morgridgeBase=ground.flatMap(([u,v])=>[u+morgridgeOrigin.x,v+morgridgeOrigin.z]);
 export const morgridgePiers=[[-505.18,431.2],[-502.25,435.52],[-499.29,439.84]];
 
 
@@ -255,7 +252,7 @@ export function gradeDistrict(w){
   if(south?.[6][0].length===50)unionCourt(w,south,apron,grade);
 
   if(west){
-    west[6]=[morgridgeBase];west[4]=31.97;west[5]=7;
+    west[6]=[morgridgeBase];west[4]=37.62;west[5]=7;
     for(const [x,z] of morgridgePiers)w.circle(x,z,.429,'wall');
     apron([-591.3,464.1,-582,464.1,-582,483.62,-591.3,483.62]);
     apron([-533,417.9,-495.5,417.9,-490.89,445,-510,456.9,-529,442]);

@@ -1,3 +1,4 @@
+import {filmModels,filmLevel} from './film-models.js';
 import {staticBatch} from './panel-batch.js';
 import {nativeKernels} from './walk-bridge.js';
 import * as T from 'three';
@@ -584,6 +585,7 @@ export class Street{
   constructor(scene,world,light){
     this.group=fixedLocal(new T.Group());this.group.name='Street life';scene.add(this.group);
     this.surface=finish(light);this.world=world;
+    this.light=light;
     this.surface.street=this; // so that bus-fleet.js finds it
     // Twins of the street finish that dissolve near their streaming edges.
     this.fades={keep:fadingFinish(this.surface),detail:fadingFinish(this.surface)};
@@ -626,7 +628,9 @@ export class Street{
     setSignalClock(campusSignals.value,seconds??time?.value??0);
     const [u,v]=lead,delta=dist(x,z,this.x,this.z),jump=delta>46+Math.hypot(u,v);
     let shadows=false,rebatch=false;
-    if(delta>8||this.q!==q){
+    const film=this.light?.film;
+    if(delta>8||this.q!==q||this.film!==film){
+      this.film=film;
       rebatch=true;
       if(this.q!==q&&this.surface.uniforms.cartPrint.value)cartPrint(this.surface,this.compact||!q);
       const grid=this.tiles,s=grid.step,range=[110,176,215][q]||176;
@@ -634,6 +638,7 @@ export class Street{
       // A cell is re-ranked after 8 m of travel, so anything inside these
       // radii is always resident at its current level.
       const reach=streetReach(q);
+      if(film)reach.detail=filmModels.street[1]-8;
       this.fades.keep.uniforms.propFade.value=reach.keep;
       this.fades.detail.uniforms.propFade.value=reach.detail;
       const keep=new Set();this.todo=[];
@@ -643,7 +648,7 @@ export class Street{
           const d=dist(x,z,clamp(x,i*s,i*s+s),clamp(z,j*s,j*s+s));
           if(wayTo(x,z,lead,i*s,j*s,s)>range)continue;
           const key=grid.key(i*s,j*s),old=this.visible.get(key);
-          const lod=d<(q===0?9:18)?0:d<(q===0?48:76)?1:2;
+          const lod=film?filmLevel('street',d,null,old?.lod):d<(q===0?9:18)?0:d<(q===0?48:76)?1:2;
           keep.add(key);
           if(lod!==old?.lod)this.todo.push({key,items,lod,d})
         }

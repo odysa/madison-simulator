@@ -242,8 +242,8 @@ export function page(key,{origin,settings,audio,paused=true,touch,area,character
       <label class="quality">Graphics
         <select aria-label="Graphics quality" id="quality">${['Auto','Performance','Balanced','High'].map((q,i)=>{
           const v=i===0?'auto':String(i-1);
-          return `<option value="${v}" ${settings.quality===v?'selected':''}>${q}</option>`
-        }).join('')}</select>
+          return `<option value="${v}" ${!settings.film&&settings.quality===v?'selected':''}>${q}</option>`
+        }).join('')}<option value="film" ${settings.film?'selected':''}>Film · 30 FPS</option></select>
       </label>
       <label class="quality">Ray tracing
         <select aria-label="Ray tracing" id="rays">

@@ -2,6 +2,8 @@
  * listed in tests/street-references.md. Outlines are the surveyed ones. Where
  * one outline holds blocks of clearly different heights, `masses` splits it.
  * Lower heights come from floor counts or surveyed roof elevations. */
+import {face,doors,glazing} from './landmark-corridor-kit.js';
+import {larkId,larkCorner,columnRadius,cut} from './lark-corner.js';
 import {shade} from './mesh.js';
 import {ENAMEL,CUT_STONE,PAINTED_SASH,IRON_SASH,STREET_BRICK,PANELS,PICKETS,LOUVRES,SIDING} from './landmark-surfaces.js';
 import {offset,course,lettering,address,part} from './street-kit.js';
@@ -373,12 +375,12 @@ const vantage={
 /* ---- Lark at Randall ----------------------------------------------------
  * White frames over a dark brick ground floor, filled with green glass,
  * ribbed gray bands and orange panels. The upper floors step back from the
- * east side, and a white box with the name hangs over Regent Street. */
+ * east side, and a white box with the name hangs over Monroe Street. */
 const frost=0xe9ebeb,slate=0x5f666c,tango=0xb7552d,wine=0x4a2226,mint=0xa7c2b6,mocha=0x5a463b;
 const lrGlass=(p,w,o)=>bay(p,w,2.35,.45,{c:3,r:2,sash:W,glass:mint,strip:[LOUVRES,slate],blind:false,...o});
 const lrOrange=(p=1.1)=>bay(p,p-.25,2.35,.45,{c:1,sash:I,glass:0x4c4038,strip:[P,tango],tight:true,blind:false});
 const lrRise=3.4;
-const lrFloors=(tint,...bays)=>[{h:4.9,wall:[B,mocha]},{h:lrRise,n:1,wall:[P,tango],margin:.6,bays:[lrGlass(3.4,2.4),lrOrange(1.2)],belt:tint===frost?frost:0,beltHeight:.5},
+const lrFloors=(tint,...bays)=>[{h:4.9,wall:[B,mocha]},{h:lrRise,n:1,wall:tint===slate?[LOUVRES,slate]:[P,tango],margin:.6,bays:tint===slate?bays:[lrGlass(3.4,2.4),lrOrange(1.2)],belt:tint===frost?frost:0,beltHeight:.5},
   {h:14.1,n:4,wall:[P,tint],margin:.8,bays}];
 const larkUpper={
   from:4.9,
@@ -409,12 +411,49 @@ const larkUpper={
     if(lod<2)lettering(m,'LARK',x-.9,y0+.42,1.68,3.2,.62,0x25407c)
   }
 };
+// The steel band wraps both walls above the clipped glass corner.
+// Local x increases toward the west on Monroe, north on Randall.
+const lrHead=3.54,lrPane=0x9caaab;
+function lrCornerWall(m,e,h,level,foot){
+  const front=e.index===1,l=front?cut:0,r=front?e.len:e.len-cut;
+  face(m,0,e.len,lrHead,h,slate,LOUVRES,0,1.65);
+  face(m,l,r,foot,.34,mocha,B);
+  glazing(m,l,r,.34,lrHead,0,3,3,lrPane,W)
+}
+function lrShop(m,e,h,level,foot){
+  const door=4.4,step=level(door),lintel=step+2.45;
+  face(m,0,e.len,lrHead,h,mocha,B);
+  face(m,0,1.5,foot,lrHead,mocha,B);
+  face(m,1.5,e.len,foot,step,mocha,B);
+  glazing(m,1.5,door-1,step,lrHead,0,2,3,lrPane,W);
+  glazing(m,door+1,e.len,step,lrHead,0,17,3,lrPane,W);
+  glazing(m,door-1,door+1,lintel,lrHead,0,2,1,lrPane,W);
+  face(m,door-1,door+1,step,lintel,0x282622);
+  doors(m,door,step,0,1,0xbeb9ae,lrPane);
+  if(!m.buildingLod)address(m,'1421',door,lintel+.18,.046,.14,0xf4f0e0);
+  lettering(m,'KWIK TRIP',door,4.18,.075,3.85,.54,0xe52330)
+}
 const larkBase={
-  pick:e=>e.index===1?0:e.index===2?1:2,
+  split:e=>e.index===1?[part(e,0,9,3),part(e,9,38.6,4),part(e,38.6,e.len,0)]:
+    e.index===2?[part(e,0,e.len-9,1),part(e,e.len-9,e.len,3)]:null,
+  pick:e=>e.part??2,
+  extra(m,b,plan,lod,wld){
+    const p=b[6][0],{front,side,column}=larkCorner(p),[x,z]=column;
+    const dx=front[0]-side[0],dz=front[1]-side[1];
+    m.at(side[0],b[3],side[1],Math.atan2(dz,dx));
+    const w=Math.hypot(dx,dz);
+    face(m,0,w,-1,.34,mocha,B);
+    glazing(m,0,w,.34,lrHead,0,4,3,lrPane,W);
+    m.at(0,b[3],0);
+    m.tri([front[0],lrHead,front[1]],[p[2],lrHead,p[3]],[side[0],lrHead,side[1]],0xb8b6ac,S);
+    const pave=([u,v])=>[u,wld.floor(u,v)-b[3]+.044,v];
+    m.tri(pave(front),pave(side),pave([p[2],p[3]]),0xaca59b,S);
+    m.tube([x,-1,z],[x,lrHead,z],columnRadius,columnRadius,0xd1cbbb,lod?8:16,S,2)
+  },
   zones:[
     [{wall:[B,mocha],n:1,margin:1,bays:[bay(5.6,4.4,3.6,.4,{c:4,r:3,glass:0x71858a,blind:false})]}],
     [{wall:[B,mocha],n:1,margin:1,bays:[blank(5),bay(7,5,2.4,1.4,{c:5,r:2,glass:0x71858a,blind:false}),blank(5)]}],
-    [{wall:[B,mocha]}]],
+    [{wall:[B,mocha]}],[{wall:[B,mocha],draw:lrCornerWall}],[{wall:[B,mocha],draw:lrShop}]],
   crown:{type:'coping',tint:0x8f8272},roof:0x9f9a90,plant:null
 };
 const lark={
@@ -478,6 +517,6 @@ export const students=[
   [603742823,waterfront],
   [159530353,humbucker],
   [295320000,vantage],
-  [245021126,lark],
+  [larkId,lark],
   [163535154,parkRegent],
 ];

@@ -1,3 +1,4 @@
+import {filmModels} from './film-models.js';
 // The buses as one sees them: a mesh for each bus, near or far shape, one
 // shared sheet of signs and one shared mesh of shadows.
 import * as T from 'three';
@@ -46,7 +47,7 @@ export class Coaches{
     const faces=(b,near)=>this.shape(b.kind,near).index.count/3;
     let total=0;for(const b of list)total+=faces(b,false);
     for(const [i,b] of list.entries()){
-      const near=i<MOST[q]&&b.away<NEAR[q]&&
+      const near=i<MOST[q]&&b.away<(this.light?.film?filmModels.bus:NEAR[q])&&
         total+faces(b,true)-faces(b,false)<=FACES;
       if(near)total+=faces(b,true)-faces(b,false);
       b.detail(near);

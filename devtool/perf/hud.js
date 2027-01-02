@@ -1,3 +1,4 @@
+import {filmFPS,filmMs} from '../../src/film.js';
 import {HISTORY,PASS_DEFS,CPU_DEFS,fmtMs,fmtCount,fmtBytes,buildBackendSwitchUrl} from './probe.js';
 
 // Human-facing Apple Metal Performance HUD–styled overlay backed by PerfProbe.
@@ -351,9 +352,10 @@ export class PerfHUD{
     if(!els)return;
     this.syncBackendUi();
     const pacing=p.pacingStats();
+    const film=rt.settings?.film;
     const fps=Math.round(pacing.fps);
     els.fps.textContent=pacing.count?(pacing.fps<1?'<1':String(fps)):'--';
-    els.fps.className='ph-fps ph-mono'+(fps<30?' bad':fps<50?' warn':'');
+    els.fps.className='ph-fps ph-mono'+(fps<30?' bad':!film&&fps<50?' warn':'');
     els.ms.textContent=`${fmtMs(pacing.avg)} ms / frame`;
     els.p95.textContent=`p95 ${fmtMs(pacing.p95)} · worst ${fmtMs(pacing.max)} ms`;
 
@@ -361,11 +363,14 @@ export class PerfHUD{
     const qName=qNames[rt.q]??String(rt.q);
     const meta=[
       `${rt.canvas.width}×${rt.canvas.height}`,
-      qName,
+      film?`Film · ${filmFPS} FPS target · ${filmMs.toFixed(2)} ms budget`:qName,
+      film&&(rt.compact||rt.software)?'Limited to High':null,
+      film?`${rt.optics.samples||1}× · ${rt.optics.history?'TAA':'No TAA'} · ${rt.native||rt.optics.wide?'HDR':'SDR'}`:null,
       rt.rays?.active?'Ray Tracing On':'Ray Tracing Off',
       p.otel?.enabled?`OTel (${p.otel.spans.length}s/${p.otel.logs.length}l)`:null,
       rt.software?'Software GPU':null,
     ].filter(Boolean);
+    els.meta.style.whiteSpace=film?'normal':'';
     els.meta.textContent=meta.join(' · ');
 
     const badge=p.diagnose(now,pacing.avg,pacing.p95);
@@ -374,14 +379,14 @@ export class PerfHUD{
 
     if(this.mode==='compact')return;
 
-    const budget=16.67;
+    const budget=film?filmMs:16.67;
     // 1. GPU Render meter
     if(p.hasGpuSample){
       const gMs=p.emaGpu.total;
       const pct=Math.round(gMs/budget*100);
-      els.mGpu.textContent=`${fmtMs(gMs)} ms (${pct}% of 60fps)`;
+      els.mGpu.textContent=`${fmtMs(gMs)} ms (${pct}% of ${film?filmFPS:60}fps)`;
       els.bGpu.style.width=Math.min(100,pct)+'%';
-      els.bGpu.style.background=gMs>16.7?'#fb7185':gMs>12.5?'#fbbf24':'#38bdf8';
+      els.bGpu.style.background=gMs>budget?'#fb7185':gMs>budget*.75?'#fbbf24':'#38bdf8';
     }else{
       els.mGpu.textContent=p.gpu.supported?'Measuring…':'Timer unavailable';
       els.bGpu.style.width='0%';
@@ -392,7 +397,7 @@ export class PerfHUD{
     const cPct=Math.min(100,Math.round(cMs/budget*100));
     els.mCpu.textContent=`${fmtMs(cMs)} ms (Sim ${fmtMs(p.emaCpu.sim)} · Draw ${fmtMs(p.emaCpu.render)})`;
     els.bCpu.style.width=cPct+'%';
-    els.bCpu.style.background=cMs>14?'#fb7185':cMs>9?'#fbbf24':'#34d399';
+    els.bCpu.style.background=cMs>(film?budget:14)?'#fb7185':cMs>(film?budget*.75:9)?'#fbbf24':'#34d399';
 
     // 2b. Tick & Latency meter
     const tMs=p.emaTickMs,tHz=Math.round(p.tickHz()),latMs=p.emaLatencyMs,jit=p.emaFpsJitter;
@@ -400,7 +405,7 @@ export class PerfHUD{
     els.mTick.textContent=`Tick ${fmtMs(tMs)}ms (${tHz}Hz) · Lat ${fmtMs(latMs)}ms (±${jit.toFixed(0)})${netPart}`;
     const latPct=Math.min(100,Math.round(latMs/33.33*100));
     els.bTick.style.width=latPct+'%';
-    els.bTick.style.background=latMs>33.3||jit>=12?'#fb7185':latMs>20||jit>=6?'#fbbf24':'#60a5fa';
+    els.bTick.style.background=latMs>(film?50:33.3)||jit>=12?'#fb7185':latMs>(film?35:20)||jit>=6?'#fbbf24':'#60a5fa';
 
     // 3. Shaders & Uploads meter
     const recentUp=p.recentUploadInfo&&now-p.recentUploadInfo.time<4000?p.recentUploadInfo:null;

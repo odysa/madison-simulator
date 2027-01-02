@@ -20,6 +20,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - Pack the same Lake Mendota depth readings into a smaller download for the browser and offline game (#339, #494).
 
 ### Added
+- Record campus footage with a 30 FPS Film preset, up to 4K, in Settings → Graphics (#570).
 - See small groups of mallards and loose flocks of gulls along Lake Mendota (#575).
 - Order at A8 China and Bassett Street Brunch Club, or try 四拼饭 at Hong Kong Station and the Caniac Combo at Raising Cane’s. Find The Towers on State and the Lark at Kohl entrance on the map (#543).
 - Press 9 or tap Phone to open Canvas, enroll in WISC 101 and take a campus memories quiz. Your progress stays on this browser (#427).
@@ -47,12 +48,15 @@ Add new entries under **[Unreleased]** as part of your pull request.
 
 ### Changed
 - Lower the background wind, waves and indoor ambience while keeping voice and gameplay sounds at their previous levels (#557).
+- Keep local ambience and vehicle radio playing through tab switches, the campus phone and map while respecting mute and pause (#565).
 - Waves fade out within 24 metres of shore and the outdoor wind bed is quieter inland (#553).
 - **Hot Dog Mobile horn dance orientation & "Tie Shan Kao" pose:** All campus NPCs within 50 m who hear the Hot Dog Mobile horn now orient radially facing away from the vehicle (backs turned to the truck) and perform the iconic one-legged backward heel-tuck shoulder-drop pose during the hidden `jntm` dance.
 - **Night at College Library (#460):** The windows, the sun on the floor and the view outside follow the hour. After dark the lamps stay on, the glass reflects the room, and street lamps and windows across the street are lit.
+- Find Kwik Trip at 1421 Monroe Street and walk past the column beneath the corner of Lark at Randall (#516).
 - **Live Madison clock default:** Time of day now defaults to live Madison time (`Auto`) so visitors immediately experience current campus daylight or night fireworks.
 
 ### Fixed
+- Keep the Nick and other interiors available across eight campus updates in an open tab. If a room module expires, the game suggests refreshing (#562).
 - Friends shows the Public Campus total on the button and lists people outside the nearby area by name (#559).
 - Ground leaves stay put when walking or riding either bicycle, even after leaving a vehicle (#545).
 - Match winter snow on the Botany Garden footbridge, pond and wooded banks between WebGPU and WebGL 2 (#536).
@@ -63,6 +67,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - On phones, opening and boarding the Hot Dog Mobile keeps the door and seat buttons visible. Drivers can see the open-door speed limit on the button (#508).
 - Keep sleeves clear of the road when riding in first person. Bug reports now include the current avatar ID (#530).
 - **WebGPU shadows (#497)** now start with a valid texture size before the browser reports the GPU limit.
+- Match the buff brick, cream siding and paired brown-brick apartments on North Randall Avenue between Randall Court and Spring Street (#517).
 - Removed the rippling grid on Camp Randall’s concrete and the houses and windows across North Breese Terrace on WebGPU (#527, #528).
 - **College Library on WebGPU (#460):** The sofa pattern, striped carpet, blinds, shiny columns and plain painted walls look the same as on WebGL 2. Street trees outside the Media Lab are no longer blurred, and the stair doors on the first floor have their numbers. Every indoor place now keeps its brightness when the light outside changes.
 - Computer Sciences now has a recessed entry beneath the glass link on North Orchard Street, a glazed Dayton entrance and distinct brick and concrete wings (#531).

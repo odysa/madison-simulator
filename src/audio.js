@@ -19,6 +19,7 @@ export class Outdoors {
     this.buffers={};this.tracks={};this.due={};this.prev=-1;this.bankDist=Infinity;
     this.px=Infinity;this.pz=Infinity;this.zone='title';
     this.layers=new Map();
+    this.bed={lake:0,grove:0};
     this.hotdog=new HotdogAudio(this);
   }
   async init(){
@@ -43,7 +44,9 @@ export class Outdoors {
       this.buffers[key]=buf;
       if(key!=='steps'&&key!=='bell'){
         const source=a.createBufferSource();source.buffer=buf;source.loop=true;
-        const gain=a.createGain();gain.gain.value=0;
+        // A late download can finish while the map or phone has stopped
+        // simulation ticks. Start at the last environmental target.
+        const gain=a.createGain();gain.gain.value=this.listening?(this.bed[key]??0):0;
         source.connect(gain);gain.connect(this.mix);source.start();
         this.tracks[key]={source,gain:gain.gain};
       }
@@ -70,19 +73,25 @@ export class Outdoors {
     this.duck=next;
     this.fade()
   }
+  // Browsing pauses movement. The local mix keeps the last listening position.
+  get listening(){return this.zone==='game'||this.zone==='browse'}
   fade(){
     if(!this.mix)return;
     const t=this.ctx.currentTime;
     const hidden=typeof document!=='undefined'&&document.hidden;
-    const base=this.zone==='game'?.87:this.zone==='title'?.47:.22;
-    this.mix.gain.setTargetAtTime(!this.enabled||hidden?0:base*this.volume*this.duck,t,.11);
+    const base=this.listening?.87:this.zone==='title'?.47:.22;
+    this.mix.gain.setTargetAtTime(!this.enabled||hidden&&!this.listening?0:base*this.volume*this.duck,t,.11);
     // Never restore a title-screen lake loop in an inland pause menu.
-    if(this.zone!=='game'){
+    if(!this.listening){
       this.tracks.grove?.gain.setTargetAtTime(this.zone==='title' ? .18*ambience : 0,t,.2);
       this.tracks.lake?.gain.setTargetAtTime(this.zone==='title' ? .12*ambience : 0,t,.2)
     }
     if(this.zone!=='game'||!this.enabled||hidden){
-      for(const key of this.layers.keys())this.layer(key,0);
+      // Stop motion sounds when the simulation stops. The indoor room
+      // tone is environmental, like the grove and lake loops above.
+      for(const key of this.layers.keys()){
+        if(key!=='hall'||!this.enabled||!this.listening)this.layer(key,0)
+      }
       this.motor?.engine(false);
       this.hotdog.stop();
       this.tracks.bike?.gain.setTargetAtTime(0,t,.094);
@@ -132,7 +141,7 @@ export class Outdoors {
       if(level&&this.enabled)this.request(name).then(buffer=>{
         if(!buffer)return;
         track.buffer=buffer;
-        if(this.enabled&&this.zone==='game'&&!document.hidden)this.layer(name,track.level,track.rate)
+        if(this.enabled&&this.listening&&(name==='hall'||this.zone==='game'&&!document.hidden))this.layer(name,track.level,track.rate)
       });
       return
     }
@@ -181,8 +190,10 @@ export class Outdoors {
     const t=this.ctx.currentTime,afloat=isAfloat(s.mode);
     const near=(afloat||this.world.deck(s.x,s.z)) ? 1 : clamp(1-this.bankDist/24)**2;
     const level=sailing?.759+.197*clamp(s.speed/4):s.mode==='kayak'?.85:.40;
-    this.tracks.lake?.gain.setTargetAtTime(this.indoor?0:near*level*ambience,t,.18);
-    this.tracks.grove?.gain.setTargetAtTime((this.indoor ? .012 : .055+.135*near)*ambience,t,.28);
+    this.bed.lake=this.indoor?0:near*level*ambience;
+    this.bed.grove=(this.indoor ? .012 : .055+.135*near)*ambience;
+    this.tracks.lake?.gain.setTargetAtTime(this.bed.lake,t,.18);
+    this.tracks.grove?.gain.setTargetAtTime(this.bed.grove,t,.28);
     if(this.tracks.bike){
       const wheeled=s.mode==='bike'||s.mode==='recumbent';
       const maxSpeed=travelSpeed(s.mode,true);

@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {chromium} from 'playwright';
 import {preview} from 'vite';
-import {mergeAssets} from '../scripts/pages-history.mjs';
+import {includeHistory,mergeAssets} from '../scripts/pages-history.mjs';
 import {staticFiles} from '../scripts/pages-report.mjs';
 import {dependencies,violations} from '../scripts/check-imports.mjs';
 
@@ -22,7 +22,7 @@ assert.deepEqual(violations(graph),[]);
 const manifest=JSON.parse(readFileSync('dist-pages/.vite/manifest.json'));
 const initial=staticFiles(manifest,'index.html');
 for(const key of ['src/pool.js','src/bags-session.js','src/bowling-session.js','src/field-goal-session.js',
-  'src/badminton-session.js','src/native-renderer.js','src/college-visit.js','src/motorcycle-sport-model.js']){
+  'src/badminton-session.js','src/native-renderer.js','src/college-visit.js','src/nick-room.js','src/motorcycle-sport-model.js']){
   assert(manifest[key].isDynamicEntry&&!initial.has(manifest[key].file),key)
 }
 const dir=mkdtempSync(join(tmpdir(),'pages-'));
@@ -44,7 +44,23 @@ try{
   await page.goto(server.resolvedUrls.local[0],{waitUntil:'domcontentloaded'});
   await page.waitForSelector('#where svg');
   console.log('Title controls visible after navigation (ms)',await page.evaluate(()=>Math.round(performance.now())));
-  mergeAssets('dist-pages/assets',assets);
+  // An open tab first enters the Nick after several other releases. Only
+  // the eighth prior archive contains its room code and shared dependencies.
+  const nick=manifest['src/nick-room.js'].file;
+  const history=async(...args)=>{
+    if(args[1]==='list'){
+      const n=Number(args[args.indexOf('--limit')+1]);
+      return JSON.stringify(Array.from({length:n},(_,i)=>({databaseId:i+1})))
+    }
+    if(args[0]==='api')return JSON.stringify({artifacts:[{name:'pages-assets',expired:false}]});
+    assert.equal(args[1],'download');
+    const previous=args.at(-1);
+    mkdirSync(previous);
+    if(args[2]==='8')mergeAssets('dist-pages/assets',previous);
+    else writeFileSync(join(previous,'room-0000000'+args[2]+'.js'),'export const room=1')
+  };
+  await includeHistory(history,dir,assets);
+  assert.equal(await page.evaluate(async file=>typeof (await import('./'+file)).createNick,nick),'function');
   const room=manifest['src/college-visit.js'].file;
   assert.equal(await page.evaluate(async file=>typeof (await import('./'+file)).createCollege,room),'function');
   assert.deepEqual(errors,[]);

@@ -20,12 +20,17 @@ Ground leaf displacement is shared by both renderers through the runtime wake un
 
 - `src/venue-*.js` builds large indoor places of several levels from plan data. After a change to such a plan or its pieces, run `node scripts/venue-bake.mjs src/<name>-room.js public/inside/<name>.bin`. The light in that file belongs to exact vertices, and a test fails when the two no longer match.
 
+## North Randall Avenue
+
+After changing the four east-side facades in `src/district-randall.js`, run `node tests/randall-fronts.mjs`. Street views and the bicycle camera are in `tests/randall-fronts.md`.
+
 ## Computer Sciences
 
 For the Computer Sciences exterior, keep the Orchard Street recess in `src/computer-sciences-site.js` aligned with the facade. Run `node tests/computer-sciences.mjs` for the two approaches and worker geometry.
 
 ## Client checks
 
+- Local background listening is separate from voice and vehicle PA. Use `node tests/sound-recovery.mjs` and, with Node 22+, `CHROME=/path/to/chrome URL=http://127.0.0.1:5173/ node tests/background-listening.mjs` against Vite with a local Go world. The latter switches real tabs using a synthetic microphone and the lake recording.
 - For garden water or reflection changes, run `node tests/botany-garden.mjs`, `node tests/garden-pond.mjs` and `node tests/renderer-parity.mjs --tier=2`. See [the footbridge camera](tests/botany-garden.md).
 
 - Lakeshore grades use the two-metre survey before worker upload. After adjusting path heights or clearance, replay both directions with `node tests/lakeshore-ride.mjs` and check the marina with `node tests/temin-marina.mjs`.
@@ -44,3 +49,7 @@ For the Computer Sciences exterior, keep the Orchard Street recess in `src/compu
 - For building changes, run `BASE=/path/to/main node devtool/wasm/block-replay.mjs` with dependencies installed in both checkouts. If frame captures differ, run `node devtool/wasm/pixel-replay.mjs /path/to/frames.json` to diagnose the differences without replacing the strict PNG comparison.
 
 - Team map positions are game coordinates only. Public Campus clients advertise support with `?teamMap=1`. Keep this team-only feed separate from nearby avatars, collision and voice. Check `node tests/team-bearings.mjs` and the Go team tests when changing it.
+
+## Film
+
+Keep Film opt-in in every build. Store it as the graphics preference while retaining High’s numeric rendering path. Direct links never overwrite the saved choice. Keep profiling tools out of public builds. See `devtool/perf/README.md` for pacing, production and recording checks.

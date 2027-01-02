@@ -79,6 +79,7 @@ export function squareFixtures(w){
       const span=(a,b,v,d)=>rect(s>0?a:-b,s>0?b:-a,v,d);
       span(5.87,26.76,70.33,71.27);
       span(11.14,22.3,71.7,73.35);
+      span(19.0,19.59,57.5,61.5);
       for(const v of [57.5,61.5])span(19.59,30.1,v-.34,v+.34)
     }
     rect(-12.1,12.1,61,67.45);
@@ -89,7 +90,7 @@ export function squareStep(x,z,y){
   const c=Math.cos(square.angle),s=Math.sin(square.angle),a=x-square.x,b=z-square.z;
   const u=Math.abs(c*a+s*b),v=Math.abs(c*b-s*a),d=Math.max(u,v);
   const west=-c*a-s*b;
-  if(west>57.5&&west<61.5&&v>=19.59&&v<29.75)
+  if(west>57.5&&west<61.5&&v>=19.0&&v<29.75)
     return square.y+3.76-.145*Math.max(0,Math.floor((v-20.79)/.32));
   if(d<67.4||d>70.1||Math.min(u,v)>9.25)return y;
   return Math.max(y,square.y+.72-.145*Math.max(0,Math.ceil((d-68)/.3)))

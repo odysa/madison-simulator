@@ -11,6 +11,8 @@ import {SolidTraffic} from './solid-traffic.js';
 import {readCampus,unpack,clamp} from './geo.js';
 import {limitHilldale} from './hilldale.js';
 import {loadPalette,loadDetails,Light,getImage} from './light.js';
+import {windAt} from './wind.js';
+import {cruiseWind} from './sailing-rules.js';
 import {plantMaterials,plantDetails,Drift} from './foliage.js';
 import {loadCrowns} from './treeline.js';
 import textureURL from './texture-worker.js?worker&url';
@@ -693,7 +695,13 @@ export class Runtime{
     if(this.native){
       this.precipitation.update(null,q);
       this.native.updateWeather(this,dt)
-    }else this.precipitation.update(this.outlook?.falling,q);
+    }else{
+      this.precipitation.update(this.outlook?.falling,q);
+      const w=this.wind=windAt(this.time,x,z,this.wind),windScale=this.settings.reduce?0:1/cruiseWind;
+      const gust=this.outlook?.wind??1;
+      w.x*=gust;w.z*=gust;w.speed*=gust;
+      light.u.plantWind?.value.set(w.x*windScale,w.z*windScale,w.speed*windScale);
+    }
     this.regattaMarks?.update(this.time);
     this.flock?.render();
     light.u.time.value=this.time;

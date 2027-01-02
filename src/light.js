@@ -14,6 +14,8 @@ import {BEAMS,climateUniforms,climateField,climateSky} from './climate-shader.js
 import {BAKED_SUN} from './climate.js';
 import {welcomeFountain} from './alumni-park-site.js';
 import {alumniPoolShader} from './hagenah-water.js';
+import {windUniforms} from './wind.js';
+import {flagClothGLSL} from './flag-cloth.js';
 
 function layers(bytes,width,depth){
   const t=new T.DataArrayTexture(bytes,width,width,depth);
@@ -204,13 +206,14 @@ varying vec3 vP,vN,vColor;
 varying vec2 vUv;
 varying float vTile;
 uniform float time;
+uniform vec3 plantWind;
+${flagClothGLSL}
 void main(){
   vec4 p=modelMatrix*vec4(position,1.);
+  vec3 n=mat3(modelMatrix)*normal;
   vTile=tile;
-  if(abs(tile-21.)<.2){
-    p.z+=sin(time*3.-uv.x*8.)*.16*uv.x;p.y+=.091*uv.x*sin(time*4.-uv.x*6.+uv.y);
-  }
-  vUv=uv;vP=p.xyz;vN=mat3(modelMatrix)*normal;
+  flagClothDeform(p.xyz,n,tile,uv,time,plantWind);
+  vUv=uv;vP=p.xyz;vN=n;
   vColor=tint;gl_Position=projectionMatrix*viewMatrix*p;
 }`;
 const objFrag=common+physicallyBased+closeSurface+relief+`
@@ -220,7 +223,8 @@ varying float vTile;
 ${alumniPoolShader}
 void main(){
   float id=floor(vTile+.5);
-  vec3 n=normalize(vN),base=vColor;
+  bool clothFlag=id==21.||id==-62.;
+  vec3 n=normalize(vN)*(clothFlag&&!gl_FrontFacing?-1.:1.),base=vColor;
   if(id==${welcomeFountain.tile}.){
     gl_FragColor=vec4(fogged(alumniFountainPool(normalize(VIEW_EYE-vP),n),vP),1.);
     return;
@@ -297,9 +301,10 @@ void main(){
     base*=tile.rgb;
     if(id==11.)base*=.809+.265*smoothstep(.02,.42,vUv.y);
   }
-  float shadow=visibility(vP,n);
+  float shadow=clothFlag?visibility(vP+n*.08,n):visibility(vP,n);
   vec3 result;
-  if(roughLayer>=0.&&roughLayer<24.)result=surfaceShading(base,n,vP,shadow,matUV,roughLayer,strength,gloss);
+  if(clothFlag)result=mix(litAt(base,n,shadow,vP),litAt(base,-n,visibility(vP-n*.08,-n),vP),.18);
+  else if(roughLayer>=0.&&roughLayer<24.)result=surfaceShading(base,n,vP,shadow,matUV,roughLayer,strength,gloss);
   else if(id>=48.&&id<=60.){
     vec3 vein=surfaceNormal(vP,n,dot(base,vec3(.3,.56,.14)),.00185);
     result=daylight(base,vein,vP,shadow,.631,.925,.216);
@@ -348,6 +353,7 @@ export class Light {
     this.shadowCamera.layers.set(1);
     const {field,rect}=loadLighting(world,bounce);
     this.u={
+      ...windUniforms(),
       rayReflection:{value:null},rayViewport:{value:new T.Vector4(0,0,0,0)},
       rayAtlas:{value:null},rayMoving:{value:new T.Vector2()},rayHeader:{value:new T.Vector4(0,0,0,0)},
       skyField:field,probeRect:rect,microContrast:{value:1},

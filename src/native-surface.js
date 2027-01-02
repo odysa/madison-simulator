@@ -20,6 +20,7 @@ import {indoorWGSL} from './native-indoor.js';
 import {classifyCollege} from './native-college.js';
 import {BLEACHERS} from './landmark-bleachers.js';
 import {PANEL as BANNER_PANEL} from './landmark-banners.js';
+import {flagClothWGSL} from './flag-cloth.js';
 import {side as trailSide,pixels as trailPixels} from './trail.js';
 import {hagenah} from './hagenah-site.js';
 import {welcomeFountain,ALUMNI_SIGN_TILE,ALUMNI_GLOW_TILE,ALUMNI_WATERFALL_TILE} from './alumni-park-site.js';
@@ -175,6 +176,7 @@ ${contactWGSL}
 ${buckyWGSL}
 ${machineWGSL}
 ${terraceWGSL}
+${flagClothWGSL}
 override coverEdges:bool=false;
 fn bannerDrape(s:vec2f,panel:f32,t:f32)->f32{
   let loose=sin(3.14159*s.x)*sin(3.14159*s.y);
@@ -201,11 +203,8 @@ fn deform(p:vec3f,n:vec3f,tile:f32,uv:vec2f,hinge:vec3f)->vec3f {
     let delta=frame.eyeTime.xz-p.xz;
     let right=vec2f(delta.y,-delta.x)/max(.001,length(delta));
     point+=vec3f(right.x,0.,right.y)*n.x*(2.*uv.x-1.);
-  }else if(k==0||k==12){
-    if(tile==21.){
-      point.z+=.063*uv.x*sin(t*3.82-10.7*uv.x+1.83*uv.y+p.x*.11);
-    }
-    if(k==12){point+=.25*obj.extra.x*hinge;}
+  }else if(k==12){
+    point+=.25*obj.extra.x*hinge;
   }
   return point;
 }
@@ -1644,8 +1643,10 @@ fn surface(i:Vary,front:bool)->vec4f {
   }
   let view=delta/dist;
   var n=normalize(i.normal);
+  let clothFlag=(k==0||k==12||k==28)&&(id==21||id== -62);
   let keepNormal=(k==12||(k==0&&(u32(max(0.,obj.extra.x))&1u)==0u))&&!(id== -1||id== -13||id== -14||id== -15||id== -26);
-  if(!keepNormal&&dot(n,view)<0.){n=-n;}
+  if(clothFlag){if(!front){n=-n;}}
+  else if(!keepNormal&&dot(n,view)<0.){n=-n;}
   if(k==64){return snackFinish(i,id,n,view,front);}
   if(k==62){return machineFinish(i,id,n,view);}
   let sunDir=frame.dir.xyz;
@@ -2457,7 +2458,7 @@ fn surface(i:Vary,front:bool)->vec4f {
       return vec4f(signalFace(-id,uv,select(obj.extra.x,obj.extra.y,(-id)%2==1)),1.);
     }
     var shE=1.;
-    if(frame.sun.w>0.){shE=visibility(point,n);}
+    if(frame.sun.w>0.){shE=visibility(select(point,point+n*.08,id==21),n);}
     let shVisE=shE*frame.sun.w;
     let reflE=reflect(-view,n);
     let fresE=pow(1.-saturate(dot(n,view)),3.);
@@ -2554,6 +2555,11 @@ fn surface(i:Vary,front:bool)->vec4f {
       baseE*=.94+.13*paletteAt(31,uv).r;
     }
     var resE=mix(litAtRaw(baseE,n,shE,point),baseE,ambE);
+    if(id==21){
+      var shEB=1.;
+      if(frame.sun.w>0.){shEB=visibility(point-n*.08,-n);}
+      resE=mix(litAtRaw(baseE,n,shE,point),litAtRaw(baseE,-n,shEB,point),.18);
+    }
     if(clearE>0.){
       let skyE=campusSky(reflE);
       let gndE=mix(vec3f(.214,.202,.186),vec3f(.34,.355,.37),smoothstep(-.35,.04,reflE.y));
@@ -3077,9 +3083,17 @@ fn surface(i:Vary,front:bool)->vec4f {
     let fogD=facadeFog(litD,point,dist);
     return vec4f(fogD*fogD,opacity);
   }
-  if(k==19||k==27||((k==0||k==12)&&id>=0&&id<100)){
+  if(k==19||k==27||((k==0||k==12)&&((id>=0&&id<100)||id== -62))){
     var litD:vec3f;
-    if((k==0||k==12)&&map>=0){
+    if((k==0||k==12)&&(id==21||id== -62)){
+      var shCF=1.;
+      var shCB=1.;
+      if(frame.sun.w>0.){
+        shCF=visibility(point+n*.08,n);
+        shCB=visibility(point-n*.08,-n);
+      }
+      litD=mix(litAtDisplay(color,n,shCF,point),litAtDisplay(color,-n,shCB,point),.18);
+    }else if((k==0||k==12)&&map>=0){
       let glossD=select(select(.454,.862,id==12),.246,id==11);
       litD=daylightLit(color,n,point,view,sh,rough,cavity,glossD);
     }else if((k==0||k==12)&&id>=48&&id<=60){

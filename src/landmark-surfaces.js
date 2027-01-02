@@ -211,7 +211,7 @@ void main(){
     gl_FragColor=vec4(fogged(roofLight(id,n,vColor),vP),1.);
     return;
   }
-  if(id>=0.){
+  if(id>=0.||id==-62.){
     campusSurface();
     if(detail>.03&&id==0.){
       vec2 point=facadePoint(vP,n);

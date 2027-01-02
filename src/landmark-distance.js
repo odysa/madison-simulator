@@ -76,7 +76,8 @@ vec3 lateReflection(vec3 pane,vec3 ray,vec3 n){
 void main(){
   float id=floor(vTile+.5);
   if(id<=-2.&&id>=-11.&&vTile-id>.125)exposedSurface=0.;
-  vec3 n=normalize(vN);
+  bool clothFlag=id==21.||id==-62.;
+  vec3 n=normalize(vN)*(clothFlag&&!gl_FrontFacing?-1.:1.);
   vec3 base=vColor;
   float glass=0.;
   // At this scale the mortar relief and parallax project to a fraction
@@ -226,13 +227,20 @@ void main(){
   else if(id==-6.)base*=.994;
   else if(id==-11.&&base.r<.36)base=mix(base,vec3(.118,.311,.281),.41);
   else if(id==-9.||id==-10.)base*=.93;
+  else if(id==-62.){}
   else if(id<0.&&id!=-7.)base*=1.022;
   #endif
 
   // Matte reflected daylight, with the same ambient and sun colours as
   // nearby limestone. Consult only the cached outer shadow cascade.
-  float sh=(shadeOn>.5?outsideShadow(vP,n):1.)*directPower();
+  float sh=(shadeOn>.5?outsideShadow(vP+(clothFlag?n*.08:vec3(0.)),n):1.)*directPower();
   nightGlow*=1.-snowOn(n,vP);
+  if(clothFlag){
+    vec3 front=litAt(base,n,sh,vP);
+    vec3 back=litAt(base,-n,(shadeOn>.5?outsideShadow(vP-n*.08,-n):1.)*directPower(),vP);
+    gl_FragColor=vec4(fogged(mix(front,back,.18),vP),1.);
+    return;
+  }
   if(id==0.||(id<=-16.&&id>=-29.)){
     gl_FragColor=vec4(fogged(litAt(base,n,sh,vP),vP),1.);
     return;

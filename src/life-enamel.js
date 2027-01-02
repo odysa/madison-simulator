@@ -82,12 +82,12 @@ void main(){
     gl_FragColor=vec4(fogged(face,vP),1.);return;
   }
   vec3 n=normalize(vN),base=vColor;
-  if(id==${-STOP}.&&!gl_FrontFacing)n=-n;
+  if((id==${-STOP}.||id==-21.)&&!gl_FrontFacing)n=-n;
   vec3 view=normalize(cameraPosition-vP),ref=reflect(-view,n);
   float d=distance(cameraPosition,vP);
   float near=1.-smoothstep(11.,38.,d);
   float F=pow(1.-clamp(abs(dot(n,view)),0.,1.),3.);
-  float sh=visibility(vP,n),sunlight=max(0.,dot(ref,sun));
+  float sh=visibility(id==-21.?vP+n*.08:vP,n),sunlight=max(0.,dot(ref,sun));
   float clear=.0,spec=.0,power=44.,ambient=.0;
   vec2 uv=vUv;
   if(id<0.){
@@ -196,7 +196,7 @@ void main(){
     base*=.94+.13*tex(31.,uv).r;
     spec=.039;power=21.;
   }
-  vec3 result=mix(litAt(base,n,sh,vP),base,ambient);
+  vec3 result=id==-21.?mix(litAt(base,n,sh,vP),litAt(base,-n,visibility(vP-n*.08,-n),vP),.18):mix(litAt(base,n,sh,vP),base,ambient);
   if(clear>.0)result=mix(result,clearcoat(ref,sh),clear);
   result+=spec*pow(sunlight,power)*sh*mix(vec3(1.,.932,.82),vec3(1.077,.827,.587),lowSun());
   gl_FragColor=vec4(fogged(result,vP),1.);

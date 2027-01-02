@@ -5,6 +5,7 @@ import * as T from 'three';
 import {Batch} from './mesh.js';
 import {PI,TAU,clamp} from './geo.js';
 import {common,material} from './light.js';
+import {buntingPennant} from './flag-cloth.js';
 import {asset,imageFromBlob} from './game-assets.js';
 import {
   WINTER_LIBERTY,WINTER_CARNIVAL_CENTER,WINTER_LAKE_LIGHTS,
@@ -252,7 +253,7 @@ function buildCarnival(solidBatch,fireMat){
       if(i<segs){
         const mid=[(prev[0]+cur[0])*.5,(prev[1]+cur[1])*.5,(prev[2]+cur[2])*.5];
         const tip=[mid[0]+uz*.06,mid[1]-.40,mid[2]-ux*.06];
-        solidBatch.tri(prev,cur,tip,flagColors[(i+ri)%flagColors.length])
+        buntingPennant(solidBatch,prev,cur,tip,flagColors[(i+ri)%flagColors.length],2,4)
       }
       prev=cur
     }

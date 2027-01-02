@@ -12,6 +12,7 @@ import {
   cornerPavilion,capitolCrown,
   GRANITE_TRIM,GRANITE_LIGHT,GRANITE_BODY,GRANITE_BASE,GRANITE_SHADE,GRANITE_DEEP,BRONZE_DARK
 } from './capitol-dome.js';
+import {capitolFlags} from './flag-cloth.js';
 
 const ivory=GRANITE_TRIM,granite=GRANITE_BASE,shadow=GRANITE_DEEP,bronze=BRONZE_DARK;
 const CUT_SHELTER=CUT_STONE+SHELTERED;
@@ -500,12 +501,6 @@ export function capitolDetail(m,lod,w){
   // Flagstaff on the State Street pediment.
   m.at(x,y,z,angle+PI/2);
   m.tube([0,27.5,66],[0,37,66],.072,.043,granite,7,BRONZE);
-  for(const [top,n] of [[36.9,13],[34.65,1]]){
-    for(let j=0;j<n;j++)for(let i=0;i<7;i++){
-      const p=(k,row)=>[-k*.42,top-row*1.51/n-.24*k/7+.13*Math.sin(k*1.2),66+.31*Math.sin(k*.9)];
-      const color=n===1||i<3&&j<7?0x294476:j%2?ivory:0xb72433;
-      m.quad(p(i,j),p(i+1,j),p(i+1,j+1),p(i,j+1),color)
-    }
-  }
+  capitolFlags(m,lod);
   m.at()
 }

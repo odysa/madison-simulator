@@ -18,6 +18,8 @@ import {balustrade,casement,halfLight,metal,paint,green,pots,quoins,shelf} from 
 import {GLASS,ENAMEL,BRONZE,CUT_STONE,PAVING,MILK_GLASS,IRON_SASH,
   COLUMN,CREST,TYMPANUM,GRILLE,BALUSTER} from './landmark-surfaces.js';
 import {theater,glazedBay} from './landmark-theater.js';
+import {angledPennant,hangingBanner,CLOTH_HANGING_TILE} from './flag-cloth.js';
+import {rgb} from './mesh.js';
 
 const {x:X,y:Y,z:Z,a:A}=unionBase;
 const wall=0xf5e3c6,trim=0xe3d4b9,base=0xcbbaa0,slate=0x849489,light=0xf3e9d9;
@@ -432,30 +434,36 @@ function lowGallery(m,local,start,end,n,doors,lod,left,right){
 function pennant(m,x,y,z,color){
   const H=y+.774,L=z+1.726;
   m.tube([x,y,z],[x,H,L],.031,.028,0x48463e,6,ENAMEL);
-  const p=(u,v)=>[x-.28*v+.093*Math.sin(u*9+v*3),y+.761*u-v*1.889-.077,z+u*1.691-v*.107];
-  for(let j=0;j<5;j++){
-    const u=.271+.141*j;
-    m.quad(p(u,1),p(u+.142,1),p(u+.142,0),p(u,0),shade(color,.798+.173*Math.cos(j*1.368)))
-  }
+  angledPennant(m,{x,y,z,color,cols:8,rows:5})
 }
 
 function verticalBanner(m,x,z,color){
   m.cyl(x,6.099,z,.051,6.038,0xd7dbcf,7,.041,ENAMEL);
   m.box(x,8.923,z,1.649,.069,.073,metal,ENAMEL);
-  const height=7.438;
+  const height=7.438,topY=height+2.934*.5,bandH=2.934,rayCol=rgb(light);
   for(const s of [-1,1]){
-    // Split banners straddle the pole. Keep the pattern on each half
-    // of the fabric, leaving the narrow slot between the two panels open.
-    m.panel(x+s*.425,height,z-.019,.732,2.934,color);
-    m.panel(x+s*.425,5.999,z-.012,.73,.055,shade(color,.837));
-    m.panel(x+s*.782,height,z-.01,.019,2.924,shade(color,.71));
+    // Split banners straddle the pole. Subdivided top-pinned cloth panels
+    // and their sunburst motif share identical (u,v) cloth coordinates so
+    // the fabric and rays wave together in lockstep.
+    const cx=x+s*.425,w=.732;
+    hangingBanner(m,{
+      cx,topY,height:bandH,z:z-.019,width:w,cols:4,rows:8,normalZ:1,
+      color:(v,u)=>u>.97?shade(color,.837):(s>0?v>.94:v<.06)?shade(color,.71):color
+    });
+    const emitRay=(p0,p1,p2,p3)=>{
+      const pts=[p0,p1,p2,p3],start=m.tile.length;
+      for(const pt of pts){
+        const u=Math.max(0,Math.min(1,(topY-pt[1])/bandH));
+        const v=Math.max(0,Math.min(1,(pt[0]-(cx-w*.5))/w));
+        m.v(pt,[0,0,1],rayCol,u,v,CLOTH_HANGING_TILE)
+      }
+      m.idx.push(start,start+1,start+2,start,start+2,start+3)
+    };
     const p=(a,d)=>[x+s*(.059+Math.sin(a)*d),height+Math.cos(a)*d,z+.005];
     for(let j=0;j<9;j++){
       const a=(j+.5)*PI/9;
-      m.quad(p(a-.094,.211),p(a-.032,.67),p(a+.032,.67),p(a+.094,.211),
-        light,0,1,1,0,0,[0,0,1]);
-      m.quad(p(a-PI/18,.168),p(a-PI/18,.216),p(a+PI/18,.216),p(a+PI/18,.168),
-        light,0,1,1,0,0,[0,0,1])
+      emitRay(p(a-.094,.211),p(a-.032,.67),p(a+.032,.67),p(a+.094,.211));
+      emitRay(p(a-PI/18,.168),p(a-PI/18,.216),p(a+PI/18,.216),p(a+PI/18,.168))
     }
   }
 }

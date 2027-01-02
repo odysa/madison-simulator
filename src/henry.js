@@ -128,7 +128,7 @@ export function squareGrade(field,x,z){
   const a=transects[j-1],b=transects[j],v=Math.max(0,Math.min(1,(z-a[0])/(b[0]-a[0])));
   const height=k=>k===0?henryHeight(field,1024,z):a[k]*(1-v)+b[k]*v;
   const y=height(i)*(1-u)+height(i+1)*u;
-  return y+(22.7-y)*Math.max(0,(114-radius)/41)
+  return y+(22.7-y)*Math.max(0,(102-radius)/29)
 }
 
 // Only the ungraded parcels fronting State beyond the station. Keep

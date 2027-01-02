@@ -33,6 +33,7 @@ for(let x=874;x<=1221;x+=.125){
   assert(y===undefined||Math.abs(next-y)<.16,'sudden rise at '+x);
   y=next
 }
+assert(Math.abs(w.floor(1184,stateAxis(1184))-19.6)<.48,"surveyed west approach");
 const stream=new WorldStream(scene,w,light);
 stream.schedule(squareStop.x,squareStop.z);
 for(const x of [1024,1152,1280,1408])for(const z of [128,256])

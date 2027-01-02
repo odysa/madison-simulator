@@ -224,7 +224,7 @@ function useCustomFace(id,x,z){
 }
 
 export function building(m,b,w,lod){
-  if(b.capitolDetail){m.buildingLod=lod;return capitolDetail(m,lod)}
+  if(b.capitolDetail){m.buildingLod=lod;return capitolDetail(m,lod,w)}
   const start=m.tile.length;
   const result=buildFacade(m,b,w,lod);
   // Custom buildings return early. Encode the surveyed room program on

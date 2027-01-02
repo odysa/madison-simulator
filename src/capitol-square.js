@@ -72,6 +72,7 @@ export function squareFixtures(w){
       const p=[...point(i,l,a),...point(i,r,a),...point(i,r,b),...point(i,l,b)];
       w.solid.extent({type:'building',rings:[p]},p,.6)
     };
+    for(const s of [-1,1])rect(s*8-3.14,s*8+3.14,71.7,73.35);
     rect(-12.1,12.1,61,67.45);
     for(const s of [-1,1])rect(s*9.7-.5,s*9.7+.5,67.45,70.3)
   }

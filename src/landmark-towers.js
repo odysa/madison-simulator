@@ -168,16 +168,12 @@ export function capitol(m,b){
     for(const s of [-1,1])m.box(s*15.76,8.53,59.105,7.66,22.94,6,0xdcd6ca);
     m.box(0,20.78,36.99,39.72,1.56,50.68,light);
     hipRoof(m,0,21.56,36.99,39.71,50.68,3.71,0xb3aaa1,0,.24);
-    m.box(0,3.46,64.37,24.2,7.25,6.01,stone);
-    m.panel(0,7.57,62.105,23.86,1.04,stone);
-    m.panel(0,12.76,62.105,23.86,.46,stone);
-    m.panel(0,19.04,62.105,23.86,1.83,recess);
-    for(const [h,rise] of [[10.31,4.44],[15.56,5.14]]){
-      for(let k=-2;k<=2;k++)m.panel(k*4,h,62.105,2.14,rise,0x8a7965);
-      for(let k=-1.5;k<=1.5;k++)m.panel(k*4,h,62.105,1.86,rise,stone);
-      for(const s of [-1,1])m.panel(s*10.5,h,62.105,2.86,rise,stone)
-    }
-    for(let k=-2.5;k<=2.5;k++)shaft(k*4,66.72,7.04,19.78,.8);
+    // State Street elevation. The basement reaches the column plinth.
+    m.box(0,2.44,64.37,24.2,5.16,6.01,stone);
+    m.panel(0,12.41,62.105,23.86,14.78,stone);
+    for(let k=-2;k<=2;k++)for(const [h,rise] of [[7.27,3.63],[12.61,3.78],[17.19,2.72]])
+      m.panel(k*4,h,62.14,1.91,rise,0x605858);
+    for(let k=-2.5;k<=2.5;k++)shaft(k*4,66.63,5.03,19.78,.64);
     m.box(0,20.86,64.445,24.2,2.284,5.918,stone);
     m.panel(0,22.225,67.41,24.66,.45,light);
     m.tri([-10.42,22.45,67.41],[10.42,22.45,67.41],[0,26.43,67.41],recess);

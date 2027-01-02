@@ -1,7 +1,7 @@
 // Clear screen, bars, mirrors and dash of the white sport motorcycle, for the
 // view from outside and from its seat. Level 0 is the cheapest, 2 is for a
 // machine close by and 3 for the parts right under the rider's eyes.
-import {shell,net,whole,solid,loft,block,both,rod,sweep,dial,plastic,metal,rubber,steel,shellPaint,mirror,clear,visor,amber} from './motorcycle-shape.js';
+import {trimBand,shell,net,whole,solid,loft,block,both,rod,sweep,dial,plastic,metal,rubber,steel,shellPaint,mirror,clear,visor,amber} from './motorcycle-shape.js';
 import {racer} from './motorcycle-racer.js';
 import {skin,middle,coal} from './motorcycle-racer-fairing.js';
 
@@ -92,6 +92,11 @@ export function handlebars(m,level=2,levers){
   const x=-.107,cup=[x,.984,.478],lean=[0,1,-.1];
   dial(m,cup,lean,fine?[[.012,-.014],[.0245,-.004],[.0262,.002],[.0262,.046]]:[[.026,0],[.026,.046]],n,0x3b3324,shellPaint);
   dial(m,cup,lean,close?[[.0262,.0445],[.0292,.0445],[.0292,.0630],[.0274,.0650],[0,.0650]]:[[.0290,.044],[.0290,.063],[.025,.066],[0,.066]],close?14:n,0x202124,plastic);
+  if(close){
+    // Fluid level through smoked plastic and a rolled edge on the cap.
+    dial(m,cup,lean,[[.0265,.009],[.0265,.031]],n,0x79552a,shellPaint);
+    dial(m,cup,lean,[[.0292,.048],[.030,.050],[.030,.052]],14,0x525457,metal)
+  }
   if(fine)rod(m,[x+.004,.955,.462],[x,.974,.479],.009,0x17181a,metal,close?10:6)
 }
 
@@ -114,6 +119,10 @@ export function mirrors(m,level=2){
     loft(m,steps.map(([k,d])=>line.map(p=>at(p,k,d))),0x1f2023,plastic,{crease:.5});
     const glass=line.map(([x,y])=>[.349+(x-.349)*.91,1.093+(y-1.093)*.82]),[l,r,o,u]=[0,0,1,1].map((k,i)=>Math[i%2?'max':'min'](...glass.map(p=>p[k])));
     shell(m,glass.map(p=>at(p,0,-.0006)),[glass.map((_,i)=>i)],0xb9c6cf,mirror,{about:[s*.35,1.09,.72],uv:(_,i)=>[s>0?(r-glass[i][0])/(r-l):(glass[i][0]-l)/(r-l),(glass[i][1]-o)/(u-o)]});
+    if(level>2){
+      const lip=glass.map(([x,y],i)=>at([x*.45+line[i][0]*.55,y*.45+line[i][1]*.55],0,-.002));
+      trimBand(m,glass.map(p=>at(p,0,-.0006)),lip,[s*.35,1.09,.72],0x505356,metal)
+    }
     // Slim turn signal along the lower edge of the back.
     if(level){
       const low=level>1?[line[5*per+per-1],line[5*per],line[4*per+per-1],line[4*per],line[3*per+per-1]]:[rim[5],rim[4]];
@@ -136,6 +145,10 @@ export function clocks(m,level=2){
   if(!level)return;
   const corners=[[-1,-1],[1,-1],[1,1],[-1,1]];
   shell(m,corners.map(([a,b])=>on(a*w+p,b*h+q,.0006)),[[0,1,2,3]],0x6f8794,visor,{about:on(0,0,-.1),uv:(_,i)=>[.5-corners[i][0]/2,.5+corners[i][1]/2]});
+  if(level>2){
+    const rim=(f,d)=>face.map(([a,b])=>on(a*f,b*f,d));
+    trimBand(m,rim(.975,.0001),rim(.992,-.0007),on(0,0,-.1),0x636568,metal)
+  }
   // A low hood stands over it, dark in the foot of the screen.
   const hood=[[on(0,.055,-.004),on(.042,.055,-.004),on(.056,.055,-.004)],[on(0,.0655,-.006),on(.036,.0655,-.006),on(.039,.064,-.006)],[[0,.9945,.668],[.040,.9935,.664],[.054,.989,.658]],[[0,.972,.704],[.055,.965,.696],[.088,.938,.676]],[[0,.876,.721],[.030,.876,.720],[.052,.880,.712]]];
   for(const z of level>1?[.60,1]:[.60])middle(m,hood,coal,plastic,[0,.92,z],{crease:.9})

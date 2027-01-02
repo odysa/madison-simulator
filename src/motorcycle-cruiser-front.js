@@ -3,7 +3,7 @@
 // (motorcycle-cruiser-seat.js). Each function draws into a Shape. Level 0 is
 // the cheapest, 2 is for a machine close by and 3 for the parts right under the
 // rider's eyes.
-import {gripRadius,flow,rod,paint,plastic,rubber,shellPaint,mirror,visor,amber} from './motorcycle-shape.js';
+import {trimBand,gripRadius,flow,rod,paint,plastic,rubber,shellPaint,mirror,visor,amber} from './motorcycle-shape.js';
 import {cruiser} from './motorcycle-cruiser.js';
 import {turned,lens,bolt,oblong,capsule,loftRings,block,solid,pillow,leg,grips,shell,sweep,both,curve,net,whole,vec,plus,unit,cross,TAU,
   chrome,polished,brushed,oxblood,ink} from './motorcycle-cruiser-kit.js';
@@ -167,13 +167,17 @@ export function handlebars(m,level=2,levers){
 const headAt=[.421,1.122,.193],rim=[[.062,.012],[.055,.023],[.032,.030],[.003,.039],[-.023,.042],[-.042,.039],[-.056,.028],[-.065,.009],[-.061,-.010],[-.053,-.026],[-.038,-.038],[-.024,-.042],[.002,-.042],[.033,-.037],[.053,-.030],[.062,-.019],[.065,-.003]];
 export function mirrors(m,level=2){
   both(s=>{
-    sweep(m,[[.299,1.052,.262],[.300,1.074,.260],[.306,1.090,.258],[.326,1.100,.256],[.360,1.111,.252],[.393,1.122,.246],[.408,1.126,.232],[.412,1.127,.205]].map(([x,y,z])=>[s*x,y,z]),.0052,polished,chrome,[2,4,8,14][level],[3,3,4,8][level]);
+    sweep(m,[[.299,1.052,.262],[.300,1.074,.260],[.306,1.090,.258],[.326,1.100,.256],[.360,1.111,.252],[.393,1.122,.246],[.408,1.126,.232],[.412,1.127,.205]].map(([x,y,z])=>[s*x,y,z]),.0052,polished,chrome,[2,4,8,11][level],[3,3,4,8][level]);
     const line=level>2?rim.flatMap((p,i)=>[p,curve(rim[(i+16)%17],p,rim[(i+1)%17],rim[(i+2)%17],.5)]):rim.filter((_,i)=>level>1?i%4!==2:i%3===0),[x,y,z]=headAt;
     // Turned a little toward the rider.
     const ring=(k,d)=>line.map(([a,b])=>[s*(x+a*k),y+b*k,z-a*.10+d]);
     loftRings(m,[...(level>2?[ring(.95,-.0125)]:[]),ring(.99,-.0120),...(level>1?[ring(1.005,-.002)]:[]),...(level>2?[ring(.95,.0065)]:[]),...(level?[ring(.80,.0115)]:[]),ring(level?.42:.6,.0155)],polished,chrome,1.3);
     // The glass holds the whole picture, from edge to edge.
     const glass=ring(.945,-.0132),[left,low]=[Math.max(...glass.map(q=>q[0])),Math.min(...glass.map(q=>q[1]))],[wide,tall]=[left-Math.min(...glass.map(q=>q[0])),Math.max(...glass.map(q=>q[1]))-low];
+    if(level>2){
+      // Narrow black seal between the mirror and its rolled chrome edge.
+      trimBand(m,glass,ring(.982,-.0137),[s*x,y,z+.2],0x1b1b1c,plastic)
+    }
     shell(m,glass,[line.map((_,i)=>i)],0xb9c6cf,mirror,{about:[s*x,y,z+.2],uv:q=>[(left-q[0])/wide,(q[1]-low)/tall]})
   })
 }
@@ -190,6 +194,11 @@ export function clocks(m,level=2){
   });
   shell(m,pod,Array.from({length:sides},(_,i)=>[i,(i+1)%sides,sides+(i+1)%sides,sides+i]),polished,chrome,{crease:1,about:[0,.90,.215]});
   turned(m,face,out,[[.0640,-.004],[.0660,.003],[.0655,.0115],[.0620,.0145],[.0570,.0140],[.0530,.0085]],n,polished,chrome);
+  if(level>2){
+    // Black inner gasket and a fine warm pinstripe around the speedometer.
+    turned(m,face,out,[[.0568,.0141],[.0536,.0096]],n,ink,plastic);
+    turned(m,face,out,[[.060,.0146],[.0582,.0144]],n,0xba9255,chrome)
+  }
   const first=Array.from({length:n},(_,i)=>on(gaugeRadius*1.03*Math.cos(i*TAU/n),gaugeRadius*1.03*Math.sin(i*TAU/n),.0083));
   shell(m,first,[first.map((_,i)=>i)],0x15171a,visor,{about:on(0,0,-1),uv:(p,i)=>[.5-.515*Math.cos(i*TAU/n),.5+.515*Math.sin(i*TAU/n)]});
   // Console: a flat back between two bevels, from the gauge down to the strap.

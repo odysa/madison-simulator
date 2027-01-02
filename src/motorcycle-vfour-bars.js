@@ -2,7 +2,7 @@
 // the upper yoke with its fork caps, two short bars below it, levers, switches,
 // fluid cups, and the mirrors on the fairing. Both views share these parts.
 // Level 0 is the cheapest, 2 is for a machine close by, 3 for the rider's eyes.
-import {shell,loft,solid,block,both,rod,sweep,dial,flow,gripRadius,
+import {trimBand,shell,loft,solid,block,both,rod,sweep,dial,flow,gripRadius,
   plastic,metal,rubber,steel,amber,shellPaint,mirror} from './motorcycle-shape.js';
 import {vec,unit,plus} from './mesh.js';
 import {TAU} from './geo.js';
@@ -183,8 +183,7 @@ export function mirrors(m,level=2){
         const u=.343+(x-.343)*k;
         return [s*u,1.054+(y-1.054)*k,fit(u)-d]
       });
-      const n=glass.length,strip=glass.map((_,i)=>[i,(i+1)%n,n+(i+1)%n,n+i]);
-      const edge=(a,b,color,id)=>shell(m,[...a,...b],strip,color,id,{about:[s*.343,1.054,.80]});
+      const edge=(a,b,color,id)=>trimBand(m,a,b,[s*.343,1.054,.80],color,id);
       edge(lip(1,.0006),lip(1.04,.0025),0x111214,plastic);
       edge(lip(1.04,.0025),lip(1.08,-.0008),0x505357,metal);
       // Folding pivot in the heel of the mirror.

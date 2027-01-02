@@ -1,7 +1,7 @@
 // The dash of the red four-cylinder motorcycle: a wide sheet of black glass
 // under a low hood, the picture on it, and what moves in that picture. The
 // layout follows the real one, with the speed where a race would show the lap.
-import {shell,net,whole,loft,block,dial,plastic,visor,steel} from './motorcycle-shape.js';
+import {trimBand,shell,net,whole,loft,block,dial,plastic,visor,steel} from './motorcycle-shape.js';
 import {TAU,RAD} from './geo.js';
 
 // It faces the rider: its centre, its upward direction and half its size.
@@ -18,8 +18,7 @@ export function clocks(m,level=2){
   loft(m,[round(.004,-.024),...(fine?[round(.0065,-.018),round(.0065,-.0015)]:[]),round(.005,.0005)],0x131416,plastic,{crease:.6});
   if(close){
     // Brushed chamfer outside the rubber seal, clear of the active display.
-    const n=4*steps,strip=Array.from({length:n},(_,i)=>[i,(i+1)%n,n+(i+1)%n,n+i]);
-    const edge=(a,b,color,id)=>shell(m,[...a,...b],strip,color,id,{about:on(0,0,-.1)});
+    const edge=(a,b,color,id)=>trimBand(m,a,b,on(0,0,-.1),color,id);
     edge(round(.005,.0005),round(.0035,.002),0x686c70,steel);
     edge(round(.0035,.002),round(0,.001),0x202125,plastic)
   }

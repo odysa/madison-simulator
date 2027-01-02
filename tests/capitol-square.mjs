@@ -50,6 +50,16 @@ for(const lod of [0,1]){
   for(let i=0;i<4;i++){
     const a=i*Math.PI/2+square.angle;
     const at=(u,v)=>[square.x+u*Math.cos(a)-v*Math.sin(a),square.z+u*Math.sin(a)+v*Math.cos(a)];
+    if(i===1)for(const side of [-1,1]){
+      assert.equal(w.collide(...at(side*16,70.8),.3),'building');
+      for(let j=0;j<28;j++){
+        const [x,z]=at(side*(20.95+j*.32),59.5);
+        assert.equal(w.collide(x,z,.28),null,'west return flight '+j);
+        rays.set(new T.Vector3(x,29,z),new T.Vector3(0,-1,0));
+        const top=rays.intersectObject(mesh,false)[0];
+        assert(top&&Math.abs(top.point.y-w.floor(x,z))<.005,'west tread '+j)
+      }
+    }
     for(const d of [67.88,68.15,68.45,68.75,69.05,69.35,69.65,69.95]){
       const [x,z]=at(0,d);
       assert.equal(w.collide(x,z,.28),null,'blocked steps '+[x,z]);

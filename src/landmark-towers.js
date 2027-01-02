@@ -220,8 +220,8 @@ export function capitol(m,b){
   for(let j=0;j<24;j++){
     m.at(x,y,z,tilt+TAU*j/24);
     bay(24,16.19,27.31,30.48,28.29,29.82,.86,stone,0x726c67);
-    bay(24,14.18,31.52,42.71,32.35,38.62,1.68,0xddd3c6,0xac8558);
-    bay(24,13.88,47.57,51.86,48.6,50.96,1.46,stone,0x85755e);
+    bay(24,14.18,31.52,42.71,32.35,38.62,1.68,0xddd3c6,0x615a54);
+    bay(24,13.88,47.57,51.86,48.6,50.96,1.46,stone,0x564d49);
     m.at(x,y,z,tilt+TAU*(j+.5)/24);
     shaft(0,16.12,32.48,41.98,.73);
     m.panel(0,42.34,16.21,1.77,.84,light);
@@ -230,14 +230,14 @@ export function capitol(m,b){
   m.at(x,y,z,tilt);
   // Granite ribs rise to the octagonal lantern. Bake their ridges into
   // a shared vertex strip to avoid moiré from subpixel overlays.
-  const n=64,rows=7;
+  const n=64,rows=12;
   for(let j=0;j<=rows;j++){
     const phi=1.37*j/rows,S=Math.sin(phi),C=Math.cos(phi);
     for(let i=0;i<=n;i++){
       const a=i*TAU/n,s=Math.sin(a),c=Math.cos(a),rib=i%2===0;
       const r=(rib?12.62:12.43)*C,h=55.58+16.21*S;
       const k=m.tile.length;
-      m.v([s*r,h,c*r],unit([s*C,S*.777,c*C]),rgb(rib?0xfff9ed:0xe1d6c8),0,0,0);
+      m.v([s*r,h,c*r],unit([s*C,S*.777,c*C]),rgb(rib?0xfff9ed:0xc6beb3),0,0,0);
       if(i&&j)m.idx.push(k-n-2,k-n-1,k,k-n-2,k,k-1)
     }
   }

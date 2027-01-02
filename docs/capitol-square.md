@@ -17,3 +17,5 @@ and [longer view](https://commons.wikimedia.org/wiki/File:Madison_August_2022_07
 show three tiers behind the six columns, blind granite returns, three low doors and lamps.
 The west elevation is repeated on the other wings. Sculpture, flags and landscaping are simplified.
 Rebuild the shared granite column with `blender -b -t 2 -P scripts/capitol-stone.py`.
+
+[State Street approach, west garden and entrance](capitol-west.jpg) in autumn, from the map stop and two closer positions. The two return flights, stone rail and lamps follow the same west-facing references above. The stair count, spacing of the balusters and garden planting are estimates. The other approaches retain their earlier layout.

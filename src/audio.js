@@ -1,5 +1,5 @@
 import {closest,clamp,dist} from './geo.js';
-import {asset} from './game-assets.js';
+import {sounds} from '#madison/audio/sounds.js';
 import {travelSpeed} from './travel-speeds.js';
 import {isAfloat} from './sailing-rules.js';
 import {CarSound} from './car-sound.js';
@@ -58,7 +58,7 @@ export class Outdoors {
   async request(name){
     if(performance.now()<this.due[name])return;
     this.due[name]=Infinity;
-    const raw=await asset('sound/'+name+'.mp3').catch(()=>null);
+    const raw=await sounds[name].load().catch(()=>null);
     if(raw)return this.ctx.decodeAudioData(raw).catch(()=>null);
     this.due[name]=performance.now()+8000
   }
@@ -190,7 +190,7 @@ export class Outdoors {
     const t=this.ctx.currentTime,afloat=isAfloat(s.mode);
     const near=(afloat||this.world.deck(s.x,s.z)) ? 1 : clamp(1-this.bankDist/24)**2;
     const level=sailing?.759+.197*clamp(s.speed/4):s.mode==='kayak'?.85:.40;
-    this.bed.lake=this.indoor?0:near*level*ambience;
+    this.bed.lake=this.indoor||this.world?.lakeFrozen?0:near*level*ambience;
     this.bed.grove=(this.indoor ? .012 : .055+.135*near)*ambience;
     this.tracks.lake?.gain.setTargetAtTime(this.bed.lake,t,.18);
     this.tracks.grove?.gain.setTargetAtTime(this.bed.grove,t,.28);

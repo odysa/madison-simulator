@@ -6,6 +6,7 @@ import {lampTexture,paintLamps} from './lamp-field.js';
 import {NightGlow} from './night-glow.js';
 import {litLenses} from './signals.js';
 import {alumniParkSpots,alumniPoleLights} from './alumni-park-site.js';
+import {WINTER_LAKE_LIGHTS} from './winter-lake-site.js';
 
 const STRIDE=9,GLOW_RANGE=230,SIGNAL_RANGE=170,BEAM_RANGE=95;
 const WARM=[1,.76,.47],WHITE=[1,.94,.82],TAIL=[1,.1,.05];
@@ -62,7 +63,8 @@ export function lampHeads(tiles){
   return heads
 }
 export function campusHeads(tiles,world){
-  return [...lampHeads(tiles),...stageSpots(world),...alumniPoleLights(world)]
+  return [...lampHeads(tiles),...stageSpots(world),...alumniPoleLights(world),
+    ...(world?.lakeFrozen?WINTER_LAKE_LIGHTS:[])]
 }
 export function campusField(heads,world){
   return [...heads,...windowSpill(world),...alumniParkSpots(world)]
@@ -74,16 +76,23 @@ export class NightLights{
     this.x=this.z=Infinity;this.still=[];this.signals=[]
   }
   begin(){
+    this.frozenState=!!this.world?.lakeFrozen;
     this.heads=campusHeads(this.life.street.tiles,this.world);
     const field=paintLamps(campusField(this.heads,this.world),this.world.bounds,(x,z)=>this.world.altitude(x,z),nativeKernels('lamps'));
-    this.u.lampMap.value=lampTexture(field);this.u.lampRect.value.set(...field.rect)
+    const prev=this.u.lampMap.value;
+    this.u.lampMap.value=lampTexture(field);this.u.lampRect.value.set(...field.rect);
+    prev?.dispose?.();
+    this.x=this.z=Infinity
+  }
+  invalidate(){
+    if(this.heads)this.begin()
   }
   gather(x,z){
     this.x=x;this.z=z;
     const away=o=>Math.hypot(o.x-x,o.z-z);
     // Nearest first, in case there are more lights than can be shown.
     this.still=this.heads.filter(o=>away(o)<GLOW_RANGE).sort((a,b)=>away(a)-away(b))
-      .map(o=>[o.x,o.y+o.height,o.z,o.glow,WARM,clamp((GLOW_RANGE-away(o))/40)]);
+      .map(o=>[o.x,o.y+o.height,o.z,o.glow,o.color||WARM,clamp((GLOW_RANGE-away(o))/40)]);
     this.signals=[...this.life.street.tiles.near(x,z,SIGNAL_RANGE)].filter(o=>o.kind==='traffic_signals'&&away(o)<SIGNAL_RANGE)
   }
   // Traffic, and the cars the player took. A car left at the curb is dark.
@@ -95,13 +104,19 @@ export class NightLights{
   // `inside` is true while the player looks out of the car they drive.
   update(camera,state,inside){
     if(this.u.climate.value.y<.004){this.glow.mesh.visible=false;return}
-    if(!this.heads)this.begin();
+    if(!this.heads||this.frozenState!==!!this.world?.lakeFrozen)this.begin();
     const eye=camera.position;
     if(Math.hypot(eye.x-this.x,eye.z-this.z)>STRIDE)this.gather(eye.x,eye.z);
     const cars=this.running();
     this.aim(eye,state,cars);
     // Moving lights first: they matter most when there are too many to show.
-    this.glow.show([...this.carGlows(eye,inside?cars.filter(v=>v!==this.cars.current):cars),...this.signalGlows(eye),...this.still])
+    const t=this.u.time?.value??0;
+    const flicker=1+.12*Math.sin(t*7.3)+.06*Math.sin(t*13.7);
+    const lakeGlows=this.world?.lakeFrozen?WINTER_LAKE_LIGHTS.filter(o=>o.flicker).map(o=>{
+      const d=Math.hypot(o.x-eye.x,o.z-eye.z);
+      return d<380?[o.x,o.y+o.height,o.z,o.glow*(.95+.07*flicker),o.color||WARM,clamp((380-d)/45)*(1+.25*o.flicker*flicker)]:null
+    }).filter(Boolean):[];
+    this.glow.show([...lakeGlows,...this.carGlows(eye,inside?cars.filter(v=>v!==this.cars.current):cars),...this.signalGlows(eye),...this.still])
   }
   aim(eye,state,cars){
     const beams=cars.map(v=>({v,d:Math.hypot(v.x-eye.x,v.z-eye.z)})).filter(o=>o.d<BEAM_RANGE)

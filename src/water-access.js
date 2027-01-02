@@ -163,6 +163,7 @@ export class WaterAccess{
     }
     for(const o of w.solid.get(x,z)){
       if(o.type==='swimObject'&&!w.summerPiers)continue;
+      if(o.type==='winterObject')continue;
       if(o.type==='building'){
         if(this.polygon(o.rings,x,z))return 'shore'
       }else if((x-o.x)**2+(z-o.z)**2<(r+o.r)**2)return o.type

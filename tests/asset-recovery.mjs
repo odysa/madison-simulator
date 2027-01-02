@@ -46,6 +46,9 @@ try{
 }finally{globalThis.fetch=real}
 if(process.argv.includes('--node'))process.exit(0);
 const url=new URL(process.env.URL||'http://127.0.0.1:5174/');
+// This fixture interrupts the daylight atlas. Live Madison time may
+// select the afternoon atlas instead, depending on when the test runs.
+url.searchParams.set('light','noon');
 url.searchParams.set('quality','performance');
 url.searchParams.set('rt','off');
 url.searchParams.set('start','rathskeller');
@@ -56,7 +59,11 @@ try{
   for(const compact of [true,false]){
     const page=await browser.newPage({viewport:compact?{width:390,height:820}:{width:870,height:526},
       hasTouch:compact,isMobile:compact,deviceScaleFactor:1});
+    // A touch viewport alone can still select full atlases on a high-memory laptop.
+    await page.addInitScript(small=>Object.defineProperty(navigator,"deviceMemory",{get:()=>small?2:8}),compact);
     await page.routeWebSocket(u=>u.protocol==='ws:',()=>{});
+    // Exercise recovery of the fallback texture pack by forcing one missing mesh.
+    await page.route(/\/art\/hero-avatars\/m09-low\.glb(?:\?.*)?$/,route=>route.fulfill({status:404,body:'Missing'}));
     const routes=[
       /\/art\/(?:compact\/)?visitors\.bin(?:\?.*)?$/,
       /\/world\/campus\.gz$/,

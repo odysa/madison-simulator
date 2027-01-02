@@ -18,6 +18,7 @@ import {
 import {facade,face,shelf,blade,belt,recess,glazing,doors,threshold} from './landmark-corridor-kit.js';
 import {address,entrance,railing} from './street-kit.js';
 import {hipRoof} from './landmark-kit.js';
+import {polishPresHouseChapel} from './state-600-block.js';
 
 // Shared palette calibrated to the campus masonry and enamel shaders.
 const limestone=0xf4ebd6; // rusticated ashlar base (tile 9)
@@ -1028,6 +1029,7 @@ export function presHouseChapel(m,b,w,lod){
         for(const s of [-.72,0,.72])blade(m,len/2+s,.12,4.75,8.7,.06,chapelTrim,CUT_STONE,-.08);
       }
       chapelGable(m,len/2,NAVE_EAVE,NAVE_PEAK,len+.3,22.8,0,lod);
+      polishPresHouseChapel(m,len,lod,13);
     }else if(i===4){
       // North State Street gable front (12.0 m). Ground drops sharply toward State St.
       const wallTile=lod===2?CUT_STONE:chapelRubble;
@@ -1035,6 +1037,7 @@ export function presHouseChapel(m,b,w,lod){
       chapelLancetBand(m,0,len,3.5,NAVE_EAVE,[[len/2,4.2,9.35,3.7]],wallTile,lod);
       if(lod<2)belt(m,0,len,3.2,3.5,.14,chapelTrim,CUT_STONE,0);
       chapelGable(m,len/2,NAVE_EAVE,WING_PEAK,len+.3,20.4,0,lod);
+      polishPresHouseChapel(m,len,lod,4);
     }else if(i===3){
       // West wall of North wing (15.10 m) with distinctive dark half-timbered oriel window.
       const near=lod===0,wallTile=lod===2?CUT_STONE:chapelRubble;

@@ -8,6 +8,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 ## [Unreleased]
 
 ### Performance
+- Share overlapping requests for the same campus artwork and allow a fresh download after a failed load (#609).
 - Compress campus downloads without changing decoded data and avoid re-uploading unchanged WebGPU ground leaves and lighting data when looking around campus (#548).
 - Public Campus sends smaller movement updates when both sides support them. Distant players update less often, while nearby players and fast vehicles keep frequent updates (#444).
 - Frame-budgeted incremental WebGL shader warmup (`src/shader-warmup.js`): compile 1–2 probes per slice with adaptive backoff, pause during active movement/turning, and yield between probe-building stages to eliminate main-thread CPU spikes.
@@ -20,6 +21,10 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - Pack the same Lake Mendota depth readings into a smaller download for the browser and offline game (#339, #494).
 
 ### Added
+- **Sheboygan Avenue:** The district west of campus continues 1.15 km past Segoe Road to North Whitney Way, with streets, ground, trees and building heights from the map and the 2017 lidar survey. 25 apartment buildings, offices, towers and ramps there follow street photographs: whitewashed brick gables, white porticos, mansards and the State Office Building. Shared rooms still end at the campus limit.
+- **Hilldale on the map:** A pin marks the mall, and waits at the edge of the map while you look at campus. Search for Hilldale or one of its larger shops to set a route or travel there. In a shared room the card says to leave the room first.
+- **Hilldale shop fronts:** See into the Apple Store from the green, look at the window displays of lululemon on the corner, and find Sur La Table, Macy's glass hall and the stone piers of The Plaza as in photographs. The lululemon front is an estimate.
+- **Frozen Lake Mendota, Lady Liberty on ice & Winter Carnival:** In Winter, Lake Mendota freezes into a walkable and drivable snow-drifted blue ice sheet with pressure cracks, aurora reflections, and matching indoor window views on both WebGL 2 and WebGPU. Walk, bike, ride or drive out from Memorial Union Terrace to visit UW-Madison’s iconic Lady Liberty rising from the ice (with her torch warmly lit at dusk and night) alongside Winter Carnival kites, warming fire pits, canopy booths, bunting banners, and a cleared pond-hockey rink. Seasonal summer piers, boats, open-water fishing, swimming mallards, and lapping wave audio automatically clear for winter, and the redundant Settings → Summer piers toggle has been removed (#581).
 - Automatically upload bug-report screenshots when clicking **Open GitHub Issue** (opt-out checkbox in the Report a bug dialog) so the image embeds directly in the pre-filled GitHub issue without manual copy/paste, falling back to clipboard copy or PNG download when offline, unchecked, or talking to an older server.
 - Record campus footage with a 30 FPS Film preset, up to 4K, in Settings → Graphics (#570).
 - See small groups of mallards and loose flocks of gulls along Lake Mendota (#575).
@@ -32,6 +37,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - Look into the Chazen lobby from East Campus Mall to see three original Lake Mendota studies (#547).
 - See teammates on the campus map and compass even when far apart or muted (#555).
 - **Vehicle radio** (#514) — Players can opt in to share audio within 5 m of a car or motorcycle and 50 m of the Hot Dog Mobile. Playback stays private on older Public Campus servers.
+- Walk or bike along State Street to the Wisconsin State Capitol, follow the paths around the square and find the building on the map, with bespoke 200- and 100-block storefronts (Orpheum Theater marquee, Goodman's Jewelers clock and vertical neon, Comedy Club on State, Wisconsin Cheese Mart, Clary's Gourmet Popcorn, Teddywedgers, and the Commercial Bank Building / Ian's Pizza on State) and illuminated vertical blade signs along the 300–100 blocks (#563, #591).
 - Spot Subway and the small QQ Express entrance at 1401 University Avenue from the bike lane (#519).
 - **Winter night Aurora Borealis & Lake Mendota reflection:** Added animated 10-slice multi-hue northern-sky aurora curtains (neon pink-magenta lower fringe, emerald/aquamarine/ice-blue mid curtains, and violet/crimson upper plumes with fine vertical magnetic striations) and matching wave-rippled Lake Mendota reflections on both WebGL 2 and WebGPU when winter night conditions are active (currently available in dev/lab preview via `?season=winter&light=night` while production season controls remain paused under #418).
 - **Inside the Nicholas Recreation Center (#459):** Walk in through either pair of doors on West Dayton Street and explore all five levels on foot or by elevator: the pool and its stands, fitness floors, eight courts, the turf and sprint ramp, studios, racquetball and the running track. Racks, machines, bikes and bleachers stand where photos and plans put them, people lift, ride, run, swim and play, and 243 seats are free. At the doors, **Enter** goes in and **L** starts badminton. Links like `?inside=nick&start=track` open a room directly.
@@ -45,9 +51,12 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - **Badminton at the Nick (#220):** Play the computer, a friend on the same device or a practice feeder on Court 7. Start from the Dayton Street doors, the map or the Games menu.
 - **Inside the Bakke (#458):** Walk in from Observatory Drive and see all four floors: the lobby and its gates, the ice rink, eight courts, the weights, the pool, the white stair, Halo, Orbit, the climbing wall and the running track above the lake. The map finds it by name, or by what you can do there.
 - **Stairs and the rest of the second floor at College Library (#460):** Walk up either staircase from the first floor. The corridor, the seats by the lake windows and the Media Lab are open, and you can sit in the pods, egg chairs and armchairs.
+- All 13 character choices now have matching Meshy 4K close and compact models and daylight picker portraits, with upgraded grounded walking gait, subtle idle breathing, and twist-free waving and dancing (#529).
 - Two Terrace students and the navy-jacket profile have new faces and outfits. Three profiles keep the same look at a distance and appear in ray-traced reflections (#480).
 
 ### Changed
+- Keep test selection and lazy import checks working during the Madison directory migration (#612).
+- Look down while riding to see new mirror rims and instrument details on all five motorcycles, brass fittings on the upright bicycle and an extension scale on the recumbent (follow-up to #369 and #590).
 - Keep voice chat and an already open mic live across tabs. Turn off Voice across tabs in Friends or Settings to pause voice while away (#579).
 - Lower the background wind, waves and indoor ambience while keeping voice and gameplay sounds at their previous levels (#557).
 - Keep local ambience and vehicle radio playing through tab switches, the campus phone and map while respecting mute and pause (#565).
@@ -58,8 +67,10 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - **Live Madison clock default:** Time of day now defaults to live Madison time (`Auto`) so visitors immediately experience current campus daylight or night fireworks.
 
 ### Fixed
+- Motorcycle riders wear their whole dark jacket and black gloves again with the new character models, and the right hand of the Blue parka no longer floats away from its sleeve in first person on motorcycles and the bicycle (follow-up to #529).
 - Replace flat cartoon window interiors on Memorial Union, The Nick, College Library, and State Street & University Avenue storefronts with recessed 3D architectural interiors and realistic daylight reflections on both WebGPU and WebGL 2 (#583).
 - Keep the Nick and other interiors available across eight campus updates in an open tab. If a room module expires, the game suggests refreshing (#562).
+- Restore the developer Lighting Lab build and its WebGPU material and color grading views (#582).
 - Friends shows the Public Campus total on the button and lists people outside the nearby area by name (#559).
 - Public Campus shows everyone’s in-game position on the map. Tap a pin to find a player in Friends and invite them with **Team up** at any distance. Long lists keep your place when players join or leave. This needs the updated public server and clients (#576).
 - Ground leaves stay put when walking or riding either bicycle, even after leaving a vehicle (#545).
@@ -76,6 +87,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - **College Library on WebGPU (#460):** The sofa pattern, striped carpet, blinds, shiny columns and plain painted walls look the same as on WebGL 2. Street trees outside the Media Lab are no longer blurred, and the stair doors on the first floor have their numbers. Every indoor place now keeps its brightness when the light outside changes.
 - Computer Sciences now has a recessed entry beneath the glass link on North Orchard Street, a glazed Dayton entrance and distinct brick and concrete wings (#531).
 - **Motorcycles, figures and the library on WebGPU:** The five motorcycles have their stripes, lettering and lamps again, riders and walkers no longer tear apart away from the middle of the map, and the second floor of College Library has its room signs, carpet, pierced chair backs and clear glass back.
+- Ground walking foot contact, add subtle standing idle motion and head stabilization, smooth the wave arm chain and Side Step turn, open the elbows during Hands Up and Twist, and hold avatar detail steady during gestures (#529).
 - Windows stay in front of their building walls as you turn along South Park Street in WebGPU (#526).
 
 ## 2027-01-01

@@ -1,3 +1,4 @@
+import {bolt} from './cycle-bolt.js';
 import * as T from 'three';
 import {buildFoot,buildPedal,cleatMount} from './recumbent-shoes.js';
 import {riderContact,riderSurfaces} from './recumbent-surface.js';
@@ -47,12 +48,6 @@ function sweep(m,path,r,tint,id,steps,n){
       connect(m,first,n,i,j)
     }
   }
-}
-function bolt(m,p,axis,r){
-  const end=f=>plus(p,axis,f*r);
-  rod(m,end(-.16),end(.13),r*1.31,0x4f504c,anodized,8);
-  rod(m,end(.08),end(.48),r,silver,satin,8);
-  rod(m,end(.47),end(.55),r*.52,0x242322,anodized,6)
 }
 
 const gauss=(x,c,w)=>{const d=(x-c)/w;return Math.exp(-d*d)};
@@ -298,6 +293,11 @@ function buildFrame(){
   m.tube(sleeve(.09),sleeve(.94),.032,.032,nickel,16,satin);
   m.tube(sleeve(.94),sleeve(1.1),.032,.0265,silver,16,chrome);
   m.tube(sleeve(.51),sleeve(.57),.0322,.0322,0x4c4c50,16,anodized);
+  // Bolt ears straddle the split in the telescoping boom clamp.
+  for(const s of [-1,1]){
+    m.box(s*.008,-.390,-.809,.013,.011,.030,0x88898c,satin);
+    bolt(m,[s*.008,-.385,-.808],[0,.962,.275],.0045)
+  }
   bolt(m,[.031,-.422,-.805],[1,0,0],.006);
 
   // Bottom bracket bearings and the short front derailleur mast.
@@ -309,6 +309,11 @@ function buildFrame(){
   const post=t=>[0,BB[1]+.01+.121*t,BB[2]+.02+.025*t];
   m.tube(post(.0),post(1),.014,.011,red,12,paint);
   rod(m,post(.64),post(.77),.0133,0x70747a,satin,12);
+  // Split clamp tying the cable guide to the derailleur mast.
+  m.tube(post(.66),post(.695),.014,.014,silver,12,chrome);
+  m.tube(post(.745),post(.78),.014,.014,dark,12,anodized);
+  m.box(.012,BB[1]+.097,BB[2]+.050,.012,.012,.011,dark,anodized);
+  bolt(m,[.012,BB[1]+.097,BB[2]+.056],[0,0,1],.004);
   rod(m,post(.992),post(1.038),.0113,black,anodized,12);
   m.box(.021,BB[1]+.095,BB[2]+.038,.038,.016,.023,0x777575,satin);
   bolt(m,[.027,BB[1]+.095,BB[2]+.05],[0,0,1],.0052);
@@ -499,6 +504,10 @@ void main(){
     float taper=1.-smoothstep(1051.,1256.,p.y);
     float panel=p.x-11.5-.0049*p.y;
     float trim=traceLine(panel,.79,px)*taper;
+    // Extension marks on the crown of the sliding tube, every fourth one longer.
+    float mark=floor((p.y-942.)/12.+.5);
+    float tick=traceLine(p.y-942.-mark*12.,1.,px)*(1.-smoothstep(2.5,4.5,p.x-4.*step(mod(mark,4.),.5)));
+    trim=max(trim,tick*step(0.,mark)*step(mark,8.));
     float gloss=edgeAA(panel+1.2,px);
     float band=traceLine(p.y+1.4*p.x-1081.,5.3,px);
     vec3 flake=tex(31.,uv*vec2(2.,12.)).rgb-.5;

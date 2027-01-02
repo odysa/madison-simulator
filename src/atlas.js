@@ -10,6 +10,7 @@ import {
 } from 'lucide';
 import { RecumbentIcon } from './ride-icons.js';
 import { Grid, RAD, TAU, clamp, dist, closest, inPolygon } from './geo.js';
+import { edge, square } from './capitol-square.js';
 import { PLACES } from './places.js';
 import {stageSide,stageExit} from './atlas-stage.js';
 import { bridgeBlocked, bridgeExit } from './park-bridge.js';
@@ -26,7 +27,8 @@ import {
 } from './atlas-directory.js';
 import { SiteLayer } from './atlas-sites.js';
 import { SceneLabels } from './atlas-scene.js';
-import { TEACHING } from './destinations.js';
+import { TEACHING, hilldale } from './destinations.js';
+import { reachesWest } from './hilldale.js';
 import './atlas.css';
 
 const footprints=new Set(TEACHING.map(p=>p.osm));
@@ -423,7 +425,10 @@ function drawGround(ctx,world,x,z,w,h,k,mini) {
     ctx.moveTo(a,b);ctx.lineTo(c,b);
     if(world.east){
       const {north,south,east}=world.east;
-      ctx.lineTo(c,north);ctx.lineTo(east,north);ctx.lineTo(east,south);ctx.lineTo(c,south)
+      ctx.lineTo(c,north);
+      if(world.east.capitol)for(const [x,z] of edge)ctx.lineTo(x,z);
+      else{ctx.lineTo(east,north);ctx.lineTo(east,south)}
+      ctx.lineTo(c,south)
     }
     ctx.lineTo(c,d);ctx.lineTo(a,d);
     if(world.west){
@@ -572,7 +577,8 @@ function miniMap(canvas,base,state,s,dpr,route,peers,run,flock) {
   // On the edge of the minimap the route already supplies a
   // directional marker. Inside the disk use the hunt's own symbol.
   const rim=target?.bird&&distance(state,target)*k>=r-13*factor;
-  const places=target&&(!target.bird||rim)&&!PLACES.includes(target)?[target,...PLACES]:PLACES;
+  const spots=[...PLACES,hilldale];
+  const places=target&&(!target.bird||rim)&&!spots.includes(target)?[target,...spots]:spots;
   for (const place of places) {
     const active=place.id===target?.id;
     const mark=active&&path?.length&&route.water||place;
@@ -1031,6 +1037,13 @@ export class Atlas {
     }
     this.action('travel').innerHTML=d<1||route?.landfall ?
       `${icon(Navigation,16)} Reset view` : `${travel} ${icon(ArrowRight,17)}`;
+    // Rooms end at the campus boundary.
+    const closed=place.x<this.world.minX&&!reachesWest(this.world,place.x,place.z);
+    this.action('travel').disabled=closed;
+    if (closed) {
+      this.action('route').disabled=!target;
+      this.card.querySelector('.atlas-distance').textContent='Leave the room to visit Hilldale';
+    }
   }
   list(show) {
     this.el.classList.toggle('atlas-list-open',show);
@@ -1170,7 +1183,7 @@ export class Atlas {
     const ctx=setup(this.map,w,h,dpr);
     const k=view.k=clamp(view.k,this.minimum,4.2);
     const dx=this.sideCard()?view.dx||0:0;
-    view.x=clamp(view.x,(world.west?.west??world.minX)+dx/k,world.east?.east??world.maxX);
+    view.x=clamp(view.x,(world.west?.west??world.minX)+dx/k,world.east?.capitol?square.x+square.reach:world.east?.east??world.maxX);
     view.z=clamp(view.z,world.minZ,world.maxZ);
     const pos={x:w/2-view.x*k,y:h/2-view.z*k};
     const sx=pos.x+state.x*k, sy=pos.y+state.z*k;

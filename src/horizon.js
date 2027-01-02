@@ -86,7 +86,7 @@ function hills(b,world,rng){
     }
     // Sink only the six ridge samples under the approach. Keep consuming
     // the same random numbers for the rest of the coastline and hills.
-    if(east&&z>=128&&z<=384&&x>=1024&&x<=1280)h=x===1280?raw[k]:6;
+    if(east&&z>=128&&z<=384&&x>=1024&&x<=1280)h=6;
     const color=shade(rng()>.45?0x636244:0x555f43,.77+rng()*.26);
     const a=b.tile.length;
     const edge=x>=x0&&x<=x1&&(z===z1||z===z1-128&&(x===x0||x===x1))&&raw[k]!==water;
@@ -103,7 +103,7 @@ function hills(b,world,rng){
 // At the east end of State Street the 128 m wooded ridges used to
 // occlude the Capitol. Stitch the shopfronts to the square in the same
 // horizon batch. Offsets follow Dane County's 2024 3-inch orthophoto.
-// No additional terrain chunks, render passes or collision surfaces.
+// This far view sinks below the streamed terrain as a visitor arrives.
 function capitolApproach(b,field){
   const axis=x=>249.9+(x-1024)*.026;
   const p=(x,d)=>{
@@ -381,7 +381,7 @@ void main(){
   vec2 outside=max(bounds.xy-position.xz,position.xz-bounds.zw);
   float farSide=1.-smoothstep(-32.,.1,max(outside.x,outside.y));
   // Keep the coarse backdrop below the extended State Street terrain.
-  if(position.x>=768.&&position.x<1024.&&position.z>0.&&position.z<512.)farSide=1.;
+  if(position.x>=768.&&position.x<1536.&&position.z>0.&&position.z<512.)farSide=1.;
   float nearLimit=highQuality<.5?446.:highQuality<1.5?704.:940.,sunk=-3.;
   // The points on the south edge bring their own height, see southEdge().
   if(tile<.5&&normal.x>0.){farSide=1.;sunk=normal.x;}

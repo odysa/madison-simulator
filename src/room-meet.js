@@ -1,3 +1,4 @@
+import {onDistrict} from './capitol-square.js';
 import {bridgeFloor,bridgeBlocked} from './park-bridge.js';
 import {sailingWater} from './sailing-chart.js';
 import {contains,inPolygon} from './geo.js';
@@ -59,8 +60,7 @@ export function pierMismatch(world,{x,z,mode}){
 // an eastern boundary only within its own north–south range.
 function insideMap(world,x,z,wet){
   const spur=wet?null:world.east;
-  const max=spur&&z>=spur.north&&z<=spur.south?spur.east:world.maxX;
-  return x>=world.minX&&x<=max&&z>=world.minZ&&z<=world.maxZ
+  return x>=world.minX&&(x<=world.maxX||onDistrict(spur,x,z))&&z>=world.minZ&&z<=world.maxZ
 }
 // Choose a spot over the same surface, facing the person who was
 // selected. Never trust a network position as a valid place to stand.
@@ -71,7 +71,7 @@ export function meetingPoint(world,state,friend,others=[]){
   if(!Number.isFinite(x+z+y+yaw)||!insideMap(world,x,z,wet))return null;
   // The first sightline sample is 38 cm from the peer. Check their
   // actual surface too, even at the edge of a missing dock.
-  if(wet?world.collideWater(x,z,.17):bridgeFloor(x,z,world.floor(x,z),y)<.14)return null;
+  if(wet?world.collideWater(x,z,.17):!world.lakeFrozen&&bridgeFloor(x,z,world.floor(x,z),y)<.14)return null;
   const next=wet===onWater(state.mode)?state.mode:wet?mode:'walk';
   const sail=next==='sail'||mode==='sail';
   const water=sail?sailingWater(world):world;

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {ActivityRegistry} from '../src/activity-registry.js';
+import {ActivityRegistry} from '#madison/gameplay/activities/activity-registry.js';
 
 let attempts=0,opens=0,closes=0;
 class Session{

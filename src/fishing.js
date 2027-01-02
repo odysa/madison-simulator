@@ -101,6 +101,7 @@ export class Fishing{
     if(this.ui.box.open){this.ui.box.close();return}
     if(this.active){this.stow(true);return}
     if(interior?.id){toast('Step outside to fish Lake Mendota');return}
+    if(world?.lakeFrozen){toast('Lake Mendota is frozen over for the winter');return}
     if(s.mode==='sail'){toast('Fish from shore, a pier or a kayak at rest');return}
     if(this.game.player?.chair)standUp(this.game.player);
     const lane=(s.mode==='kayak'||s.mode==='walk'&&bankDistance(world,s.x,s.z)<8.5)

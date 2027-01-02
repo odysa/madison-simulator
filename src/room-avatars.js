@@ -16,6 +16,7 @@ import {selectHeroAsset} from './hero-avatars.js';
 import {characterStyle,defaultCharacter} from './characters.js';
 import {seatOf} from './car-shape.js';
 import {danceBeat,dancePose} from './room-dance.js';
+import {orient} from './room-pose.js';
 import {Stride,footing} from './room-stride.js';
 
 const sideNames=[['l',-1],['r',1]];
@@ -23,9 +24,14 @@ export function crewMember(light,seat){
   return visitorFor(light,{character:defaultCharacter(seat)})?.id||'f09'
 }
 const V=T.Vector3;
-const forearmTurn=new T.Matrix4();
+const WAVE_SECONDS=1.87;
 const smooth=t=>clamp(t)**2*(3-2*clamp(t));
 const breath=actor=>actor.u.motion.value.y;
+const waveDown=new V(0,-1,0),waveRest=new V(1,-1,-1);
+const waveArmDir=new V(),waveForeDir=new V(),waveCurArm=new V(),waveCurFore=new V();
+const waveElbow=new V(),waveNormal=new V(),waveFwd=new V(),waveTmp=new V();
+const waveBasis=new T.Matrix4(),waveUnrest=new T.Matrix4().makeScale(1,-1,-1);
+const waveFrom=new T.Quaternion(),waveTo=new T.Quaternion(),waveQArm=new T.Quaternion(),waveQFore=new T.Quaternion(),waveTwist=new T.Quaternion(),waveRes=new T.Quaternion();
 function hand(actor,side,position,swivel=0){
   const m=actor.matrices,s=side<0?'l':'r';
   const shoulder=shoulderPoint(actor,side,actor.style,breath(actor));
@@ -34,20 +40,101 @@ function hand(actor,side,position,swivel=0){
 }
 function wave(actor,seconds){
   actor.wave=0;
-  if(seconds<0||seconds>=1.87)return;
+  actor.waveLag=0;
+  actor.waveTurn=0;
+  if(seconds<0||seconds>=WAVE_SECONDS)return;
   // One hand leaves the bars. For a standard bicycle front and rear
   // are wheel transforms, so the gesture must leave them alone.
-  const shoulder=shoulderPoint(actor,1,actor.style,breath(actor));
-  const swing=.36*Math.sin(13.7*seconds);
-  const target=shoulder.add(new V(.248+.279*Math.sin(swing),-.118+.279*Math.cos(swing),.13));
-  const before=new V(0,.279,0).applyMatrix4(actor.matrices.rfore);
-  const amount=smooth(seconds/.29)*smooth((1.87-seconds)/.31);
-  actor.wave=amount;
-  hand(actor,1,before.lerp(target,amount),.89*amount);
-  // Turning the palm forward at the wrist alone would wring the cuff.
-  const {rfore,rear}=actor.matrices;
-  rfore.multiply(forearmTurn.makeRotationY(amount));
-  if(!actor.ride)rear.copy(rfore)
+  // Overlapping action: upper arm leads the raise and relaxes slightly ahead
+  // on the return, while the wrist oscillation settles smoothly inside the peak.
+  const amount=smooth(seconds/.56)*smooth((WAVE_SECONDS-seconds)/.56);
+  const armAmt=smooth(seconds/.52)*smooth((WAVE_SECONDS-seconds)/.60);
+  const foreAmt=smooth((seconds-.06)/.56)*smooth((WAVE_SECONDS-seconds)/.54);
+  if(armAmt<=0&&foreAmt<=0)return;
+  const {matrices:m,euler,style}=actor;
+  const free=!actor.ride&&!actor.seated&&!actor.recumbent&&!actor.paddling;
+  if(free&&!actor.striding){
+    // Engage the upper body and gaze warmly toward whoever is being greeted.
+    const hip=waveElbow.setFromMatrixPosition(m.body);
+    euler.setFromRotationMatrix(m.body,'YXZ');
+    orient(m.body,euler,hip,euler.x-.018*amount,euler.y-.045*amount,euler.z-.018*amount,1);
+    const neck=shoulderPoint(actor,0,style,breath(actor));
+    orient(m.head,euler,neck,.015,0,-.045,amount*.58)
+  }
+  const shoulder=shoulderPoint(actor,1,style,breath(actor));
+  // Subtle clavicle lift keeps the deltoid and sleeve smooth as the arm rises.
+  shoulder.y+=.016*armAmt;
+  shoulder.z+=.005*armAmt;
+  // Lift before the first wave and let the oscillation settle into the lowering arm.
+  const phase=11.5*(seconds-.34);
+  const waveEnv=Math.min(amount,foreAmt);
+  const swing=.34*waveEnv*waveEnv*Math.sin(phase);
+  actor.wave=waveEnv;
+  actor.waveLag=.09*waveEnv*waveEnv*Math.cos(phase);
+
+  // Extract pre-wave upper-arm & forearm directions and bind-aligned quaternions.
+  waveCurArm.setFromMatrixColumn(m.rarm,1).normalize();
+  waveCurFore.setFromMatrixColumn(m.rfore,1).normalize();
+  waveFrom.setFromRotationMatrix(waveBasis.multiplyMatrices(m.rarm,waveUnrest));
+  waveQFore.setFromRotationMatrix(waveBasis.multiplyMatrices(m.rfore,waveUnrest));
+  // Residual roll between the carried pre-wave upper arm and pre-wave forearm.
+  waveTwist.setFromUnitVectors(waveCurArm,waveCurFore).multiply(waveFrom);
+  waveRes.copy(waveTwist).invert().multiply(waveQFore);
+
+  // Target wave directions: relaxed natural elbow slightly below shoulder and
+  // forward of the torso, forearm waving cleanly up without a stiff horizontal L.
+  waveArmDir.set(.72+.04*Math.sin(swing),-.28,.54).normalize();
+  waveForeDir.set(.08+Math.sin(swing)*.94,Math.cos(swing)*.96,.16).normalize();
+  waveQArm.setFromUnitVectors(waveDown,waveArmDir);
+  waveTo.setFromUnitVectors(waveArmDir,waveForeDir).multiply(waveQArm);
+  // Measure how far the carried palm normal (-X of the rest-scaled basis)
+  // needs to turn around the forearm axis to face forward (+Z).
+  waveBasis.makeRotationFromQuaternion(waveTo).scale(waveRest);
+  waveNormal.setFromMatrixColumn(waveBasis,0).negate();
+  waveNormal.addScaledVector(waveForeDir,-waveNormal.dot(waveForeDir)).normalize();
+  waveFwd.set(0,0,1).addScaledVector(waveForeDir,-waveForeDir.z).normalize();
+  const need=Math.atan2(waveTmp.crossVectors(waveNormal,waveFwd).dot(waveForeDir),waveNormal.dot(waveFwd));
+  // Split palm-forward rotation anatomically across shoulder (45%),
+  // forearm supination (35%) and wrist (20%) so no joint ever pinches.
+  waveTwist.setFromAxisAngle(waveArmDir,need*.45);
+  waveQArm.premultiply(waveTwist);
+  // Measure remaining palm turn after humeral external rotation.
+  waveTo.setFromUnitVectors(waveArmDir,waveForeDir).multiply(waveQArm);
+  waveBasis.makeRotationFromQuaternion(waveTo).scale(waveRest);
+  waveNormal.setFromMatrixColumn(waveBasis,0).negate();
+  waveNormal.addScaledVector(waveForeDir,-waveNormal.dot(waveForeDir)).normalize();
+  const rem=Math.atan2(waveTmp.crossVectors(waveNormal,waveFwd).dot(waveForeDir),waveNormal.dot(waveFwd));
+  actor.waveTurn=rem*.36*foreAmt;
+
+  // Blend upper arm smoothly, then carry its live orientation directly into
+  // the forearm so intermediate frames never twist opposite directions.
+  waveFrom.slerp(waveQArm,armAmt);
+  m.rarm.makeRotationFromQuaternion(waveFrom).scale(waveRest).setPosition(shoulder);
+
+  waveCurArm.setFromMatrixColumn(m.rarm,1).normalize();
+  // Arc forearm direction smoothly through the front of the body (spherical
+  // de Casteljau) so even a back-swung walking arm never hyper-extends backward.
+  waveNormal.copy(waveCurFore).add(waveForeDir);
+  waveNormal.x+=.25;waveNormal.z+=1.0;waveNormal.normalize();
+  waveTwist.setFromUnitVectors(waveCurFore,waveNormal);
+  waveTo.identity().slerp(waveTwist,foreAmt);
+  waveTmp.copy(waveCurFore).applyQuaternion(waveTo);
+  waveTwist.setFromUnitVectors(waveNormal,waveForeDir);
+  waveTo.identity().slerp(waveTwist,foreAmt);
+  waveFwd.copy(waveNormal).applyQuaternion(waveTo);
+  waveTwist.setFromUnitVectors(waveTmp,waveFwd);
+  waveTo.identity().slerp(waveTwist,foreAmt);
+  waveCurFore.copy(waveTmp).applyQuaternion(waveTo).normalize();
+  waveQFore.setFromUnitVectors(waveCurArm,waveCurFore).multiply(waveFrom);
+  // Fade out pre-wave residual roll while fading in natural forearm supination.
+  waveTwist.identity().slerp(waveRes,1-foreAmt);
+  waveQFore.multiply(waveTwist);
+  waveTwist.setFromAxisAngle(waveCurFore,rem*.64*foreAmt);
+  waveQFore.premultiply(waveTwist);
+
+  waveElbow.set(0,.31,0).applyMatrix4(m.rarm);
+  m.rfore.makeRotationFromQuaternion(waveQFore).scale(waveRest).setPosition(waveElbow);
+  if(!actor.ride)m.rear.copy(m.rfore)
 }
 // Pedals and the lower rim of the steering wheel, from the driver's seat.
 function sitAtWheel({actor,car},time){
@@ -199,7 +286,12 @@ export class Company{
     // Honor Company.draw's 12/6 close-peer crowd budget: only promote to the
     // high-poly Hero mesh when quality > 0 (within close budget and range).
     const heroAsset=quality>0&&!s.ownEyes?selectHeroAsset(this.game.light,character,d,!!r.actor.hero):null;
-    const targetSource=heroAsset||actor.crowdSource;
+    // Finishing an emote on the same mesh avoids a silhouette pop if its
+    // more detailed version arrives after the gesture has already started.
+    const gesturing=!!beat||(since>=0&&since<WAVE_SECONDS);
+    const holdCrowd=r.gesturing&&gesturing&&actor.source===actor.crowdSource;
+    const targetSource=(!holdCrowd&&heroAsset)||actor.crowdSource;
+    r.gesturing=gesturing;
     if(targetSource&&actor.source!==targetSource){
       this.people.swapSource(actor,targetSource,quality);
       if(this.game.interior)indoorVisitor(actor)
@@ -239,7 +331,10 @@ export class Company{
     const [a,b]=path.line;
     a.x=x-dx*travel;a.z=z-dz*travel;
     b.x=x+dx*(path.length-travel);b.z=z+dz*(path.length-travel);
-    const entry={x,z,y,d,dx,dz,travel,grade,fade:1,ride:agent.ride,agent,steer:0,path};
+    // Keep standing/walking visitors alive with gentle real-time weight shift
+    // and breathing instead of freezing idle motion at a static travel offset.
+    const idleTime=this.game.settings?.reduce?0:time+actor.style*.73;
+    const entry={x,z,y,d,dx,dz,travel:agent.ride||seated?travel:idleTime,grade,fade:1,ride:agent.ride,agent,steer:0,path};
     const walk=actor.walk;
     // Stand first. The visitor's own stride is laid over that pose.
     if(walk){actor.walk=null;actor.idle=true}

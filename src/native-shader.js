@@ -233,8 +233,9 @@ fn grassWorld(v:Vertex,base:vec3f)->vec3f{
   let f=fract(st);
   let a=1.-f.x-f.y;
   let height=select(dot(vec3f(1.-f.y,1.-f.x,-a),h.yzw),dot(vec3f(a,f),h.xyz),a>=0.);
+  let bury=1.-.93*smoothstep(.25,.8,frame.weather.y);
   let foot=mix(-.012,-.026,strip);
-  p.y=height+(foot+(v.p.y-foot)*growth*smoothstep(.21,.59,height))*(1.-.84*frame.weather.y);
+  p.y=height+foot+(v.p.y-foot)*growth*bury*smoothstep(.21,.59,height);
   return p;
 }
 fn twigLife(v:Vertex)->f32{

@@ -7,16 +7,14 @@ import {closeSurface} from './closeup.js';
 import {loadLighting,radiance} from './irradiance.js';
 import {DistantShadow} from './distant-shadow.js';
 import {clamp,unpack} from './geo.js';
-import {webp} from './game-assets.js';
+import {getImage} from '#madison/render/materials/art.js';
+export {getImage};
 import {loadSheets} from './texture-loader.js';
 import {BEAMS,climateUniforms,climateField,climateSky} from './climate-shader.js';
 import {BAKED_SUN} from './climate.js';
 import {welcomeFountain} from './alumni-park-site.js';
 import {alumniPoolShader} from './hagenah-water.js';
 
-export async function getImage(path,compact=false){
-  return webp((compact?'art/compact/':'art/')+path+'.webp')
-}
 function layers(bytes,width,depth){
   const t=new T.DataArrayTexture(bytes,width,width,depth);
   t.wrapS=t.wrapT=T.RepeatWrapping;

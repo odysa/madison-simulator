@@ -513,6 +513,11 @@
   .atlas-games button { font-size:12px; padding:6px 8px; gap:4px }
 }
 .atlas-site.food { --spot:#9a4918 }
+.atlas-site.places { --spot:#6a3d78 }
+.atlas-site.away span::before {
+  content:'→'; display:inline-block; width:12px; margin-right:3px;
+  text-align:center; transform:rotate(var(--turn));
+}
 .atlas-site.compact i { width:10px; height:10px }
 .atlas-site.compact i svg { display:none }
 .atlas-site span {

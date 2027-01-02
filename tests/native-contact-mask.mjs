@@ -26,7 +26,7 @@ assert.match(contactWGSL, /clamp\(local\.x,0\.,\.54\)\*mask/);
 assert.match(contactWGSL, /local\.z\*mix\(\.413,1\.,mask\)/);
 
 // 3. WebGPU terrain (k==1) computes turf and attenuates alpha in the main outdoor pass only.
-assert.match(surfaceWGSL, /struct TerrainSample \{ color:vec3f, rough:f32, pores:f32, turf:f32(?:, ao:f32, shine:f32)? \}/);
+assert.match(surfaceWGSL, /struct TerrainSample \{ color:vec3f, rough:f32, pores:f32, turf:f32(?:, ao:f32, shine:f32(?:, exposure:f32)?)? \}/);
 assert.match(surfaceWGSL, /let turf=max\(bed,woodland\*clearing\);/);
 assert.match(surfaceWGSL, /if\(frame\.counts\.w==0\.\)\{opacity=1\.-\.767\*soil\.turf;\}/);
 

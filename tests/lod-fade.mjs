@@ -1,3 +1,4 @@
+import {runtimeImports,runtimeModule} from './runtime-imports.mjs';
 // Draw both representations through a shared material. A bad mask lets
 // sky through, and invalid gradients turn the red/green test card black.
 import assert from 'node:assert/strict';
@@ -12,8 +13,8 @@ try{
   await page.route('**/*',route=>{
     const p=new URL(route.request().url()).pathname;
     if(p==='/')return route.fulfill({contentType:'text/html',
-      body:'<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>'});
-    if(!/^\/(src|node_modules\/three\/build)\/[\w.-]+\.(js|json)$/.test(p))return route.abort();
+      body:runtimeImports});
+    if(!runtimeModule(p)&&!/^\/(src|node_modules\/three\/build)\/[\w.-]+\.(js|json)$/.test(p))return route.abort();
     return route.fulfill({path:fileURLToPath(new URL('..'+p,import.meta.url))})
   });
   await page.goto('http://localhost/');

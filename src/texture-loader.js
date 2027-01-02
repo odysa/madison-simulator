@@ -1,6 +1,7 @@
-import {sheets,sheetIds,packSheets} from './atlas-pixels.js';
+import {sheetIds,packSheets} from './atlas-pixels.js';
 import {openModule} from './module-worker.js';
-import {asset,imageFromBlob} from './game-assets.js';
+import {art} from '#madison/render/materials/art.js';
+import {imageFromBlob} from './game-assets.js';
 
 const params=new URLSearchParams(globalThis.location?.search);
 const enabled=params.get('wasm')!=='off'&&params.get('atlasWasm')!=='off';
@@ -38,8 +39,8 @@ async function threaded(source,side,downloads,part,wasm){
 
 export async function loadSheets(compact,source=null,part='all',wasm=enabled){
   const side=compact?256:512;
-  const folder=compact?'art/compact/':'art/';
-  const downloads=sheetIds(part).map(i=>[i,asset(folder+sheets[i]+'.webp',r=>r.blob())]);
+  const {sheets}=art(compact);
+  const downloads=sheetIds(part).map(i=>[i,sheets[i].load()]);
   if(source&&typeof Worker==='function'&&typeof OffscreenCanvas==='function'&&typeof createImageBitmap==='function'){
     try{
       const data=await threaded(source,side,downloads,part,wasm);

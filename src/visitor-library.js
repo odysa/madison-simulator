@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {inflate} from './geo.js';
 import {asset,imageFromBlob} from './game-assets.js';
+import {CHARACTERS} from './characters.js';
 import {loadCrowdAvatars} from './hero-avatars.js';
 
 // Aligned streams are kept in one immutable array buffer. Per-visitor
@@ -81,12 +82,18 @@ async function maps(response){
 }
 
 export async function loadVisitors(compact=false){
+  // Avoid downloading and decoding two fallback archives when every profile
+  // has a usable compact mesh. Preserve the original library's key order.
+  const avatars=await loadCrowdAvatars();
+  const ready=new Map(avatars.map(model=>[model.id,model]));
+  if(CHARACTERS.every(({id})=>ready.has(id))){
+    return new Map([...ready].sort(([a],[b])=>a<b?-1:a>b?1:0))
+  }
   // Change both hosted cache keys together when garment masks or UVs change.
   const revision='?v=fall2';
-  const [models,files,avatars]=await Promise.all([
+  const [models,files]=await Promise.all([
     asset('world/visitors.gz'+revision,async r=>decodeVisitors(await inflate(r))),
-    asset((compact?'art/compact/':'art/')+'visitors.bin'+revision,maps),
-    loadCrowdAvatars()
+    asset((compact?'art/compact/':'art/')+'visitors.bin'+revision,maps)
   ]);
   for(const [id,actor] of models){
     const color=files.get(id),surface=files.get(id+'-surface');

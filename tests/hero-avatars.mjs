@@ -22,7 +22,8 @@ import {motionRefitter} from '../src/motion-kernel.js';
 import {pavement} from '../src/walk-bridge.js';
 import {sourceManifest} from '../scripts/package.mjs';
 
-const HERO_FILES=['hero-f','hero-m','m04'];
+const PAIRED={m06:'m06',m17:'m17',m20:'m20',f04:'f04',f05:'f05',f09:'f09',m07:'m07',m09:'m09',f14:'hero-f',m04:'m04',m16:'hero-m',f07:'f07',m11:'m11'};
+const HERO_FILES=Object.values(PAIRED);
 const heroes=new Map();
 
 for(const id of HERO_FILES){
@@ -72,15 +73,16 @@ for(const id of HERO_FILES){
   assert(Math.abs(minY)<.005,`feet grounded at y=0 (got ${minY})`);
   assert(maxY>1.58&&maxY<1.95,`realistic student height (${maxY})`);
   assert(faceVerts>=400,`face vertices (${faceVerts})`);
-  assert(hairVerts>=400,`hair vertices (${hairVerts})`);
+  // Single-shell capped profiles cover most of the scalp with cloth headwear.
+  assert(hairVerts>=((id==='m17'||id==='m06')?100:400),`hair vertices (${hairVerts})`);
   assert(clothSheenVerts>2000,`cloth sheen vertices (${clothSheenVerts})`);
   assert(shoeVerts>500,`footwear vertices (${shoeVerts})`);
   assert(skinVerts>400,`exposed hand/neck skin vertices (${skinVerts})`);
 
   // Verify Visitor rig & material creation + writeVisitor hero flag (2) + per-character tint uniforms
-  const charId=id==='hero-f'?'f14':'m16';
+  const charId=Object.keys(PAIRED).find(key=>PAIRED[key]===id);
   const mockActor={
-    style:id==='hero-f'?3:7,
+    style:CHARACTERS.find(ch=>ch.id===charId).style,
     character:charId,
     scale:1,
     idle:true,
@@ -112,10 +114,9 @@ for(const id of HERO_FILES){
 const standaloneSrc=readFileSync(new URL('../scripts/standalone.mjs',import.meta.url),'utf8');
 assert(standaloneSrc.includes("'.glb':'model/gltf-binary'"),'standalone.mjs must register .glb MIME type');
 const manifest=sourceManifest();
-assert(manifest.includes('public/art/hero-avatars/hero-f.glb'),'sourceManifest must include hero-f.glb');
-assert(manifest.includes('public/art/hero-avatars/hero-m.glb'),'sourceManifest must include hero-m.glb');
+for(const id of HERO_FILES)assert(manifest.includes(`public/art/hero-avatars/${id}.glb`),`${id} close model must work offline`);
 const crowdModels=new Map();
-for(const [character,nearKey] of Object.entries({f14:'hero-f',m04:'m04',m16:'hero-m'})){
+for(const [character,nearKey] of Object.entries(PAIRED)){
   const path=`public/art/hero-avatars/${character}-low.glb`;
   assert(manifest.includes(path),`${character} crowd model must work offline`);
   const low=parseHeroGLB(readFileSync(new URL('../'+path,import.meta.url)));
@@ -126,6 +127,27 @@ for(const [character,nearKey] of Object.entries({f14:'hero-f',m04:'m04',m16:'her
   assert(low.rayIndices.length>=1500*3&&low.rayIndices.length<=2000*3);
   assert(low.rayIndices.every(i=>i<low.geometry.attributes.position.count));
   crowdModels.set(character,{...low,id:character,low:true,map:new T.Texture(),detail:new T.Texture()});
+}
+
+// The short sleeve and torso meet in one continuous mesh. A raised arm
+// should never pull the shirt at the lower ribs into a triangular flap.
+for(const model of [heroes.get('hero-m'),crowdModels.get('m16')]){
+  const {position,weights,jointIds}=model.geometry.attributes;
+  let samples=0,face=0,sleeves=0;
+  for(let i=0;i<position.count;i++){
+    const x=Math.abs(position.getX(i)),y=position.getY(i),z=position.getZ(i);
+    if(x<.08&&y>1.62&&y<1.78&&z>.04)face++;
+    if(x>.14&&y>1.23&&y<1.50&&z>0)sleeves++;
+    if(x<.09||x>.15||y<1.13||y>1.33)continue;
+    samples++;
+    for(let k=0;k<4;k++){
+      if([6,7,11,12].includes(jointIds.getComponent(i,k))){
+        assert(weights.getComponent(i,k)<(y<=1.26?.01:.23),'m16 upper arm pulls the shirt below the sleeve')
+      }
+    }
+  }
+  assert(samples>10,'sample both sides of the shirt');
+  assert(face>=200&&sleeves>=260,'retain face and sleeve detail on m16')
 }
 
 // (b) Verify distinct per-character hero tint palettes across all CHARACTERS
@@ -140,7 +162,7 @@ assert.equal(seenProfiles.size,CHARACTERS.length,'every character in CHARACTERS 
 
 // (c) Verify Two-Tier LOD routing & hysteresis around 18 m
 const lightBase={heroVisitors:heroes};
-const PAIRED={f14:'hero-f',m04:'m04',m16:'hero-m'};
+
 for(const ch of CHARACTERS)assert.equal(heroKeyForCharacter(ch.id),PAIRED[ch.id]??null,ch.id+' promotion key');
 assert.equal(selectHeroAsset(lightBase,'m04',5)?.id,'m04');
 assert.equal(selectHeroAsset(lightBase,'f14',HERO_LOD_ENTER-.5,false)?.id,'hero-f');
@@ -153,7 +175,7 @@ assert.equal(selectHeroAsset({},'f14',2.0,false),null,'graceful fallback when he
   // Profiles without their own pair never borrow another person's body or trigger its download.
   const requested=[];
   const spy=Object.assign(new Map(heroes),{request:key=>requested.push(key)});
-  for(const ch of CHARACTERS)if(!PAIRED[ch.id]){
+  for(const ch of [{id:'unknown'},...CHARACTERS.filter(ch=>!PAIRED[ch.id])]){
     assert.equal(selectHeroAsset({heroVisitors:spy},ch.id,2,false),null,ch.id+' stays on its own assets');
     assert.equal(selectHeroAsset({heroVisitors:spy},ch.id,2,true),null,ch.id+' held state');
   }
@@ -184,7 +206,7 @@ assert.equal(selectHeroAsset({},'f14',2.0,false),null,'graceful fallback when he
     textureWidth,height,T.RGBAFormat,T.FloatType);
   for(const d of [20,10]){
     company.begin();
-    for(let i=0;i<5;i++)draw(updated[i%3],i,'walk',d,2);
+    for(let i=0;i<5;i++)draw(updated[i%updated.length],i,'walk',d,2);
     company.end();
     const active=new Map([...company.records].map(([key,r])=>[key,r.actor]));
     const actors=[...active.values()];
@@ -237,26 +259,95 @@ assert.equal(selectHeroAsset({},'f14',2.0,false),null,'graceful fallback when he
       }
     }
   }
-  // All 13 identities keep the same person at 20 -> 10 -> 20 m: the paired
-  // profiles switch to their own close model, everyone else keeps one mesh.
+  // All 13 identities keep the same person at 20 -> 10 -> 20 m. The
+  // first twelve switch to close detail and the thirteenth keeps its own compact mesh.
   const people=CHARACTERS.map(ch=>ch.id);
-  const meshes=new Map();
   for(const distance of [20,10,20]){
     company.begin();
     for(const [i,id] of people.entries())draw(id,100+i,'walk',distance,2);
     company.end();
     for(const [i,id] of people.entries()){
       const {actor}=company.records.get('p'+(100+i));
-      const near=distance<HERO_LOD_ENTER&&!!PAIRED[id];
+      const near=distance<HERO_LOD_ENTER&&i<12;
       assert.equal(actor.hero,near,`${id} at ${distance} m`);
       if(near)assert.equal(actor.mesh.geometry,heroes.get(PAIRED[id]).geometry,`${id} close mesh`);
-      if(!PAIRED[id]){
-        if(!meshes.has(id))meshes.set(id,actor.mesh.geometry);
-        assert.equal(actor.mesh.geometry,meshes.get(id),`${id} keeps the same person at ${distance} m`);
-        const source=actor.visitor?.asset?.id??actor.crowdSource?.id;
-        if(source)assert.equal(source,id,`${id} source model`);
-      }
+      else assert.equal(actor.mesh.geometry,crowdModels.get(id).geometry,`${id} uses its own crowd mesh`);
     }
+  }
+  // A slow detail download must not change the mesh during a wave.
+  const mixed=new T.Matrix4();
+  for(const [i,id] of updated.entries()){
+    const key=PAIRED[id],hero=heroes.get(key),crowd=crowdModels.get(id);
+    const peer={id:'gesture-'+id,name:id,seat:i,character:id};
+    const pose={mode:'walk',x:0,z:0,y:0,yaw:180,forward:0,side:0,interior:0,character:id};
+    const gesture=(since,time)=>{
+      company.begin();
+      company.draw(peer,pose,since,time,.016,3,2);
+      company.end();
+      return company.records.get(peer.id).actor;
+    };
+    heroes.delete(key);
+    assert.equal(gesture(.12,2).source,crowd);
+    heroes.set(key,hero);
+    assert.equal(gesture(.84,2.72).source,crowd,'detail arrived mid-wave');
+    assert.equal(gesture(Infinity,4).source,hero,'detail appears after the wave');
+    for(const [asset,library] of [[hero,heroes],[crowd,new Map()]]){
+      light.heroVisitors=library;
+      // Waving must never pinch the shoulder or elbow on detailed or compact rigs.
+      for(let elapsed=.04;elapsed<1.84;elapsed+=.06){
+        const waver=gesture(elapsed,5+elapsed);
+        assert.equal(waver.source,asset);
+        const skin=waver.visitor.pose;
+        for(let j=0;j<16;j++)mixed.elements[j]=.5*(skin[1].elements[j]+skin[11].elements[j]);
+        assert(mixed.determinant()>.5,`${id} shoulder collapses during wave`);
+        for(let j=0;j<16;j++)mixed.elements[j]=.5*(skin[11].elements[j]+skin[12].elements[j]);
+        assert(mixed.determinant()>.45,`${id} elbow twists during wave`);
+      }
+      for(const kind of ['groove','twist','step']){
+        peer.dance={kind,started:0};
+        const raised=[0,0];
+        for(let elapsed=40;elapsed<4800;elapsed+=40){
+          peer.dance.started=performance.now()-elapsed;
+          const dancer=gesture(Infinity,5+elapsed/1000);
+          assert.equal(dancer.source,asset);
+          const skin=dancer.visitor.pose;
+          const wrists=[];
+          for(const upper of [6,11]){
+            for(let j=0;j<16;j++)mixed.elements[j]=.5*(skin[1].elements[j]+skin[upper].elements[j]);
+            assert(mixed.determinant()>.26,`${id} sleeve collapses during ${kind}`);
+            // At the top of Hands Up, an elbow pointing at the camera
+            // turns the short sleeve inside out. Measure in torso space
+            // so a turn of the dancer or the camera cannot conceal it.
+            if(kind==='groove'){
+              const arm=dancer.matrices[upper===6?'larm':'rarm'];
+              const index=upper===6?0:1;
+              const socket=new T.Vector3(...asset.joints[index?'L UpperArm':'R UpperArm']).applyMatrix4(skin[1]);
+              const delta=new T.Vector3().setFromMatrixPosition(arm).sub(socket);
+              assert(delta.length()<.039,'shoulder separates from torso');
+              raised[index]=Math.max(raised[index],delta.y);
+              const axis=new T.Vector3(0,1,0).transformDirection(arm)
+                .transformDirection(dancer.matrices.body.clone().invert());
+              if(axis.y>.25)assert(Math.abs(axis.x)>.57,'elbow rolled inside the sleeve');
+            }
+            // A deeply folded elbow can pinch even with a stable shoulder.
+            for(let j=0;j<16;j++)mixed.elements[j]=.5*(skin[upper].elements[j]+skin[upper+1].elements[j]);
+            assert(mixed.determinant()>.5,`${id} forearm twists during ${kind} at ${elapsed} ms`);
+            // Check the actual rig's hand pivot on both sides of the cuff.
+            const pivot=new T.Vector3(...asset.joints[upper===6?'R Hand':'L Hand']);
+            const wrist=pivot.clone().applyMatrix4(skin[upper+1]);
+            assert(wrist.distanceTo(pivot.applyMatrix4(skin[upper===6?13:14]))<1e-5,'detached hand');
+            const torso=wrist.clone().applyMatrix4(dancer.matrices.body.clone().invert());
+            assert(Math.hypot(torso.x,torso.z)>.17,`${id} wrist in torso during ${kind}`);
+            wrists.push(wrist);
+          }
+          assert(wrists[0].distanceTo(wrists[1])>.24,'hands crossing');
+        }
+        if(kind==='groove')assert(raised.every(y=>y>.025),'both shoulders lift with the arms')
+      }
+      delete peer.dance;
+      gesture(Infinity,10);
+    }
+    light.heroVisitors=heroes;
   }
   company.dispose();
 }

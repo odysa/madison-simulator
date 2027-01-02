@@ -19,7 +19,8 @@ import {asset} from './game-assets.js';
 import {francesSidewalks,outdoorDining} from './frances-site.js';
 import {eastStop,eastFrame,backScreen,markShopOverlap} from './street-station.js';
 import {onStateMall} from './state-street.js';
-import {addHenry,buildHenryHeight,henryFixtures,henryHeight,terrain} from './henry.js';
+import {onDistrict,squareStep} from './capitol-square.js';
+import {addHenry,buildHenryHeight,henryFixtures,squareGrade,terrain} from './henry.js';
 import {addHilldale,plantHilldale,buildHilldaleHeight,hilldaleHeight,inHilldale,reachesWest} from './hilldale.js';
 import {unionFloor,unionWall,summitGrade} from './landmark-floor.js';
 import {larkId,larkCorner,columnRadius} from './lark-corner.js';
@@ -39,6 +40,7 @@ import {hillWalks} from './hill-paths.js';
 import {marinaGrade} from './marina-grade.js';
 import {gradeTemin} from './temin-grade.js';
 import {preparePiers,pierLayout,waterfrontHeight,swim,isShore} from './waterfront.js';
+import {registerWinterCollisions} from './winter-lake-site.js';
 import {WaterAccess,berthRadius,paddleRadius} from './water-access.js';
 /** Local coordinates are meters east (x) and south (z) of 43.077 N, 89.4 W.
  * Heights are relative to Lake Mendota. Rings are flat [x,z,x,z,…] arrays. */
@@ -235,6 +237,8 @@ export class Campus {
     gradePicnicPoint(this);
     gradeTemin(this);
     preparePiers(this);
+    this.lakeFrozen=false;
+    registerWinterCollisions(this);
     this.setPiers(false);
     this.circle(-300.52,186.88,1.5,"monument");this.circle(hagenah.x,hagenah.z,hagenah.radius,"fountain");
     this.street=new Grid(40);
@@ -346,9 +350,12 @@ export class Campus {
     this.piersGrid=new Grid();
     for(const p of this.piers)this.piersGrid.extent(p,p[0],2);
   }
+  setLakeFrozen(frozen=false){
+    this.lakeFrozen=!!frozen;
+  }
   altitude(x,z){
     if(this.east&&x>terrain.west&&x<=terrain.east&&z>=terrain.north&&z<=terrain.south)
-      return henryHeight(this.henryField,x,z);
+      return squareGrade(this.henryField,x,z);
     if(inHilldale(this,x,z))return hilldaleHeight(this,x,z);
     const y=this.survey(x,z);
     if(x> -309&&x< -295&&z>177&&z<197)return summitGrade(x,z,y);
@@ -395,12 +402,15 @@ export class Campus {
     const y=this.altitude(x,z);
     if(this.botanyGazebo&&x> -341&&x< -329&&z>368&&z<376)return bridgeGrade(x,z,y);
     if(x> -346&&x< -340&&z>=363&&z<=369&&this.botanyGazebo&&contains(this.botanyGazebo[6][0],x,z))return this.botanyGazebo[3]+.16;
+
+    if(this.east&&x>1218&&x<1361&&z>185&&z<328)return squareStep(x,z,y);
     if(x> -1127&&x< -1096&&z>23&&z<36)return bridgeFloor(x,z,y);
     if(x> -1121&&x< -1097&&z> -29&&z<13)return gardenFloor(x,z,y);
     if(x>=-3024.55&&x<=-3017.15&&z>=718.595&&z<=721)return this.chamberlainFloor(x,z,y);
     if(x> -115&&x< -108&&z>44&&z<55)return courtFloor(x,z,y);
     if(x> -1790&&x< -1726&&z> -106&&z<178)return creekLevel(x,z,y);
-    return unionFloor(x,z,driveFloor(x,z,Math.max(y,this.deck(x,z))));
+    const h=unionFloor(x,z,driveFloor(x,z,Math.max(y,this.deck(x,z))));
+    return this.lakeFrozen&&h<0?0:h;
   }
   // A height above the ground, or an absolute top, lets a walker jump onto
   // or over an object. Without either it blocks at every height.
@@ -419,7 +429,7 @@ export class Campus {
   support(x,z,r,foot){
     let top=-Infinity;
     for(const o of this.solid.get(x,z)){
-      if(o.rings||o.type==='swimObject'&&!this.summerPiers||(x-o.x)**2+(z-o.z)**2>=(r+o.r)**2)continue;
+      if(o.rings||o.type==='swimObject'&&!this.summerPiers||o.type==='winterObject'&&!this.lakeFrozen||(x-o.x)**2+(z-o.z)**2>=(r+o.r)**2)continue;
       const y=this.topOf(o);
       if(y<=foot+FOOTHOLD&&y>top)top=y
     }
@@ -436,11 +446,12 @@ export class Campus {
     if(this.stadiumWall(x,z,r))return 'building';
     if(foot<24.2-FOOTHOLD&&x>=-3025-r&&x<=-3017+r&&z>=719-r&&z<=721+r&&this.chamberlainWall(x,z,r))return 'wall';
     if(x<this.minX&&!reachesWest(this,x,z)||z<this.minZ||z>this.maxZ)return 'boundary';
-    if(x>this.maxX&&(!this.east||z<this.east.north||z>this.east.south||x>this.east.east))return 'boundary';
-    if(this.floor(x,z)<.14)return 'lake';
+    if(x>this.maxX&&!onDistrict(this.east,x,z))return 'boundary';
+    if(!this.lakeFrozen&&this.floor(x,z)<.14)return 'lake';
     if(unionWall(x,z,r)||x> -116&&x< -97&&z>37&&z<56&&courtBlock(x,z,r))return 'wall';
     for(const o of this.solid.get(x,z)){
       if(o.type==='swimObject'&&!this.summerPiers)continue;
+      if(o.type==='winterObject'&&!this.lakeFrozen)continue;
       if(o.rings){
         const hit=footprintHit(this,o.rings,x,z,r);
         if(hit===false)continue;

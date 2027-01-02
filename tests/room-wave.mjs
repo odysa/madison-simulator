@@ -62,7 +62,7 @@ for(const {id} of CHARACTERS)for(const mode of ['walk','bike','recumbent','kayak
   assert(right-left>.14,`${id} ${mode} hand moves from side to side`);
   assert(draw(END,mode).matrices.rfore.equals(rest),'arm returns to rest')
 }
-assert(stats.speed<6,'arm snaps '+stats.speed);
+assert(stats.speed<3.6,'arm snaps '+stats.speed);
 light.visitors=null;company.remove(peer.id);
 assert(draw(.9).u.pose.value.every(m=>m.elements.every(Number.isFinite)));
 company.dispose();

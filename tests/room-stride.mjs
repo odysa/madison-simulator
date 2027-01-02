@@ -74,7 +74,7 @@ for(const {id} of CHARACTERS)for(const [name,forward,side] of [['walk',WALK,0],[
         // The lowest point of a planted shoe stays where it landed.
         const slip=Math.hypot(...['x','z'].map(k=>last.world[j][k]-position(actor,last.spot[j],true)[k]))/FRAME;
         stats.skate=Math.max(stats.skate,slip);
-        assert(slip<.55,label+' skates '+slip)
+        assert(slip<.08,label+' skates '+slip)
       }
       if(held[j]&&!down[j])steps++;down[j]=held[j]
     }
@@ -130,6 +130,13 @@ go(1,0,0,actor=>{
 });
 // Standing visitors sway a little, so only the feet and the height match.
 assert(before.feet.every((f,i)=>f.distanceTo(rest.feet[i])<.002)&&Math.abs(before.hip.y-rest.hip.y)<.002);
+// Idle standing visitors stay alive with subtle weight shift over time.
+{
+  place();
+  let lo=Infinity,hi=-Infinity;
+  go(4,0,0,actor=>{const x=shape(actor).hip.x;lo=Math.min(lo,x);hi=Math.max(hi,x)});
+  assert(hi-lo>.02,'standing visitor frozen at idle: '+(hi-lo))
+}
 
 // One jump. A friend's height is all that arrives, so both must work.
 function jump(local,forward=0,height=LAUNCH){

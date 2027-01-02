@@ -123,6 +123,8 @@ for(const site of INDOORS){
 // + all auto-discovered registered interiors in INDOORS.
 const TIER2_VIEWPOINTS=[
   {name:'terrace-day',kind:'outdoor',spot:place('terrace'),time:'morning'},
+  {name:'terrace-winter',kind:'outdoor',spot:place('terrace'),time:'noon',season:'winter',weather:'clear'},
+  {name:'lakeshore-winter',kind:'outdoor',spot:place('lakeshore'),time:'noon',season:'winter',weather:'clear'},
   {name:'bascom-day',kind:'outdoor',spot:place('bascom'),time:'morning'},
   {name:'hslc-court',kind:'outdoor',spot:{id:'hslc-court',x:-2426.61,z:-60.82,yaw:269.3,pitch:13.1,mode:'walk'},time:'morning'},
   {name:'nick-dayton',kind:'outdoor',spot:{id:'nick-dayton',x:94,z:683.3,yaw:248,pitch:7,mode:'walk'},time:'morning'},
@@ -779,6 +781,21 @@ function checkPond(a,b,failures){
   }
 }
 
+// Grade Terrace winter concrete flagstones (k=27), planter shrubs (k=21) and
+// limestone coping (k=26) separately so bare ground or bare winter foliage on
+// WebGPU cannot hide behind a matching sky/lake average.
+function checkTerraceWinter(a,b,failures){
+  for(const [surface,x,y,w,h] of [
+    ['flagstones',180,260,180,80],['planter-shrubs',490,305,135,50],['planter-coping',420,315,70,30]
+  ]){
+    const mask=new Uint8Array(WIDTH*HEIGHT);
+    for(let j=y;j<y+h;j++)mask.fill(1,j*WIDTH+x,j*WIDTH+x+w);
+    const {mae}=comparePixels(a,b,mask);
+    console.log(`Terrace winter ${surface}: MAE ${mae.toFixed(2)}/255`);
+    if(mae>TIER2_BAR.outdoor.maxMae)failures.push(`Terrace winter ${surface}: MAE ${mae.toFixed(2)}/255`)
+  }
+}
+
 // Grade water and the two exposed surfaces separately. A snowless
 // deck can otherwise hide in a dim but well-matched night scene.
 function checkWinter(a,b,failures){
@@ -1056,6 +1073,7 @@ try{
       if(stA.std<=4)failures.push(`Tier 2 ${vp.name}: WebGPU frame looks blank/flat (std=${stA.std.toFixed(2)})`);
       if(stB.std<=4)failures.push(`Tier 2 ${vp.name}: WebGL 2 frame looks blank/flat (std=${stB.std.toFixed(2)})`);
       if(vp.name==='botany-winter')checkWinter(a,b,failures);
+      if(vp.name==='terrace-winter')checkTerraceWinter(a,b,failures);
       if(vp.name==='botany-pond')checkPond(a,b,failures);
       const bar=TIER2_BAR[vp.kind];
       const m=comparePixels(a,b);

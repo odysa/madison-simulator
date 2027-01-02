@@ -334,7 +334,7 @@ export class Wildlife{
     wakes.count=0;
     camera.updateMatrixWorld();
     this.frustum.setFromProjectionMatrix(this.vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
-    for(const {loop,start,speed,phase,raft} of ducks){
+    if(!world.lakeFrozen)for(const {loop,start,speed,phase,raft} of ducks){
       if(dist(x,z,loop.x,loop.z)>duckRange+loop.a+.51)continue;
       for(let j=0;j<raft.length;j++){
         const phi=phase+j*4.432,i=j%2;

@@ -402,6 +402,8 @@ Press **U** or tap **Drone** outdoors to see campus from the air. The flight ope
 
 ## Run the source
 
+Review the [proposed repository layout](docs/repository-layout.md) or explore the [interactive folder tree](docs/repository-layout.html). Open the HTML file locally to search for a feature and compare current paths with proposed ones.
+
 Open a terminal at the root of the cloned repository or the extracted **Madverse-source.zip** folder. Use Node.js 22.12 or later and npm. Installing the locked dependencies requires network access the first time. All game assets and the processed database are included.
 
 ```sh
@@ -633,7 +635,7 @@ The terrain and some roof and canopy heights use public-domain U.S. Geological S
 
 ## Visiting the lake
 
-Use **Lakeside Steps** to enter on the lower walk at Memorial Union, then move toward the water to step down through the three broad tiers. **Lake Mendota** starts on Goodspeed Family Pier. New visits show the L-shaped swimming dock and marina slips alongside the autumn colors. Turn off **Settings → Summer piers** for the October shoreline with those docks put away. The browser remembers your choice. Removing a dock while standing on it returns you to the lower walk.
+Use **Lakeside Steps** to enter on the lower walk at Memorial Union, then move toward the water to step down through the three broad tiers. **Lake Mendota** starts on Goodspeed Family Pier. The L-shaped swimming dock and marina slips appear automatically in Spring, Summer and Fall, and are put away in Winter when Lake Mendota freezes over for walking, biking, driving, the Winter Carnival and Lady Liberty on the ice.
 
 [Walk the shore from the Terrace to Goodspeed](docs/lakefront.md) to compare directions, landmarks, dock layouts and real access hours. The modeled shore is an interpretation of UW photographs and plans. References include the [2023 October aerial](https://news.wisc.edu/content/uploads/2024/04/Aerial-Memorial-Union-2023-10-22JM-4182.jpg), [UW lakefront plan](https://news.wisc.edu/content/uploads/2020/05/UW-Lakefront.pdf), [daytime view of the steps](https://news.wisc.edu/content/uploads/2026/09/Convocation-Ice-Cream-2026-09-01TW-0248.jpg) and [June view from the lake](https://news.wisc.edu/content/uploads/2026/08/Memorial-Union-Lake-Life-2026-06-12TW-0076.jpg). Exact dimensions and seasonal layouts are estimates. Those reference images are separate from the game.
 

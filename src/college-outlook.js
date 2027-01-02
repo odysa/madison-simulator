@@ -462,13 +462,14 @@ export async function outlook(group,world,light,u,compact,owned){
     {defines:uniforms.palette?.value?{HCW_PALETTE:1}:{}});
   const landView=layer(group,'landscape',scenery,buildings);
   layer(group,'court',court,buildings);
-  layer(group,'sailboats',water,sailMaterial(uniforms));
+  const sailsMesh=layer(group,'sailboats',water,sailMaterial(uniforms));
   if(trees.idx.length)layer(group,'October foliage',trees,
     program('Window foliage',treeVertex,sharedView+foliage),12);
   owned.push(skyline(group,world,uniforms));
 
+  let reflection=null;
   if(!compact&&trail.idx.length){
-    const reflection=new T.Group();
+    reflection=new T.Group();
     reflection.renderOrder=-1;
     group.add(reflection);
     layer(reflection,'reflections',trail,sailMaterial(uniforms,true))
@@ -477,6 +478,9 @@ export async function outlook(group,world,light,u,compact,owned){
     const geometry=landView.geometry;
     let summer;
     function syncPiers(){
+      const frozen=!!world.lakeFrozen;
+      if(sailsMesh)sailsMesh.visible=!frozen;
+      if(reflection)reflection.visible=!frozen;
       if(summer===!!world.summerPiers)return;
       summer=!!world.summerPiers;
       if(summer)geometry.setDrawRange(0,end);

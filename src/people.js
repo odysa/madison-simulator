@@ -563,7 +563,7 @@ function pose(actor,entry,w,time){
       const lower=m[s+'fore'];
       segment(lower,elbow,wrist,.278);
       const palm=m[wristKey(side)];
-      const pronation=idle?-.66*gesture:.108*Math.sin(phase-walk.lag)*side;
+      const pronation=idle?(actor.manner.paired?-.66*gesture:.14*side):.108*Math.sin(phase-walk.lag)*side;
       palm.makeRotationY(pronation).premultiply(lower)
     }
   }

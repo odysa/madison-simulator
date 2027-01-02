@@ -229,14 +229,20 @@ fn driftNoise(p:vec2f)->f32{
 fn snowDrift(p:vec3f)->f32{
   return .62*driftNoise(p.xz*.73)+.38*driftNoise(p.xz*3.9+p.y);
 }
-fn snowDepth(p:vec3f,exposure:f32)->f32{
-  return smoothstep(0.,.3,frame.weather.y*exposure*1.32-snowDrift(p));
-}
-// climate-shader.js snowOn for exposed surfaces, including stone and oak.
-fn snowOn(p:vec3f,up:f32)->f32{
+// climate-shader.js snowOn / snowed for exposed surfaces (with optional
+// exposure factor matching exposedSurface in WebGL 2).
+fn snowOnExposed(p:vec3f,up:f32,exposure:f32)->f32{
+  if(frame.weather.y<.004||up<=.299||exposure<=0.){return 0.;}
   let drift=snowDrift(p);
   let slope=smoothstep(.42,.77,up+.24*(drift-.5));
-  return slope*smoothstep(0.,.3,frame.weather.y*1.32-drift)*smoothstep(1.05,1.62,distance(frame.eyeTime.xyz,p));
+  return slope*smoothstep(0.,.3,frame.weather.y*exposure*1.32-drift)*smoothstep(1.05,1.62,distance(frame.eyeTime.xyz,p));
+}
+fn snowOn(p:vec3f,up:f32)->f32{
+  return snowOnExposed(p,up,1.);
+}
+fn snowed(base:vec3f,p:vec3f,up:f32,exposure:f32)->vec3f{
+  let cover=snowOnExposed(p,up,exposure);
+  return select(base,mix(base,vec3f(.902,.921,.951),cover),cover>0.);
 }
 fn seamMask(uv:vec2f,halfGap:vec2f)->f32{
   let d=.5-abs(fract(uv)-.5);
@@ -368,7 +374,7 @@ fn meadowAt(p:vec2f,h:f32,dist:f32,detail:vec2f)->vec3f{
 }
 // Match curb masks from the terrain worker. RGB selects one of eight
 // surveyed substrates and alpha encodes building / tree contact shadows.
-struct TerrainSample { color:vec3f, rough:f32, pores:f32, turf:f32, ao:f32, shine:f32 }
+struct TerrainSample { color:vec3f, rough:f32, pores:f32, turf:f32, ao:f32, shine:f32, exposure:f32 }
 fn terrainAt(i:Vary,dist:f32)->TerrainSample {
   let p=i.world.xz;
   let mask=textureSample(detailSheet,clamped,i.uv);
@@ -439,15 +445,17 @@ fn terrainAt(i:Vary,dist:f32)->TerrainSample {
     let fall=textureSample(closeUp,repeating,uvFall,7);
     tint=mix(tint,fall.rgb*(.619+fall.a*.634),piles*clamp(1.+(fall.a-.612)*1.89,.28,1.843));
   }
-  // The same splat weights drive snow retention. Cleared, worn
-  // pavement remains darker than turf, especially along brick joints.
+  // Match ground.js:250,294-295: apply detail modulation before snow, then
+  // evaluate snow cover here so both surface() and terrainAt() unit tests
+  // (tests/native-trail.mjs) observe the same winter snowpack.
+  tint*=1.+.17*detail.y;
   let woodland=(1.-smoothstep(.12,.479,m.r))*smoothstep(.483,.703,m.b)*smoothstep(.478,.713,m.g);
-  let cover=frame.weather.y;
-  if(cover>0.){
-    let cleared=max(max(m.r,m.g),trail*.62)*(1.-woodland);
-    let exposure=1.-cleared*select(.79,.52,frame.climate.z>.5);
-    let frost=vec3f(.902,.921,.951)*(.96+.04*tint.g);
-    tint=mix(tint*(1.-.12*cover),frost,snowDepth(i.world,exposure));
+  let cleared=max(max(m.r,m.g),trail*.62)*(1.-woodland);
+  let exposure=1.-cleared*select(.79,.52,frame.climate.x>.94&&frame.weather.x<.5);
+  if(frame.weather.y>.004){
+    let up=select(1.,normalize(i.normal).y,dot(i.normal,i.normal)>.0001);
+    let damp=frame.weather.x*exposure*smoothstep(-.1,.75,up);
+    tint=snowed(tint*(1.-.27*damp),i.world,up,exposure)/(1.-.27*damp);
   }
   let clearing=smoothstep(.73,.998,mask.a+detail.z*.226);
   let turf=max(bed,woodland*clearing);
@@ -455,7 +463,7 @@ fn terrainAt(i:Vary,dist:f32)->TerrainSample {
   let driveMask=m.g>.5&&!dirtMask;
   let hardMask=m.r>.5&&!driveMask&&!dirtMask;
   let shine=select(select(select(.087,.52,hardMask),.8,driveMask),.32,dirtMask);
-  return TerrainSample(tint*(1.+.17*detail.y),mix(.86,.67,m.r)-.189*pores,pores,turf,mask.a,shine);
+  return TerrainSample(tint,mix(.86,.67,m.r)-.189*pores,pores,turf,mask.a,shine,exposure);
 }
 
 ${windowWGSL}
@@ -1202,11 +1210,11 @@ fn masonrySurface(id:i32,p:vec2f,pos:vec3f,n:vec3f,uv:vec2f,tileVal:f32,tintIn:v
   if(streetBrick){roughness=mix(.824,roughness,.245);}
   return MasonrySample(albedo*tint,reliefN,roughness,cavity);
 }
-fn daylightLit(baseIn:vec3f,n:vec3f,point:vec3f,view:vec3f,shIn:f32,roughIn:f32,cavity:f32,glossIn:f32)->vec3f{
+fn daylightLitWith(baseIn:vec3f,n:vec3f,point:vec3f,view:vec3f,shIn:f32,roughIn:f32,cavity:f32,glossIn:f32,dampExposure:f32,snowExposure:f32)->vec3f{
   // Exact port of WebGL 2 surface.js daylight() + climateLit() in display space.
   let rain=frame.weather.x;
-  let damp=rain*smoothstep(-.1,.75,n.y);
-  var base=baseIn*(1.-.27*damp);
+  let damp=rain*dampExposure*smoothstep(-.1,.75,n.y);
+  let base=snowed(baseIn*(1.-.27*damp),point,n.y,snowExposure);
   let rough=mix(roughIn,.3,.72*damp);
   let gloss=mix(glossIn,.92,.7*damp);
   let sun=frame.dir.xyz;
@@ -1248,7 +1256,15 @@ fn daylightLit(baseIn:vec3f,n:vec3f,point:vec3f,view:vec3f,shIn:f32,roughIn:f32,
   if(night>.004){col+=col*localLights(point,n);}
   return col;
 }
-fn litAtRaw(base:vec3f,n:vec3f,shIn:f32,point:vec3f)->vec3f{
+fn daylightLitExposed(baseIn:vec3f,n:vec3f,point:vec3f,view:vec3f,shIn:f32,roughIn:f32,cavity:f32,glossIn:f32,exposure:f32)->vec3f{
+  return daylightLitWith(baseIn,n,point,view,shIn,roughIn,cavity,glossIn,exposure,exposure);
+}
+fn daylightLit(baseIn:vec3f,n:vec3f,point:vec3f,view:vec3f,shIn:f32,roughIn:f32,cavity:f32,glossIn:f32)->vec3f{
+  return daylightLitWith(baseIn,n,point,view,shIn,roughIn,cavity,glossIn,1.,1.);
+}
+fn litAtRaw(baseIn:vec3f,n:vec3f,shIn:f32,point:vec3f)->vec3f{
+  let damp=frame.weather.x*smoothstep(-.1,.75,n.y);
+  let base=snowed(baseIn*(1.-.24*damp),point,n.y,1.);
   let sun=frame.dir.xyz;
   let face=dot(n,sun);
   let late=lowSunFactor();
@@ -1661,6 +1677,7 @@ fn surface(i:Vary,front:bool)->vec4f {
   var map=-1;
   var soilAo=1.;
   var soilShine=.42;
+  var soilExposure=1.;
   var useDaylight=false;
   var dCavity=1.;
   var dGloss=.256;
@@ -1891,7 +1908,7 @@ fn surface(i:Vary,front:bool)->vec4f {
   }else if(k==1){
     if(point.y<.001||(point.x>= -24.&&point.x<=144.&&point.z>= -20.&&point.z<select(40.,10.22,point.x>64.))){discard;return vec4f(0.);}
     let soil=terrainAt(i,dist);
-    color=soil.color;rough=soil.rough;soilAo=soil.ao;soilShine=soil.shine;
+    color=soil.color;rough=soil.rough;soilAo=soil.ao;soilShine=soil.shine;soilExposure=soil.exposure;
     if(frame.counts.w==0.){opacity=1.-.767*soil.turf;}
     // The concrete scan stores height over a 2.5 mm range. Evaluate
     // both derivatives before deciding whether this pixel is pavement.
@@ -2030,13 +2047,17 @@ fn surface(i:Vary,front:bool)->vec4f {
     if(k==4){color*=1.37;n=normalize(view+vec3f(0.,1.,0.));}
     if(k==2){n=normalize(.4*n+vec3f(0.,1.,0.));color*=vec3f(1.06,1.18,1.02);if(frame.counts.w==0.){opacity=.208;}}
     if(distant||(k==3&&id>=48&&id<=69)){color=seasonCrown(color);}
-    if(k==2||(k==20&&(id==3||id==4||id==5||id==7))||(k==3&&id>=40&&id<=43)){color=seasonTurf(color);}
-    if(k==21){color=mix(color,vec3f(.52,.41,.29)*(.35+.75*dot(color,vec3f(.33,.52,.15))),.88*frame.foliageYear.x);}
-    color=mix(color,vec3f(dot(color,vec3f(.25,.65,.1))),.17);
-    if(k==3||k==4||k==21){
-      let peak=max(color.r,max(color.g,color.b));
-      let excess=max(0.,peak-.818);
-      color*=1.-(excess*excess)/((.148+excess)*max(.001,peak));
+    let foliageTurf=k==3&&!distant&&(i.tile<47.5||i.tile>69.5)&&(i.tile<34.5||i.tile>35.5)&&i.tile>.5;
+    if(k==2||(k==20&&(id==3||id==4||id==5||id==7))||foliageTurf){color=seasonTurf(color);}
+    if(k==21){
+      color=mix(color,vec3f(.52,.41,.29)*(.35+.75*dot(color,vec3f(.33,.52,.15))),.88*frame.foliageYear.x);
+    }else{
+      color=mix(color,vec3f(dot(color,vec3f(.25,.65,.1))),.17);
+      if(k==3||k==4){
+        let peak=max(color.r,max(color.g,color.b));
+        let excess=max(0.,peak-.818);
+        color*=1.-(excess*excess)/((.148+excess)*max(.001,peak));
+      }
     }
     if(k==3&&id>=48){
       let vein=dot(leaf.rgb,vec3f(.2126,.7152,.0722))/max(.114,leaf.a);
@@ -2185,7 +2206,7 @@ fn surface(i:Vary,front:bool)->vec4f {
     let bucky=buckySurface(i,n,dist);
     var shB=1.;
     if(frame.sun.w>0.){shB=visibility(point,bucky.normal);}
-    let colB=daylightLit(bucky.color,bucky.normal,point,view,shB,bucky.rough,bucky.ao,bucky.gloss)
+    let colB=daylightLitExposed(bucky.color,bucky.normal,point,view,shB,bucky.rough,bucky.ao,bucky.gloss,0.)
       +buckyVelvet(bucky.color,bucky.normal,view,sunDir,shB*frame.sun.w,bucky.sheen)*climateToneColor();
     let fogB=facadeFog(colB,point,dist);
     return vec4f(fogB*fogB,1.);
@@ -2985,6 +3006,7 @@ fn surface(i:Vary,front:bool)->vec4f {
     if(id>=100){
       color*=paletteAt(wallId,wall/3.3).rgb;
     }else if(id>0&&id<76&&(id<16||id>19)){
+      if(k==19&&id>=48&&frame.foliageYear.w>.01&&campusHash(floor(point.xz*4.))<frame.foliageYear.w){discard;return vec4f(0.);}
       var matUv=uv;
       if(id==7){matUv=uv*1.31;}
       var texel=paletteAt(id,matUv);
@@ -3029,13 +3051,9 @@ fn surface(i:Vary,front:bool)->vec4f {
   if(frame.sun.w>0.){sh=visibility(point+shOffset,n);}
   if(k==8&&obj.extra.w>.5){sh=sliceShadow(0u,point,n);}
   if(useDaylight){
-    // These facade materials finish before the generic snow pass.
-    // Match climate-shader.js coverage after dampening the diffuse color.
-    if(snow>.004&&n.y>.299){
-      let damp=1.-.27*rain*smoothstep(-.1,.75,n.y);
-      color=mix(color,vec3f(.902,.921,.951)/damp,snowOn(point,n.y));
-    }
-    var litD=daylightLit(color,n,point,view,sh,rough,dCavity,dGloss)*dMul;
+    // landmark-surfaces.js SHELTERED: no snow or rain under a roof.
+    let sheltered=k==12&&id<= -2&&id>= -11&&i.tile-f32(id)>.125;
+    var litD=daylightLitExposed(color,n,point,view,sh,rough,dCavity,dGloss,select(1.,0.,sheltered))*dMul;
     litD+=dShScale*(.482+.33*sh*frame.sun.w)*climateToneColor()+dAdd;
     let fogD=facadeFog(litD,point,dist);
     return vec4f(fogD*fogD,opacity);
@@ -3049,21 +3067,11 @@ fn surface(i:Vary,front:bool)->vec4f {
     rough=select(mix(rough,rel.w,.59),relData.b,k==0||k==12);
     cavity=select(1.,.4+.6*relData.a,k==0||k==12);
   }
-  let up=saturate(n.y);
-  let wet=select(rain*up*(1.-metal),0.,k==66);
-  color*=1.-.175*wet;
-  rough=mix(rough,.27,wet);
-  if(snow>.004&&k!=1&&!cockpit&&k!=8&&k!=9&&k!=14&&k!=11&&k!=66){
-    let cleared=k==19||k==27;
-    let expose=select(1.,select(.21,.48,frame.climate.z>.5),cleared);
-    let catchment=select(snowDepth(point,expose)/snow,.18,blade)*smoothstep(.42,.77,up);
-    let hold=select(catchment,.83,k==2&&i.tile> -1.5);
-    color=mix(color,vec3f(.866,.902,.941),hold*snow);
-  }
-  // Match WebGL 2 ground.js (k=1), roadside-material.js (k=19), terrace-steps (k=27),
-  // and objFrag/landmark-surfaces.js (k=0, k=12 with id>=0).
+  // Match WebGL 2 ground.js (k=1), roadside-material.js (k=19), quay.js (k=27),
+  // and objFrag/landmark-surfaces.js (k=0, k=12 with id>=0) via daylightLitExposed / litAtDisplay
+  // so dampness and snowed() apply once with exact WebGL 2 exposure rules.
   if(k==1){
-    let litD=daylightLit(color,n,point,view,sh,rough,cavity,soilShine)*soilAo;
+    let litD=daylightLitWith(color,n,point,view,sh,rough,cavity,soilShine,soilExposure,0.)*soilAo;
     let fogD=facadeFog(litD,point,dist);
     return vec4f(fogD*fogD,opacity);
   }
@@ -3087,10 +3095,61 @@ fn surface(i:Vary,front:bool)->vec4f {
         }
       }
     }else{
-      litD=daylightLit(color,n,point,view,sh,rough,cavity,select(.317,.454,k==19));
+      // quay.js (k=27) has exposedSurface=1; roadside-material.js (k=19) clears
+      // roadway overlays & castings only while leaving curbs/ramps/pavers exposed.
+      let clearedRoad=k==19&&(id==3||id== -1||id== -2||(id<= -6&&id>= -9)||id== -11||id== -13);
+      let exp19=select(1.,select(.21,.48,frame.climate.x>.94&&frame.weather.x<.5),clearedRoad);
+      litD=daylightLitExposed(color,n,point,view,sh,rough,cavity,select(.317,.454,k==19),exp19);
     }
     let fogD=facadeFog(litD,point,dist);
     return vec4f(fogD*fogD,opacity);
+  }
+  if(k==21){
+    // Exact port of src/terrace-botany.js gardenFragment: litAt() + soft wrap
+    // transmission in display space so planter mums & shrubs match WebGL 2
+    // in both Fall bloom and Winter snow cover.
+    let shVis=sh*frame.sun.w;
+    var litG=litAtRaw(color,n,sh,point);
+    if(id==72||id==73){litG+=.067*color*(1.-shVis);}
+    let wrap=saturate(dot(-n,sunDir));
+    let warmL=mix(vec3f(1.,.949,.769),vec3f(1.,.769,.519),lowSunFactor());
+    let trans=select(select(.045,.087,id==72||id==73),.221,id==2||id==3);
+    litG+=color*(.064+trans*(.246+shVis*wrap)*warmL);
+    litG*=climateToneColor();
+    if(night>.004){litG+=litG*localLights(point,n);}
+    let fogG=facadeFog(litG,point,dist);
+    return vec4f(fogG*fogG,opacity);
+  }
+  let up=saturate(n.y);
+  let wet=select(rain*up*(1.-metal),0.,k==66);
+  color*=1.-.175*wet;
+  rough=mix(rough,.27,wet);
+  if(snow>.004&&!cockpit&&k!=8&&k!=9&&k!=14&&k!=11&&k!=66&&k!=4&&k!=31){
+    if(k==2){
+      // meadow.js:87 — winter grass turns snow-white alongside buried blades.
+      color=mix(color,vec3f(.86,.89,.93),smoothstep(.35,.85,snow));
+    }else if(k==3){
+      // foliage.js:274-301 — distant deciduous cards (30..31) & broadleaf sprays
+      // (48..69) take no snow; id==0 uses litAt snowed(); conifers, 3D needles
+      // and riverbank/garden shrubs take .55 * snowOn(abs(n.y)+.3).
+      if(id==0){
+        color=snowed(color,point,n.y,1.);
+      }else if(!(i.tile>29.5&&i.tile<31.5)&&!(i.tile>47.5&&i.tile<69.5)){
+        color=mix(color,vec3f(.88,.9,.94),.55*snowOn(point,abs(n.y)+.3));
+      }
+    }else if(k==20){
+      // woodland.js:58-77 — woodland plants boost n.y upward before daylight()/snowed();
+      // shore stones use normal n.y with full snowed().
+      let isWoodPlant=id==3||id==4||id==5||id==7;
+      let snowUp=select(n.y,normalize(vec3f(n.x,abs(n.y)+.56,n.z)).y,isWoodPlant);
+      color=snowed(color,point,snowUp,1.);
+    }else if(k==25&&(id== -4||id== -16)){
+      // lake.js:183-204 — backlit sailcloth overwrites litAt (no snow).
+    }else{
+      // terrace-botany.js (k=21), terrace-wells.js (k=29), lake.js piers/docks (k=25),
+      // landmark-distance.js (k=12 -51..-53), and custom signs (k=13).
+      color=snowed(color,point,n.y,1.);
+    }
   }
   let lin=color*color;
   let towards=dot(n,sunDir);
@@ -3153,8 +3212,7 @@ fn surface(i:Vary,front:bool)->vec4f {
     if(snow>.004){
       // WebGL mixes the sky and trees with a snow-covered bed before
       // applying the scene tone. Keep the reflection out of PBR lighting.
-      let bed=mix(i.tint*obj.base.rgb*(1.-.24*rain),vec3f(.902,.921,.951),snowOn(point,geoNormal.y));
-      let under=litAtRaw(bed,geoNormal,sh,point);
+      let under=litAtRaw(i.tint*obj.base.rgb,geoNormal,sh,point);
       let pool=pondColor(point,view,i.pos.xy/frame.counts.xy,under*under);
       var display=sqrt(max(pool,vec3f(0.)))*climateToneColor();
       if(night>.004){display+=display*localLights(point,geoNormal);}
@@ -3172,7 +3230,7 @@ fn surface(i:Vary,front:bool)->vec4f {
     var pane=sqrt(max(vec3f(0.),fRoom*fRoom*(1.-fFres)+fSky*fSky*fFres))*climateToneColor();
     if(night>.004){
       let occ=step(.34,fract(fSeed*7.31));
-      pane+=night*occ*mix(vec3f(.98,.67,.34),vec3f(.87,.84,.71),fract(fSeed*23.7))*(.44+.35*fract(fSeed*3.17));
+      pane+=night*occ*(1.-snowOn(point,n.y))*mix(vec3f(.98,.67,.34),vec3f(.87,.84,.71),fract(fSeed*23.7))*(.44+.35*fract(fSeed*3.17));
     }
     lit=mix(lit,pane*pane,window);
   }

@@ -21,6 +21,7 @@ import {regentCorner} from './street-regent-corner.js';
 import {regentCorridor} from './street-regent-corridor.js';
 import {mcdonalds} from './street-mcdonalds.js';
 import {stateStorefrontSpecs} from './street-storefronts.js';
+import {state600BlockSpecs} from './state-600-block.js';
 import {finishes,paint} from './street-finishes.js';
 
 const B=STREET_BRICK,P=PANELS,S=CUT_STONE,W=PAINTED_SASH,I=IRON_SASH;
@@ -462,7 +463,7 @@ export const streetSpecs=new Map(Object.entries({
   875584144:{ // Flatiron corner with a green oriel
     zones:[{h:4,type:'shop',wall:[S,0xe4e0d5],unit:5.4,frontEdges:[1,5],shops:[{name:'CORNER CAFE',sign:0x244639,ink:cream,awning:[0x275040,cream],striped:true,header:true,display:'cafe',lamps:true,blade:{text:'CAFE',bg:0x244639,ink:0xf2d48c},sash:I}],belt:0xe9e5da,beltDepth:.3},{wall:[B,0x7e4335],n:2,sash:W,sill:0xd2bd95,lintel:0xd2bd95,bays:[bay(3.4,1.35,1.8,.7),bay(2.8,1,1.3,1.2)]}],crown:{type:'cornice',tint:0x2d4f42,d:.6},extra:turret},
   733711345:{zones:[{h:3.1,wall:[B,0x8e4a3a],bays:[bay(4,1.8,.9,1.3)],belt:0xd8c49b},{wall:[S,0xdbc79c],sash:W,bays:[bay(3.7,2.2,1.4,.9,{c:3})]}],crown:{type:'coping',tint:0xcdb88d}},
-}).map(([id,spec])=>[Number(id),spec]).concat(towers,students,[...henryApartments],[...henryShops],[...regentShops],[...regentCorner],[...regentCorridor],[...mcdonalds],stateStorefrontSpecs));
+}).map(([id,spec])=>[Number(id),spec]).concat(towers,students,[...henryApartments],[...henryShops],[...regentShops],[...regentCorner],[...regentCorridor],[...mcdonalds],stateStorefrontSpecs,state600BlockSpecs));
 
 /* ---- Everything without a clear photograph ------------------------------
  * These recipes summarise what the surveyed streets have in common. They

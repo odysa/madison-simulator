@@ -80,7 +80,7 @@ assert.ok(wheels>6e5&&off/wheels<.0025,`${off} of ${wheels}`);
 // ---- State Street: people walk beside the buses, not in them
 {
   const camera=new T.PerspectiveCamera(65,1.65,.073,10000);
-  const old=world.roads.filter(r=>isStateRoad(r[3],r[4]));assert.equal(old.length,5);
+  const old=world.roads.filter(r=>isStateRoad(r[3],r[4]));assert.equal(old.length,6);
   let seen=0;
   for(const [x,z,yaw] of [[800,252,-1.57],[720,250,1.4],[900,253,null]]){
     const people=new People(new T.Scene(),world,light),fleet=buses(16*3600);

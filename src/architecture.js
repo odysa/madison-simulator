@@ -1,3 +1,4 @@
+import {capitolDetail} from './capitol-detail.js';
 import {csId} from './computer-sciences-site.js';
 import {computerSciences} from './district-computer-sciences.js';
 import {flattenToWall,wallCursor} from './building-morph.js';
@@ -220,6 +221,7 @@ function useCustomFace(id,x,z){
 }
 
 export function building(m,b,w,lod){
+  if(b.capitolDetail){m.buildingLod=lod;return capitolDetail(m,lod)}
   const start=m.tile.length;
   const result=buildFacade(m,b,w,lod);
   // Custom buildings return early. Encode the surveyed room program on

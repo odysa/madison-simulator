@@ -1368,8 +1368,7 @@ fn castsShadow(uv:vec2f,tile:f32)->bool{
   if(k==24){return enamelMask(tile,uv)>.5;}
   return paletteAt(id,uv).a*shootMask(tile,uv)>=select(.48,.31,tile>60.);
 }
-fn microNormal(i:Vary,n:vec3f,uv:vec2f,layer:i32,amount:f32)->vec4f {
-  let info=textureSample(relief,repeating,uv,clamp(layer,0,23));
+fn microNormalFrom(i:Vary,n:vec3f,uv:vec2f,info:vec4f,amount:f32)->vec4f {
   let dx=dpdx(i.world);
   let dy=dpdy(i.world);
   let a=cross(dy,n);
@@ -1380,6 +1379,9 @@ fn microNormal(i:Vary,n:vec3f,uv:vec2f,layer:i32,amount:f32)->vec4f {
   let unit=sign(dot(a,dx))*inverseSqrt(max(1e-14,max(dot(tangent,tangent),dot(bitangent,bitangent))));
   let tilt=amount*(2.*info.xy-1.);
   return vec4f(normalize(n+unit*(tilt.x*tangent+tilt.y*bitangent)),clamp(info.z,.25,.94));
+}
+fn microNormal(i:Vary,n:vec3f,uv:vec2f,layer:i32,amount:f32)->vec4f {
+  return microNormalFrom(i,n,uv,textureSample(relief,repeating,uv,clamp(layer,0,23)),amount);
 }
 // Match RoadShadows' swept hull in vehicle space. XY are slopes of
 // the light ray over the road plane, Z is the roof height, W is LOD fade.
@@ -3062,7 +3064,7 @@ fn surface(i:Vary,front:bool)->vec4f {
   if(map>=0&&dist<84.){
     let relData=textureSample(relief,repeating,uv,map);
     let relStrength=select(select(.864,.624,id==8||id==9||id==15),select(.78,1.31,id==11),id==11||id==12);
-    let rel=microNormal(i,n,uv,map,relStrength*(1.-smoothstep(13.,84.,dist)));
+    let rel=microNormalFrom(i,n,uv,relData,relStrength*(1.-smoothstep(13.,84.,dist)));
     n=rel.xyz;
     rough=select(mix(rough,rel.w,.59),relData.b,k==0||k==12);
     cavity=select(1.,.4+.6*relData.a,k==0||k==12);

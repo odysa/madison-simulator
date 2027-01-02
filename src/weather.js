@@ -305,7 +305,7 @@ void main(){
   float fres=.089+.471*grazing*(.227+.918*horizon)+down*(.036+.134*(1.-incidence));
   float depth=max(.04,p.y+column(q,bank));
   float path=depth/(.29+.71*max(.0,view.y));
-  vec3 basin=mix(vec3(.083,.267,.247),vec3(.022,.197,.274),1.-exp(-path*.51));
+  vec3 basin=mix(vec3(.062,.205,.232),vec3(.018,.128,.242),1.-exp(-path*.54));
   basin+=down*vec3(.024,.006,-.019);
   float wet=visibility(p,vec3(0.,1.,0.));
   // Keep the expensive part on the near shelf. The same average colour
@@ -363,7 +363,7 @@ void main(){
   color*=1.-.389*wake.w;
   color=mix(color,foam*(.742+.163*wet),clamp(wake.z,.0,.746));
   float air=1.-exp(-max(.0,d-85.)*.00057-max(0.,d-7.)*keyLight.w);
-  vec3 distanceTint=mix(vec3(.379,.532,.658),vec3(.127,.172,.213)+sky*.458,shoreLate);
+  vec3 distanceTint=mix(vec3(.31,.47,.64),vec3(.127,.172,.213)+sky*.458,shoreLate);
   color=mix(color,atmosphere(distanceTint,-view),air);
   // The water already receives physical shadows. Avoid contact bands
   // from screen-space occlusion of a partly transparent surface.

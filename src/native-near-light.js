@@ -112,7 +112,7 @@ struct Lighting{@location(0) field:vec4f,@location(1) bounce:vec4f}
     out.bounce=vec4f(bounced*(1.182*(1.-smoothstep(21.,43.,p.w))/f32(count)),0.);
     out.field.z=contactSun(p,n,seed,foot);
   }
-  out.field.x=min(.57,2.71*occlusion/f32(count))*(1.-smoothstep(83.,168.,p.w));
+  out.field.x=min(.64,3.05*occlusion/f32(count))*(1.-smoothstep(83.,168.,p.w));
   return out;
 }
 fn forwardScatter(uv:vec2f,seed:f32)->vec3f{
@@ -160,7 +160,7 @@ fn forwardScatter(uv:vec2f,seed:f32)->vec3f{
   total=max(total,.000001);
   local/=total;bounce/=total;
   let mask=clamp(src.a,0.,1.);
-  var color=sqrt(max(src.rgb,vec3f(0.)))*(1.-clamp(local.x,0.,.54)*mask*vec3f(1.03,.981,.92));
+  var color=sqrt(max(src.rgb,vec3f(0.)))*(1.-clamp(local.x,0.,.60)*mask*vec3f(1.06,.99,.91));
   let warm=1.-frame.light.b;
   let remove=mix(vec3f(.316,.298,.247),vec3f(.378,.312,.212),warm);
   color*=1.-remove*local.z*mix(.413,1.,mask);

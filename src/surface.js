@@ -50,24 +50,31 @@ vec3 daylight(vec3 base,vec3 n,vec3 p,float shade,float rough,float cavity,float
   float lateDay=lowSun();
   // Accumulate in approximate linear light, preserving the warmer spectrum
   // of raking sunlight and cool blue illumination from the open sky.
-  vec3 sunLux=mix(vec3(1.47,1.274,.989),vec3(1.887,1.143,.54),lateDay);
+  vec3 sunLux=mix(vec3(1.66,1.37,.99),vec3(2.04,1.18,.52),lateDay);
   float skyUp=sat(n.y*.5+.5);
-  vec3 skyIrradiance=mix(vec3(.207,.211,.224),vec3(.347,.416,.539),skyUp);
+  vec3 skyIrradiance=mix(vec3(.158,.175,.216),vec3(.272,.352,.498),skyUp);
   skyIrradiance*=mix(vec3(1.),vec3(.809,.818,.879),lateDay);
-  vec3 groundLight=mix(vec3(.069,.046,.026),vec3(.084,.048,.023),lateDay)*(1.-skyUp)*(.48+.52*shade);
+  vec3 groundLight=mix(vec3(.054,.037,.022),vec3(.070,.039,.019),lateDay)*(1.-skyUp)*(.48+.52*shade);
   vec3 diffuseProbe=indirectLight(p,n);
   vec3 ambient=(skyIrradiance*diffuseProbe+groundLight)*cavity;
   // Diffuse interreflection from lower sun-facing walls, shadowed by
   // the same cavities as the skylight.
-  ambient+=vec3(.058,.041,.024)*sat(nl)*cavity;
+  ambient+=vec3(.052,.036,.021)*sat(nl)*cavity;
   vec3 diffuse=albedo*(ambient+sunLux*nl*shade*(.9+.10*cavity));
-  vec3 highlight=gloss*sunLux*min(.79,specular*2.34)*nl*shade;
+  vec3 highlight=gloss*sunLux*min(.92,specular*2.75)*nl*shade;
   vec3 reflected=reflect(-v,n);
   float fView=.038+(1.-r*.75)*pow5(1.-nv);
   float skyAmount=.23+.77*smoothstep(-.34,.81,reflected.y);
-  vec3 horizon=mix(vec3(.122,.087,.055),vec3(.457,.538,.633),skyAmount);
+  vec3 horizon=mix(vec3(.102,.078,.054),vec3(.39,.49,.65),skyAmount);
   horizon*=mix(vec3(1.),vec3(1.064,.943,.886),lateDay);
-  vec3 env=gloss*horizon*mix(vec3(1.),diffuseProbe,.626)*fView*(.694-.52*r)*(.38+.62*shade)*cavity;
+  vec3 env=gloss*horizon*mix(vec3(1.),diffuseProbe,.626)*fView*(.72-.52*r)*(.38+.62*shade)*cavity;
+  // Subtle grazing warm specular sheen on dark urban paving under streetlamps at night.
+  #ifdef HAS_CLIMATE_FIELD
+  if(climate.y>.004&&n.y>.45&&gloss>.12){
+    float nightSheen=gloss*smoothstep(.45,.95,n.y)*(.08+.92*pow5(1.-nv))*max(0.,1.06-r)*cavity;
+    nightGlow+=lampLight(p)*nightSheen*.34;
+  }
+  #endif
   return sqrt(max(vec3(0.),diffuse+highlight+env));
 }
 vec3 surfaceShading(vec3 base,vec3 n,vec3 p,float shade,vec2 uv,float id,float strength,float gloss){

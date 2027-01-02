@@ -282,14 +282,18 @@ vec3 glassColor(vec3 n,vec3 V,vec2 uv,float seed,float detail,float height,float
     cloth*=1.+resolved*lip-.156*hem-.156*strings*resolved;
     room=paneBlend(room,cloth,blind*.96);
   }
-  bool retail=style==1.||style>=11.||((id==-14.||id==-1.)&&abs(shop)>.5);
+  bool retail=style==1.||style>=11.||id==-14.||(id==-1.&&abs(shop)>.5);
   bool vestibule=id==-1.&&abs(vP.z-39.47)<.18&&abs(vP.x+104.405)<4.85&&vP.y>9.4&&vP.y<12.9;
   // Subtle upper-lintel reveal shadow so glazing never reads as uniformly
   // backlit right up to the header mullion.
   room*=.84+.16*smoothstep(.0,.22,pane.y);
   // Tenant plates and architectural rooms carry their own lighting structure.
-  // Keep warm interior light rich after dark without washing out frames.
-  vec3 lamp=retail?room*vec3(.68,.56,.40):litRoom(seed)*(.32+1.55*dot(room,vec3(.4,.5,.1)));
+  // Radiate warm inviting interior tungsten light from storefronts after dark.
+  bool plated=style==1.||style>=11.||abs(shop)>.5;
+  vec3 shopWarm=plated
+    ?room*vec3(1.38,1.05,.64)+vec3(.11,.065,.022)*(.45+.55*smoothstep(.0,.72,pane.y))
+    :room*vec3(1.65,1.24,.74)+vec3(.22,.135,.052)*(.45+.55*smoothstep(.0,.72,pane.y));
+  vec3 lamp=retail?shopWarm:litRoom(seed)*(.46+1.80*dot(room,vec3(.4,.5,.1)));
   nightGlow=lamp*(1.-.35*blind);
   // Physical daylight-vs-night glass exposure: in bright direct sunlight,
   // double-pane architectural glass reflects sky/trees over a deep, shaded

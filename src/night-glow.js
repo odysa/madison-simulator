@@ -28,9 +28,9 @@ void main(){
   float r=length(st);
   if(r>1.)discard;
   float edge=1.-r;
-  float core=exp(-r*r*95.),halo=edge*edge*edge*(.15+min(.13,keyLight.w*11.));
+  float core=exp(-r*r*68.)*1.25,halo=edge*edge*edge*(.24+min(.15,keyLight.w*11.));
   float air=exp(-max(0.,distance(cameraPosition,point)-7.)*(haze+keyLight.w)*.62);
-  gl_FragColor=vec4((color*halo+mix(color,vec3(1.),.45)*core)*air*climate.y,0.);
+  gl_FragColor=vec4((color*halo+mix(color,vec3(1.,.94,.82),.48)*core)*air*climate.y,0.);
 }`;
 
 export class NightGlow{

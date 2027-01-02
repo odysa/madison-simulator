@@ -161,10 +161,10 @@ struct Lantern {
   let r=length(i.st);
   if(r>1.){discard;}
   let edge=1.-r;
-  let core=exp(-r*r*95.);
-  let halo=edge*edge*edge*(.15+min(.13,frame.weather.z*11.));
+  let core=exp(-r*r*68.)*1.25;
+  let halo=edge*edge*edge*(.24+min(.15,frame.weather.z*11.));
   let peak=min(1.,max(i.color.r,max(i.color.g,i.color.b)));
-  let rgb=max(vec3f(0.),(i.color*halo+mix(i.color,vec3f(peak),.45)*core)*i.gain);
+  let rgb=max(vec3f(0.),(i.color*halo+mix(i.color,vec3f(peak,peak*.94,peak*.82),.48)*core)*i.gain);
   return vec4f(rgb*rgb,0.);
 }
 `;

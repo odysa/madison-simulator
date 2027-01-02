@@ -22,7 +22,7 @@ assert.match(weatherSrc, /gl_FragColor=vec4\(color,\.111\);/);
 
 // 2. WebGPU contact pass consumes scene alpha as the AO/contact mask.
 assert.match(contactWGSL, /let mask=clamp\(src\.a,0\.,1\.\);/);
-assert.match(contactWGSL, /clamp\(local\.x,0\.,\.54\)\*mask/);
+assert.match(contactWGSL, /clamp\(local\.x,0\.,\.60\)\*mask/);
 assert.match(contactWGSL, /local\.z\*mix\(\.413,1\.,mask\)/);
 
 // 3. WebGPU terrain (k==1) computes turf and attenuates alpha in the main outdoor pass only.

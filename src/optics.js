@@ -117,7 +117,7 @@ float contact(float seed,vec3 p){
     float scale=4.728*(1.-smoothstep(21.,43.,distance))/samples;
     nearLighting=vec4(bounced*scale,contactWithSun(p,N,seed));
   #endif
-  return min(.57,sum*2.71/samples)*(1.-smoothstep(83.,168.,distance));
+  return min(.64,sum*3.05/samples)*(1.-smoothstep(83.,168.,distance));
 }
 vec3 shine(vec2 uv){
   vec3 c=texture2D(colorBuffer,uv).rgb;
@@ -144,18 +144,17 @@ vec3 tone(vec3 c){
   // per channel so the white sails and sunlit sky retain their shape.
   c*=1.+(exposure-1.)*(1.-.938*smoothstep(vec3(.43),vec3(.986),c));
   float y=luma(c);
-  vec3 s=mix(vec3(y),c,.905);
-  float sky=smoothstep(.44,.9,y);
-  vec3 cold=vec3(.96,.997,1.066);
-  vec3 warm=vec3(1.053,1.012,.946);
-  s*=mix(cold,warm,sky*.89+.12);
+  vec3 s=mix(vec3(y),c,mix(.97,.88,smoothstep(.55,.96,y)));
+  vec3 cold=vec3(.935,.985,1.072);
+  vec3 warm=vec3(1.058,1.012,.938);
+  s*=mix(cold,warm,smoothstep(.26,.86,y));
   vec3 finish=mix(vec3(.984,.994,1.057),vec3(1.057,1.003,.945),smoothstep(.19,.687,y));
   s*=mix(vec3(1.),finish,afternoon);
   // Deep shadows retain sky fill under the lower branches. Rolloff
   // precedes contrast so bright specular marks cannot reverse polarity.
   s=shoulder(s);
-  s+=.213*s*(1.-s)*(s*2.-.867);
-  s+=vec3(.011,.009,.006)*smoothstep(.024,.188,y)*(1.-smoothstep(.194,.407,y));
+  s+=.29*s*(1.-s)*(s*2.-.93);
+  s+=vec3(.004,.004,.005)*smoothstep(.01,.10,y)*(1.-smoothstep(.10,.24,y));
   return s;
 }
 vec3 lowpass(vec3 color,Neighbors taps){
@@ -220,12 +219,12 @@ void main(){
   }
   // Opaque materials can attenuate screen-space contact shadowing.
   // Fine grasses need only a small fraction of that coarse estimate.
-  ao=clamp(ao/total,0.,.54)*center.a;
+  ao=clamp(ao/total,0.,.60)*center.a;
   glow*=.111111;
-  color*=1.-ao*vec3(1.03,.981,.92);
+  color*=1.-ao*vec3(1.06,.99,.91);
   ${applyLocal}
   color=applyRays(color,v,z,center.a);
-  color+=glow*vec3(.18,.158,.132)*(1.-color*.61);
+  color+=glow*vec3(.23,.195,.152)*(1.-color*.58);
   // Soft forward scattering towards low sun. Objects in front of the
   // sun interrupt it through the sampled depth along the projected ray.
   vec2 sunDelta=sunUV.xy-v;
@@ -243,7 +242,7 @@ void main(){
   }
   color=tone(color);
   vec2 lens=(v-.5)*1.5;
-  color*=1.024-.121*dot(lens,lens);
+  color*=1.028-.135*dot(lens,lens);
   color+=(randomN(gl_FragCoord.xy+floor(frameTime*17.))-.5)*.0105;
   color=resolve(color,rawDepth,center.rgb,taps);
   gl_FragColor=vec4(clamp(color,0.,1.),packDepth(z));

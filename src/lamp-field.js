@@ -15,11 +15,11 @@ vec3 lampSide=vec3(0.);
 vec3 lampLight(vec3 p){
   vec4 f=texture2D(lampMap,(p.xz-lampRect.xy)*lampRect.zw);
   float power=f.g*f.g*${BRIGHTEST.toFixed(1)};
-  power*=1.-smoothstep(4.5,10.5,p.y-f.a*${ALTITUDE.toFixed(2)});
+  power*=1.-smoothstep(5.5,14.,p.y-f.a*${ALTITUDE.toFixed(2)});
   vec2 level=f.rb*2.-1.;
   vec3 toward=vec3(level.x,sqrt(max(.04,1.-dot(level,level))),level.y);
-  float wrap=dot(lampSide,lampSide)>.1?.3+.8*max(0.,dot(lampSide,toward)):.8;
-  return power*wrap*vec3(1.,.79,.55);
+  float wrap=dot(lampSide,lampSide)>.1?.34+.82*max(0.,dot(lampSide,toward)):.84;
+  return power*wrap*vec3(1.42,.91,.39);
 }
 `;
 

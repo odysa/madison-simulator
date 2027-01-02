@@ -84,9 +84,9 @@ vec3 clearSky(vec3 ray){
   vec3 a=textureLod(skyDome,vec2(u+drift,v),.02).rgb;
   float vivid=1.-smoothstep(.54,.89,a.r);
   a*=mix(vec3(1.,1.013,1.),vec3(.879,1.014,1.058),vivid);
-  // Align baked sky dome clear-day zenith and sunset warmth with the
-  // physical atmospheric scattering model in native-sky.js.
-  a=mix(a,a*vec3(1.16,1.22,1.14)+vec3(.035,.055,.065),(1.-late)*vivid*.5);
+  // Deepen clear-day zenith toward crisp cobalt blue while keeping clouds bright.
+  float zenith=smoothstep(.04,.72,ray.y);
+  a=mix(a,a*mix(vec3(.93,.99,1.06),vec3(.74,.87,1.10),zenith),(1.-late)*vivid*.60);
   if(late>.01){
     float horizon=1.-smoothstep(.0,.36,ray.y);
     float side=sat(dot(ray,sun));
@@ -97,7 +97,7 @@ vec3 clearSky(vec3 ray){
       +vec3(.138,.097,.044)*pow(side,487.);
     a=mix(a,vec3(.96,.76,.60),horizon*.32);
   }
-  a=mix(a,mix(vec3(.812,.864,.916),vec3(.96,.77,.62),late),.327*(1.-smoothstep(.0,.14,v)));
+  a=mix(a,mix(vec3(.755,.828,.915),vec3(.95,.73,.55),late),.27*(1.-smoothstep(.0,.13,v)));
   return a;
 }
 vec3 skybox(vec3 ray){return climateSkyAt(climate.x>=.85||climate.y>=1.?vec3(0.):clearSky(ray),ray);}
@@ -105,8 +105,8 @@ vec3 fogged(vec3 c,vec3 pos){
   vec3 ray=pos-VIEW_EYE;
   float d=max(0.,length(ray)-7.);
   float sunSide=pow(max(0.,dot(normalize(ray),sun)),5.);
-  vec3 sky=mix(vec3(.805,.867,.918),vec3(1.,.92,.77),sunSide*.72);
-  sky=mix(sky,mix(vec3(.746,.779,.801),vec3(.988,.782,.579),.25+.75*sunSide),lowSun());
+  vec3 sky=mix(vec3(.755,.828,.915),vec3(1.,.91,.74),sunSide*.72);
+  sky=mix(sky,mix(vec3(.70,.74,.80),vec3(.98,.76,.55),.25+.75*sunSide),lowSun());
   return mix(climateLit(c,pos),atmosphere(sky,ray/max(.001,length(ray))),sat(1.-exp(-d*(haze+keyLight.w))));
 }
 float outsideShadow(vec3 pos,vec3 normal){
@@ -175,16 +175,16 @@ float visibility(vec3 pos,vec3 normal){
 }
 vec3 lit(vec3 col,vec3 n,float sh){
   float face=dot(n,sun);
-  vec3 fill=mix(vec3(.505,.554,.64),vec3(.481,.518,.578),lowSun())*(.91+.131*n.y+.061*face);
-  vec3 direct=mix(vec3(.68,.59,.475),vec3(.795,.589,.354),lowSun())*pow(max(0.,face),.683)*sh;
+  vec3 fill=mix(vec3(.425,.488,.608),vec3(.415,.458,.542),lowSun())*(.89+.15*n.y+.06*face);
+  vec3 direct=mix(vec3(.78,.66,.50),vec3(.88,.63,.36),lowSun())*pow(max(0.,face),.683)*sh;
   return col*(fill+direct);
 }
 vec3 litAt(vec3 col,vec3 n,float sh,vec3 p){
   lampSide=n;
   col=snowed(col*(1.-.24*dampness(n)),n,p);
   float face=dot(n,sun);
-  vec3 fill=mix(vec3(.505,.554,.64),vec3(.481,.518,.578),lowSun())*(.91+.131*n.y+.061*face);
-  vec3 direct=mix(vec3(.68,.59,.475),vec3(.795,.589,.354),lowSun())*pow(max(0.,face),.683)*sh;
+  vec3 fill=mix(vec3(.425,.488,.608),vec3(.415,.458,.542),lowSun())*(.89+.15*n.y+.06*face);
+  vec3 direct=mix(vec3(.78,.66,.50),vec3(.88,.63,.36),lowSun())*pow(max(0.,face),.683)*sh;
   return col*(fill*sqrt(indirectLight(p,n))+direct);
 }
 `;

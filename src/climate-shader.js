@@ -14,6 +14,7 @@ uniform vec4 beamAt[${BEAMS}];
 uniform vec3 beamTo[${BEAMS}];
 `;
 export const climateField=lampField+`
+#define HAS_CLIMATE_FIELD 1
 // Light a material gives off by itself. It shows after dark.
 vec3 nightGlow=vec3(0.);
 // How well snow and rain stay on this surface. People and cars shed them.
@@ -29,11 +30,11 @@ float directPower(){return 1.-keyLight.x;}
 // clear day. City light keeps the night soft, and warmer under cloud.
 vec3 climateTone(){
   vec3 tone=mix(vec3(1.),vec3(1.21,1.23,1.25),climate.x);
-  return tone*mix(vec3(1.),mix(vec3(.5,.515,.585),vec3(.565,.52,.485),climate.x),climate.y);
+  return tone*mix(vec3(1.),mix(vec3(.295,.328,.425),vec3(.385,.358,.365),climate.x),climate.y);
 }
 vec3 atmosphere(vec3 clear,vec3 ray){
   vec3 air=mix(clear,vec3(.702,.735,.768),climate.x);
-  air=mix(air,mix(vec3(.082,.094,.158),vec3(.212,.19,.178),climate.x),climate.y);
+  air=mix(air,mix(vec3(.056,.076,.145),vec3(.172,.152,.146),climate.x),climate.y);
   if(dusk.z>.001){
     float side=dot(normalize(ray.xz+vec2(.00001)),dusk.xy)*.5+.5;
     float low=exp(-max(0.,ray.y)*4.6);
@@ -44,7 +45,7 @@ vec3 atmosphere(vec3 clear,vec3 ray){
 }
 // Two thirds of the rooms on campus are lit after dark.
 vec3 litRoom(float seed){
-  return step(.34,fract(seed*7.31))*mix(vec3(.98,.67,.34),vec3(.87,.84,.71),fract(seed*23.7))*(.62+.5*fract(seed*3.17));
+  return step(.34,fract(seed*7.31))*mix(vec3(1.12,.68,.26),vec3(.96,.84,.58),fract(seed*23.7))*(.72+.56*fract(seed*3.17));
 }
 // Headlights. Low beams fall on the road ahead and fade within a block.
 // night-lights.js packs active beams from slot 0, so slot 0 == 0 means none are active.
@@ -111,8 +112,8 @@ vec3 seasonTurf(vec3 turf){
 export const climateSky=`
 vec3 nightAir(vec3 ray){
   float up=sat(ray.y);
-  // Madison lights the haze low over the isthmus.
-  return mix(vec3(.071,.086,.15),vec3(.018,.028,.069),smoothstep(0.,.62,up))+vec3(.16,.105,.062)*exp(-up*7.);
+  // Madison lights the haze low over the isthmus against a deep midnight sky.
+  return mix(vec3(.095,.134,.238),vec3(.022,.040,.098),smoothstep(0.,.58,up))+vec3(.195,.118,.056)*exp(-up*6.5);
 }
 vec3 cityCloud(vec3 ray){return mix(vec3(.212,.19,.178),vec3(.125,.117,.128),smoothstep(.02,.6,ray.y));}
 vec3 throughFog(vec3 sky,vec3 ray){

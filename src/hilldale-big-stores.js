@@ -96,7 +96,7 @@ export function target(m,b,w,lod){
     const c=(A+Z)/2-.9;
     m.box(c,floor+.55,.14,3.6,.66,.2,red,ENAMEL);sign(m,'Parking',c,floor+.55,.26,2.4,.42,ivory,{face:'bold'});
     named(m,e,'Parking',floor+.22,floor+.88);
-    heart(m,3.9,top-1.75,.05,.72,red);sign(m,'CVSpharmacy',7.5,top-1.8,.05,6.2,.82,red,{face:'bold'});
+    heart(m,3.9,top-1.75,.05,.72,red);sign(m,'CVSpharmacy',7.5,top-1.8,.05,6.2,.82,0xe8323c,{face:'bold',tile:MILK_GLASS});
     named(m,e,'CVSpharmacy',top-2.3,top-1.2);
     if(!near)return;
     // A red board that hangs beside the way in.
@@ -135,9 +135,8 @@ export function target(m,b,w,lod){
     belt(m,0,L,floor-.1,floor+.2,.1,cream,S);eave(m,l,top);
     if(near)for(let i=0;i<=n;i++)face(m,l+(r-l)*i/n-.035,l+(r-l)*i/n+.035,sill,top-.4,0xc4c8c9,ENAMEL,.05);
     if(m.buildingLod<2){
-      // A low brick wall in front, and the lights of the stair hall.
-      m.box((l+r)/2+1,g+.35,2.2,r-l+3,1.9,.5,base[1],base[0]);
-      if(near)for(let i=0;i<4;i++)m.ring(l+2.8+i*3.7,top-2,.1,1,.035,0xf7e6bd,18,4,'xz')
+      // A low brick wall in front.
+      m.box((l+r)/2+1,g+.35,2.2,r-l+3,1.9,.5,base[1],base[0])
     }
     roof(m,l-2.2,r+2.2,top+.1,2.6);
     glazing(m,r+1.2,L-1,floor+2.2,floor+4.2,.02,Math.max(1,Math.round((L-r)/1.9)),2,clear,I)
@@ -145,7 +144,7 @@ export function target(m,b,w,lod){
   // Wall 16: the mark and the name over the doors.
   const doorway=(m,e,top,level,foot)=>{
     const L=e.len,near=!m.buildingLod,c=L-4.6,g=level(c),H=Math.min(floor-.6,g+3.6),l=c-3.9,r=c+3.9,d=near?-1.2:0;
-    face(m,0,L,floor,top,stucco[1],stucco[0]);seam(m,L,floor+1.5,top-.35);eave(m,L,top);
+    face(m,0,L,floor+1.5,top,stucco[1],stucco[0]);seam(m,L,floor+1.5,top-.35);eave(m,L,top);
     face(m,0,L,floor,floor+1.5,base[1],base[0]);
     face(m,0,l,foot,floor,base[1],base[0]);face(m,r,L,foot,floor,base[1],base[0]);face(m,l,r,H,floor,base[1],base[0]);
     belt(m,l-.3,r+.3,H,H+.3,.3,cream,S);

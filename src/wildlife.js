@@ -216,7 +216,7 @@ class Loop{
 
 class Wakes{
   constructor(group){
-    const strips=8,steps=10,n=strips*steps*2;
+    const strips=12,steps=10,n=strips*steps*2;
     const g=this.geometry=new T.BufferGeometry(),idx=[];
     this.p=new T.BufferAttribute(new Float32Array(n*3),3).setUsage(T.DynamicDrawUsage);
     this.flow=new T.BufferAttribute(new Float32Array(n*4),4).setUsage(T.DynamicDrawUsage);
@@ -270,23 +270,26 @@ class Wakes{
 }
 
 // Locations lie over open water, with clearances for docks, the seawall,
-// boats and the mooring field. The last column sets the initial position.
+// boats and the mooring field. The last two columns give starting angle and group size.
+// Ducks in Lake Mendota (Wikimedia Commons, panoramio 1–3): uneven
+// clusters close to shore. Offset along the arc in metres, not in angle.
+const rafts=[[0,-.12],[1.83,.18],[3.04,-.51],[5.6,.28],[6.8,-.24],[9.37,.39]];
 const ponds=[
-  [21,-9.6,9,2.4,.195,1.87],
-  [49,-41.4,10,3.4,.17,.68],
-  [-716,-124,10.5,2.6,.35,1.39],
-  [-943,-194,8,2.32,0,1.2],
-  [-1225,-1413,6.8,3.23,-1.24,4.43]
+  [21,-9.6,9,2.4,.195,1.87,6],
+  [49,-41.4,10,3.4,.17,.68,5],
+  [-716,-124,10.5,2.6,.35,1.39,4],
+  [-943,-194,8,2.32,0,1.2,4],
+  [-1225,-1413,6.8,3.23,-1.24,4.43,4]
 ];
 const flights=[
-  // x, z, major/minor radii, bearing, altitude, m/s, starting angles
-  [53,-56,52,23,.02,15.2,8.7,[.81,3.03]],
-  [84,-22,19,13.5,0,6.7,7.3,[2.79]],
-  [-61,-110,49,24,.13,17,9.1,[.37]],
-  [-699,-152,49,22,.32,8.4,8.1,[2.08,3.46]],
-  [-970,-238,59,26,.026,9,8.4,[1.89,3.56]],
-  [-1198,-1418,29,18,.2,7.5,7.62,[1.99,2.73]],
-  [-1282,-1489,46,26,-.61,14,9.3,[1.7]]
+  // x, z, radii, bearing, altitude, m/s, starting angle, group size.
+  [53,-56,52,23,.02,15.2,8.7,2.08,6],
+  [84,-22,19,13.5,0,6.7,7.3,2.79,1],
+  [-61,-110,49,24,.13,17,9.1,.37,1],
+  [-699,-152,49,22,.32,8.4,8.1,2.08,4],
+  [-970,-238,59,26,.026,9,8.4,1.89,4],
+  [-1198,-1418,29,18,.2,7.5,7.62,1.99,4],
+  [-1282,-1489,46,26,-.61,14,9.3,1.7,1]
 ];
 
 export class Wildlife{
@@ -304,13 +307,17 @@ export class Wildlife{
       }
     }
     this.wakes=new Wakes(this.group);
-    this.ducks=ponds.map(([x,z,a,b,rot,angle],i)=>{
+    this.ducks=ponds.map(([x,z,a,b,rot,angle,count],i)=>{
       const loop=new Loop(x,z,a,b,rot);
-      return {loop,start:loop.station(angle),speed:.382+.047*(i%3),phase:i*1.78}
+      return {loop,raft:rafts.slice(0,count),start:loop.station(angle),speed:.382+.047*(i%3),phase:i*1.78}
     });
-    this.gulls=flights.flatMap(([x,z,a,b,rot,h,speed,angles],i)=>{
+    this.gulls=flights.flatMap(([x,z,a,b,rot,h,speed,angle,count],i)=>{
       const loop=new Loop(x,z,a,b,rot);
-      return angles.map((angle,j)=>({loop,h:h-j*1.81,speed,start:loop.station(angle),phase:i*3.04+j*1.78}))
+      // Gulls glide together with staggered wing beats and altitude.
+      return Array.from({length:count},(_,j)=>({
+        loop,lane:[0,-1.27,1.31,-.53,2.18,-1.53][j],h:h+[0,-1.6,1.8,-.4,2.5,.83][j],speed,phase:i*3.04+j*1.78,
+        start:loop.station(angle)-[0,3.82,6.6,8.3,12.51,15.3][j]
+      }))
     });
     this.frustum=new T.Frustum();this.vp=new T.Matrix4();this.target=new T.Sphere(new T.Vector3(),.92);
     this.obj=new T.Object3D()
@@ -327,11 +334,11 @@ export class Wildlife{
     wakes.count=0;
     camera.updateMatrixWorld();
     this.frustum.setFromProjectionMatrix(this.vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
-    for(const {loop,start,speed,phase} of ducks){
-      if(dist(x,z,loop.x,loop.z)>duckRange+loop.a)continue;
-      for(let i=0;i<2;i++){
-        const phi=phase+i*4.432;
-        const travel=start+dt*speed-i*1.833+.139*Math.sin(.47*t+phi),lane=i?.179:-.116;
+    for(const {loop,start,speed,phase,raft} of ducks){
+      if(dist(x,z,loop.x,loop.z)>duckRange+loop.a+.51)continue;
+      for(let j=0;j<raft.length;j++){
+        const phi=phase+j*4.432,i=j%2;
+        const travel=start+dt*speed-raft[j][0]+.139*Math.sin(.47*t+phi),lane=raft[j][1];
         const p=loop.at(travel,lane),d=dist(x,z,p.x,p.z);
         if(d>duckRange||!this.inView(p.x,.12,p.z)||world.altitude(p.x,p.z)>-.05||world.deck(p.x,p.z))continue;
         const fade=clamp((duckRange-d)*.09);
@@ -340,15 +347,15 @@ export class Wildlife{
         obj.position.set(p.x,.006*bob-.013*dip,p.z);
         obj.rotation.set(.019*bob+.084*dip,Math.atan2(p.dx,p.dz),.024*Math.sin(t*2.01+phi),'YXZ');
         obj.scale.setScalar(i?.943:1.014);
-        const near=d<(quality===0?13:21);
+        const near=d<(quality===0?13:21)&&(j<2||d<5);
         const turn=.27*Math.sin(t*1.13+phi)+.12*Math.sin(t*2.79+phi);
         birds[(near?3:0)+i].put(obj,turn*(1-dip),.073*Math.sin(t*1.43+phi)+.96*dip,dip,fade);
         wakes.draw(loop,travel,lane,t+phi,fade)
       }
     }
-    for(const {loop,start,speed,phase,h} of gulls){
-      if(dist(x,z,loop.x,loop.z)>gullRange+loop.a)continue;
-      const p=loop.at(start+dt*speed),d=dist(x,z,p.x,p.z);
+    for(const {loop,start,speed,phase,h,lane} of gulls){
+      if(dist(x,z,loop.x,loop.z)>gullRange+loop.a+Math.abs(lane))continue;
+      const p=loop.at(start+dt*speed,lane),d=dist(x,z,p.x,p.z);
       if(d>gullRange)continue;
       const arc=p.theta*2+phase;
       const beat=Math.sin(17.94*t+phase),flap=clamp((Math.sin(t*.828+phase)-.39)*2.32);

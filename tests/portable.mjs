@@ -61,7 +61,7 @@ for(const file of ['devtool/lab/console-ui.html','devtool/lab/survey-points.json
   'server/go/main.go','server/go/go.mod','server/go/Dockerfile','src/world.js','server/meeting.js','server/local.mjs','server/site.js','drizzle/0000_rooms.sql','scripts/build-rooms.mjs',
   'vite.rooms.config.js','src/room-wire.js','src/friend-room.js','public/world/visitors.gz','src/rathskeller.js','src/indoor-sites.js',
   'src/redgym.js','public/inside/redgym-light.webp','src/college-visit.js','public/inside/hcw-light.webp','public/inside/hcw-volumes.webp','public/art/windows/library.webp',
-  'public/inside/rath-light.webp','public/inside/rath-tiles.webp','src/district-worker.js','src/texture-worker.js','src/ray-worker.js','src/ray-shader.js','src/main.js','README.md','package.json','package-lock.json','scripts/package.mjs','tests/portable.mjs']){
+  'public/inside/rath-light.webp','public/inside/rath-tiles.webp','src/district-worker.js','src/texture-worker.js','src/ray-worker.js','src/ray-shader.js','src/main.js','LICENSE','LICENSE-ART','README.md','package.json','package-lock.json','scripts/package.mjs','tests/portable.mjs']){
   assert(names.has(file),'Missing '+file)
 }
 assert(names.has('devtool/perf/enabled.js')&&names.has('devtool/perf/vite-plugin.mjs'));

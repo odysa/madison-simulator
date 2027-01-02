@@ -741,3 +741,12 @@ Each device downloads a single texture pack for visitors alongside the rig libra
 After downloading the optional materials, `node scripts/closeups.mjs` packs the six close-up bark, grass, leaf and pavement layers and their surface maps. Run `node scripts/mobile.mjs` last to regenerate the compact atlas set. Phones with limited available memory load those smaller files directly. The desktop textures are unchanged.
 
 See [public/credits.txt](public/credits.txt) for the map attribution, Poly Haven and ambientCG CC0 material lists, art and audio acknowledgments, and full license notices for Three.js, Lucide and the DM Sans and Fraunces fonts from Fontsource. Include these notices and the database offer when sharing the game.
+
+## License
+
+Madverse uses a dual-license model:
+
+- **Source code** (`src/`, `engine/`, `projects/`, `server/`, `devtool/`, `scripts/`, `tests/`, `drizzle/`, and build/configuration files): licensed under the [Apache License, Version 2.0](LICENSE). Standalone offline Blender `bpy` scripts remain Apache-2.0 as source files and are GPLv3-compatible when combined with Blender.
+- **Original art, 3D models, audio, and media** (`public/art/`, `public/inside/`, `public/lighting/`, `public/sound/`, `public/crest.svg`, `art-source/`, and media in `docs/`, excluding third-party works): licensed under [Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)](LICENSE-ART).
+- **Third-party code, fonts, datasets, and assets**: OpenStreetMap data and derived extracts (`public/world/*.gz`, `src/road-rules.js`, `src/teaching-data.js`, `src/directory-doors.js`, etc., ODbL 1.0), Microsoft Rocketbox characters (MIT), Poly Haven and ambientCG materials/models (CC0 1.0), USGS 3DEP / Dane County LiDAR (public domain), DM Sans and Fraunces fonts (SIL OFL-1.1), Three.js (MIT), Lucide (ISC/MIT), Basis Universal (Apache-2.0), `gorilla/websocket` (BSD-2-Clause), Meshy-generated hero avatars, and other third-party components remain governed by their respective licenses as documented in [public/credits.txt](public/credits.txt).
+- **Trademarks**: These licenses do not grant rights to use UW–Madison, Bucky Badger, Metro Transit, or Madverse names or marks. Madverse is an independent, unofficial project.

@@ -78,7 +78,8 @@ export function cloth(asset,hair){
     s.fragmentShader=s.fragmentShader
       .replace('#include <common>','#include <common>\nvarying vec4 vTrim;uniform sampler2D surfaceMap;')
       .replace('#include <map_fragment>',`
-        vec4 dye=texture2D(map,vMapUv);
+        vec2 sheetUV=${asset.hero?'vec2(vMapUv.x,1.-vMapUv.y)':'vMapUv'};
+        vec4 dye=texture2D(map,sheetUV);
         if(${asset.hero?'false':trousers[asset.id[0]]}){
           float l=dot(dye.rgb,vec3(.3,.55,.15));
           dye.rgb=vec3(.133,.153,.204)*(.35+.75*l)+vec3(.031,.035,.047)*l;
@@ -86,7 +87,7 @@ export function cloth(asset,hair){
         diffuseColor.rgb*=mix(sRGBTransferEOTF(dye).rgb,vTrim.rgb,step(.5,vTrim.a));
         diffuseColor.a*=dye.a;`)
       .replace('#include <roughnessmap_fragment>',`
-        vec3 weave=texture2D(surfaceMap,vMapUv).rgb;
+        vec3 weave=texture2D(surfaceMap,sheetUV).rgb;
         float roughnessFactor=clamp(mix(weave.b,.8,step(.5,vTrim.a))*.55+.36,.3,1.);`)
       .replace('#include <normal_fragment_maps>',`
         #include <normal_fragment_maps>

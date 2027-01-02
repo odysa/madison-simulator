@@ -171,6 +171,50 @@ function sideWall(m,near){
   }
 }
 
+// West wing, facing State Street. The stone rail behind the hedges
+// separates the entrance garden from the two return flights.
+function westGarden(m,w,near){
+  for(const s of [-1,1]){
+    const box=(u,y,v,b,h,d,c=granite)=>m.box(s*u,y,v,b,h,d,c,CUT_STONE,1.6,true);
+    box(16.3,-.28,70.8,20,.83,.69);
+    box(16.3,.89,70.8,20,.18,.76,ivory);
+    for(let j=0;j<=4;j++){
+      box(6.3+5*j,.39,70.8,.78,1.33,.79);
+      box(6.3+5*j,1.1,70.8,.94,.16,.93,ivory)
+    }
+    for(let j=0;j<40;j++){
+      const u=6.55+j*.5;
+      box(u,.46,70.8,.17,.73,.24);
+      if(near)box(u,.35,70.8,.27,.23,.33,ivory)
+    }
+    for(const v of [72,73])shrubs(m,w,s*17,v,10,13,1.18,120+v,-.32);
+    for(const u of [6.3,21.3]){
+      m.cyl(s*u,1.63,70.8,.093,.91,bronze,8);
+      m.cyl(s*u,2.16,70.8,.37,.23,bronze,8,.21);
+      for(const k of [-1,0,1]){
+        const y=k?2.52:2.99;
+        m.cyl(s*u+k*.33,k?2.21:2.62,70.8,.058,k?.28:.78,bronze,6);
+        m.oval(s*u+k*.33,y,70.8,.19,.27,.19,0xf7eed3,8,4)
+      }
+    }
+    // The last landing meets the granite return at u=19.59.
+    for(let j=0;j<28;j++){
+      const top=3.76-.145*j;
+      box(20.95+j*.32,(top-.82)/2,59.5,.32,top+.82,4);
+    }
+    box(19.89,1.47,59.5,1.8,4.58,4);
+    for(const v of [57.5,61.5]){
+      for(let j=0;j<28;j++){
+        const top=4.56-.145*j;
+        box(20.95+j*.32,(top-.82)/2,v,.32,top+.82,.39)
+      }
+      m.tube([s*20.79,4.64,v],[s*29.75,.58,v],.29,.29,ivory,4,CUT_STONE);
+      box(19.89,1.99,v,1.8,5.2,.58);
+      box(29.75,.11,v,.69,1.45,.69)
+    }
+  }
+}
+
 export function capitolDetail(m,lod,w){
   if(lod===2)return;
   const {x,z,y,angle}=square;
@@ -178,6 +222,7 @@ export function capitolDetail(m,lod,w){
     const a=angle+i*Math.PI/2;
     m.at(x,y,z,a);
     frontage(m,!lod);
+    if(i===1)westGarden(m,w,!lod);
     for(const s of [-1,1]){
       // Low planted beds and stone curbs on the walk to the State St doors.
       const x=s*8;

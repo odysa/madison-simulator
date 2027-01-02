@@ -20,6 +20,7 @@ import {textureWidth} from '../src/ray-bvh.js';
 import {MovingField,motionRows,refitPeople} from '../src/ray-people.js';
 import {motionRefitter} from '../src/motion-kernel.js';
 import {pavement} from '../src/walk-bridge.js';
+import {cloth as badmintonCloth} from '../src/badminton-figure.js';
 import {sourceManifest} from '../scripts/package.mjs';
 
 const PAIRED={m06:'m06',m17:'m17',m20:'m20',f04:'f04',f05:'f05',f09:'f09',m07:'m07',m09:'m09',f14:'hero-f',m04:'m04',m16:'hero-m',f07:'f07',m11:'m11'};
@@ -356,4 +357,33 @@ assert.equal(selectHeroAsset({},'f14',2.0,false),null,'graceful fallback when he
 for(const token of ['visitorCinemaShade','visitorCharlieD','visitorGGX','sssTerm','lobeTRT','heroUpper','heroSkin']){
   assert(visitorWGSL.includes(token),`Missing WGSL cinema token: ${token}`);
 }
-console.log('All hero avatar geometry, rig, offline packaging, crowd budget, rider helmets, palette diversity, LOD hysteresis, and Cinema shader checks passed.');
+
+// (f) Verify Badminton cloth shader flips v on hero texture lookups (matching
+// flipY=false GLB uploads), preserves unflipped v for legacy non-hero figures,
+// and keeps screen-space UV derivatives on unflipped vMapUv for normal mapping.
+{
+  const compileBadmintonCloth=asset=>{
+    const mat=badmintonCloth(asset,false);
+    const shader={
+      uniforms:{},
+      vertexShader:'#include <common>\n#include <begin_vertex>',
+      fragmentShader:'#include <common>\n#include <map_fragment>\n#include <roughnessmap_fragment>\n#include <normal_fragment_maps>'
+    };
+    mat.onBeforeCompile(shader);
+    mat.dispose();
+    return shader.fragmentShader;
+  };
+  const heroFrag=compileBadmintonCloth({id:'m11',hero:true,map:new T.Texture(),detail:new T.Texture()});
+  assert(heroFrag.includes('vec2 sheetUV=vec2(vMapUv.x,1.-vMapUv.y);'),'hero badminton cloth must flip v on sheetUV');
+  assert(heroFrag.includes('texture2D(map,sheetUV)'),'hero badminton cloth must sample albedo map with sheetUV');
+  assert(heroFrag.includes('texture2D(surfaceMap,sheetUV)'),'hero badminton cloth must sample surfaceMap with sheetUV');
+  assert(heroFrag.includes('vec2 s0=dFdx(vMapUv),s1=dFdy(vMapUv);'),'hero badminton cloth must keep unflipped vMapUv for normal derivatives');
+
+  const legacyFrag=compileBadmintonCloth({id:'m11',hero:false,map:new T.Texture(),detail:new T.Texture()});
+  assert(legacyFrag.includes('vec2 sheetUV=vMapUv;'),'legacy badminton cloth must keep unflipped vMapUv');
+  assert(!legacyFrag.includes('1.-vMapUv.y'),'legacy badminton cloth must not flip v');
+  assert(legacyFrag.includes('texture2D(map,sheetUV)'),'legacy badminton cloth must sample albedo map with sheetUV');
+  assert(legacyFrag.includes('texture2D(surfaceMap,sheetUV)'),'legacy badminton cloth must sample surfaceMap with sheetUV');
+  assert(legacyFrag.includes('vec2 s0=dFdx(vMapUv),s1=dFdy(vMapUv);'),'legacy badminton cloth must keep unflipped vMapUv for normal derivatives');
+}
+console.log('All hero avatar geometry, rig, offline packaging, crowd budget, rider helmets, palette diversity, LOD hysteresis, Badminton cloth UV, and Cinema shader checks passed.');

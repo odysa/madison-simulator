@@ -403,7 +403,11 @@ void layer(inout vec3 color,inout vec3 surface,inout float gloss,float fade){
 
 void main(){
   exposedSurface=0.;
-  vec4 albedo=texture2D(wardrobe,st);
+  vec2 sheetUV=st;
+  #ifdef HERO_VISITOR
+    sheetUV.y=1.-st.y;
+  #endif
+  vec4 albedo=texture2D(wardrobe,sheetUV);
   vec3 n=normalize(normalAt);
   float head=step(.5,piece),cutout=step(1.5,piece);
   #ifdef HERO_VISITOR
@@ -500,7 +504,7 @@ void main(){
     float fade=1.-smoothstep(4.5,19.5,range);
     float skin=max(face*(1.-cornea),exposed);
     float hair=cutout;
-    vec4 info4=texture2D(detailMap,st);
+    vec4 info4=texture2D(detailMap,sheetUV);
     vec3 info=info4.rgb;
     float bakedAO=mix(1.,info4.a,fade);
     vec3 geoN=n;
@@ -515,7 +519,7 @@ void main(){
     float fringe=smoothstep(eye.y+.047,eye.y+.084,rest.y);
     float hair=max(cutout,face*max(fringe,(1.-pigment)*(1.-cheek)*(1.-cornea)));
     float gloss=mix(.062+.064*face,.154,skin);
-    vec3 info=texture2D(detailMap,st).rgb;
+    vec3 info=texture2D(detailMap,sheetUV).rgb;
     if(piece<-.5)layer(base,info,gloss,fade);
     #ifdef INDOOR_VISITOR
       info=mix(info,vec3(.5,.5,.837),apronCover*.814);

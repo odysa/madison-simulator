@@ -50,6 +50,36 @@ for(const lod of [0,1]){
   for(let i=0;i<4;i++){
     const a=i*Math.PI/2+square.angle;
     const at=(u,v)=>[square.x+u*Math.cos(a)-v*Math.sin(a),square.z+u*Math.sin(a)+v*Math.cos(a)];
+    if(i===1)for(const side of [-1,1]){
+      assert.equal(w.collide(...at(side*16,70.8),.3),'building');
+      for(let j=0;j<28;j++){
+        const [x,z]=at(side*(20.95+j*.32),59.5);
+        assert.equal(w.collide(x,z,.28),null,'west return flight '+j);
+        rays.set(new T.Vector3(x,29,z),new T.Vector3(0,-1,0));
+        const top=rays.intersectObject(mesh,false)[0];
+        assert(top&&Math.abs(top.point.y-w.floor(x,z))<.005,'west tread '+j)
+      }
+      // Walk up to the granite return wall on both north and south flights:
+      // floor must rise monotonically onto the landing and collide before dropping.
+      let prevFloor=-Infinity,stopped=false;
+      for(let u=29.7;u>=19.2;u-=.05){
+        const [x,z]=at(side*u,59.5);
+        const hit=w.collide(x,z,.28);
+        if(hit){
+          assert.equal(hit,'building','west return wall '+[side,u]);
+          assert(u<=19.95&&u>=19.59,'west return wall position '+[side,u]);
+          stopped=true;
+          break
+        }
+        const f=w.floor(x,z);
+        assert(f>=prevFloor-1e-6,'west return floor drop '+[side,u,prevFloor,f]);
+        prevFloor=f
+      }
+      assert(stopped,'west return flight must hit top wall '+side);
+      assert(Math.abs(prevFloor-(square.y+3.76))<.005,'west return top landing height '+side);
+      assert.equal(w.collide(...at(side*19.572,59.5),.28),'building','return face blocks south/north '+side);
+      assert(Math.abs(w.floor(...at(side*19.572,59.5))-(square.y+3.76))<.005,'landing floor margin '+side)
+    }
     for(const d of [67.88,68.15,68.45,68.75,69.05,69.35,69.65,69.95]){
       const [x,z]=at(0,d);
       assert.equal(w.collide(x,z,.28),null,'blocked steps '+[x,z]);

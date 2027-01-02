@@ -50,7 +50,7 @@ export function addSquare(w){
     w.areas.push([1,[[...at(-23,81),...at(23,81),...at(23,57),...at(-23,57)]]]);
     walk(6,[...at(-27,78),...at(-28,43),...at(-43,28),...at(-78,27)]);
     for(const s of [-1,1]){
-      for(const [d,v,h] of [[13,92,13],[18,112,14],[39,94,17],[46,81,12],[12,133,11],[60,75,13],[26,102,10]])
+      for(const [d,v,h] of [[13,92,i===1?18:13],[18,112,i===1?19:14],[39,94,17],[46,81,12],[12,133,11],[60,75,13],[26,102,10]])
         w.trees.push([...at(s*d,v),h,0]);
       for(const v of [84,106,127,143])w.props.push(['street_lamp',...at(s*5.2,v),-1]);
       for(const v of [93,116])w.props.push(['bench',...at(s*5.7,v),-1])
@@ -75,6 +75,13 @@ export function squareFixtures(w){
       w.solid.extent({type:'building',rings:[p]},p,.6)
     };
     for(const s of [-1,1])rect(s*8-3.14,s*8+3.14,71.7,73.35);
+    if(i===1)for(const s of [-1,1]){
+      const span=(a,b,v,d)=>rect(s>0?a:-b,s>0?b:-a,v,d);
+      span(5.87,26.76,70.33,71.27);
+      span(11.14,22.3,71.7,73.35);
+      span(19.0,19.59,57.5,61.5);
+      for(const v of [57.5,61.5])span(19.59,30.1,v-.34,v+.34)
+    }
     rect(-12.1,12.1,61,67.45);
     for(const s of [-1,1])rect(s*9.7-.5,s*9.7+.5,67.45,70.3)
   }
@@ -82,6 +89,9 @@ export function squareFixtures(w){
 export function squareStep(x,z,y){
   const c=Math.cos(square.angle),s=Math.sin(square.angle),a=x-square.x,b=z-square.z;
   const u=Math.abs(c*a+s*b),v=Math.abs(c*b-s*a),d=Math.max(u,v);
+  const west=-c*a-s*b;
+  if(west>57.5&&west<61.5&&v>=19.0&&v<29.75)
+    return square.y+3.76-.145*Math.max(0,Math.floor((v-20.79)/.32));
   if(d<67.4||d>70.1||Math.min(u,v)>9.25)return y;
   return Math.max(y,square.y+.72-.145*Math.max(0,Math.ceil((d-68)/.3)))
 }

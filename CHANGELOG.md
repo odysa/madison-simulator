@@ -8,6 +8,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 ## [Unreleased]
 
 ### Performance
+- Add optional WebGPU trials for grass visibility and compressed close-up surfaces, plus a scalar texture loader for browsers without SIMD (#398).
 - Share overlapping requests for the same campus artwork and allow a fresh download after a failed load (#609).
 - Compress campus downloads without changing decoded data and avoid re-uploading unchanged WebGPU ground leaves and lighting data when looking around campus (#548).
 - Public Campus sends smaller movement updates when both sides support them. Distant players update less often, while nearby players and fast vehicles keep frequent updates (#444).
@@ -22,6 +23,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 
 ### Added
 - Walk into eight more campus buildings around Memorial Union, from the reading rooms on Library Mall to the Pyle Center lounge (#566).
+- **Hilldale shops in detail:** Signs on Price Place have lettering of their own instead of one alphabet, and figures such as Target's bullseye. Shop windows show clothes, shoes, books, sofas and café tables. Target is rebuilt with its stone tower, glass corner and parking entrance, and the McDonald's on University Avenue and the Whole Foods Market at Madison Yards have models of their own.
 - **Sheboygan Avenue:** The district west of campus continues 1.15 km past Segoe Road to North Whitney Way, with streets, ground, trees and building heights from the map and the 2017 lidar survey. 25 apartment buildings, offices, towers and ramps there follow street photographs: whitewashed brick gables, white porticos, mansards and the State Office Building. Shared rooms still end at the campus limit.
 - **Hilldale on the map:** A pin marks the mall, and waits at the edge of the map while you look at campus. Search for Hilldale or one of its larger shops to set a route or travel there. In a shared room the card says to leave the room first.
 - **Hilldale shop fronts:** See into the Apple Store from the green, look at the window displays of lululemon on the corner, and find Sur La Table, Macy's glass hall and the stone piers of The Plaza as in photographs. The lululemon front is an estimate.
@@ -56,6 +58,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - Two Terrace students and the navy-jacket profile have new faces and outfits. Three profiles keep the same look at a distance and appear in ray-traced reflections (#480).
 
 ### Changed
+- Restore the west garden railing, return stairs and garden lamps at the Wisconsin State Capitol (#605).
 - Keep test selection and lazy import checks working during the Madison directory migration (#612).
 - Look down while riding to see new mirror rims and instrument details on all five motorcycles, brass fittings on the upright bicycle and an extension scale on the recumbent (follow-up to #369 and #590).
 - Keep voice chat and an already open mic live across tabs. Turn off Voice across tabs in Friends or Settings to pause voice while away (#579).
@@ -68,6 +71,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - **Live Madison clock default:** Time of day now defaults to live Madison time (`Auto`) so visitors immediately experience current campus daylight or night fireworks.
 
 ### Fixed
+- Keep hair, skin and clothes aligned when the browser uploads a character texture without flipping it (#606).
 - Motorcycle riders wear their whole dark jacket and black gloves again with the new character models, and the right hand of the Blue parka no longer floats away from its sleeve in first person on motorcycles and the bicycle (follow-up to #529).
 - Replace flat cartoon window interiors on Memorial Union, The Nick, College Library, and State Street & University Avenue storefronts with recessed 3D architectural interiors and realistic daylight reflections on both WebGPU and WebGL 2 (#583).
 - Keep the Nick and other interiors available across eight campus updates in an open tab. If a room module expires, the game suggests refreshing (#562).

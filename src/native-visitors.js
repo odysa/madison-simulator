@@ -216,8 +216,12 @@ struct VisitorSample {
   strandShift: f32,
 }
 
+fn visitorSheetUV(uv:vec2f)->vec2f{
+  return select(uv,vec2f(uv.x,1.-uv.y),obj.extra.z>1.5);
+}
+
 fn visitorColor(i:Vary)->vec3f{
-  let albedo=textureSample(detailSheet,clamped,i.uv);
+  let albedo=textureSample(detailSheet,clamped,visitorSheetUV(i.uv));
   let hero=obj.extra.z>1.5;
   let alphaCut=select(.426,.38,hero);
   if((i.tile>1.5&&albedo.a<alphaCut)||(obj.coach.z<.998&&campusHash(floor(i.pos.xy))>obj.coach.z)){discard;}
@@ -323,7 +327,7 @@ fn visitorSurface(i:Vary,n:vec3f,range:f32)->VisitorSample{
   let hero=obj.extra.z>1.5;
   let detail=1.-smoothstep(select(1.73,4.5,hero),select(10.813,19.5,hero),range);
   if(detail<=0.||i.tile<-.5){return VisitorSample(n,.81,1.,0.);}
-  let info=textureSample(roomLight,clamped,i.uv);
+  let info=textureSample(roomLight,clamped,visitorSheetUV(i.uv));
   let a=cross(dpdy(i.world),n);
   let b=cross(n,dpdx(i.world));
   let s=dpdx(i.uv);

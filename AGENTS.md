@@ -29,6 +29,7 @@ After changing the four east-side facades in `src/district-randall.js`, run `nod
 For the Computer Sciences exterior, keep the Orchard Street recess in `src/computer-sciences-site.js` aligned with the facade. Run `node tests/computer-sciences.mjs` for the two approaches and worker geometry.
 
 ## Client checks
+- See [engine pilots](docs/engine-pilots.md) for opt-in WebGPU lawn culling, KTX2 and atlas WASM. Keep both GPU flags off by default pending hardware and visual comparisons.
 - For a move out of `src/`, register the exact new path in `scripts/layout.mjs` and compare old, new and rename selections in `tests/ci.mjs`. Keep the import graph keyed by real file paths. The migration checklist is in `docs/repository-layout.md`.
 - Import renderer URL selection from `#madison/bootstrap/settings/renderer-option.js`. Keep the strict TS file entry and the bookmark tests in sync.
 

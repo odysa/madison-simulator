@@ -62,6 +62,14 @@ fn buckySurface(i: Vary, nIn: vec3f, dist: f32) -> BuckySample {
   let ry = i.local.y;
   let rz = i.local.z;
 
+  // Follow the A-pose sleeve axis so knitted bands bend with the elbow.
+  let along = dot(vec3f(ax-.268, ry-1.185, rz-.015), vec3f(.621,-.767,.163));
+  let sleeve = smoothstep(.262,.303,ax)*(1.0-smoothstep(.379,.418,along))*smoothstep(-.045,.015,along);
+  let band = cos(78.54*along);
+  let aa = clamp(fwidth(band)*.55,.07,1.0);
+  let yarn = mix(vec3f(.70,.059,.104),vec3f(.93,.918,.89),smoothstep(-aa,aa,band));
+  base = mix(base,yarn,sleeve);
+
   var rough = 0.93;
   var gloss = 0.07;
   var fuzz = 0.32;

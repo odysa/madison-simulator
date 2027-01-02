@@ -455,7 +455,7 @@ export class Bucky {
     this.mesh.visible = false;
 
     this.wiscSign = createWiscSign(light);
-    this.mesh.add(this.wiscSign.mesh);
+    this.mesh.add(this.wiscSign.mesh, this.wiscSign.hands);
 
     this.shadow = createBuckyShadow(light);
     this.shadow.mesh.visible = false;
@@ -573,6 +573,14 @@ export class Bucky {
       signMesh.scale.setScalar(signScale);
     }
 
+    const hands = this.wiscSign.hands;
+    hands.visible = !this.sleeping && this.ready && b.pose.handW > .02 && !showSign;
+    if (hands.visible) {
+      const torso = this.poseMatrices[JOINT_INDEX.torso];
+      hands.position.set(0, .414, .31).applyMatrix4(torso);
+      hands.quaternion.setFromRotationMatrix(torso);
+      hands.scale.setScalar(b.pose.handW);
+    }
     this.mesh.updateMatrix();
 
     if (conformShadow) {
@@ -668,13 +676,14 @@ export class Bucky {
   stats() {
     const buckyTris = this.geometry.index ? this.geometry.index.count / 3 : (this.geometry.attributes.position?.count ?? 0) / 3;
     const shadowTris = this.shadow.mesh.geometry.index.count / 3;
-    const signTris = this.wiscSign.mesh.visible ? this.wiscSign.mesh.geometry.attributes.position.count / 3 : 0;
+    const prop = this.wiscSign.hands.visible ? this.wiscSign.hands : this.wiscSign.mesh;
+    const signTris = prop.visible ? prop.geometry.attributes.position.count / 3 : 0;
     return {
       triangles: Math.round(buckyTris),
       shadowTriangles: Math.round(shadowTris),
       signTriangles: Math.round(signTris),
       totalTriangles: Math.round(buckyTris + shadowTris + signTris),
-      drawCalls: 2 + (this.wiscSign.mesh.visible ? 1 : 0)
+      drawCalls: 2 + (prop.visible ? 1 : 0)
     };
   }
 
@@ -684,6 +693,7 @@ export class Bucky {
     if (!this._sharedAssets) this.geometry.dispose();
     this._placeholderMap.dispose();
     this.surface.dispose();
+    this.wiscSign.hands.geometry.dispose();
     this.wiscSign.mesh.geometry.dispose();
     this.wiscSign.mesh.material.dispose();
     this.shadow.mesh.geometry.dispose();

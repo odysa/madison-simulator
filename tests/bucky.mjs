@@ -143,6 +143,15 @@ test('every mascot pose produces finite rig matrices, grounded pushups, and Wisc
   // Wisconsin "W" pose: arms raised proudly overhead-forward gripping the 3D Motion "W" sign!
   evaluatePose(pose, 'wiscPose', 1.0, {duration: 4.8});
   applyRig(pose, mats, skinMats);
+  assert.equal(pose.wiscSign,0);
+  assert.equal(pose.handW,1);
+  for(const joint of ['lPaw','rPaw']){
+    const palm=pt(joint,0,-.06,0);
+    assert.ok(palm.y>1.08 && palm.y<1.3 && palm.z>.26 && Math.abs(palm.x)<.14)
+  }
+  evaluatePose(pose,'wiscPose',4.2,{duration:4.8});
+  assert.equal(pose.handW,0);
+  applyRig(pose,mats,skinMats);
   const lPaw = pt('lPaw', 0, -0.06, 0);
   const rPaw = pt('rPaw', 0, -0.06, 0);
   assert.ok(lPaw.y > 1.55 && rPaw.y > 1.55, `W-pose paws must raise overhead, got y=${lPaw.y}`);
@@ -300,6 +309,9 @@ test('native WebGPU pipeline classifies Bucky mascot, Motion W sign, and articul
 
   placeholderMap.dispose();
   surface.dispose();
+  assert.ok(wiscSign.hands.geometry.attributes.position.count / 3 < 600);
+  assert.equal(wiscSign.hands.material,wiscSign.mesh.material);
+  wiscSign.hands.geometry.dispose();
   wiscSign.mesh.geometry.dispose();
   wiscSign.mesh.material.dispose();
   shadow.mesh.geometry.dispose();

@@ -22,6 +22,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - Pack the same Lake Mendota depth readings into a smaller download for the browser and offline game (#339, #494).
 
 ### Added
+- Add dual-license files and documentation: **Apache-2.0** (`LICENSE`) for source code and **CC BY-NC 4.0** (`LICENSE-ART`) for original art, 3D models, audio, and media assets, summarized in `README.md` and included in the packaged source archive.
 - Walk into eight more campus buildings around Memorial Union, from the reading rooms on Library Mall to the Pyle Center lounge (#566).
 - **Hilldale shops in detail:** Signs on Price Place have lettering of their own instead of one alphabet, and figures such as Target's bullseye. Shop windows show clothes, shoes, books, sofas and café tables. Target is rebuilt with its stone tower, glass corner and parking entrance, and the McDonald's on University Avenue and the Whole Foods Market at Madison Yards have models of their own.
 - **Sheboygan Avenue:** The district west of campus continues 1.15 km past Segoe Road to North Whitney Way, with streets, ground, trees and building heights from the map and the 2017 lidar survey. 25 apartment buildings, offices, towers and ramps there follow street photographs: whitewashed brick gables, white porticos, mansards and the State Office Building. Shared rooms still end at the campus limit.

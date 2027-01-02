@@ -53,7 +53,7 @@ for(const id of [
   2966925163,2998120273,3001921639,3075316668,3086355049,3099151524,3120516427,3141880992,3147917439,3153966215,
   3154621817,3187520637,3188176239,3241403760,3291063479,3292243380,3323307173,3326059942,3338620060,3341925012,
 ])styles.set(id,'no');
-export function crossingTreatment(p){
-  const key=Math.round((p[0]+p.at(-2))*10)+Math.round((p[1]+p.at(-1))*10)*131072;
-  return styles.get(key)||'';
-}
+const middle=p=>Math.round((p[0]+p.at(-2))*10)+Math.round((p[1]+p.at(-1))*10)*131072;
+export const crossingTreatment=p=>styles.get(middle(p))||'';
+// For districts whose data comes with its own crossings.
+export const markCrossing=(p,style)=>styles.set(middle(p),style);

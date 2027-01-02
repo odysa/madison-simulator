@@ -34,7 +34,7 @@ function soffitGlow(m,l,r,head,back,tint=warmGlow){
   if(m.buildingLod===2||r-l<.6)return;
   m.panel((l+r)/2,head-.065,m.buildingLod?back+.015:back+.06,Math.max(.3,r-l-.24),.085,tint,MILK_GLASS)
 }
-function flatCanopy(m,l,r,gMax,signBot,depth,tint,accent,meta){
+export function flatCanopy(m,l,r,gMax,signBot,depth,tint,accent,meta){
   if(r-l<.9)return null;
   const thick=.20,bottom=Math.max(gMax+2.72,Math.min(signBot-.08-thick,gMax+2.82)),top=bottom+thick;
   if(top>signBot-.05)return null;
@@ -52,7 +52,7 @@ function flatCanopy(m,l,r,gMax,signBot,depth,tint,accent,meta){
   recordClearance(m,{kind:'canopy',l,r,gMax,bottom,top,signBot,...meta});
   return {bottom,top}
 }
-function slopedAwning(m,l,r,gMax,signBot,depth,c1,c2,meta){
+export function slopedAwning(m,l,r,gMax,signBot,depth,c1,c2,meta){
   if(r-l<1.1)return null;
   const hem=.18,rise=.34,bottom=Math.max(gMax+2.70,Math.min(signBot-.09-hem-rise,gMax+2.76)),
     low=bottom+hem,high=low+rise;
@@ -76,7 +76,7 @@ function slopedAwning(m,l,r,gMax,signBot,depth,c1,c2,meta){
   recordClearance(m,{kind:'awning',l,r,gMax,bottom,top:high,signBot,...meta});
   return {bottom,top:high}
 }
-function mixedText(m,text,cx,cy,z,maxW,h,tint){
+export function mixedText(m,text,cx,cy,z,maxW,h,tint){
   if(m.buildingLod===2||!text)return;
   const clean=text.toUpperCase().replace(/[^A-Z0-9' ]/g,'').trim();
   if(!clean)return;

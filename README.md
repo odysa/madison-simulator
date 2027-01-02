@@ -514,6 +514,8 @@ node tests/scenery-build.mjs
 node scripts/campus-buildings.mjs --check
 node tests/library.mjs
 node tests/henry.mjs
+node tests/hilldale.mjs
+node tests/hilldale-mall.mjs
 node tests/street-regent.mjs
 node tests/street-regent-corner.mjs
 node tests/street-mcdonalds.mjs
@@ -607,6 +609,7 @@ Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright
 - `public/world/backdrop.gz` contains an unsigned byte for each of 213 × 225 distant height samples. The first point is at (−8960, −10112) and samples are 64 m apart. The value 255 marks water. These are followed by a near-shore distance field aligned to the campus grid. Subtract six and divide by six to get approximate meters from land. The field controls water shading only.
 - `public/world/groves.gz` is a gzip-compressed copy of `src/groves.json`. It contains candidate canopy and brush positions along the Lakeshore Path in the same coordinate system. Each triple gives x, z and height above ground in metres. Run `python3 scripts/shore-returns.py --fetch` after preparing the 2017 lidar and terrain inputs, then `python3 scripts/groves.py`. The loader removes candidates intersecting streets, buildings, piers and the water.
 - `public/world/henry.gz` is a gzip-compressed copy of `src/henry.json`. It extends the State Street walk to N Henry Street and W Johnson Street. See [N Henry references and regeneration](tests/henry-references.md) for the source data, coordinate system and entrance positions.
+- `public/world/hilldale.gz` contains gzip-compressed JSON for University Avenue and Hilldale, west of the campus grid. See [Hilldale references and regeneration](tests/hilldale-references.md) for its sources, fields and limits.
 - `public/world/light.gz` and `public/world/afternoon.gz` each contain two layers of computed indirect lighting and sun visibility, derived from the campus grid. Regenerate them with `node scripts/irradiance.mjs` and `node scripts/irradiance.mjs --afternoon` after changes to the buildings, topography or tree list. The solver casts 64 cosine-weighted rays per sampled height and estimates diffuse light reflected by the surrounding surfaces. Filtering, sky colors, local exposure and atmospheric haze are artistic approximations. See `src/irradiance.js` for the row deltas, channel packing and metre-to-texel conversion.
 - `public/world/bus-lines.gz` is gzip-compressed JSON with the driving lines of the buses in the same coordinate system, and the stops, lights and stop signs along them. Streets and stop poles come from OpenStreetMap. Stop numbers and the order of streets come from Metro Transit.
 - `public/world/bus-times.gz` contains Metro Transit’s scheduled times as printed on its [public timetable pages](https://www.cityofmadison.com/metro/routes-schedules), effective December 6, 2026, with the calendar of class days, breaks and holidays. The times are not derived from OpenStreetMap. The distances of the stops along the lines are. Run `node scripts/bus-lines.mjs` after changes to `scripts/bus/lines.json` or `scripts/bus/times.json` to write both files.

@@ -9,6 +9,7 @@ import {BusRide} from './bus-ride.js';
 import {BusRiders} from './bus-riders.js';
 import {SolidTraffic} from './solid-traffic.js';
 import {readCampus,unpack,clamp} from './geo.js';
+import {limitHilldale} from './hilldale.js';
 import {loadPalette,loadDetails,Light,getImage} from './light.js';
 import {plantMaterials,plantDetails,Drift} from './foliage.js';
 import {loadCrowns} from './treeline.js';
@@ -586,6 +587,7 @@ export class Runtime{
       this.hotdog?.wear(this.character);
       this.hotdog?.update(player,dt,!this.outdoors,this.friends?.room?.peers?.values(),this.friends?.room?.hotdog);
     }
+    limitHilldale(this.world,this.state,!!this.friends?.room);
     const flying=drone.flying,{x,z}=flying?drone:this.state;
     force=force||this.force||save;this.force=false;
     this.time+=dt;this.frame++;

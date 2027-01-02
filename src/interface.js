@@ -309,7 +309,7 @@ export function showPage(name,context,back=false){
     row.append(document.createElement('br'));
     const files=[['Credits & licenses','credits.txt'],['Campus data','world/campus.gz'],
       ['Height grid','world/height.gz'],['Horizon','world/backdrop.gz'],
-      ['Shore trees','world/groves.gz'],['N Henry Street','world/henry.gz'],
+      ['Shore trees','world/groves.gz'],['N Henry Street','world/henry.gz'],['University Avenue west','world/hilldale.gz'],
       ['Morning light','world/light.gz'],['Afternoon light','world/afternoon.gz'],
       ['Bus routes','world/bus-lines.gz'],['Bus times','world/bus-times.gz']];
     for(const [label,path] of files){

@@ -74,6 +74,8 @@ test('shared paths select both sides; multiple inputs deduplicate work',()=>{
   // The State and Henry block has its own street widths, curbs and routes.
   for(const file of ['src/henry.json','src/henry.js','public/world/henry.gz','src/roadside.js','tests/henry.mjs'])
     includes(select([file]).node,'henry');
+  for(const file of ['src/hilldale.js','public/world/hilldale.gz','src/geo.js','src/crossings.js','src/oneway.js','tests/hilldale.mjs'])
+    includes(select([file]).node,'hilldale');
   // Students keep their footing, step aside and hold still for a photo.
   for(const file of ['src/people.js','src/life-walk.js','tests/human-gait.mjs'])
     includes(select([file]).node,'human-gait');

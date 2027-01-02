@@ -4,6 +4,7 @@ import {roofHeight} from './drone-roof.js';
 import {Takeoff} from './drone-launch.js';
 import {ReturnFlight} from './drone-return.js';
 import {clamp,mix,RAD} from './geo.js';
+import {reachesWest} from './hilldale.js';
 
 export const FEET=3.28084;
 // US rules keep small drones within 400 ft of the ground.
@@ -64,6 +65,7 @@ export class Drone{
   }
   inside(x,z){
     const {bounds:[x0,z0,x1,z1],east}=this.world;
+    if(x<x0+SURVEY_MARGIN&&reachesWest(this.world,x,z))return true;
     return x>=x0+SURVEY_MARGIN&&(x<=x1-SURVEY_MARGIN||onDistrict(east,x,z))&&z>=z0+SURVEY_MARGIN&&z<=z1-SURVEY_MARGIN
   }
   clear(x,z){

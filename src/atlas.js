@@ -418,7 +418,7 @@ function drawGround(ctx,world,x,z,w,h,k,mini) {
     }
   }
 
-  // Trace the same eastern step as the walking and cycling boundary.
+  // Trace the same steps east and west as the walking and cycling boundary.
   const a=world.minX,b=world.minZ,c=world.maxX,d=world.maxZ;
   function outline(){
     ctx.moveTo(a,b);ctx.lineTo(c,b);
@@ -429,7 +429,12 @@ function drawGround(ctx,world,x,z,w,h,k,mini) {
       else{ctx.lineTo(east,north);ctx.lineTo(east,south)}
       ctx.lineTo(c,south)
     }
-    ctx.lineTo(c,d);ctx.lineTo(a,d);ctx.closePath()
+    ctx.lineTo(c,d);ctx.lineTo(a,d);
+    if(world.west){
+      const {north,south,west}=world.west;
+      ctx.lineTo(a,south);ctx.lineTo(west,south);ctx.lineTo(west,north);ctx.lineTo(a,north)
+    }
+    ctx.closePath()
   }
   ctx.beginPath(); ctx.rect(x-w/2,z-h/2,w,h); outline();
   ctx.fillStyle='#fff7e799'; ctx.fill('evenodd');
@@ -1169,7 +1174,7 @@ export class Atlas {
     const ctx=setup(this.map,w,h,dpr);
     const k=view.k=clamp(view.k,this.minimum,4.2);
     const dx=this.sideCard()?view.dx||0:0;
-    view.x=clamp(view.x,world.minX+dx/k,world.east?.capitol?square.x+square.reach:world.east?.east??world.maxX);
+    view.x=clamp(view.x,(world.west?.west??world.minX)+dx/k,world.east?.capitol?square.x+square.reach:world.east?.east??world.maxX);
     view.z=clamp(view.z,world.minZ,world.maxZ);
     const pos={x:w/2-view.x*k,y:h/2-view.z*k};
     const sx=pos.x+state.x*k, sy=pos.y+state.z*k;

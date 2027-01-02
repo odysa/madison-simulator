@@ -49,6 +49,22 @@ function southEdge(world,x,z){
   }
   return Math.max(.1,h-.3);
 }
+// The streamed ground of a western district covers the relief inside it. Its
+// rows sink there like those of the campus. On the rim they meet the lowest
+// ground that the slope into the district runs under.
+const buried=.1;
+function westEdge(world,x,z){
+  const {west,north,east,south}=world.west.terrain;
+  if(x<west||x>east||z<north||z>south)return null;
+  if(x>west&&z>north&&z<south)return buried;
+  let h=Infinity;
+  for(let a=Math.max(west,x-128);a<=x+128;a+=4)for(let b=z-128;b<=z+128;b+=4){
+    if(a<east&&(b<north||b>south))continue;
+    const d=a<east?Math.min(a-west,b-north,south-b):a-east;
+    if(d<128)h=Math.min(h,(world.altitude(a,b)-buried)*128/(128-d)+buried)
+  }
+  return Math.max(buried,h-.3)
+}
 // Inland relief is sampled at 128 m. Preserve part of each neighboring
 // 64 m summit so small ridges survive decimation without exaggerating the
 // vertical scale. The wet cells dip below the separate bank at the shore.
@@ -74,7 +90,8 @@ function hills(b,world,rng){
     const color=shade(rng()>.45?0x636244:0x555f43,.77+rng()*.26);
     const a=b.tile.length;
     const edge=x>=x0&&x<=x1&&(z===z1||z===z1-128&&(x===x0||x===x1))&&raw[k]!==water;
-    b.v([x,h,z],edge?[southEdge(world,x,z),1,0]:up,color,x,z,0);
+    const west=world.west?westEdge(world,x,z):null;
+    b.v([x,h,z],west!==null?[west,1,0]:edge?[southEdge(world,x,z),1,0]:up,color,x,z,0);
     if(i&&j){
       const c=a-width-1;
       if(h>0||b.pos[(a-1)*3+1]>0||b.pos[c*3+1]>0||b.pos[(c+1)*3+1]>0)
@@ -246,7 +263,8 @@ function bank(b,world,rng){
   const canopies=new Map();
   for(const t of world.trees){
     const [x,z,h]=t;
-    if(z>120||h<10||used.has(t))continue;
+    // The distant copies hide near the camera only on the campus grid.
+    if(x<world.bounds[0]||z>120||h<10||used.has(t))continue;
     const high=world.altitude(x,z)+h;
     if(high<17)continue;
     const dense=x< -2220&&z< -365&&z> -1140;
@@ -456,17 +474,18 @@ void main(){
 
 // The outer survey buildings use altitude clamped at the west edge. Carry
 // that same contour across their footprints and down to the actual bank,
-// then blend into the coarse DEM beyond the last streamed street.
+// then blend into the coarse DEM beyond the last streamed street. It ends at
+// the north side of a western district, which brings its own ground.
 function westBank(b,world,relief){
-  const west=world.bounds[0],path=world.shore[0];
+  const west=world.bounds[0],path=world.shore[0],rim=world.west?.terrain.north??Infinity;
   const distances=[0,2,4,8,12,22,44,80,136,228,390,750,1420,2690];
   let last=-1;
   const column=(x,shore)=>{
     const here=b.tile.length,edge=west-x;
     const blend=Math.min(1,Math.max(0,(edge-280)/152));
     for(const d of distances){
-      const z=shore+d,h=world.altitude(west,z);
-      const y=d===0?-.55:Math.max(.12,Math.min(1,d/10)*(h+blend*(relief(world.backdrop,x,z)-h)));
+      const z=Math.min(shore+d,rim),h=world.altitude(west,z);
+      const y=z===rim?world.altitude(x,z)-.3:d===0?-.55:Math.max(.12,Math.min(1,d/10)*(h+blend*(relief(world.backdrop,x,z)-h)));
       const color=d<=2?[.28,.253,.166]:d<10?[.338,.335,.207]:[.311,.343,.197];
       const i=b.tile.length;
       b.v([x,y,z],[0,1,0],color,x,Math.min(1,d*.1),1);

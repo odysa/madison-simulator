@@ -21,6 +21,7 @@ import {eastStop,eastFrame,backScreen,markShopOverlap} from './street-station.js
 import {onStateMall} from './state-street.js';
 import {onDistrict,squareStep} from './capitol-square.js';
 import {addHenry,buildHenryHeight,henryFixtures,squareGrade,terrain} from './henry.js';
+import {addHilldale,plantHilldale,buildHilldaleHeight,hilldaleHeight,inHilldale,reachesWest} from './hilldale.js';
 import {unionFloor,unionWall,summitGrade} from './landmark-floor.js';
 import {gradePorticoes,porticoRings} from './portico-floor.js';
 import {gradeDairy} from './babcock-steps.js';
@@ -116,13 +117,14 @@ export async function inflate(response){
   return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
 }
 export async function readCampus(){
-  const [pack,raw,backdrop]=await Promise.all([unpack('campus'),unpack('height'),unpack('backdrop')]);
-  return prepareScenery(Campus,JSON.parse(new TextDecoder().decode(pack)),new Int16Array(raw),new Uint8Array(backdrop))
+  const [pack,raw,backdrop,west]=await Promise.all([unpack('campus'),unpack('height'),unpack('backdrop'),unpack('hilldale')]);
+  const json=buffer=>JSON.parse(new TextDecoder().decode(buffer));
+  return prepareScenery(Campus,json(pack),new Int16Array(raw),new Uint8Array(backdrop),json(west))
 }
 const FOOTHOLD=.03;
 export class Campus {
-  constructor(data,elevation,backdrop=null){finish(this.assemble(data,elevation,backdrop))}
-  *assemble(data,elevation,backdrop=null){
+  constructor(data,elevation,backdrop=null,west=null){finish(this.assemble(data,elevation,backdrop,west))}
+  *assemble(data,elevation,backdrop=null,west=null){
     this.backdrop=backdrop;
     Object.assign(this,data);
     // Way 182888668 in the bundled survey repeats the 25 mph limit as
@@ -186,6 +188,7 @@ export class Campus {
     prepareComputerSciences(this);
     yield;
     addHenry(this);
+    if(west)addHilldale(this,west);
     markShopOverlap(this.buildings);
     francesSidewalks(this);
     courtPaving(this);
@@ -197,6 +200,7 @@ export class Campus {
     for(let i=0;i<elevation.length;i+=cols)for(let j=i+1;j<i+cols;j++)elevation[j]+=elevation[j-1];
     this.elevation=elevation;
     if(this.east)this.henryField=buildHenryHeight(this);
+    if(this.west)this.westField=buildHilldaleHeight(this,west);
     for(const key of ['buildings','roads','areas','trees','props','walls','gardens']){
       yield;
       const grid=this[key+'Grid']=new Grid();
@@ -302,6 +306,7 @@ export class Campus {
       labTrees(this);
       pondMaple(this)
     }
+    if(west)plantHilldale(this,west)
   }
   // Supplemental trees share the spatial and collision indices of
   // surveyed trees. Append in stable order to preserve canopy seeds.
@@ -339,6 +344,7 @@ export class Campus {
   altitude(x,z){
     if(this.east&&x>terrain.west&&x<=terrain.east&&z>=terrain.north&&z<=terrain.south)
       return squareGrade(this.henryField,x,z);
+    if(inHilldale(this,x,z))return hilldaleHeight(this,x,z);
     const y=this.survey(x,z);
     if(x> -309&&x< -295&&z>177&&z<197)return summitGrade(x,z,y);
     const grade=x>=-42&&x<=144&&z>=-20&&z<=60?waterfrontHeight(x,z,y):y;
@@ -426,7 +432,7 @@ export class Campus {
   collide(x,z,r=.26,foot=-Infinity){
     if(this.stadiumWall(x,z,r))return 'building';
     if(foot<24.2-FOOTHOLD&&x>=-3025-r&&x<=-3017+r&&z>=719-r&&z<=721+r&&this.chamberlainWall(x,z,r))return 'wall';
-    if(x<this.minX||z<this.minZ||z>this.maxZ)return 'boundary';
+    if(x<this.minX&&!reachesWest(this,x,z)||z<this.minZ||z>this.maxZ)return 'boundary';
     if(x>this.maxX&&!onDistrict(this.east,x,z))return 'boundary';
     if(this.floor(x,z)<.14)return 'lake';
     if(unionWall(x,z,r)||x> -116&&x< -97&&z>37&&z<56&&courtBlock(x,z,r))return 'wall';

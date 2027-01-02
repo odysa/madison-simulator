@@ -13,6 +13,7 @@ import {decorate,icon,$,all,showPage} from './interface.js';
 import {PLACES} from './places.js';
 import {shoreName,waterModesVisible,WATER_MODE_RANGE} from './waterfront-place.js';
 import {dist,closest,clamp} from './geo.js';
+import {roomState} from './hilldale.js';
 import {Friends} from './room-ui.js';
 import {isLivePanel,toggleMicKey} from './voice-keys.js';
 import {worldAvailable,worldEndpoint} from './world.js';
@@ -526,7 +527,7 @@ async function prepare(startsInside=!!initialVisit){
           if(voice!==undefined)settings.voiceVolume=voice;
           if(commit)persist()
         },
-        read:()=>({player,state,profile:playerProfile(settings),paused:view!=='game',interior:game.interior?.id,
+        read:()=>({player,state:roomState(game.world,state),profile:playerProfile(settings),paused:view!=='game',interior:game.interior?.id,
           dance:friends?.gestures.dance,
           snack:state.mode==='walk'&&!flying()&&!game.fishing?.busy?game.snack?.presence:undefined,
           fishing:game.fishing?.pose?.()}),toast,dismiss,popup,view:()=>view,
@@ -1249,6 +1250,8 @@ function areaName(nearest,distance,{x,z,mode}=state){
   }
   if(name)return name;
   if(z<-410)return 'Lakeshore Nature Preserve';
+  if(x<-4180&&z>205)return 'Hilldale';
+  if(x<-3584)return z<195?'Shorewood Hills':'Near West Side';
   if(x<-1690)return 'West Campus';
   if(z<0)return 'Lakeshore';
   if(x>-340&&x<-92&&z>70&&z<310)return 'Bascom Hill';

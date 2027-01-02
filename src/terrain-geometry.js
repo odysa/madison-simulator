@@ -8,7 +8,8 @@ export const scales=[8,2,.5,.25],steps=[2,4,8,16];
 export function specialTile(w,x,z,size=128){
   const touches=(west,north,east,south)=>x<=east+1.5&&z<=south+1.5&&x+size+1.5>=west&&z+size+1.5>=north;
   return touches(-120,-40,-24,0)||touches(-42,-20,144,60)||touches(-309,177,-295,197)||
-    !!(w.east&&touches(terrain.west,terrain.north,terrain.east,terrain.south))
+    !!(w.east&&touches(terrain.west,terrain.north,terrain.east,terrain.south))||
+    !!(w.west&&touches(w.west.terrain.west,w.west.terrain.north,w.west.terrain.east,w.west.terrain.south))
 }
 
 export function terrainGeometry(packet){

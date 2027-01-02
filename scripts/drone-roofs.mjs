@@ -14,7 +14,7 @@ import {weeksId} from '../src/weeks-site.js';
 
 const read=name=>gunzipSync(readFileSync(new URL('../public/world/'+name+'.gz',import.meta.url)));
 const height=read('height'),world=new Campus(JSON.parse(read('campus')),
-  new Int16Array(height.buffer,height.byteOffset,height.byteLength/2));
+  new Int16Array(height.buffer,height.byteOffset,height.byteLength/2),null,JSON.parse(read('hilldale')));
 const file=new URL('../src/drone-roofs.json',import.meta.url);
 const [west,north,east,south]=world.bounds;
 
@@ -90,7 +90,7 @@ const rows=[];
 for(const b of world.buildings){
   if(b.sharedFacade||b[0]===lutherId)continue;
   const [x,z,X,Z]=bbox(b[6][0]);
-  if(x>(world.east?.east??east)+4||X<west||Z<north||z>south)continue;
+  if(x>(world.east?.east??east)+4||X<(world.west?.terrain.west??west)||Z<north||z>south)continue;
   const row=record(b);
   if(row)rows.push(row)
 }

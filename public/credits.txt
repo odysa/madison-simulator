@@ -19,9 +19,9 @@ and combined with elevation records, inferred details and manual corrections.
 
 The complete processed database used by this edition is available at no
 charge under ODbL 1.0. Open About in either edition to download the Campus
-data, Height grid, Horizon, Shore trees, N Henry Street, both lighting files
-and the Bus routes. The source archive includes campus.gz, height.gz,
-backdrop.gz, groves.gz, henry.gz, light.gz, afternoon.gz, bus-lines.gz and the
+data, Height grid, Horizon, Shore trees, N Henry Street, University Avenue
+west, both lighting files and the Bus routes. The source archive includes campus.gz, height.gz,
+backdrop.gz, groves.gz, henry.gz, hilldale.gz, light.gz, afternoon.gz, bus-lines.gz and the
 stored bus days computed from it under public/world/. A hosted build supplies
 these under world/ relative to the game page. Keep this offer, the
 attribution and the license URL with any redistributed database copies. The
@@ -100,6 +100,11 @@ Street were described from street photographs by hobbesvsboyle, published on
 Panoramax (https://panoramax.xyz) under CC BY-SA 4.0. No photograph is
 included. Business names appear as seen in 2025 and 2026 and do not imply
 any affiliation or endorsement.
+
+Parts of Hilldale follow photographs by hobbesvsboyle and slinky309 from the
+same site and under the same license. The
+photographs and the parts that are estimates, among them most shop fronts,
+are listed in tests/hilldale-references.md in the source archive.
 
 The east blocks use additional storefront, transit and architectural
 references listed in tests/henry-references.md in the source archive.

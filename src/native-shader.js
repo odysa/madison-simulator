@@ -328,6 +328,12 @@ fn sceneVertex(v:Vertex)->Vary{
   }
   var world=(m*vec4f(p,1.)).xyz;
   if(kind==2.){world=grassWorld(v,world);}
+  // The relief of a western district sinks below its streamed ground, as in
+  // horizon.js. The fragment shader only clears the campus itself.
+  if(kind==5.&&tile<.5&&v.n.x>0.&&world.x<obj.extra.x+1.){
+    let reach=select(select(940.,704.,frame.lawnInfo.w<1.5),446.,frame.lawnInfo.w<.5);
+    world.y=mix(v.n.x,world.y,smoothstep(reach-107.,reach,distance(world.xz,frame.eyeTime.xz)));
+  }
   if(kind==20.&&((tile>=3.&&tile<6.)||tile>6.5)){
     let lean=sin(world.x*.93+world.z*.79+frame.eyeTime.w*1.461)+.54*sin(world.z*1.83-frame.eyeTime.w*2.637);
     let breeze=select(0.,1.,frame.wind.z>.001);

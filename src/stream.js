@@ -7,6 +7,7 @@ import {release,fixedLocal} from './mesh.js';
 import {buildGround} from './ground.js';
 import {WalkField} from './walk-surface.js';
 import {terrain} from './henry.js';
+import {inHilldale} from './hilldale.js';
 import {visitWindows} from './shop-windows.js';
 import {cityBlock} from './architecture.js';
 import {bindArmoryDepth} from './armory-shadow.js';
@@ -119,7 +120,7 @@ export class WorldStream{
         [q===0?26:33+level*7,104+level*(q===0?60:87)]:[97,313+level*42,571+level*68];
       visitCells(px,pz,size,max,grid,(i,j,x,z,d,items)=>{
         if(kind==='g'){
-          if(x<minX||z<minZ||z>=maxZ)return;
+          if(x<minX&&!inHilldale(w,x+size/2,z+size/2)||z<minZ||z>=maxZ)return;
           if(x>=maxX&&(!w.east||x>=terrain.east||z<terrain.north||z>=terrain.south))return;
         }
         let close=false;

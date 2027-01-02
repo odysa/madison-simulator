@@ -39,5 +39,9 @@ for(const site of neighbors){
   }
   const light=decodeLight(model,unpack('inside/'+slug+'.bin'));
   assert(light.lamp.some(y=>y>0)&&light.day.some(y=>y>0));
+  if(slug==='historical'){
+    const lit=light.lamp.reduce((n,v)=>n+(v>.1),0);
+    assert(lit>light.lamp.length*.4,'Reading room lamps blocked by ceiling beams')
+  }
   console.log(slug,model.triangles,freeChairs(room).length)
 }

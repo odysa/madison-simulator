@@ -31,7 +31,7 @@ export function neighborModel(site){
   const column=(u,v,r)=>columns.push({zone,u,v,r,h,paint:ivory});
   const grid=historic?4:3.7;
   for(let u=-R+grid/2;u<R-.85;u+=grid)for(let v=-D+2;v<-.8;v+=grid)
-    lamps.push({zone,u,v,y:h-.08,w:historic?.48:.46,d:historic?.48:1.22});
+    lamps.push(historic?{zone,u,v,y:h-.83,w:.56,d:.56,kind:'disc',drop:.83}:{zone,u,v,y:h-.08,w:.46,d:1.22});
   if(!science)label(0,Math.min(3.1,h-.5),-D+.14,Math.min(6,width*.62),name,area);
   const desk=(x,z,w)=>{
     block(walnut,x,z,w,.9,1.01,{mat:'slats'});

@@ -86,19 +86,65 @@ function upper(m,a,i,lod){
   if(lod<2&&a>1.477)m.panel(mid,rim-.048,.067,a,.109,0x846f5b,ENAMEL)
 }
 
+// Three original lake studies in a recessed display bay. The outside pane
+// shader is opaque, so keep its mullions and build the reveal behind them.
+function lakeStudies(m,a,n,lod){
+  const step=a/n,l=4*step,r=(n-4)*step,top=3.54;
+  curtain(m,0,l,.038,top,4,1,lod,0,atrium);
+  curtain(m,r,a,.038,top,4,1,lod,0,atrium);
+  curtain(m,0,a,top,base,n,1,lod,0,atrium);
+  m.panel(a/2,1.78,-1.32,r-l,3.58,0xf0e6d0,ENAMEL);
+  for(const y of [.038,top]){
+    const [front,back]=y===top?[-1.32,0]:[0,-1.32];
+    m.quad([l,y,front],[r,y,front],[r,y,back],[l,y,back],cast,BRONZE)
+  }
+  for(const x of [l,r]){
+    const [front,back]=x===l?[0,-1.32]:[-1.32,0];
+    m.quad([x,0,front],[x,0,back],[x,top,back],[x,top,front],iron,ENAMEL)
+  }
+  const palettes=[
+    [0x24415a,0xffbe61,0x4b7275,0x93baba],
+    [0xe69260,0xffdd90,0x773d39,0x364e62],
+    [0xa6cace,0xf8edc5,0x305758,0x247d8c]
+  ];
+  for(let i=0;i<3;i++){
+    const x=l+(i*2+1)*step,[sky,sun,ridge,lake]=palettes[i];
+    m.panel(x,1.87,-1.155,2.16,2.24,0x453124,BRONZE);
+    m.panel(x,1.87,-1.15,2.09,2.17,0xfff7e6,ENAMEL);
+    m.panel(x,1.87,-1.14,1.86,1.94,sky,ENAMEL);
+    const sx=x-.47+i*.45,sy=2.36-.16*i;
+    const segments=lod?8:22;
+    const edge=k=>[sx+.27*Math.cos(k*2*Math.PI/segments),sy+.27*Math.sin(k*2*Math.PI/segments),-1.12];
+    for(let j=0;j<segments;j++)m.tri([sx,sy,-1.12],edge(j),edge(j+1),sun,ENAMEL);
+    m.tri([x-.93,1.57,-1.11],[x+.93,1.57,-1.11],[x+.66-i*.62,2.09,-1.11],ridge,ENAMEL);
+    m.panel(x,1.26,-1.10,1.86,.72,lake,ENAMEL);
+    for(let j=0;j<(lod?1:8);j++){
+      m.panel(sx+.08*Math.sin(4*j),1.55-j*.073,-1.08,.46-.037*j,.026,sun,ENAMEL)
+    }
+    if(!lod)m.panel(x+.84,.57,-1.29,.38,.18,ivory,ENAMEL);
+    if(!lod){
+      m.box(x,3.44,-.47,.54,.08,.18,iron,ENAMEL);
+      m.panel(x,3.39,-.37,.44,.046,0xffecc5,ENAMEL)
+    }
+  }
+  for(let j=6;j<n-4;j+=2)m.panel(step*j,1.78,.067,.064,3.54,iron,ENAMEL)
+}
+
 function lobby(m,a,i,lod){
   const mid=a/2;
   m.panel(mid,-.967,0,a,2.03,cast,ENAMEL);
   if(i===1||i===3||i===20||i===0){
     const divide=i===3;
     const n=Math.max(2,Math.round(a/1.398));
-    curtain(m,0,a,.038,divide?3.246:base,n,divide?1:2,lod,0,divide?[.991,1.109,1.019]:atrium);
+    if(i===1&&lod<2)lakeStudies(m,a,n,lod);
+    else curtain(m,0,a,.038,divide?3.246:base,n,divide?1:2,lod,0,divide?[.991,1.109,1.019]:atrium);
     if(!lod&&!divide&&i===1){
       // Stainless-steel shoes behind the full-height fins on the
       // lobby wall, with a narrower channel at the sill.
       for(let j=1;j<n;j++){
         const x=j*a/n;
         for(const t of [.255,3.406,3.758,6.892]){
+          if(t<3.54&&j>4&&j<n-4&&j%2)continue;
           m.panel(x,t,.08,.119,.073,0x969693,ENAMEL)
         }
       }

@@ -110,6 +110,15 @@ export function cowl(m,level=2){
       panel(inner,0x9c1a14,shellPaint,[.6,1.6,1.4],{across:1,along:level>2?[1,1,1,2,2,2,1]:1});
       // Black bolts hold the screen to the ears.
       if(level>2)both(s=>{for(const p of [[.114,1.000,.600],[.099,.950,.680]])dial(m,[s*p[0],p[1],p[2]],[-s*.35,.45,-.82],[[.0048,-.004],[.0048,.0030],[0,.0040]],6,0x16171a,plastic)});
+      // Upper screen mounts, seated on the inside skin just below its lip.
+      if(level>2)both(s=>{
+        const [edge,next]=inner.at(-2),at=edge.map((v,i)=>v+.36*(next[i]-v));
+        at[0]*=s;
+        const axis=[-s*.47,-.51,-.72];
+        dial(m,at,axis,[[.007,-.002],[.007,.001],[.005,.002]],10,0x242528,plastic);
+        dial(m,at,axis,[[.005,.002],[.0038,.0035],[0,.0035]],8,0x93969a,steel);
+        dial(m,at,axis,[[.002,.0037],[0,.0037]],6,0x131416,plastic)
+      });
       panel([four(cap.at(-1)),inner.at(-1)],red,paint,[.15,1.0,.50],{across:1,along:1})
     }
     panel(cap.map(r=>[r[5],[r[5][0]-.009,r[5][1]-.004,r[5][2]-.004]]),red,paint,[.10,.85,.75],{across:1,along});

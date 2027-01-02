@@ -3,6 +3,7 @@
 import {execFileSync} from 'node:child_process';
 import {appendFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
+import {originalPath} from './layout.mjs';
 
 const suites={
   perf:{node:'perf-probe perf-otel film-pacing film-models'},
@@ -37,7 +38,7 @@ const suites={
   alumni:{node:'alumni-steps alumni-park'},
   picnic:{node:'picnic-point'},
   paint:{browser:'crossing-mask'},
-  roads:{node:'babcock-turning roadside roadside-signals railroad stops life-traffic ray-vehicles henry hilldale hilldale-mall road-rules street-guard ride ride-traffic motorcycle-performance bus-clock bus-plan bus-late bus-held bus-street bus-coach bus-body bus-stops bus-board bus-ride cars native-traffic native-streaming-fade'},
+  roads:{node:'babcock-turning roadside roadside-signals railroad stops life-traffic ray-vehicles henry hilldale hilldale-mall sheboygan-avenue road-rules street-guard ride ride-traffic motorcycle-performance bus-clock bus-plan bus-late bus-held bus-street bus-coach bus-body bus-stops bus-board bus-ride cars native-traffic native-streaming-fade'},
   climate:{node:'climate night-lights night-crowd fireworks',browser:'native-climate'},
   shaders:{node:'shader-warmup lab-hooks native-contact-mask native-lawn native-shadow native-timing shadow-proxy',browser:'ray-shaders webgpu-precipitation renderer-parity'},
   native:{node:'building-morph district-buffers level-stream native-contact-mask native-depth native-field-wire native-garden native-lawn native-machine native-recovery native-shadow native-shore-packets native-snack-pose native-timing native-traffic native-vegetation-fade native-streaming-fade renderer-option shadow-proxy window-programs',
@@ -55,6 +56,7 @@ const full='world film portable directory perf '+client;
 // First matching rule per path. Unclassified files (including new CI or
 // configuration) run everything. A mixed PR gets the union, never just one.
 const rules=[
+  [/^(engine\/(code\/runtime\/assets|tests\/unit)|projects\/madison\/(code\/runtime\/(render\/materials|audio|gameplay\/activities|world\/levels\/campus\/interiors)|tests\/world))\//, 'portable '+client],
   [/^devtool\/perf\/.*\.md$/, ''],
   [/^devtool\/perf\//, 'perf'],
   [/^(docs\/(watch\/|reels\.md$)|tests\/(watch|reel)[.-])/, 'film'],
@@ -169,7 +171,7 @@ const rules=[
   [/^src\/campus-surfaces\.js$/, 'alumni roads campus travel'],
   [/^src\/(ground\.|temin-grade\.|marina-grade\.|terrain-|district-client\.)/, 'roads campus travel terrainWorker'],
   [/^src\/walk-/, 'roads campus travel walkSurface'],
-  [/^src\/(street\.|henry|hilldale|district-|park-bridge|hill-paths|ramp|trail)/, 'roads campus travel'],
+  [/^src\/(street\.|henry|hilldale|sheboygan|district-|park-bridge|hill-paths|ramp|trail)/, 'roads campus travel'],
   [/^src\/life-shadows\.js$/, 'roads visitors rooms'],
   [/^src\/(life[.-]|visitor-)|^scripts\/visitor-/, 'visitors rooms'],
   [/^src\/(arbor|botany|foliage|leaf-|tree|twig-|grass-|lawn-|meadow|fescue|near-canopy|shoot\.|petiole|scaffolds|woodbine|woodland|landscape|groves|understory)/, 'foliage'],
@@ -193,7 +195,8 @@ for(const suite of Object.values(suites))
 
 export function select(files){
   const run=new Set(),checks={node:new Set(),browser:new Set()};
-  for(const path of files??['']){
+  for(const file of files??['']){
+    const path=originalPath(file);
     const test=known.get(path);
     if(test)checks[test.kind].add(test.name);
     else{

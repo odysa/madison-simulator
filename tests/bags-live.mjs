@@ -16,7 +16,7 @@ try{
   // Hold the first import through arrival so a preload failure and a failed
   // launch cannot accidentally exercise two different requests.
   if(process.env.BAGS_LOAD_FAILURE)await page.evaluate(async()=>{
-    const {activities}=await import('/src/activity-registry.js');
+    const {activities}=await import('/projects/madison/code/runtime/gameplay/activities/activity-registry.js');
     const load=activities.bags.load;
     activities.bags.load=()=>new Promise((_,reject)=>{
       window.failBags=()=>{

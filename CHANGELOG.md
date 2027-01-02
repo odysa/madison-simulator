@@ -8,6 +8,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 ## [Unreleased]
 
 ### Performance
+- Share overlapping requests for the same campus artwork and allow a fresh download after a failed load (#609).
 - Compress campus downloads without changing decoded data and avoid re-uploading unchanged WebGPU ground leaves and lighting data when looking around campus (#548).
 - Public Campus sends smaller movement updates when both sides support them. Distant players update less often, while nearby players and fast vehicles keep frequent updates (#444).
 - Frame-budgeted incremental WebGL shader warmup (`src/shader-warmup.js`): compile 1–2 probes per slice with adaptive backoff, pause during active movement/turning, and yield between probe-building stages to eliminate main-thread CPU spikes.
@@ -20,6 +21,9 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - Pack the same Lake Mendota depth readings into a smaller download for the browser and offline game (#339, #494).
 
 ### Added
+- **Sheboygan Avenue:** The district west of campus continues 1.15 km past Segoe Road to North Whitney Way, with streets, ground, trees and building heights from the map and the 2017 lidar survey. 25 apartment buildings, offices, towers and ramps there follow street photographs: whitewashed brick gables, white porticos, mansards and the State Office Building. Shared rooms still end at the campus limit.
+- **Hilldale on the map:** A pin marks the mall, and waits at the edge of the map while you look at campus. Search for Hilldale or one of its larger shops to set a route or travel there. In a shared room the card says to leave the room first.
+- **Hilldale shop fronts:** See into the Apple Store from the green, look at the window displays of lululemon on the corner, and find Sur La Table, Macy's glass hall and the stone piers of The Plaza as in photographs. The lululemon front is an estimate.
 - **Frozen Lake Mendota, Lady Liberty on ice & Winter Carnival:** In Winter, Lake Mendota freezes into a walkable and drivable snow-drifted blue ice sheet with pressure cracks, aurora reflections, and matching indoor window views on both WebGL 2 and WebGPU. Walk, bike, ride or drive out from Memorial Union Terrace to visit UW-Madison’s iconic Lady Liberty rising from the ice (with her torch warmly lit at dusk and night) alongside Winter Carnival kites, warming fire pits, canopy booths, bunting banners, and a cleared pond-hockey rink. Seasonal summer piers, boats, open-water fishing, swimming mallards, and lapping wave audio automatically clear for winter, and the redundant Settings → Summer piers toggle has been removed (#581).
 - Automatically upload bug-report screenshots when clicking **Open GitHub Issue** (opt-out checkbox in the Report a bug dialog) so the image embeds directly in the pre-filled GitHub issue without manual copy/paste, falling back to clipboard copy or PNG download when offline, unchecked, or talking to an older server.
 - Record campus footage with a 30 FPS Film preset, up to 4K, in Settings → Graphics (#570).
@@ -52,6 +56,8 @@ Add new entries under **[Unreleased]** as part of your pull request.
 
 ### Changed
 - Restore the west garden railing, return stairs and garden lamps at the Wisconsin State Capitol (#605).
+- Keep test selection and lazy import checks working during the Madison directory migration (#612).
+- Look down while riding to see new mirror rims and instrument details on all five motorcycles, brass fittings on the upright bicycle and an extension scale on the recumbent (follow-up to #369 and #590).
 - Keep voice chat and an already open mic live across tabs. Turn off Voice across tabs in Friends or Settings to pause voice while away (#579).
 - Lower the background wind, waves and indoor ambience while keeping voice and gameplay sounds at their previous levels (#557).
 - Keep local ambience and vehicle radio playing through tab switches, the campus phone and map while respecting mute and pause (#565).
@@ -62,6 +68,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - **Live Madison clock default:** Time of day now defaults to live Madison time (`Auto`) so visitors immediately experience current campus daylight or night fireworks.
 
 ### Fixed
+- Motorcycle riders wear their whole dark jacket and black gloves again with the new character models, and the right hand of the Blue parka no longer floats away from its sleeve in first person on motorcycles and the bicycle (follow-up to #529).
 - Replace flat cartoon window interiors on Memorial Union, The Nick, College Library, and State Street & University Avenue storefronts with recessed 3D architectural interiors and realistic daylight reflections on both WebGPU and WebGL 2 (#583).
 - Keep the Nick and other interiors available across eight campus updates in an open tab. If a room module expires, the game suggests refreshing (#562).
 - Restore the developer Lighting Lab build and its WebGPU material and color grading views (#582).

@@ -54,11 +54,21 @@ export function clocks(m,level=2){
       const arc=Array.from({length:n+1},(_,i)=>{const a=from+(to-from)*i/n;return close?[at(-a,.0510,-.0115),at(-a,.0502,-.0055),at(-a,.0445,-.0070),at(-a,.0438,-.0115)]:[at(-a,.0505,-.002),at(-a,.0480,.004),at(-a,.0445,-.001)]});
       skin(m,arc,0xcfd1d2,steel,{only:1,crease:1,about:[-X,1.144,.60]});
       if(!close)continue;
+      // A dark inner bevel separates the applied indices from the painted face.
+      skin(m,arc.map((row,i)=>{
+        const a=from+(to-from)*i/n;
+        return [row[2],at(-a,.0438,-.0075),row[3]]
+      }),0x3a3d42,metal,{only:1,crease:.5,about:[-X,1.144,.60]});
       // Ticks stand on it, white, red from six thousand.
       const [zero,step]=(s<0?clock.speed:clock.revs).map(v=>v*Math.PI/180),many=s<0?14:9;
       for(let i=0;i<many;i++){
         const a=zero+step*i*(s<0?10:1),dir=[-Math.sin(a),-Math.cos(a)],side=[-dir[1],dir[0]];
         const p=(r,w,d)=>on([X+dir[0]*r+side[0]*w,clock.y+.938*(dir[1]*r+side[1]*w)],d);
+        if(i+1<many){
+          const mid=a+step*(s<0?5:.5);
+          const tick=(r,w)=>on([X-r*Math.sin(mid)+w*Math.cos(mid),clock.y-.938*(r*Math.cos(mid)+w*Math.sin(mid))],-.0054);
+          flat(m,[tick(.046,-.0007),tick(.046,.0007),tick(.049,.0007),tick(.049,-.0007)],[0,.35,-1],s>0&&i>=5?0xd23a30:0xe7e9eb,plastic)
+        }
         flat(m,[p(.0425,-.0009,-.0050),p(.0425,.0009,-.0050),p(.0495,.0012,-.0050),p(.0495,-.0012,-.0050)],[0,.35,-1],s>0&&i>5?0xd23a30:0xf2f3f3,plastic)
       }
     }

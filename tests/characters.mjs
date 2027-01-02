@@ -54,6 +54,17 @@ console.log('Own sleeves and trousers: every character, closed at the shoulders'
     const path=new URL(`../public/art/hero-avatars/${id}-low.glb`,import.meta.url);
     models.set(id,parseHeroGLB(readFileSync(path)))
   }
+  // The gloves of every cockpit end 4 cm up the arm. A sleeve that starts
+  // further up leaves a hand without an arm.
+  for(const {id} of CHARACTERS){
+    const asset=models.get(id),{position}=limbGeometry(asset,'arms').attributes,p=new T.Vector3();
+    for(const [side,sign] of [['R',-1],['L',1]]){
+      const [wrist,elbow]=['Hand','Forearm'].map(k=>new T.Vector3(...asset.joints[side+' '+k])),fore=elbow.sub(wrist).normalize();
+      let start=Infinity;
+      for(let i=0;i<position.count;i++)if(p.fromBufferAttribute(position,i).x*sign>0)start=Math.min(start,p.sub(wrist).dot(fore));
+      assert(start<.04,`${id}: the ${side} sleeve starts ${(1000*start).toFixed(0)} mm from the wrist`)
+    }
+  }
   const bike=new Bicycle({u:{},visitors:models});
   for(const {id} of CHARACTERS){
     bike.wear(id);

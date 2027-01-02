@@ -3051,7 +3051,9 @@ fn surface(i:Vary,front:bool)->vec4f {
   if(frame.sun.w>0.){sh=visibility(point+shOffset,n);}
   if(k==8&&obj.extra.w>.5){sh=sliceShadow(0u,point,n);}
   if(useDaylight){
-    var litD=daylightLit(color,n,point,view,sh,rough,dCavity,dGloss)*dMul;
+    // landmark-surfaces.js SHELTERED: no snow or rain under a roof.
+    let sheltered=k==12&&id<= -2&&id>= -11&&i.tile-f32(id)>.125;
+    var litD=daylightLitExposed(color,n,point,view,sh,rough,dCavity,dGloss,select(1.,0.,sheltered))*dMul;
     litD+=dShScale*(.482+.33*sh*frame.sun.w)*climateToneColor()+dAdd;
     let fogD=facadeFog(litD,point,dist);
     return vec4f(fogD*fogD,opacity);

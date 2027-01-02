@@ -25,7 +25,7 @@ import {COURSES} from './regatta.js';
 import {RegattaSession} from './regatta-session.js';
 import {FlockSession} from './flamingo-session.js';
 import {onLand} from './flamingo-hunt.js';
-import {ActivityRegistry,activities} from './activity-registry.js';
+import {ActivityRegistry,activities} from '#madison/gameplay/activities/activity-registry.js';
 import {atBags,BAGS_SPOT} from './bags-sim.js';
 import {BagsCourt} from './bags-court.js';
 import {Indoors} from './indoors.js';
@@ -1284,6 +1284,7 @@ function areaName(nearest,distance,{x,z,mode}=state){
   }
   if(name)return name;
   if(z<-410)return 'Lakeshore Nature Preserve';
+  if(x<-4620&&z>205)return 'Hill Farms';
   if(x<-4180&&z>205)return 'Hilldale';
   if(x<-3584)return z<195?'Shorewood Hills':'Near West Side';
   if(x<-1690)return 'West Campus';

@@ -36,6 +36,9 @@ export const FAR_BRICK=-51,FAR_WALL=-52,FAR_STRIP=-53;
 // Modular brick of any color, for the ordinary buildings on the streets.
 export const STREET_BRICK=-54;
 export const GARDEN_POND=-56;
+// Add to ENAMEL through PATINA for a surface under a roof: the floor and the
+// furniture of a shop behind clear glass. Snow and rain do not reach it.
+export const SHELTERED=.25;
 
 // Roman capitals for metal lettering, packed into a single mipmapped mask.
 // The geometry only has to carry a quad per glyph, independent of font size.
@@ -177,6 +180,7 @@ ${bondedSurface}
 ${poolShader}
 void main(){
   float id=floor(vTile+.5);
+  if(id<=-2.&&id>=-11.&&vTile-id>.125)exposedSurface=0.;
   vec3 d=cameraPosition-vP;
   float dist=length(d);
   vec3 V=d/max(.001,dist),n=normalize(vN);

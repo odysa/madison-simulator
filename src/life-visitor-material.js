@@ -342,18 +342,32 @@ float service(inout vec3 color,vec3 original){
 
 #ifdef RACER
 uniform vec3 jacket[3]; // cloth, band and line
+#ifdef HERO_VISITOR
+  uniform vec4 sleeve; // shoulder, then the way down the arm
+  uniform float hipY;
+#endif
 // A motorcycle rider's jacket: dark, with a colored and a light band round the
 // upper arm. The arms are spread in bind space, so one slanted axis finds them.
 // Short sleeves grow down to the wrist, which lies further out on tall figures.
 // Whatever skin is left beyond it wears a black glove, as in the view from the seat.
-vec3 racer(vec3 cloth,float cover,float body){
+vec3 racer(vec3 cloth,float cover,float body,float bare){
   vec2 q=vec2(abs(rest.x),eye.y-rest.y);
-  float along=dot(q,vec2(.74,.67)),across=dot(q,vec2(.67,-.74)),arm=step(-.16,across),wrist=1.47*eye.y-1.637;
-  cloth=mix(cloth,vec3(.030,.030,.033)+.07*dot(cloth,vec3(.30,.55,.15)),body*arm*step(wrist,along));
+  #ifdef HERO_VISITOR
+    // These arms hang beside the hips, each figure's at its own slant. Below
+    // the wrist only bare skin and what is close to the arm wears the glove.
+    // The jacket covers all they wear from the neck down over the hips.
+    q-=sleeve.xy;
+    float along=.30+dot(q,sleeve.zw),across=dot(q,normalize(vec2(sleeve.w,-sleeve.z)))-.057,arm=step(-.16,across),wrist=.737,side=-.098;
+    float hand=arm*max(step(.5,bare),step(-.11,across));
+    cover=max(cover,body*step(bare,.5)*step(hipY-.15,rest.y));
+  #else
+    float along=dot(q,vec2(.74,.67)),across=dot(q,vec2(.67,-.74)),arm=step(-.16,across),wrist=1.47*eye.y-1.637,side=-.135,hand=arm;
+  #endif
+  cloth=mix(cloth,vec3(.030,.030,.033)+.07*dot(cloth,vec3(.30,.55,.15)),body*hand*step(wrist,along));
   cover=max(cover,body*arm*step(.36,along)*step(along,wrist));
   vec4 e=clamp((along-vec4(.405,.450,.458,.468))/max(fwidth(along),.001)+.5,0.,1.);
   // The bands stop short of the folds in the armpit.
-  arm=clamp((across+.135)/max(fwidth(across),.001)+.5,0.,1.);
+  arm=clamp((across-side)/max(fwidth(across),.001)+.5,0.,1.);
   vec3 dyed=jacket[0]+.10*dot(cloth,vec3(.30,.55,.15));
   dyed=mix(dyed,jacket[1],arm*(e.x-e.y));
   dyed=mix(dyed,jacket[2],arm*(e.z-e.w));
@@ -426,7 +440,7 @@ void main(){
     vec3 base=piece<-.5?trim.rgb:mix(albedo.rgb,coat*albedo.rgb,coatWeight);
   #endif
   #ifdef RACER
-    base=racer(base,piece<-.5?step(-3.5,piece):coatWeight,step(abs(piece),.5));
+    base=racer(base,piece<-.5?step(-3.5,piece):coatWeight,step(abs(piece),.5),exposed);
   #endif
   float bare=0.;
   #ifdef SPORT
@@ -689,6 +703,14 @@ void main(){
 const cuffs={m06:[1.167,0],m20:[1.18,1.18],m09:[1.364,1.364],
   m11:[1.378,1.378],m16:[1.364,1.364]};
 
+// Where an arm starts and which way it hangs in bind space, seen from the
+// front as [out, down from the eyes]. The slope runs .46 from shoulder to wrist.
+export function sleeveAxis(joints){
+  const [[a,b],[c,d]]=['R UpperArm','R Hand'].map(k=>[Math.abs(joints[k][0]),joints.REye[1]-joints[k][1]]);
+  const x=c-a,y=d-b,k=.46/(x*x+y*y);
+  return new T.Vector4(a,b,x*k,y*k)
+}
+
 // Puts one figure into the jacket of a motorcycle rider.
 export function race(shader,jacket){
   if(!shader||shader.jacket===jacket)return;
@@ -743,6 +765,7 @@ export function visitorMaterial(asset,rig,actor,coat,{cup,helmet,fit,bind}){
     shader.uniforms.heroLower={value:new T.Vector3(...pal.lower)};
     shader.uniforms.heroHair={value:new T.Vector3(...pal.hair)};
     shader.uniforms.heroSkin={value:new T.Vector3(...pal.skin)};
+    shader.uniforms.sleeve={value:sleeveAxis(asset.joints)};
   }else if(attrs?.region?.getX(0)===0&&attrs.mimic?.getZ(0)===0){
     shader.defines.LEGACY_VISITOR=1;
     shader.uniforms.cuff={value:new T.Vector2(...(cuffs[asset.id]||[0,0]))}

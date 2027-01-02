@@ -218,6 +218,14 @@ test('sailing wake, road markings and sailboats honor climate shaders',()=>{
     'roadside markings and masks match plowed asphalt snow coverage');
   assert.match(street.fragmentShader,/foliageYear\.w/,'roadside fallen leaves clear in winter');
 
+  // Floors and tables marked SHELTERED stay clear in every facade shader.
+  for(const name of ['landmark-surfaces','landmark-distance'])
+    assert.match(readFileSync(new URL(`../src/${name}.js`,import.meta.url),'utf8'),
+      /if\(id<=-2\.&&id>=-11\.&&vTile-id>\.125\)exposedSurface=0\.;/,name+' must keep sheltered surfaces clear');
+  assert.match(readFileSync(new URL('../src/native-surface.js',import.meta.url),'utf8'),
+    /sheltered=k==12&&id<= -2&&id>= -11&&i\.tile-f32\(id\)>\.125;[^;]*daylightLitExposed\([^;]*select\(1\.,0\.,sheltered\)\)/,
+    'WebGPU must keep sheltered surfaces clear');
+
   const lakeSource=readFileSync(new URL('../src/lake.js',import.meta.url),'utf8');
   assert.match(lakeSource,/vec3\(\.743\+\.367\*diffuse\*sunlit\)/,'moored sailboats dim with sunlit at night');
 });

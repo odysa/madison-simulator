@@ -53,7 +53,14 @@ export function lidOfPot(m,s){
   const on=(a,b,h)=>[s*(.207+a),1.137+h,.243+b];
   key(m,on,[0,0],cut(.0390,.0225,.0110),.0013,0x2b2c2f);
   key(m,on,[.004,0],cut(.0180,.0060,.002),.0020,0x1d1e20);
-  for(const a of [-.0290,.0290])dial(m,on(a,0,.001),[0,1,0],[[.0042,0],[.0036,.0016],[0,.0014]],8,pale,steel)
+  for(const a of [-.0290,.0290]){
+    const at=on(a,0,.001);
+    dial(m,at,[0,1,0],[[.0042,0],[.0036,.0016],[0,.0014]],8,pale,steel);
+    dial(m,at,[0,1,0],[[.002,.0017],[0,.0017]],6,well,plastic)
+  }
+  // Raised ribs for grip along the two edges of the lid.
+  for(const side of [-1,1])for(let i=-1;i<=1;i++)
+    key(m,on,[i*.009,side*.015],cut(.002,.004,.001),.0026,0x56585b)
 }
 // at(x,z,up) is a place on the console.
 export function controls(m,at){

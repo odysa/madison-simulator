@@ -77,6 +77,8 @@ test('shared paths select both sides; multiple inputs deduplicate work',()=>{
     includes(select([file]).node,'henry');
   for(const file of ['src/hilldale.js','public/world/hilldale.gz','src/geo.js','src/crossings.js','src/oneway.js','tests/hilldale.mjs'])
     includes(select([file]).node,'hilldale');
+  for(const file of ['src/sheboygan-avenue.js','public/world/hilldale.gz','tests/sheboygan-avenue.mjs'])
+    includes(select([file]).node,'sheboygan-avenue');
   // Students keep their footing, step aside and hold still for a photo.
   for(const file of ['src/people.js','src/life-walk.js','tests/human-gait.mjs'])
     includes(select([file]).node,'human-gait');
@@ -262,4 +264,24 @@ test('both garden ponds run terrain checks and renderer parity',()=>{
     includes(plan.node,'garden-pond');
     includes(plan.browser,'renderer-parity')
   }
+});
+
+test('registry moves keep the client checks and offline package',()=>{
+  const expected=select(['src/game-assets.js','scripts/package.mjs']);
+  for(const path of ['engine/code/runtime/assets/registry.js','engine/tests/unit/registry.mjs',
+    'projects/madison/code/runtime/gameplay/activities/activity-registry.js',
+    'projects/madison/code/runtime/world/levels/campus/interiors/scene-registry.js',
+    'projects/madison/code/runtime/render/materials/art.js','projects/madison/code/runtime/audio/sounds.js',
+    'projects/madison/tests/world/registries.mjs'])assert.deepEqual(select([path]),expected,path)
+});
+
+test('layout transitions preserve the original selection for additions and renames',()=>{
+  for(const path of ['bootstrap/main.js','bootstrap/runtime.js','bootstrap/settings/renderer-option.js',
+    'world/streaming/stream.js','render/adapters/webgpu/native-renderer.js',
+    'gameplay/activities/pool/pool.js','gameplay/activities/bowling/bowling-session.js']){
+    const moved='projects/madison/code/runtime/'+path,old='src/'+path.split('/').pop();
+    assert.deepEqual(select([moved]),select([old]),path);
+    assert.deepEqual(select([old,moved]),select([old]),path)
+  }
+  assert.deepEqual(select(['engine/code/runtime/unknown/pool.js']),full)
 });

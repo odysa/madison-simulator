@@ -1,5 +1,5 @@
 import {closest,clamp,dist} from './geo.js';
-import {asset} from './game-assets.js';
+import {sounds} from '#madison/audio/sounds.js';
 import {travelSpeed} from './travel-speeds.js';
 import {isAfloat} from './sailing-rules.js';
 import {CarSound} from './car-sound.js';
@@ -58,7 +58,7 @@ export class Outdoors {
   async request(name){
     if(performance.now()<this.due[name])return;
     this.due[name]=Infinity;
-    const raw=await asset('sound/'+name+'.mp3').catch(()=>null);
+    const raw=await sounds[name].load().catch(()=>null);
     if(raw)return this.ctx.decodeAudioData(raw).catch(()=>null);
     this.due[name]=performance.now()+8000
   }

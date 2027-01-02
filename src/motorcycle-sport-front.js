@@ -1,7 +1,7 @@
 // Parts of the lime motorcycle's front end that both views share: the one from
 // outside (motorcycle-sport-body.js) and the one from the seat. Each function draws into a Shape. Level 0 is the cheapest, 2 is for a machine
 // close by and 3 for the parts right under the rider's eyes.
-import {shell,net,whole,loft,solid,block,both,rod,sweep,dial,gripRadius,
+import {trimBand,shell,net,whole,loft,solid,block,both,rod,sweep,dial,gripRadius,
   plastic,metal,rubber,steel,shellPaint,mirror,clear,visor,black,bright} from './motorcycle-shape.js';
 import {vec,unit,cross,plus} from './mesh.js';
 import {TAU} from './geo.js';
@@ -113,6 +113,17 @@ export function handlebars(m,level=2,levers){
     .map(([u,w])=>onBar(-1,-.103+u*(1-i/.046),v,-.017+w*(1-i/.024)));
   loft(m,fine?[lid(.016,.005),lid(.034,.0015),lid(.0345,0),lid(.044,0),lid(.048,.004)]:level?[lid(.016,.003),lid(.046,0)]:[lid(.016,0),lid(.046,0)],0x201f1f,plastic,{crease:.4});
   if(!fine)return;
+  if(close){
+    // Raised reservoir cover with a silver bevel and two socket screws.
+    loft(m,[lid(.0478,.007),lid(.0496,.009)],0x3d3f42,metal,{crease:.4});
+    trimBand(m,lid(.0497,.009),lid(.0481,.006),onBar(-1,-.103,0,-.017),0x828487,steel);
+    const normal=vec(onBar(-1,0,0),onBar(-1,0,1));
+    both(s=>{
+      const at=onBar(-1,-.103+s*.026,.0496,-.017);
+      dial(m,at,normal,[[.0045,0],[.0038,.0015],[0,.0015]],10,0xb4b6b7,steel);
+      dial(m,at,normal,[[.002,.0017],[0,.0017]],6,0x17181a,plastic)
+    })
+  }
   const [slope,rear,low]=[[pod[1],pod[2]],[pod[2],pod[3]],[pod[3],pod[4]]],on=([a,b],p,q)=>[p,q].map(t=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]);
   key(m,-1,[-.046,-.029],on(slope,.30,1.02),.005,0x94201c,plastic,{cut:close?.0022:0});
   const hose=(path,r)=>sweep(m,path,r,0x141516,plastic,close?12:6,close?6:4);
@@ -170,6 +181,11 @@ export function mirrors(m,level=2){
     const apex=i=>last+n+(i>=2*k&&i<4*k?1:0);
     for(let i=0;i<n;i++){const o=(i+1)%n,[a,b]=[apex(i),apex(o)];faces.push([last+i,last+o,b]);if(a!==b)faces.push([last+i,b,a])}
     shell(m,points,faces,0x302f2f,plastic,{crease:.38,about:behind});
+    if(level>2){
+      const ridge=rim(.0026,k).map(p=>at(p,-.001));
+      trimBand(m,rings[1],ridge,behind,0x17191b,plastic);
+      trimBand(m,ridge,rings[2],behind,0x67696b,metal)
+    }
     // u runs from left to right and v from bottom to top, as the rider sees either glass.
     const glass=rim(.0050,k),[left,right,base,top]=[0,1].flatMap(e=>[Math.min,Math.max].map(f=>f(...glass.map(p=>p[e]))));
     shell(m,glass.map(p=>at(p,fine?.0014:0)),[glass.map((_,i)=>i)],0xb9c6cf,mirror,{about:behind,
@@ -208,6 +224,10 @@ export function clocks(m,level=2){
   shell(m,corners.map(([a,b])=>on(a*w,b*h,-.0008)),[[0,1,2,3]],0x9fc4d4,visor,{about:back,uv:(p,i)=>[.5-corners[i][0]/2,.5+corners[i][1]/2]});
   // The eight-sided frame, with a button in each lower corner.
   bands([ring(frame,-.028),ring(frame,.0035),...(fine?[ring(frame.map(([x,v])=>[x*.985,v*.975]),.0050)]:[]),ring(opening,fine?.0050:.0035),...(level>2?[ring(opening,-.0008)]:[])],0x302f2f,plastic,.4,true);
+  if(level>2){
+    const lip=frame.map(([x,v])=>[x*.985,v*.975]);
+    trimBand(m,ring(lip,.0051),ring(frame,.0036),back,0x848687,steel)
+  }
   if(level>2)both(s=>{
     const p=[[.0765,-.0365],[.0475,-.0365],[.0395,-.0500],[.0680,-.0500]],mid=[.058,-.043],at=(q,d)=>q.map(([x,v])=>on(s*x,v,d)),slim=p.map(q=>q.map((v,i)=>v+(mid[i]-v)*.10));
     shell(m,[...at(p,.0048),...at(p,.0066),...at(slim,.0074)],[...[0,4].flatMap(j=>[0,1,2,3].map(i=>[j+i,j+(i+1)%4,j+4+(i+1)%4,j+4+i])),[8,9,10,11]],0x272626,plastic,{crease:.4,about:on(s*.058,-.043,-.05)})

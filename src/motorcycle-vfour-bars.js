@@ -2,7 +2,7 @@
 // the upper yoke with its fork caps, two short bars below it, levers, switches,
 // fluid cups, and the mirrors on the fairing. Both views share these parts.
 // Level 0 is the cheapest, 2 is for a machine close by, 3 for the rider's eyes.
-import {shell,loft,solid,block,both,rod,sweep,dial,flow,gripRadius,
+import {trimBand,shell,loft,solid,block,both,rod,sweep,dial,flow,gripRadius,
   plastic,metal,rubber,steel,amber,shellPaint,mirror} from './motorcycle-shape.js';
 import {vec,unit,plus} from './mesh.js';
 import {TAU} from './geo.js';
@@ -79,31 +79,32 @@ export function handlebars(m,level=2,levers){
       rod(m,[x,.800,fork(.800)],[x,.944,fork(.944)],.0255,gold,steel,20,.0255,false)
     }
     // Clamp round the leg, and an arm out to the bar. Low enough to pass below the dash at full lock.
-    rod(m,[x,.880,fork(.880)],[x,.898,fork(.898)],.030,cast,metal,close?20:n);
-    rod(m,[x,.899,fork(.899)+.010],on(-176,0,0),.0150,cast,metal,close?14:fine?n:4,.0165);
-    rod(m,on(-190,0,0),on(-50,0,0),.0122,tube,steel,close?14:n,.0122,!close);
+    // Both ends of the short tubes sit inside clamps, switches or grips.
+    rod(m,[x,.880,fork(.880)],[x,.898,fork(.898)],.030,cast,metal,close?12:n);
+    rod(m,[x,.899,fork(.899)+.010],on(-176,0,0),.0150,cast,metal,close?10:fine?n:4,.0165,!close);
+    rod(m,on(-190,0,0),on(-50,0,0),.0122,tube,steel,close?10:n,.0122,!close);
     const [a,b]=grips.map(([p,q,r])=>[s*p,q,r]);
-    rod(m,a,b,gripRadius,0x1a1a1c,rubber,close?22:fine?14:n,gripRadius,!close);
-    if(fine)dial(m,b,way,some([[.0172,-.002],[.0172,.0010],[.0150,.0026],[.0150,.0070],[.0168,.0088],[.0170,.0190],[.0120,.0225],[0,.0225]],1,5,6,7),close?16:n,0xb4b7b9,steel);
+    rod(m,a,b,gripRadius,0x1a1a1c,rubber,close?16:fine?14:n,gripRadius,!close);
+    if(fine)dial(m,b,way,some([[.0172,-.002],[.0172,.0010],[.0150,.0026],[.0150,.0070],[.0168,.0088],[.0170,.0190],[.0120,.0225],[0,.0225]],1,5,6,7),close?10:n,0xb4b7b9,steel);
     else rod(m,b,plus(b,way,.0215),.0165,0xb4b7b9,steel,n);
     // Switches: a housing round the bar that runs into the grip with a round neck.
     const ring=(u,k=1)=>pod.filter((_,i)=>level||i%2).map(([v,w])=>on(u,v*k,w*k));
     loft(m,fine?[ring(-110,.86),ring(-106),ring(-68),ring(-63,.86)]:[ring(-108),ring(-64)],0x1b1c1e,plastic,{crease:.45});
-    if(fine)rod(m,on(-66,0,0),on(-54,0,0),.0215,0x151618,plastic,close?16:n,.0190);
+    if(fine)rod(m,on(-66,0,0),on(-54,0,0),.0215,0x151618,plastic,close?12:n,.0190,!close);
     if(!level)return;
     // Lever with a ball end on its hinge, held by a clamp with two bolts.
     const from=m.tile.length,line=lever.map(([p,q,r])=>[s*p,q,r]),dark=0x26272a;
-    sweep(m,line,t=>.0072-.0012*t,dark,metal,close?9:fine?6:4,close?7:fine?6:3);
+    sweep(m,line,t=>.0072-.0012*t,dark,metal,close?8:fine?6:4,fine?6:3);
     if(fine)m.oval(...line.at(-1),.0078,.0078,.0078,dark,close?8:6,close?5:3,metal);
     levers?.push([from,m.tile.length,s]);
     if(!fine)return block(m,on(-138,-8,-22),[.034,.024,.030],-.3,coal,metal);
-    rod(m,on(-134,0,0),on(-115,0,0),.0195,coal,metal,close?14:n);
+    rod(m,on(-134,0,0),on(-115,0,0),.0195,coal,metal,close?10:n,.0195,!close);
     loft(m,[[-152,-134],[-150,-122]].map(([p,q],i)=>[[p,-1],[q,1],[q,-18],[p,-18]].map(([u,v])=>on(u,v,i?-12:-36))),coal,metal,{crease:.4});
     dial(m,on(-146.7,-1,-27.4),vfour.grip.above.map((v,i)=>i?v:s*v),some([[.0100,-.020],[.0100,.0020],[.0085,.0036],[0,.0036]],1,3),close?14:6,0x3a3c3f,metal);
     if(!close)return;
     for(const v of [9,-9])dial(m,on(-124.5,v,17),[...on(0,0,100)].map((c,i)=>c-on(0,0,0)[i]),[[.0044,-.004],[.0044,.0030],[0,.0030]],8,0x55585b,steel);
     // The pump lies ahead of the bar and points forward. Its hose starts at a red or silver bolt.
-    rod(m,on(-150,-6,-30),on(-168,-4,-66),.0100,0x2b2c2f,metal,12);
+    rod(m,on(-150,-6,-30),on(-168,-4,-66),.0100,0x2b2c2f,metal,8);
     dial(m,on(-166,6,-60),vfour.grip.above.map((v,i)=>i?v:s*v),[[.0068,-.004],[.0068,.0030],[.0050,.0044],[0,.0044]],10,s<0?0x9f2320:0xa9acae,steel);
     // The face of the housing with the switches on it: along the bar and across.
     const [p,q]=[pod[2],pod[3]],l=Math.hypot(q[0]-p[0],q[1]-p[1]),out=[(q[1]-p[1])/l,-(q[0]-p[0])/l];
@@ -135,12 +136,22 @@ export function handlebars(m,level=2,levers){
     const s=Math.sign(x),low=y-h/2,top=y+h/2-.020,axis=[0,1,-.05];
     dial(m,[x,low,z],axis,some([[r*.80,0],[r*.90,.004],[r*.90,top-low]],0,2),close?18:n,0x2a2219,shellPaint);
     if(fine)dial(m,[x,top,z],axis,some([[r*.90,0],[r,.0015],[r,.0170],[r*.93,.0200],[r*.55,.0200],[r*.52,.0190],[0,.0190]],0,2,3,6),close?20:n,0x2e2f32,metal);
-    if(close)dial(m,[x+s*r*.7,top+.0200,z-.001],axis,[[.0026,0],[.0022,.0012],[0,.0012]],6,0x16171a,steel);
+    if(close){
+      // Amber sight band below the cap, with a rolled lip and two recessed screws.
+      const lid=[x,top,z];
+      dial(m,[x,low,z],axis,[[r*.916,.006],[r*.916,top-low-.006]],18,0x87572a,shellPaint);
+      dial(m,lid,axis,[[r,.012],[r+.0008,.013],[r+.0008,.015]],20,0x56595d,metal);
+      for(const side of [-1,1]){
+        const screw=[x+side*r*.73,top+.020,z-.001];
+        dial(m,screw,axis,[[.0028,0],[.0023,.0012],[0,.0012]],8,0x989b9e,steel);
+        dial(m,screw,axis,[[.00135,.0014],[0,.0014]],6,0x101113,plastic)
+      }
+    }
     if(fine)rod(m,[x+s*.010,low+.006,z],[x+s*.034,.908,z+.010],.0055,cast,steel,6)
   };
   cup(-.152,.979,.480,.0225,.053);if(level)cup(.147,.982,.484,.0165,.046);
   if(!fine)return;
-  const hose=(path,r,steps=10)=>sweep(m,path,r,0x141516,plastic,close?steps:5,close?6:4);
+  const hose=(path,r,steps=7)=>sweep(m,path,r,0x141516,plastic,close?steps:5,close?5:4);
   both(s=>{
     hose([bar(-s,[-166,8,-60]),[s*.150,.915,.565],[s*.105,.900,.572],[s*.066,.860,.535],[s*.060,.800,.510]],.0040);
     if(close)hose([bar(-s,[-100,-20,-8]),[s*.170,.880,.470],[s*.100,.880,.438],[s*.050,.830,.455]],.0034,6)
@@ -166,6 +177,20 @@ export function mirrors(m,level=2){
     loft(m,[...(level>1?[ring(.96,.001)]:[]),ring(1,.006),...(level?[ring(.97,.024)]:[]),...(level===2?[ring(.80,.044,.10)]:[]),...(level>2?[]:[ring(level?.48:.7,.058,.16)])],0x1b1c1f,plastic,{crease:level>1?.8:.6});
     // The rider sees neither the front of the shell nor the clear signal in it.
     if(level===2)shell(m,ring(.45,.0590,.16),[rim.map((_,i)=>i)],0x2a2b2e,amber,{about:[s*.335,1.05,.50]});
+    if(close){
+      // A bevel around the glass, leaving its outline and reflected image intact.
+      const lip=(k,d)=>glass.map(([x,y])=>{
+        const u=.343+(x-.343)*k;
+        return [s*u,1.054+(y-1.054)*k,fit(u)-d]
+      });
+      const edge=(a,b,color,id)=>trimBand(m,a,b,[s*.343,1.054,.80],color,id);
+      edge(lip(1,.0006),lip(1.04,.0025),0x111214,plastic);
+      edge(lip(1.04,.0025),lip(1.08,-.0008),0x505357,metal);
+      // Folding pivot in the heel of the mirror.
+      const at=[s*.266,1.022,fit(.266)],axis=[-s*.38,0,-.92];
+      dial(m,at,axis,[[.012,-.003],[.011,.002],[.008,.004],[0,.004]],12,0x393b40,metal);
+      dial(m,at,axis,[[.005,.0042],[0,.0042]],6,0x101113,plastic)
+    }
     // u runs from left to right and v from bottom to top, as the rider sees either glass.
     const u=x=>(u1-x)/(u1-u0);
     shell(m,glass.map(([x,y])=>[s*x,y,fit(x)-.0006]),[glass.map((_,i)=>i)],0xb9c6cf,mirror,{about:[s*.335,1.05,.80],

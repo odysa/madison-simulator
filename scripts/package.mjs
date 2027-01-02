@@ -8,7 +8,7 @@ import {root,publish,standalone} from './standalone.mjs';
 
 export const title='Madverse';
 export function sourceManifest(){
-  const files=['README.md','CONTRIBUTING.md','index.html','survey.html','package.json','package-lock.json','tsconfig.contracts.json','vite.config.js','vite.rooms.config.js'];
+  const files=['README.md','CONTRIBUTING.md','index.html','survey.html','package.json','package-lock.json','tsconfig.contracts.json','tsconfig.registries.json','vite.config.js','vite.rooms.config.js'];
   function collect(dir,allow){
     for(const item of readdirSync(join(root,dir),{withFileTypes:true})){
       if(/^(?:\.|__pycache__$|node_modules$|dist$|tmp[-_.])/i.test(item.name))continue;
@@ -21,13 +21,14 @@ export function sourceManifest(){
   collect('public',/\.(?:gz|webp|png|jpe?g|avif|svg|woff2?|mp3|ogg|wav|txt|json|bin|glb)$/i);
   collect('docs',/\.(?:jpe?g|md|html|js|css|vtt|mp4)$/i);
   collect('art-source',/\.(?:png|webp|svg)$/i);
-  collect('src',/\.(?:m?js|css|glsl|json)$/i);
+  for(const dir of ['engine','projects/madison'])collect(dir,/\.(?:m?js|ts)$/i);
+  collect('src',/\.(?:m?js|ts|css|glsl|json)$/i);
   collect('devtool',/\.(?:m?js|css|md|html|json|rs)$/i);
   collect('scripts',/\.(?:m?js|py|json)$/i);
   collect('server',/\.(?:m?js|go)$|^go\.(?:mod|sum)$|^Dockerfile$/i);
   files.push('server/go/.dockerignore');
   collect('drizzle',/\.sql$/i);
-  collect('tests',/\.(?:mjs|md)$/i);
+  collect('tests',/\.(?:mjs|ts|md)$/i);
   return files.sort()
 }
 

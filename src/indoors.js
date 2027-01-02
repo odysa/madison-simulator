@@ -8,16 +8,8 @@ import {grounded,together} from './indoor-level.js';
 import {nearTable} from './pool-room.js';
 import {IndoorMap} from './indoor-map.js';
 import {entrance,elevator,elevatorStops,floorKey,stepOut,nearestDoor,approach,validateInterior,indoorMeeting} from './indoor-sites.js';
+import {scenes} from '#madison/world/levels/campus/interiors/scene-registry.js';
 
-const create={
-  union:async options=>(await import('./rathskeller.js')).createRathskeller(options),
-  college:async options=>(await import('./college-visit.js')).createCollege(options),
-  redgym:async options=>(await import('./redgym.js')).createRedGym(options),
-  fugu:async options=>(await import('./fugu.js')).createFugu(options),
-  bookstore:async options=>(await import('./bookstore.js')).createBookstore(options),
-  nick:async options=>(await import('./nick-room.js')).createNick(options),
-  bakke:async options=>(await import('./bakke-room.js')).createBakke(options)
-};
 export class Indoors{
   constructor({game,hud,state,audio,atlas,friends,counters,guide}){
     Object.assign(this,{game,hud,state,audio,atlas,friends,guide});
@@ -103,7 +95,7 @@ export class Indoors{
       const scene=new Scene();
       // The room keeps a fixed origin. Signs, doors and actors still update.
       scene.matrixAutoUpdate=false;
-      const build=create[site.slug];
+      const build=scenes[site.slug];
       if(!build)return false;
       const model=await build({scene,world,renderer,compact,light,afternoon:light.afternoon,still:()=>game.settings.reduce});
       try{

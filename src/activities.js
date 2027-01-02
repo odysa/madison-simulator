@@ -1,6 +1,8 @@
+import {assetUrl} from './game-assets.js';
+
 // Each card resolves through the same campus pin used by shared links.
 // A click should enter play in the current session, including in a room.
-export const activities=[
+export const activities=/** @type {const} */ ([
   ['Games',[
     {id:'bowling',name:'Bowling',hint:'The Sett · 1–2 local players',start:'union',game:'bowling'},
     {id:'bags',name:'Cornhole',hint:'Alumni Park · vs. computer or friend',start:'alumni-park',game:'bags'},
@@ -32,7 +34,7 @@ export const activities=[
     {id:'chicken',name:'Raising Cane’s',hint:'Chicken on State Street',start:'canes',counter:true},
     {id:'brats',name:'State Street Brats',hint:'Curds & local taps',start:'brats',counter:true}
   ]]
-];
+]);
 export const activityList=activities.flatMap(([,stops])=>stops);
 // A venue can host two choices, such as the short and long sailing routes.
 // These share the existing travel and saved-game behavior of each card.
@@ -47,10 +49,7 @@ export function activityPanel(){
     </button>`).join('')}</div>
   </section>`).join('')
 }
-const picturePath=id=>{
-  const file='art/activities/'+id+'.webp';
-  return globalThis.MENDOTA_FILES?.[file]||'./'+file
-};
+const picturePath=id=>assetUrl('art/activities/'+id+'.webp');
 export function loadActivityPictures(panel){
   for(const b of panel.querySelectorAll('[data-outing]')){
     b.querySelector('img').src=picturePath(b.dataset.outing)

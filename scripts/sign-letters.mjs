@@ -14,8 +14,8 @@ const italic=at('node_modules/@fontsource-variable/fraunces/files/fraunces-latin
 // Each face holds only the characters its signs use.
 const faces={
   light:{file:sans,axes:{wght:230,opsz:40},words:"macy's bluemercury blended EVEREVE gorjana"},
-  sans:{file:sans,axes:{wght:540,opsz:24},words:'FORAGE KITCHEN INDOCHINO SHAKE SHACK ULLA EYEWEAR WARBY PARKER JAXEN GREY Smile Doctors dumplinghaus lululemon SEPHORA CAFE HOLLANDER CRESCENDO WISCONSIN DESIGN TEAM THE ART & SOUL OF COOKING 0123456789 HILLDALE NORTH SOUTH GARAGE grocery pickup'},
-  bold:{file:sans,axes:{wght:830,opsz:24},words:"UNTUCKit Spectrum LOVESAC Levi's [solidcore] MURAMOTO sweetgreen CHASE CVSpharmacy Parking target McDonald's LUSH NORTH ITALIA bartaco UNIVERSITY BOOK STORE P SPRINGHILL SUITES CAVA"},
+  sans:{file:sans,axes:{wght:540,opsz:24},words:'FORAGE KITCHEN INDOCHINO SHAKE SHACK ULLA EYEWEAR WARBY PARKER JAXEN GREY Smile Doctors dumplinghaus lululemon SEPHORA CRESCENDO WISCONSIN DESIGN TEAM THE ART & SOUL OF COOKING 0123456789'},
+  bold:{file:sans,axes:{wght:830,opsz:24},words:"UNTUCKit Spectrum LOVESAC Levi's [solidcore] MURAMOTO sweetgreen CHASE CVSpharmacy Parking target McDonald's LUSH NORTH ITALIA bartaco UNIVERSITY BOOK STORE CAFE HOLLANDER CAVA"},
   serif:{file:serif,axes:{wght:600,opsz:48,SOFT:0,WONK:0},words:"WHOLE FOODS MARKET KENDRA SCOTT J.McLaughlin L.L.Bean PAPER SOURCE WHITE HOUSE | BLACK MARKET FAHERTY MFG CO. MADISON-WI ROWAN ANTHROPOLOGIE twigs title nine MORGAN'S SHOES FreshFin BAMBU Chocolate Shoppe LaserAway"},
   script:{file:italic,axes:{wght:520,opsz:144,SOFT:100,WONK:1},words:"Madewell Sur la table Metcalfe's free people Fannie May"}
 };

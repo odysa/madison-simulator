@@ -6,10 +6,10 @@ import {occupiedChair,besideChair} from './indoor-chair.js';
 import {inside as unionPoint,pose as unionPose} from './rathskeller-plan.js';
 import {pose as collegePose} from './college-plan.js';
 import {pose as bookstorePose} from './bookstore-plan.js';
+import {doors,arrivals,floor as morgridgeFloor} from './morgridge-place.js';
 import {upper as quietFloor} from './college-upper-plan.js';
 import {arrivals as nickStarts,court7,floor as nickFloor} from './nick-site.js';
 import {arrivals as bakkeArrivals,door as bakkeDoor,floor as bakkeFloor} from './bakke-place.js';
-import {doors,arrivals,floor as morgridgeFloor} from './morgridge-place.js';
 function unionArea(x,z){
   const [u,v]=unionPoint(x,z);
   if(u>14.18&&v< -1.28)return 'Lakeview Lounge';
@@ -81,13 +81,13 @@ export const INDOORS=[
     entries:[door('The Nick',83.2,684,180,7),door('The Nick',96.6,686.6,176,7)],
     arrivals:nickStarts,play:{id:'badminton',...court7},
     bounds:[75,684,205,748]},
+  {id:8,slug:'morgridge',name:'Morgridge Hall',floor:morgridgeFloor,sound:'hall',
+    entries:doors.map(p=>door('Morgridge Hall',p.x,p.z,p.yaw,p.pitch)),
+    arrivals,bounds:[-589,419,-497,520]},
   {id:7,slug:'bakke',name:'Bakke Recreation & Wellbeing Center',floor:bakkeFloor,sound:'hall',useSpawn:true,
     entries:[door('the Bakke',bakkeDoor.x,bakkeDoor.z,bakkeDoor.yaw,bakkeDoor.pitch)],
     arrivals:bakkeArrivals,
-    bounds:[-1714,-54,-1556,41]},
-  {id:8,slug:'morgridge',name:'Morgridge Hall',floor:morgridgeFloor,sound:'hall',
-    entries:doors.map(p=>door('Morgridge Hall',p.x,p.z,p.yaw,p.pitch)),
-    arrivals,bounds:[-589,419,-497,520]}
+    bounds:[-1714,-54,-1556,41]}
 ];
 export function findSite(key,start){
   const site=INDOORS.find(site=>site.id===key||site.slug===key);

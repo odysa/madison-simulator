@@ -2,7 +2,8 @@
 import {copyFileSync,constants,readFileSync,readdirSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {execFileSync} from 'node:child_process';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
 
 export function mergeAssets(previous,current){
   for(const item of readdirSync(previous,{withFileTypes:true})){
@@ -16,20 +17,33 @@ export function mergeAssets(previous,current){
   }
 }
 
-if(resolve(process.argv[1])===fileURLToPath(import.meta.url)){
-  const gh=(...args)=>execFileSync('gh',args,{encoding:'utf8'});
-  const runs=JSON.parse(gh('run','list','--workflow','deploy.yml','--branch','main',
-    '--status','success','--limit','2','--json','databaseId'));
-  for(const {databaseId} of runs){
+// Busy days see several releases in a single campus visit. Keep the previous
+// eight sets of hashed chunks. Download in two waves, merge serially so two
+// equal names cannot race the copy/compare in mergeAssets.
+export async function includeHistory(gh,temp,current){
+  const runs=JSON.parse(await gh('run','list','--workflow','deploy.yml','--branch','main',
+    '--status','success','--limit','8','--json','databaseId'));
+  const download=async({databaseId})=>{
     const name='pages-assets';
-    const {artifacts}=JSON.parse(gh('api',`repos/{owner}/{repo}/actions/runs/${databaseId}/artifacts?name=${name}`));
+    const {artifacts}=JSON.parse(await gh('api',`repos/{owner}/{repo}/actions/runs/${databaseId}/artifacts?name=${name}`));
     if(!artifacts.some(a=>a.name===name&&!a.expired)){
       console.warn('No retained assets for deployment',databaseId);
-      continue
+      return
     }
-    const dir=join(process.env.RUNNER_TEMP,String(databaseId));
-    gh('run','download',String(databaseId),'--name',name,'--dir',dir);
-    mergeAssets(dir,'dist-pages/assets');
-    console.log('Included assets from deployment',databaseId)
+    const dir=join(temp,String(databaseId));
+    await gh('run','download',String(databaseId),'--name',name,'--dir',dir);
+    return {dir,databaseId}
+  };
+  for(let i=0;i<runs.length;i+=4){
+    const batch=await Promise.all(runs.slice(i,i+4).map(download));
+    for(const entry of batch)if(entry){
+      mergeAssets(entry.dir,current);
+      console.log('Included assets from deployment',entry.databaseId)
+    }
   }
+}
+
+if(resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+  const run=promisify(execFile);
+  await includeHistory(async(...args)=>(await run('gh',args)).stdout,process.env.RUNNER_TEMP,'dist-pages/assets')
 }

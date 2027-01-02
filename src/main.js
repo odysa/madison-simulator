@@ -748,6 +748,10 @@ async function enter(site,i=-1,peer,others){
     return true
   }catch(err){
     console.warn('Indoor visit unavailable',err);
+    // Browsers remember failed module URLs for the lifetime of this page.
+    // Never reload automatically and disconnect a multiplayer session.
+    if(err instanceof TypeError&&/dynamically imported module|importing a module script|module script failed/i.test(err.message))
+      indoors.notice='Room files unavailable. Check your connection and refresh the page.';
     return false
   }finally{
     loading.hidden=true;loading.style.removeProperty('--progress');
@@ -1004,7 +1008,7 @@ async function travel(destination=origin,to,activity){
     if(seating&&indoors.seat)indoors.sit();
     if(!course&&!flock.hunt&&!play)firstWalk();
     friends.welcome();
-    if(visit)toast('The room is unavailable. Try the door again.',3200,'DoorOpen');
+    if(visit)toast(indoors.notice||'The room is unavailable. Try the door again.',3200,'DoorOpen');
     if(view==='game'){
       if(openGame)await playLocal(play);
       else if(journal)popup('flock');

@@ -49,6 +49,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - **Live Madison clock default:** Time of day now defaults to live Madison time (`Auto`) so visitors immediately experience current campus daylight or night fireworks.
 
 ### Fixed
+- Keep the Nick and other interiors available across eight campus updates in an open tab. If a room module expires, the game suggests refreshing (#562).
 - Ground leaves stay put when walking or riding either bicycle, even after leaving a vehicle (#545).
 - Bucky poses with a hand W before lifting the sign, and his sweater stripes follow his sleeves during push-ups (#544).
 - Smooth the Lakeshore Path at Goodspeed Pier, both Hasler Lab routes and the Willow Creek bridge, and clear low branches from the cycling lane (#533).

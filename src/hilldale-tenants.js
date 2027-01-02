@@ -94,7 +94,10 @@ export const southEnd=[
 
 const plain=[[B,red],[B,tan],[S,limestone],[ENAMEL,white],[B,brown],[P,grey]];
 const kinds=['clothes','books','kitchen','cafe'];
-export function named(name){
+// Evereve has the corner that the map still gives to Title Nine.
+const moved={'Title Nine':'Evereve'};
+export function named(key){
+  const name=moved[key]||key;
   const n=[...name].reduce((a,c)=>a+c.charCodeAt(0),0);
   return {shop:name,show:'clothes',...(tenants[name]||{text:'',wall:plain[n%plain.length],show:kinds[n%4]})}
 }

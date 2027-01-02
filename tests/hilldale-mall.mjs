@@ -7,6 +7,7 @@ import {Batch} from '../src/mesh.js';
 import {building} from '../src/architecture.js';
 import {survey} from '../src/street-kit.js';
 import {hilldaleModels} from '../src/hilldale-mall.js';
+import {named,corrections} from '../src/hilldale-tenants.js';
 import {APPLE_DEPTH} from '../src/hilldale-stores.js';
 import {SHELTERED} from '../src/landmark-surfaces.js';
 
@@ -117,7 +118,8 @@ for(const b of world.buildings){
 }
 // Every named tenant has a door and a name.
 const tenants=new Set(patch.shops.map(s=>s[1]).filter(Boolean));
-assert(signs.size>=tenants.size,'signs '+signs.size+' for '+tenants.size+' tenants');
+for(const name of tenants)assert(named(name).text&&signs.has(named(name).text),'no sign for the tenant '+name);
+for(const [,,,shop] of corrections)if(typeof shop==='string')assert(signs.has(named(shop).text),'no sign for '+shop);
 for(const name of ["macy's",'SEPHORA','sweetgreen','gorjana','[solidcore]','SHAKE SHACK','Apple','lululemon','Sur la table',"Metcalfe's",'target',"McDonald's",'WHOLE FOODS MARKET'])
   assert(signs.has(name),'no sign for '+name);
 assert(doors.size>=tenants.size,'doors '+doors.size+' for '+tenants.size+' tenants');

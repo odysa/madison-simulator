@@ -1,30 +1,20 @@
 /** Store fronts of Hilldale that do not share the ordinary front in
- * hilldale-mall.js: Apple, lululemon, Sur La Table and the way in to Macy's.
- * Apple, Sur La Table and Macy's follow photographs. lululemon is an
- * estimate. See tests/hilldale-references.md. Names are lettered, never
- * logos. Each one draws a wall in local coordinates, left to right as seen
- * from the street. */
+ * hilldale-front.js: Apple, L.L.Bean, bartaco, lululemon, Sur La Table and
+ * the way in to Macy's. They follow photographs, see
+ * tests/hilldale-references.md. Each one draws a wall in local coordinates,
+ * left to right as seen from the street. */
 import {shade} from './mesh.js';
-import {entrance,lettering} from './street-kit.js';
+import {entrance,signLamps} from './street-kit.js';
 import {face,blade,belt,glazing,recess,doors,shelf,threshold} from './landmark-corridor-kit.js';
-import {slopedAwning,mixedText} from './street-university-ave.js';
-import {casework} from './street-displays.js';
-import {STREET_BRICK as B,CUT_STONE as S,ENAMEL,IRON_SASH as I,MILK_GLASS,OAK,BRONZE,SHELTERED} from './landmark-surfaces.js';
+import {slopedAwning} from './street-university-ave.js';
+import {sign} from './hilldale-signs.js';
+import {apple as fruit,circled,dragonfly,star} from './hilldale-marks.js';
+import {room,shopWindow,WOOD,GLOSS,BRASS} from './hilldale-windows.js';
+import {STREET_BRICK as B,CUT_STONE as S,ENAMEL,IRON_SASH as I,MILK_GLASS,OAK,PANELS as P,SIDING} from './landmark-surfaces.js';
 
-// What stands in a room keeps clear of snow.
-const FLOOR=S+SHELTERED,WOOD=OAK+SHELTERED,GLOSS=ENAMEL+SHELTERED,BRASS=BRONZE+SHELTERED;
 const ink=0x24272a,ivory=0xf6f1e6,limestone=0xd0c6b2,clear=0xccd7d9,steel=0x8f9496;
 const signed=(m,e,text,signBot,signTop)=>m.uaveMetrics?.push({kind:'sign',wall:e.index,signBot,signTop,text});
 const grade=(level,L)=>Math.max(level(0),level(L/2),level(L));
-
-// A lit room behind an open front. Every surface faces the street.
-function room(m,l,r,y,h,front,back,{wall=0xf1efe9,floor=0xcfcac0,ceiling=0xffffff}={}){
-  const end=(x,a,b)=>m.quad([x,y,a],[x,y,b],[x,h,b],[x,h,a],shade(wall,.95),MILK_GLASS);
-  face(m,l,r,y,h,wall,MILK_GLASS,back);
-  end(l,front,back);end(r,back,front);
-  shelf(m,l,r,y,back,front,floor,true,FLOOR);
-  shelf(m,l,r,h,back,front,ceiling,false,MILK_GLASS)
-}
 
 /* ---- Apple --------------------------------------------------------------
  * A portal of pale panels, higher than the brick on each side of it. Five
@@ -71,7 +61,7 @@ export function apple(m,e,top,level,foot){
   // Nothing but sky is behind the top of the portal.
   m.quad([r,top-.1,-.4],[l,top-.1,-.4],[l,H,-.4],[r,H,-.4],shade(panel,.8),ENAMEL);
   face(m,a,b,foot,g+.02,limestone,S,out);
-  m.uaveMetrics?.push({kind:'room',wall:e.index,l:a,r:b,floor:g+.02,depth:APPLE_DEPTH});
+  m.uaveMetrics?.push({kind:'room',wall:e.index,x:m.x,z:m.z,l:a,r:b,floor:g+.02,depth:APPLE_DEPTH});
   if(far){
     face(m,a,b,g+.02,head,0xe9e7e0,MILK_GLASS,.02);
     face(m,a,b,head-.55,head,0xffffff,MILK_GLASS,.03);
@@ -82,8 +72,8 @@ export function apple(m,e,top,level,foot){
     for(let i=1;i<12;i++)face(m,l+W*i/12-.012,l+W*i/12+.012,i===1||i===11?foot:head,H,0x9da0a2,ENAMEL,out+.006);
     for(const [u,v] of [[l,a],[b,r]])face(m,u,v,head-.012,head+.012,0x9da0a2,ENAMEL,out+.006)
   }
-  lettering(m,'APPLE',c,(head+H)/2,out+.02,2.2,.62,0xffffff);
-  signed(m,e,'APPLE',head,H);
+  fruit(m,c,(head+H)/2,out+.05,1.15,0xffffff,{tile:MILK_GLASS,deep:.05});
+  signed(m,e,'Apple',head,H);
   room(m,a,b,g+.02,head,out,-APPLE_DEPTH);
   // Dark tracks between the light panels of the ceiling.
   for(let i=1;i<5;i++){
@@ -108,72 +98,125 @@ export function apple(m,e,top,level,foot){
   entrance(m,'Apple Store, Hilldale',c,g,pane)
 }
 
-/* ---- Window displays ------------------------------------------------------ */
-function figure(m,x,y,z,top,legs){
-  const skin=0xe9e5dc;
-  m.box(x,y+.03,z,.5,.06,.4,0xd8d3c8,GLOSS,0,true);
-  for(const s of [-1,1])m.tube([x+s*.1,y+.06,z],[x+s*.09,y+.92,z],.06,.085,legs,6,GLOSS);
-  m.tube([x,y+.9,z],[x,y+1.45,z],.15,.2,top,8,GLOSS);
-  for(const s of [-1,1])m.tube([x+s*.23,y+1.42,z],[x+s*.28,y+.92,z+.05],.055,.042,top,5,GLOSS);
-  m.tube([x,y+1.45,z],[x,y+1.56,z],.055,.05,skin,6,GLOSS);
-  m.tube([x,y+1.55,z],[x,y+1.82,z],.085,.07,skin,8,GLOSS,0,true)
-}
-function rail(m,x,y,z,w,tints){
-  for(const s of [-1,1])m.box(x+s*w/2,y+.8,z,.03,1.6,.03,0xb89a68,BRASS);
-  m.box(x,y+1.6,z,w+.03,.03,.03,0xb89a68,BRASS);
-  for(let i=0,n=Math.round(w/.16);i<n;i++){
-    const u=x+w*((i+.5)/n-.5),tint=tints[(i>>1)%tints.length];
-    m.quad([u-.055,y+.62,z+.16],[u+.055,y+.62,z+.16],[u+.055,y+1.5,z+.12],[u-.055,y+1.5,z+.12],tint,0)
+/* ---- lululemon ------------------------------------------------------------
+ * Charcoal panels under a thin pale coping. The plan cuts the corner of the
+ * block, which is where the name and the door are. On Price Place a window of
+ * three tall panes has figures on a white plinth, beside a panel of slats. */
+export const LULU_DEPTH=1.7;
+export function lululemon(entry,text=true){
+  return (m,e,top,level,foot)=>{
+    const L=e.len,g=grade(level,L),near=!m.buildingLod,wall=0x53555a,wood=0xc08a50,frame=0x17191b;
+    const head=Math.min(top-1.5,g+3.9);
+    belt(m,0,L,top-.12,top+.05,.14,0xc9c8c3,ENAMEL);
+    const name=(c,y,h,w)=>{
+      circled(m,c-w*.5,y,.06,h*1.25);
+      sign(m,'lululemon',c+h*.6,y,.06,w*.78,h*.92,ivory,{face:'bold'});
+      signed(m,e,'lululemon',y-h*.8,y+h*.8)
+    };
+    if(entry){
+      // Dark doors deep under a lintel in the cut corner.
+      const c=L/2,y=level(c),d=near?-1:0,half=Math.min(1.25,L/2-.5),H=y+2.75;
+      face(m,0,c-half,foot,top,wall,ENAMEL);face(m,c+half,L,foot,top,wall,ENAMEL);face(m,c-half,c+half,H,top,wall,ENAMEL);
+      face(m,c-half,c+half,foot,y+.01,limestone,S);
+      recess(m,c-half,c+half,y+.01,H,-d,shade(wall,.7),ENAMEL);
+      if(near)threshold(m,level,c-half,c+half,d,.2,y+.01);
+      for(const [a,b] of [[c-half,c-.96],[c+.96,c+half]])face(m,a,b,y,H,frame,ENAMEL,d);
+      doors(m,c,y+.01,d+.01,1,frame,0xe6ebe6);
+      glazing(m,c-.96,c+.96,y+2.34,H,d+.01,1,1,clear,I);
+      entrance(m,'lululemon',c,y,d);
+      name(c,(H+top)/2+.1,.5,Math.min(L-1,3.4));
+      return
+    }
+    // Windows and slats take turns along the two long walls.
+    const n=Math.max(1,Math.round(L/8)),W=L/n;
+    for(let i=0;i<n;i++){
+      const l=W*i+.35,r=L<4?l:W*i+W*.56,a=r+.3,b=W*(i+1)-.35,sill=Math.max(level(W*i),level(W*(i+1)))+.22;
+      if(r>l){
+        face(m,l-.35,l,foot,top,wall,ENAMEL);face(m,l,r,head,top,wall,ENAMEL);face(m,l,r,foot,sill,frame,ENAMEL,.02);
+        shopWindow(m,e,l,r,sill,head,{show:'clothes',seed:i*2+3,frame,cols:3,depth:LULU_DEPTH})
+      }
+      face(m,r>l?r:W*i,W*(i+1),foot,top,wall,ENAMEL);
+      if(b-a<1||L<4)continue;
+      face(m,a,b,sill,head,shade(wood,.5),ENAMEL,.03);
+      for(let k=0,N=near?15:1;k<N;k++)face(m,a,b,sill+(head-sill)*k/N,sill+(head-sill)*(k+(near?.72:1))/N,shade(wood,k%2?1:.93),OAK,near?.07:.05);
+      if(text)circled(m,(a+b)/2,head-.75,.09,.85)
+    }
   }
 }
 
-/* ---- lululemon ------------------------------------------------------------
- * The plan cuts the corner of the block, which is where a door would be.
- * Pale plaster above tall clear windows in black frames, and a soffit of
- * wood over the door. No photograph of this front was found. */
-export const LULU_DEPTH=1.7;
-const wear=[0x23262b,0x7a8f8a,0x9f2f3c,0xd7cdbd,0x46536b,0xb99a86];
-export function lululemon(entry,text=true){
-  return (m,e,top,level,foot)=>{
-    const L=e.len,g=grade(level,L),near=!m.buildingLod,plaster=0xe6e1d6,wood=0xb07d4b,frame=0x202326;
-    const head=Math.min(top-1.55,g+4.05),n=Math.max(1,Math.round(L/4.6)),edge=.38,W=(L-edge)/n;
-    face(m,0,L,head,top,plaster,ENAMEL);
-    belt(m,0,L,top-.16,top+.05,.16,frame,ENAMEL);
-    belt(m,0,L,head-.02,head+.16,.1,frame,ENAMEL);
-    for(let i=0;i<=n;i++)blade(m,i===0?edge/2:i===n?L-edge/2:edge/2+W*i,edge,foot,head,.06,plaster,ENAMEL);
-    if(text&&L>4){
-      lettering(m,'LULULEMON',L/2,(head+.2+top-.2)/2,.04,Math.min(L*.72,5.2),.62,ink);
-      signed(m,e,'LULULEMON',head+.16,top-.16)
-    }
-    for(let i=0;i<n;i++){
-      const l=edge/2+W*i+edge/2,r=l+W-edge,c=(l+r)/2,y=level(c);
-      if(entry){
-        const d=near?-1.1:0,half=.96;
-        face(m,l,r,foot,y+.01,limestone,S);
-        if(near){recess(m,l,r,y+.01,head,-d,wood,OAK);threshold(m,level,l,r,d,.2,y+.01)}
-        face(m,l,r,y+2.5,head,wood,OAK,d);
-        for(const [a,b] of [[l,c-half],[c+half,r]])glazing(m,a,b,y+.01,y+2.5,d,1,1,clear,I);
-        doors(m,c,y+.01,d+.01,1,frame,0xe6ebe6);
-        face(m,c-half,c+half,y+2.28,y+2.5,wood,OAK,d+.01);
-        entrance(m,'Lululemon',c,y,d);
-        continue
-      }
-      const sill=Math.max(level(l),level(r))+.3;
-      face(m,l,r,foot,sill,frame,ENAMEL,.02);
-      if(!near){glazing(m,l,r,sill,head,0,3,1,clear,I);continue}
-      m.uaveMetrics?.push({kind:'room',wall:e.index,l,r,floor:sill,depth:LULU_DEPTH});
-      room(m,l,r,sill,head,0,-LULU_DEPTH,{wall:0xe9e2d6,floor:0xb58a5c});
-      // Wood slats on the middle of the back wall.
-      for(let k=-4;k<=4;k++)m.panel(c+k*.19,(sill+head)/2,.03-LULU_DEPTH,.13,head-sill-.5,shade(wood,k%2?1:.9),OAK);
-      if(i%2)for(const [k,s] of [-1,0,1].entries())figure(m,c+s*.85,sill,-.85+(s?.1:-.1),wear[(i+k)%6],wear[(i+k*2+3)%6]);
-      else{
-        figure(m,l+.65,sill,-.7,wear[(i+2)%6],wear[i%6]);
-        rail(m,c+.55,sill,-.95,Math.min(1.9,W*.45),wear.map((_,k)=>wear[(k+i)%6]))
-      }
-      for(let k=0;k<=3;k++)m.box(l+(r-l)*k/3,(sill+head)/2,-.05,k%3?.035:.08,head-sill,.07,frame,GLOSS);
-      for(const v of [sill+.04,head-.75,head-.04])m.box(c,v,-.05,r-l,.06,.07,frame,GLOSS)
-    }
+/* ---- L.L.Bean -------------------------------------------------------------
+ * Upright boards of charred wood under a dark upper roof, and a wide window. */
+export function bean(m,e,top,level,foot){
+  const L=e.len,g=grade(level,L),near=!m.buildingLod,wood=0x2b2c2d,head=Math.min(top-1.35,g+3.3);
+  face(m,0,L,head,top,wood,ENAMEL);belt(m,0,L,top-.14,top+.05,.16,0x1b1c1d,ENAMEL);
+  if(near)for(let x=.15;x<L;x+=.3)face(m,x,x+.16,head,top-.14,0x383a3b,ENAMEL,.025);
+  if(L>6){
+    sign(m,'L.L.Bean',L/2,(head+top)/2+.05,.06,L*.62,.72,ivory,{face:'serif'});
+    signed(m,e,'L.L.Bean',head+.1,top-.14)
   }
+  const c=L/2,dg=level(c),half=1.04,d=near?-.45:0,door=L>6,end=.5;
+  for(const [a,b] of [[0,end],[L-end,L]])face(m,a,b,foot,head,wood,ENAMEL);
+  const pane=(a,b,k)=>{
+    const sill=level((a+b)/2)+.3;
+    face(m,a,b,foot,sill,0x3a3a39,S,.02);
+    shopWindow(m,e,a,b,sill,head,{show:k?'shoes':'clothes',seed:k+6,frame:0x1d1f20})
+  };
+  if(!door)return pane(end,L-end,0);
+  pane(end,c-half,0);pane(c+half,L-end,1);
+  face(m,c-half,c+half,foot,dg+.01,limestone,S);
+  recess(m,c-half,c+half,dg+.01,head,-d,wood,ENAMEL);
+  if(near)threshold(m,level,c-half,c+half,d,.2,dg+.01);
+  for(const [a,b] of [[c-half,c-.96],[c+.96,c+half]])face(m,a,b,dg,head,0x2c2e30,ENAMEL,d);
+  doors(m,c,dg+.01,d,1,0x2c2e30,0xe6ebe6);
+  glazing(m,c-half,c+half,dg+2.34,head,d+.01,1,1,clear,I);
+  entrance(m,'L.L.Bean',c,dg,d)
+}
+
+/* ---- bartaco --------------------------------------------------------------
+ * Gray boards over white ones, and a rusty steel canopy all the way around
+ * with black lamps under it. */
+export function bartaco(m,e,top,level,foot){
+  const L=e.len,g=grade(level,L),near=!m.buildingLod,boards=0xa7a8a3,pale=0xeeece5,rust=0x8a5236;
+  const H=Math.min(top-1.1,g+3.05),sill=g+.95;
+  face(m,0,L,H,top,boards,SIDING);belt(m,0,L,top-.14,top+.05,.16,0x6e6f6c,ENAMEL);
+  const door=L>6,c=L*.5,half=.97,n=Math.max(1,Math.round(L/3.4));
+  if(L<3)return face(m,0,L,foot,H,pale,SIDING);
+  const open=[];
+  for(let i=0;i<n;i++){
+    const l=L*i/n+.3,r=L*(i+1)/n-.3;
+    open.push([l,r,door&&i===n>>1])
+  }
+  let from=0;
+  for(const [l,r,way] of open){
+    const x=(l+r)/2,dg=level(x),a=way?x-half:l,b=way?x+half:r;
+    face(m,from,a,foot,H,pale,SIDING);from=b;
+    if(way){
+      const d=near?-.35:0;
+      face(m,a,b,foot,dg+.01,limestone,S);recess(m,a,b,dg+.01,H,-d,pale,ENAMEL);
+      if(near)threshold(m,level,a,b,d,.2,dg+.01);
+      doors(m,x,dg+.01,d,1,0x2f4a63,0xe6ebe6);glazing(m,a,b,dg+2.34,H,d+.01,2,1,clear,I);
+      entrance(m,'bartaco',x,dg,d);continue
+    }
+    face(m,a,b,foot,sill,pale,SIDING);
+    shopWindow(m,e,a,b,sill,H,{show:'cafe',seed:2,frame:0xe9e7e0,cols:3});
+    // A white planter under the window.
+    if(near){m.box(x,level(x,.5)+.28,.42,(b-a)*.8,.56,.42,0xf1efe8,ENAMEL);m.oval(x,level(x,.5)+.62,.42,(b-a)*.38,.2,.2,0x5f7d45,8,3,0)}
+  }
+  face(m,from,L,foot,H,pale,SIDING);
+  if(m.buildingLod===2)return;
+  const y=Math.max(g+2.95,H-.1);
+  m.box(L/2,y+.09,.75,L+.1,.18,1.5,rust,ENAMEL);
+  m.uaveMetrics?.push({kind:'canopy',l:0,r:L,gMax:g,bottom:y,top:y+.18,signBot:y+.3,wall:e.index,shop:'bartaco'});
+  if(near)for(let i=0,k=Math.round(L/2.4);i<k;i++){
+    const x=L*(i+.5)/k;
+    m.tube([x,y-.2,.95],[x,y,.95],.13,.03,0x1d1f20,6,ENAMEL);m.panel(x,y-.2,.96,.16,.05,0xffe4ae,MILK_GLASS)
+  }
+  if(!door)return;
+  const Y=Math.min(top-.5,y+.75);
+  m.box(c,Y,.1,Math.min(4.6,L*.6),.86,.08,pale,ENAMEL);
+  dragonfly(m,c-1.55,Y,.15,.6,0x2f6f9f);
+  sign(m,'bartaco',c+.35,Y,.15,2.7,.52,0x2b62a0,{face:'bold'});
+  signed(m,e,'bartaco',Y-.43,Y+.43)
 }
 
 /* ---- Sur La Table ----------------------------------------------------------
@@ -184,8 +227,10 @@ export function surLaTable(m,e,top,level,foot){
   face(m,0,L,base,top,stone,S);belt(m,0,L,top-.2,top+.05,.16,0xa58c69,ENAMEL);
   face(m,0,L,base-.5,base+.1,dark,ENAMEL,.06);
   belt(m,0,L,base+.06,base+.18,.14,shade(dark,1.15),ENAMEL);
-  lettering(m,'SUR LA TABLE',L*.46,(base+top)/2+.05,.05,Math.min(6.4,L*.5),.78,0x211b18);
-  signed(m,e,'SUR LA TABLE',base+.2,top-.2);
+  const mid=(base+top)/2;
+  sign(m,'Sur la table',L*.46,mid+.07,.05,Math.min(7,L*.55),.82,0x2a1d18,{face:'script'});
+  if(near)sign(m,'THE ART & SOUL OF COOKING',L*.46,mid-.48,.05,Math.min(4.6,L*.36),.16,0x2a1d18,{track:60});
+  signed(m,e,'Sur la table',base+.1,top-.1);
   // Four windows and the door between the second and the third.
   const slots=[['w',.16],['w',.16],['d',.2],['w',.16],['w',.16],['b',.16]];
   let x=.35;const room=L-1.25;
@@ -201,19 +246,14 @@ export function surLaTable(m,e,top,level,foot){
       if(near)threshold(m,level,c-half,c+half,d,.2,y+.01);
       if(half>.9)doors(m,c,y+.01,d,1,0xa3262b,0xe6ebe6);else glazing(m,c-half,c+half,y+.01,y+2.3,d,2,1,clear,I);
       glazing(m,c-half,c+half,y+2.3,base-.5,d+.01,2,1,clear,I);
-      if(near)mixedText(m,'712',c,y+2.52,d+.03,.5,.2,ivory);
+      if(near)sign(m,'712',c,y+2.52,d+.03,.5,.2,ivory);
       entrance(m,'Sur La Table',c,y,d);
       continue
     }
-    const sill=y+.75,d=near?-.3:0;
+    const sill=y+.75;
     face(m,l,r,foot,sill,0x34373a,S,.03);belt(m,l,r,sill-.06,sill+.02,.08,0x26282a,ENAMEL);
-    recess(m,l+.15,r-.15,sill,base-.5,-d,dark,ENAMEL);
-    glazing(m,l+.15,r-.15,sill,base-.5,d,1,1,clear,I);
-    if(near){
-      casework(m,c,sill,d+.16,r-l-.5,.2,.2,0xc8a06d,WOOD);
-      for(let k=0,n=4;k<n;k++)m.cyl(l+.4+(r-l-.8)*k/(n-1),sill+.31,d+.16,.1,.2,[0xb3262b,0xe8e2d2,0x2d4a63,0xd98a35][k%4],8,.11,GLOSS)
-    }
-    slopedAwning(m,l+.18,r-.18,g,base-.02,.85,0xf0ede4,0x1f2122,{wall:e.index,shop:'SUR LA TABLE'})
+    shopWindow(m,e,l+.15,r-.15,sill,base-.5,{show:'kitchen',seed:Math.round(l),frame:dark});
+    slopedAwning(m,l+.18,r-.18,g,base-.02,.85,0xf0ede4,0x1f2122,{wall:e.index,shop:'Sur la table'})
   }
   blade(m,x,.3,foot,base-.5,.1,dark,ENAMEL);face(m,x,L,foot,base-.5,0x74777a,S);
   pylon(m,L-.45,foot,top)
@@ -247,9 +287,9 @@ export function macysHall(m,e,top,level,foot){
     if(near&&i)face(m,u-.035,u+.035,spring,a,green,ENAMEL,.05)
   }
   m.box(c,spring,.06,W,.16,.14,green,ENAMEL);
-  lettering(m,"MACY'S",c,spring-.95,d+.12,4.6,1,0xfbf8ef);
-  lettering(m,'HILLDALE',c,spring+rise*.42,.07,3,.42,0xe9efe8);
-  signed(m,e,"MACY'S",spring-1.5,spring-.4);
+  sign(m,"macy's",c+.55,spring-1,d+.14,4.9,1.3,0xe3e5e4,{face:'light',deep:.06});
+  star(m,c-2.75,spring-.95,d+.14,1.1);
+  signed(m,e,"macy's",spring-1.75,spring-.25);
   entrance(m,"Macy's",c,g,d);
   doors(m,c,g+.02,d,2,green,0xe6ebe6);
   for(const [a,b] of [[l,c-1.92],[c+1.92,r]])glazing(m,a,b,g+.02,g+2.5,d,2,1,clear,I);

@@ -42,6 +42,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - **Live Madison clock default:** Time of day now defaults to live Madison time (`Auto`) so visitors immediately experience current campus daylight or night fireworks.
 
 ### Fixed
+- Level the Temin Lakeshore Path beside Tong Family Marina so walkers and cyclists no longer drop into gaps along the wooden boardwalk (#520).
 - **Production bus shader crash on teleport (`src/bus-paint.js`):** Replaced comment and indentation-sensitive shader patch anchors (`// The convex hull`, indented `gl_FragColor=`) that were stripped by Vite's `compactShaders()` plugin in production builds.
 - On phones, opening and boarding the Hot Dog Mobile keeps the door and seat buttons visible. Drivers can see the open-door speed limit on the button (#508).
 - **WebGPU shadows (#497)** now start with a valid texture size before the browser reports the GPU limit.

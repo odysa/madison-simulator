@@ -3,6 +3,7 @@ import * as T from 'three';
 import {Batch,shade,unit,rgb,vec,cross,plus} from './mesh.js';
 import {dist,bbox,inPolygon,random,TAU,PI} from './geo.js';
 import {swim} from './waterfront.js';
+import {nearMarinaRim} from './marina-grade.js';
 import {material,common,objVert,relief} from './light.js';
 const white=[1.084,1.067,1.026],steel=0xaeb4b3,rope=0x5e6061,teak=0xc28c60;
 const sides=[-1,1];
@@ -1239,8 +1240,9 @@ function breakwater(scene,w,light){
           const u=x+(a-x)*i/L+(r()-.5)*.93,v=z+(b-z)*i/L+(r()-.5)*.94;
           const y=w.altitude(u,v);
           if(y>1.7||y<-.39)continue;
-          const s=r()*.48+.24;
-          m.oval(u,Math.max(0,y)*.39,v,s*1.51,s*.94,s*1.05,shade(0x9b9180,.61+r()*.52),5,3)
+          const s=r()*.48+.24,color=shade(0x9b9180,.61+r()*.52);
+          // Keep the seeded positions beyond the marina unchanged.
+          if(!nearMarinaRim(u,v))m.oval(u,Math.max(0,y)*.39,v,s*1.51,s*.94,s*1.05,color,5,3)
         }
       }
     }

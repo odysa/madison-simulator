@@ -403,8 +403,10 @@ export class VenueBuilder{
         this.rail([[p[0]+d[0]*s,y,p[1]+d[1]*s],[p[0]+d[0]*t,y,p[1]+d[1]*t]],rails)
     })
   }
-  // kind: panel in a ceiling, a round disc of diameter w, line or bay on a rod.
+  // kind: panel in a ceiling, a round disc of diameter w, line or bay on a rod,
+  // or hidden for a baked light source tucked inside a custom 3D fixture.
   lamp({u,v,w=.6,d=1.2,kind='panel',zone,up=.8,tint=0xfff4e4,bright=3.2,drop},y){
+    if(kind==='hidden')return;
     this.at(zone);
     if(kind==='disc')return this.disc([u,y,v],w/2,tint,bright,drop);
     const case_=kind==='bay'?.16:.08,paint=0xb9bcc0;

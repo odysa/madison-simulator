@@ -5,7 +5,8 @@ one of these illustrations to suggest what is on offer. Several venues share an
 illustration. Portions, vessels, garnishes and the clothing design are artistic
 interpretations, and they can differ from an actual order.
 
-The original meshes, colors and surface patterns live in the Python recipes.
+The original meshes, colors and surface patterns live in the Python recipes
+under `scripts/blender/`.
 The only file read into a scene is a sky for reflections and ambient light.
 Everything else, including the lake, terrace chairs, maple leaves, timber,
 embroidery and milk pour, is built at render time. There is no branding or

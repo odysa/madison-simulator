@@ -293,7 +293,7 @@ function placeHand(actor,key,side,fore,out,inverse){
   // own solved wrists. Do not mutate their shared pose matrices.
   const mood=actor.manner;
   const relaxing=actor.idle&&mood.paired&&!actor.seated&&!actor.counter&&
-    !actor.ride&&!actor.wave&&!(side<0&&actor.coffee);
+    !actor.ride&&!actor.wave&&!actor.winterHands&&!(side<0&&actor.coffee);
   if(relaxing){
     const {rest,gesture,listening}=mood;
     const breath=actor.u.motion.value.y;

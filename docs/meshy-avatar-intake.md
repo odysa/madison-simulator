@@ -32,7 +32,7 @@ Set HERO_SRC_DIR to the export directory. For an example using the f04 slot, nam
 stage=$(mktemp -d)
 export HERO_OUT_DIR="$stage/packed" HERO_DEBUG_DIR="$stage/diagnostics"
 blender -b --factory-startup -t 4 --python-exit-code 1 \
-  -P scripts/pack-meshy-hero.py -- --profile f04 hero-f 1.70
+  -P scripts/blender/pack-meshy-hero.py -- --profile f04 hero-f 1.70
 node scripts/hero-avatar-lod.mjs "$stage/packed/f04.glb" \
   "$stage/f04.glb" "$stage/f04-low.glb"
 ```

@@ -86,7 +86,7 @@ def run():
     WORK.mkdir(exist_ok=True)
     if not opt.encode_only:
         cmd = [opt.blender, '-b', '--factory-startup', '-t', str(opt.threads),
-               '--python-exit-code', '2', '--python', str(ROOT/'scripts'/'window_scene.py'),
+               '--python-exit-code', '2', '--python', str(ROOT/'scripts'/'blender'/'window_scene.py'),
                '--', str(WORK), str(opt.preview or SIZE[0]), str(opt.samples or (9 if opt.preview else 0)),
                opt.tag if opt.preview else '', *keys]
         env = dict(os.environ, OMP_NUM_THREADS='1', OPENBLAS_NUM_THREADS='1',

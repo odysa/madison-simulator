@@ -5,7 +5,7 @@ import {decodeVisitors} from '../src/visitor-library.js';
 import {Garment} from './visitor-shape.mjs';
 import {outfit,layers} from './visitor-outerwear.mjs';
 
-if(!process.argv.includes('--stdin'))throw Error('Run as part of visitor-rig.py');
+if(!process.argv.includes('--stdin'))throw Error('Run as part of scripts/blender/visitor-rig.py');
 const source=readFileSync(0);
 const list=JSON.parse(source.toString('utf8',4,4+source.readUInt32LE(0)));
 const library=decodeVisitors(source.buffer.slice(source.byteOffset,source.byteOffset+source.byteLength));

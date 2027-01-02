@@ -36,7 +36,8 @@ function paintTexture(image){
 }
 
 /**
- * Decode a spec-compliant glTF 2.0 .glb hero avatar built by scripts/build-hero-avatars.py.
+ * Decode a spec-compliant glTF 2.0 .glb hero avatar built by scripts/blender/pack-meshy-hero.py
+ * (or scripts/blender/build-compact-avatars.py for compact tiers).
  * Returns raw mesh attributes + embedded WebP Blobs so decoding works in both Node tests
  * (geometry-only) and browsers (with GPU textures).
  */

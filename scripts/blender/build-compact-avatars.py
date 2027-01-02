@@ -20,7 +20,7 @@ Pipeline per avatar (reads public/art/hero-avatars/{nearKey}.glb -> writes {char
 
 Usage:
   /tmp/blender-setup/Blender.app/Contents/MacOS/Blender -b --python-exit-code 1 \
-      -P scripts/build-compact-avatars.py -- m20 m09 m07
+      -P scripts/blender/build-compact-avatars.py -- m20 m09 m07
 """
 import bpy
 import bmesh
@@ -37,7 +37,7 @@ import subprocess
 import sys
 import tempfile
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 AVATAR_DIR = Path(os.environ.get("HERO_OUT_DIR", ROOT / "public" / "art" / "hero-avatars"))
 
 PAIRED = {

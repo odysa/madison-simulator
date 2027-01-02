@@ -245,6 +245,14 @@ void main() {
   float rz = vRest.z;
 
   // Material-aware PBR roughness, gloss, velvet sheen, and micro-bump by anatomical region:
+  // Follow the A-pose sleeve axis so knitted bands bend with the elbow.
+  float along = dot(vec3(ax-.268, ry-1.185, rz-.015), vec3(.621,-.767,.163));
+  float sleeve = smoothstep(.262,.303,ax)*(1.0-smoothstep(.379,.418,along))*smoothstep(-.045,.015,along);
+  float band = cos(78.54*along);
+  float aa = clamp(fwidth(band)*.55,.07,1.0);
+  vec3 yarn = mix(vec3(.70,.059,.104),vec3(.93,.918,.89),smoothstep(-aa,aa,band));
+  base = mix(base,yarn,sleeve);
+
   float rough = 0.92;
   float gloss = 0.08;
   float fuzz = 0.28;
@@ -534,6 +542,34 @@ export function buildWiscSignGeometry() {
   return geo;
 }
 
+// Rounded extensions of the sculpted mittens. The two inner digits meet
+// above the centreline. Share the sign's tint pipeline and material.
+export function buildHandW(){
+  const pos=[], nrm=[], tint=[];
+  const up=new T.Vector3(0,1,0);
+  for(const side of [-1,1]){
+    for(const inner of [true,false]){
+      const start=new T.Vector3(side*(inner ? .068 : .114),.015,0);
+      const end=new T.Vector3(side*(inner ? .014 : .184),inner ? .119 : .166,.013);
+      const axis=end.clone().sub(start);
+      const capsule=new T.CapsuleGeometry(inner ? .022 : .024,axis.length(),3,9);
+      capsule.applyQuaternion(new T.Quaternion().setFromUnitVectors(up,axis.normalize()));
+      const mid=start.lerp(end,.5);
+      capsule.translate(mid.x,mid.y,mid.z);
+      const g=capsule.toNonIndexed();
+      pos.push(...g.attributes.position.array);
+      nrm.push(...g.attributes.normal.array);
+      for(let i=0;i<g.attributes.position.count;i++)tint.push(.23,.126,.071);
+      capsule.dispose();g.dispose()
+    }
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  geo.setAttribute('normal',new T.Float32BufferAttribute(nrm,3));
+  geo.setAttribute('tint',new T.Float32BufferAttribute(tint,3));
+  return geo
+}
+
 export function createWiscSign(light) {
   const geo = buildWiscSignGeometry();
   const mat = material(
@@ -566,5 +602,8 @@ export function createWiscSign(light) {
   mesh.name = 'Bucky Motion W sign';
   mesh.visible = false;
   mesh.frustumCulled = false;
-  return {mesh};
+  const hands=new T.Mesh(buildHandW(),mat);
+  hands.name='Wisconsin hand gesture';
+  hands.visible=false;
+  return {mesh,hands};
 }

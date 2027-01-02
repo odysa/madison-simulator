@@ -42,6 +42,8 @@ try{
     const g=tour.game,r=g.native;
     if(!r||g.canvas.dataset.backend!=='native')throw Error('WebGPU unavailable');
     const models=await g.ensureVisitors();
+    for(const avatar of models.values())if(avatar.hero&&(avatar.map.flipY||avatar.detail.flipY))
+      throw Error('Avatar sheets must upload in image order: '+avatar.id);
     const pair=new Set(['m16','f14'].map(id=>models.get(id).map));
     const kinds=new Set();
     const frame=hide=>{

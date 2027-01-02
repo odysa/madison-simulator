@@ -25,6 +25,9 @@ const TYPE_COUNTS={SCALAR:1,VEC2:2,VEC3:3,VEC4:4,MAT4:16};
 
 function paintTexture(image){
   const map=new T.Texture(image);
+  // Upload both GLB sheets in image order. Visitor shaders convert only
+  // texture lookups so the tangent frame and CPU reflections keep mesh UVs.
+  map.flipY=false;
   map.magFilter=T.LinearFilter;
   map.minFilter=T.LinearMipmapLinearFilter;
   map.anisotropy=4;

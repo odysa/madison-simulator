@@ -14,6 +14,14 @@ import {waterline} from '../src/waterfront.js';
 import {shoreName,waterModesVisible} from '../src/waterfront-place.js';
 import {atRod,castLane} from '../src/fishing-water.js';
 import {WinterLake,WINTER_LIBERTY,WINTER_LAKE_LIGHTS,parseLibertyGLB} from '../src/winter-lake.js';
+import {
+  WINTER_LIBERTY_VISITORS,WINTER_STROLL_PATH,WINTER_STROLL_VISITORS,
+  FIRE_PITS,TENTS,POSTS,RINK,KITE_SPECS
+} from '../src/winter-lake-site.js';
+import {CHARACTERS} from '../src/characters.js';
+import {CampusLife} from '../src/life.js';
+import {crowdPresence} from '../src/people.js';
+import {Promenade} from '../src/life-promenade.js';
 import {Outdoors} from '../src/audio.js';
 
 const load=id=>gunzipSync(readFileSync(new URL('../public/world/'+id+'.gz',import.meta.url)));
@@ -181,4 +189,145 @@ test('Summer piers toggle is removed from Settings UI while shaders wire frozen 
   const nativeWater=readFileSync(new URL('../src/native-water.js',import.meta.url),'utf8');
   assert.match(weather,/smoothstep\(\.5,\.95,foliageYear\.x\)/,'WebGL 2 lake shader freezes in winter');
   assert.match(nativeWater,/smoothstep\(\.5,\.95,frame\.foliageYear\.x\)/,'WebGPU lake shader freezes in winter');
+});
+
+test('Lady Liberty winter crowd has exact ice grounding, diverse avatars, and full clearances',()=>{
+  world.setLakeFrozen(true);
+  const prom=new Promenade(world);
+  const validIds=new Set(CHARACTERS.map(c=>c.id));
+  const usedIds=new Set();
+
+  const lc=Math.cos(WINTER_LIBERTY.yaw),ls=Math.sin(WINTER_LIBERTY.yaw);
+  const libPt=(lx,lz)=>[WINTER_LIBERTY.x+lx*lc+lz*ls,WINTER_LIBERTY.z-lx*ls+lz*lc];
+  const [hx,hz]=libPt(2.35,-.30);
+  const [ax,az]=libPt(-2.70,-.52);
+
+  const totalCount=WINTER_LIBERTY_VISITORS.length+WINTER_STROLL_VISITORS.length;
+  assert.ok(totalCount>=8&&totalCount<=12,`expected 8-12 winter visitors, got ${totalCount}`);
+
+  for(const v of WINTER_LIBERTY_VISITORS){
+    assert.ok(validIds.has(v.character),`${v.id} uses valid avatar preset ${v.character}`);
+    assert.ok(!usedIds.has(v.character),`${v.id} uses distinct avatar preset ${v.character}`);
+    usedIds.add(v.character);
+
+    assert.equal(world.floor(v.x,v.z),0,`${v.id} stands cleanly at y=0 ice elevation`);
+    assert.equal(world.onWater(v.x,v.z),true,`${v.id} stands on frozen Lake Mendota`);
+    assert.equal(world.collide(v.x,v.z,.45),null,`${v.id} clears all winterObject colliders`);
+    assert.equal(prom.blocked(v.x,v.z,0,-1,{idle:true}),false,`${v.id} clears Promenade checks`);
+
+    // Outside Lady Liberty's snow aprons (generous margin so boots never sink into snow ovals).
+    assert.ok(((v.x-hx)/4.0)**2+((v.z-hz)/3.0)**2>=1,`${v.id} clears Lady Liberty head snow apron`);
+    assert.ok(((v.x-ax)/2.2)**2+((v.z-az)/1.8)**2>=1,`${v.id} clears Lady Liberty torch arm snow apron`);
+
+    // Keep central Memorial Union Terrace -> Lady Liberty sightline corridor open.
+    assert.ok(!(v.x>42.5&&v.x<49.5&&v.z>-29&&v.z<0),`${v.id} does not obstruct central Terrace sightline`);
+
+    // Clear of warming fire pits & both visual and collision benches.
+    for(const pit of FIRE_PITS){
+      assert.ok(Math.hypot(v.x-pit.x,v.z-pit.z)>=1.75,`${v.id} clears fire pit`);
+      for(const a of [-1.25,0,1.25]){
+        for(const ang of [Math.PI+a,pit.yaw+Math.PI+a]){
+          const bx=pit.x+Math.sin(ang)*2.55,bz=pit.z+Math.cos(ang)*2.55;
+          assert.ok(Math.hypot(v.x-bx,v.z-bz)>=.95,`${v.id} clears fire pit bench`)
+        }
+      }
+    }
+    // Clear of tents, posts, rink snow berm, and kite stakes.
+    for(const [px,pz] of POSTS)assert.ok(Math.hypot(v.x-px,v.z-pz)>=1.0,`${v.id} clears bunting post`);
+    for(const k of KITE_SPECS)assert.ok(Math.hypot(v.x-k.ax,v.z-k.az)>=1.0,`${v.id} clears kite stake`);
+    const rEll=Math.hypot((v.x-RINK.x)/RINK.rx,(v.z-RINK.z)/RINK.rz);
+    assert.ok(rEll<=.86||rEll>=1.14,`${v.id} clears pond-hockey rink berm`);
+  }
+
+  for(const v of WINTER_STROLL_VISITORS){
+    assert.ok(validIds.has(v.character),`${v.id} uses valid avatar preset ${v.character}`);
+    assert.ok(!usedIds.has(v.character),`${v.id} uses distinct avatar preset ${v.character}`);
+    usedIds.add(v.character);
+  }
+  for(let i=0;i<WINTER_STROLL_PATH.length-2;i+=2){
+    const [ax0,az0,bx0,bz0]=[WINTER_STROLL_PATH[i],WINTER_STROLL_PATH[i+1],WINTER_STROLL_PATH[i+2],WINTER_STROLL_PATH[i+3]];
+    const len=Math.hypot(bx0-ax0,bz0-az0),ux=(bx0-ax0)/len,uz=(bz0-az0)/len;
+    for(let t=0;t<=1;t+=.1)for(const lat of [-.52,0,.52]){
+      const px=ax0+(bx0-ax0)*t-uz*lat,pz=az0+(bz0-az0)*t+ux*lat;
+      assert.equal(world.floor(px,pz),0,'stroll path stays on y=0 ice');
+      assert.equal(world.collide(px,pz,.32),null,'stroll path clears all colliders');
+      const rEll=Math.hypot((px-RINK.x)/RINK.rx,(pz-RINK.z)/RINK.rz);
+      assert.ok(rEll<=.86||rEll>=1.14,'stroll path clears pond-hockey rink berm')
+    }
+  }
+  world.setLakeFrozen(false);
+});
+
+test('Lady Liberty winter crowd renders only in winter and clears immediately on thaw',()=>{
+  const makeLight=(night=0)=>({
+    solid:new T.ShaderMaterial(),
+    u:{time:{value:0},climate:{value:new T.Vector4(0,night,0,0)}},
+    sun:new T.Vector3(.654,.602,.458).normalize()
+  });
+  const camera=new T.PerspectiveCamera(64,16/9,.065,11200);
+  camera.position.set(46,1.65,-10);
+  camera.rotation.set(0,0,0,'YXZ');
+  camera.updateMatrixWorld(true);
+  camera.updateProjectionMatrix();
+
+  // 1. Non-winter (summer/spring/fall): ZERO ice visitors ever spawn, render, or collide.
+  const jan=madisonDate(2026,1,20,13);
+  for(const season of ['spring','summer','fall']){
+    world.setLakeFrozen(conditions({season,weather:'clear',time:'noon'},jan).frozen);
+    const life=new CampusLife(new T.Scene(),world,makeLight(0));
+    life.update(camera,20,.016,2);
+    const winterActive=[...life.people.active.keys()].filter(a=>a.winterLake);
+    assert.equal(winterActive.length,0,`${season}: zero winter lake visitors active`);
+    assert.equal(life.people.routes.some(r=>r.winterLake),false,`${season}: winter routes excluded`);
+    assert.equal(life.around().people.filter(p=>p.z<-6).length,0,`${season}: zero people on open water`);
+  }
+
+  // 2. Winter Day: Lady Liberty & Winter Carnival visitors appear cleanly on y=0 ice.
+  world.setLakeFrozen(true);
+  const light=makeLight(0);
+  const life=new CampusLife(new T.Scene(),world,light);
+  life.update(camera,20,.016,2);
+  const dayWinter=[...life.people.active.entries()].filter(([a,act])=>a.winterLake&&act.mesh.visible);
+  assert.ok(dayWinter.length>=8,`Winter day shows lively crowd around Lady Liberty (got ${dayWinter.length})`);
+  for(const [a,act] of dayWinter){
+    assert.equal(act.mesh.position.y,0,`${a.id} grounded at y=0`);
+    assert.equal(a.heroEligible,true,`${a.id} uses hero avatar LODs`);
+  }
+
+  // 3. Winter Night: torch & fire-pit pairs remain out together without splitting.
+  light.u.climate.value.y=1;
+  life.update(camera,20.05,.016,2);
+  const nightWinter=[...life.people.active.entries()].filter(([a,act])=>a.winterLake&&act.mesh.visible);
+  assert.ok(nightWinter.length>=6&&nightWinter.length<dayWinter.length,
+    `Winter night keeps cozy torch/fire-pit crowd (${nightWinter.length} of ${dayWinter.length})`);
+  const pairs=new Map();
+  for(const a of life.people.winterLake.agents){
+    if(a.pairPhase==null)continue;
+    if(!pairs.has(a.pairPhase))pairs.set(a.pairPhase,[]);
+    pairs.get(a.pairPhase).push(a)
+  }
+  for(const group of pairs.values()){
+    assert.equal(group.length,2);
+    for(const n of [0,.3,.5,.7,1]){
+      assert.equal(crowdPresence(group[0],n),crowdPresence(group[1],n),'Winter pair never splits at night='+n)
+    }
+  }
+
+  // 4. Live season switch Winter -> Summer: immediate eviction with zero stale meshes/shadows/collisions.
+  world.setLakeFrozen(false);
+  life.people.setLakeFrozen(false);
+  assert.equal([...life.people.active.keys()].filter(a=>a.winterLake).length,0,'setLakeFrozen(false) immediately evicts winter actors');
+  light.u.climate.value.y=0;
+  life.update(camera,20.1,.016,2);
+  assert.equal([...life.people.active.keys()].filter(a=>a.winterLake).length,0,'zero winter visitors after live thaw update');
+  assert.equal(life.around().people.filter(p=>p.z<-6).length,0,'zero open-water collisions after live thaw');
+
+  // 5. Live season switch back to Winter restores the crowd cleanly.
+  world.setLakeFrozen(true);
+  life.people.setLakeFrozen(true);
+  life.update(camera,20.2,.016,2);
+  const restored=[...life.people.active.entries()].filter(([a,act])=>a.winterLake&&act.mesh.visible);
+  assert.equal(restored.length,dayWinter.length,'switching back to winter restores exact crowd');
+
+  world.setLakeFrozen(false);
 });

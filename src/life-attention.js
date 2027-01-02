@@ -8,7 +8,7 @@ export function manner(agent){
     offset:11*rng(),phase:TAU*rng(),blink:3.84+1.63*rng(),
     breath:(agent.ride?2.26:agent.idle?1.17:1.67)+.383*rng(),
     side:rng()<.5?-1:1,tilt:.06*(rng()-.5),look:.521+.21*rng(),
-    paired:!!agent.idle&&(!agent.seated||Math.abs(agent.look)>.0001),
+    paired:!!agent.idle&&!agent.solo&&(!agent.seated||Math.abs(agent.look)>.0001),
     gesture:0,nod:0,listening:0,
     tempo:.867+.241*rng(),curiosity:.46+.492*rng(),rest:.23+.727*rng()
   }
@@ -39,7 +39,7 @@ function blink(t,person){
 // A pair shares one phrase rhythm. Their expressions, gestures and small
 // listener responses vary independently in real time, even when seated.
 function conversation(actor,person,time,t){
-  const place=actor.tableX||0;
+  const place=actor.pairPhase??actor.tableX??0;
   const beat=(.989+.057*Math.cos(place))*time+.599*Math.sin(.94*time+place)
     +.41*Math.sin(.547*time)+.517*place;
   const turn=(actor.speaker??(actor.coffee?1:-1))*Math.sin(beat);

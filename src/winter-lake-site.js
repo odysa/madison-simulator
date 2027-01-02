@@ -50,6 +50,40 @@ export const KITE_SPECS=[
   {ax:56,az:-54,h:21.0,dx:6.0,dz:-7.5,color:0x7b3fa0,accent:0xf4efe4,shape:'diamond',phase:3.5}
 ];
 
+// Winter-only visitors hanging out on frozen Lake Mendota around Lady Liberty
+// and the Winter Carnival plaza. Flanking clusters keep the central approach
+// sightline from Memorial Union Terrace (x in [42.5, 49.5]) clear while placing
+// visitors cleanly outside Lady Liberty's snow aprons, fire pits, benches, tents,
+// and pond-hockey snow berm.
+export const WINTER_NIGHT_FLOOR=.65;
+export const WINTER_LIBERTY_VISITORS=[
+  // Torch-side admiring & photo pair (bathed in warm torchlight at night).
+  {id:'liberty-west-1',character:'f05',style:13,scale:.96,x:41.2,z:-28.4,lookAt:[44.2,-34.0],coffee:true,winterPose:'admire',pairPhase:1.4,speaker:1,nightRank:.14},
+  {id:'liberty-west-2',character:'m20',style:21,scale:1.02,x:39.7,z:-28.1,lookAt:[45.0,-34.2],coffee:false,winterPose:'photo',pairPhase:1.4,speaker:-1,nightRank:.14},
+  // Crown-side waving & admiring pair.
+  {id:'liberty-east-1',character:'f09',style:3,scale:.96,x:51.3,z:-28.5,lookAt:[48.0,-34.3],coffee:false,winterPose:'wave',pairPhase:2.9,speaker:1,nightRank:.30},
+  {id:'liberty-east-2',character:'m04',style:21,scale:1.03,x:52.6,z:-29.2,lookAt:[49.0,-33.2],coffee:false,winterPose:'admire',pairPhase:2.9,speaker:-1,nightRank:.30},
+  // East-flank daytime admirer snapping photos of Lady Liberty's crown.
+  {id:'liberty-flank',character:'f14',style:13,scale:.98,x:55.5,z:-31.8,lookAt:[48.3,-34.4],coffee:false,winterPose:'photo',solo:true,nightRank:.78},
+  // West warming fire pit pair.
+  {id:'west-fire-1',character:'f04',style:3,scale:.96,x:31.6,z:-15.1,lookAt:[33.0,-17.0],coffee:false,winterPose:'warm',pairPhase:4.3,speaker:1,nightRank:.22},
+  {id:'west-fire-2',character:'m09',style:21,scale:1.01,x:33.6,z:-14.8,lookAt:[33.0,-17.0],coffee:true,winterPose:'warm',pairPhase:4.3,speaker:-1,nightRank:.22},
+  // Daytime hot-cocoa canopy booth visitor.
+  {id:'cocoa-booth',character:'m17',style:7,scale:1.00,x:24.0,z:-20.6,lookAt:[24.8,-22.5],coffee:true,winterPose:'admire',solo:true,nightRank:.74},
+  // East warming fire pit pair.
+  {id:'east-fire-1',character:'m07',style:16,scale:1.01,x:58.5,z:-15.1,lookAt:[60.0,-17.0],coffee:false,winterPose:'warm',pairPhase:5.7,speaker:1,nightRank:.44},
+  {id:'east-fire-2',character:'f07',style:3,scale:.97,x:60.9,z:-14.9,lookAt:[60.0,-17.0],coffee:true,winterPose:'warm',pairPhase:5.7,speaker:-1,nightRank:.44}
+];
+// Gentle strolling promenade along the frozen ice from Lady Liberty's east flank
+// past the cleared pond-hockey rink and Winter Carnival kites.
+export const WINTER_STROLL_PATH=[
+  56.8,-33.8, 62.6,-32.8, 62.0,-25.0, 66.8,-15.8, 73.5,-14.6, 81.2,-14.8
+];
+export const WINTER_STROLL_VISITORS=[
+  {id:'rink-stroll-1',character:'m11',style:7,scale:1.01,speed:1.12,lane:.48,start:4,seed:9101,nightRank:.56},
+  {id:'rink-stroll-2',character:'m06',style:7,scale:.98,speed:1.08,lane:.48,start:46,seed:9102,nightRank:.84}
+];
+
 export function registerWinterCollisions(world){
   if(!world?.circle||world._winterCollisions)return;
   world._winterCollisions=true;

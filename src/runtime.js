@@ -426,6 +426,7 @@ export class Runtime{
     if(!w)return;
     w.setLakeFrozen(frozen);
     this.winterLake?.setVisible(frozen);
+    this.life?.people?.setLakeFrozen?.(frozen);
     this.rays.invalidate();
     this.nightLights?.invalidate?.();
     if(frozen)this.fishing?.stow();
